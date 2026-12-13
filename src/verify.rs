@@ -325,6 +325,13 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
     });
     if s.issues
         .iter()
+        .any(|i| i.reason == "encoding_scope_ambiguous")
+    {
+        data["hint_code"] = json!("encoding_scope_ambiguous");
+        data["hint"] = json!("Encoding globs are root-relative. Use **/*.ini=gbk for all levels or **/*.ini=auto followed by *.ini=gbk for root files only. Adapt the suffix and encoding, then start a new search.");
+    } else if s
+        .issues
+        .iter()
         .any(|i| i.reason == "no_candidates" && i.path.contains(['*', '?']))
     {
         data["hint"] = json!("Paths are literal. To match file names use --glob 'src/*.rs' in the CLI or globs=[\"src/*.rs\"] in sash_find.");
@@ -345,6 +352,7 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Stored {
+    Guarded { scoped_encoding: Snapshot },
     Filtered { filtered: Snapshot },
     Fixed { pinned: Snapshot },
     Extended { extended: Snapshot },
@@ -353,6 +361,8 @@ enum Stored {
 
 fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
     match store::load(root, id)? {
+        Stored::Guarded { scoped_encoding: s } if history || s.query.commit.is_none() => Ok(s),
+        Stored::Guarded { .. } => Err("commit_history_requires_cli".into()),
         Stored::Filtered { filtered } if history || filtered.query.commit.is_none() => Ok(filtered),
         Stored::Filtered { .. } => Err("commit_history_requires_cli".into()),
         Stored::Fixed { pinned } if history => Ok(pinned),
@@ -364,6 +374,13 @@ fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
 fn observed(root: &Path, s: &Snapshot, no_store: bool, verdict: &str) -> Result<Value, String> {
     let saved = if no_store {
         Ok(None)
+    } else if s.query.guarded_encoding() {
+        // Older versions would decode new nested candidates implicitly.
+        #[derive(Serialize)]
+        struct Guarded<'a> {
+            scoped_encoding: &'a Snapshot,
+        }
+        store::save(root, &Guarded { scoped_encoding: s }).map(Some)
     } else if !s.query.globs.is_empty() {
         // Older readers ignore unknown query fields. Use a distinct envelope
         // so they cannot silently recheck these IDs with a wider scope.

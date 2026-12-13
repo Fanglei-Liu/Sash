@@ -553,7 +553,9 @@ fn human(d: &Value, zh: bool) {
     if let Some(hint) = d["hint"].as_str() {
         println!(
             "{}",
-            if zh && d["hint_code"] == "literal_dotfile" {
+            if zh && d["hint_code"] == "encoding_scope_ambiguous" {
+                "编码规则从根目录匹配。递归使用 **/*.ini=gbk。仅根目录使用 GBK 时，依次指定 **/*.ini=auto 和 *.ini=gbk。按实际后缀和编码重新查询。"
+            } else if zh && d["hint_code"] == "literal_dotfile" {
                 "当前模式按完整文件名筛选。要匹配后缀，请保留目录范围并在文件名前加 *。例如 **/.env 只选 .env，**/*.env 也选 app.env。"
             } else if zh {
                 "--path 使用字面路径。要匹配文件名，请用 --glob 'src/*.rs'。"
