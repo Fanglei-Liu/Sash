@@ -158,6 +158,18 @@ impl<'a> Evidence<'a> {
     }
 
     fn pytest(&mut self, line: &'a str) {
+        // A wrapper can return the status of a later, successful invocation.
+        // A generic stderr line alone is not evidence of pytest failure.
+        if (line.starts_with("ERROR: usage: ") && line.contains("[options]"))
+            || line.starts_with("ERROR: file or directory not found: ")
+            || line.starts_with("ERROR: not found: ")
+        {
+            self.failed("invocation");
+            if line.len() <= MAX_FIELD {
+                self.diagnostic = Some(line);
+            }
+            return;
+        }
         let heading = line.trim_matches('_').trim();
         for (prefix, stage) in [
             ("ERROR collecting ", "collection"),
@@ -387,7 +399,7 @@ pub fn diagnose(
         Some(Report::Skipped | Report::Positive | Report::NoneRan) => "test",
         _ => "unknown",
     });
-    Ok(json!({
+    let mut result = json!({
         "framework": framework,
         "code": code,
         "complete": complete,
@@ -397,7 +409,11 @@ pub fn diagnose(
         "summary": evidence.summary.map(|(line, _)| line).or(evidence.diagnostic),
         "unconfirmed": evidence.reasons,
         "limitations": ["untrusted_text_only", "test_set_not_verified", "failure_details_may_be_partial"]
-    }))
+    });
+    if let (Some(_), Some(line)) = (evidence.summary, evidence.diagnostic) {
+        result["diagnostic"] = json!(line);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -451,6 +467,29 @@ mod tests {
         let out = b"FAILED a.py::a\n1 failed in 0.01s";
         let result = diagnose("pytest", out, b"a.py:42: AssertionError", Some(1), true).unwrap();
         assert!(result["failures"][0]["line"].is_null());
+    }
+
+    #[test]
+    fn pytest_invocation_errors_survive_a_later_success() {
+        let pass = b"1 passed in 0.01s\r\n";
+        for message in [
+            "ERROR: usage: __main__.py [options] [file_or_dir] [file_or_dir] [...]",
+            "ERROR: file or directory not found: missing.py",
+            "ERROR: not found: test_widget.py::missing",
+        ] {
+            let result = diagnose("pytest", pass, message.as_bytes(), Some(0), true).unwrap();
+            assert_eq!(result["outcome"], "unknown");
+            assert_eq!(result["stage"], "invocation");
+            assert_eq!(result["diagnostic"], message);
+            assert_eq!(result["summary"], "1 passed in 0.01s");
+            assert_eq!(result["unconfirmed"], json!(["conflicting_evidence"]));
+            let alone = diagnose("pytest", b"", message.as_bytes(), Some(4), true).unwrap();
+            assert_eq!(alone["outcome"], "reported_failures");
+            assert_eq!(alone["summary"], message);
+        }
+        let log = b"ERROR: simulated network error";
+        let control = diagnose("pytest", pass, log, Some(0), true).unwrap();
+        assert_eq!(control["outcome"], "reported_passes");
     }
 
     #[test]
