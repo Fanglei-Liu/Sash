@@ -32,6 +32,21 @@ sash verify $result.id --expect absent
 默认检查 Git 跟踪文件的工作区内容。`--scope working` 会加入未被忽略的新文件，
 `--scope directory` 可用于 Git 仓库外的目录。
 
+要同时检查旧名称已删除、新名称已出现，可以先用一次搜索记录两项计数，
+编辑后按编号分别复查。编号从 0 开始。
+
+```powershell
+$both = sash find OLD_FLAG --also NEW_FLAG --json | ConvertFrom-Json
+$both.counts
+# Edit the files here.
+sash verify $both.id --pattern 0 --expect absent
+sash verify $both.id --pattern 1 --expect present
+```
+
+用 `sash changes --json` 查看已暂存和未暂存的变动。
+用 `--commit` 加完整哈希可检查[指定 Git 提交](docs/cli.md#inspect-the-exact-bytes-of-an-existing-git-commit)。
+复查该结果时仍读取原提交，工作区的新编辑不会改变结论。
+
 **隐私** · 查询和匹配片段以明文保存在本机。使用 `--no-store` 跳过保存。详见[范围与存储限制](docs/cli.md)。
 
 ## 测试失败后直接查原记录
@@ -48,7 +63,7 @@ sash verify $result.id --expect absent
 ## 验证范围
 
 [离线对照](docs/comparison.md)覆盖 20 个合成样例，[设计决策](docs/adr/0001-evidence.md)说明复查能证明什么。
-预览版只检查字面文本，无法证明行为迁移完成。Agent 端到端效率尚待实测。
+预览版支持字面文本和逐行正则表达式。文本检查无法证明行为迁移完成。Agent 端到端效率尚待实测。
 
 ## 项目与设计
 

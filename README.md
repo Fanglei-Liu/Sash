@@ -35,6 +35,22 @@ Use `sash show ID --page 2` to retrieve a saved page. A changed file is flagged.
 Use `--scope working` to include non-ignored new files, or `--scope directory`
 outside Git. Searches default to tracked working-tree content.
 
+To check both sides of a rename, capture a baseline, edit the files and
+verify each name independently. Pattern numbers start at zero.
+
+```powershell
+$both = sash find OLD_FLAG --also NEW_FLAG --json | ConvertFrom-Json
+$both.counts
+# Edit the files here.
+sash verify $both.id --pattern 0 --expect absent
+sash verify $both.id --pattern 1 --expect present
+```
+
+Run `sash changes --json` to inspect staged and unstaged paths. For a
+[fixed Git commit](docs/cli.md#inspect-the-exact-bytes-of-an-existing-git-commit)
+use `--commit` with its full hash. Rechecking that result always reads
+the same commit, even after a local edit.
+
 **Privacy** · Matching excerpts and queries are stored locally as plaintext.
 Use `--no-store` to skip saving. See [limits and storage](docs/cli.md).
 
@@ -55,7 +71,8 @@ range across files. Compare content hashes before joining successive ranges.
 The [offline comparison](docs/comparison.md) covers 20 synthetic cases and
 the [decision record](docs/adr/0001-evidence.md) explains what a check proves.
 This preview makes no claim of faster end-to-end agent performance.
-It checks literal text and cannot prove a behavioral migration.
+It checks literals or line-oriented regular expressions. A text check
+cannot establish that a behavior has been migrated.
 
 ## Project and design
 

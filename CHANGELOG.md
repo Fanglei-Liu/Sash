@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 · 2026-12-13
+
+- Count up to 16 literals or line regexes per search. Verify each condition
+  independently with the original result ID in the CLI and read-only MCP.
+- Inspect staged, unstaged, renamed and new files with `changes`. The CLI can
+  also check an immutable local Git commit using Git 2.45 or newer.
+- Keep missing UTF-16 signatures and uncertain directory membership visible
+  on recheck. Distinguish single-pass scans, rechecks and fixed observations.
+- Put verdicts first in MCP text replies and bound the combined response.
+  Document [Codex and Claude Code setup](docs/mcp.md).
+- Add [offline paired trial tooling](evals/trials/README.md). Real agent
+  throughput has not yet been measured.
+
 ## 0.3.0 · 2026-12-13
 
 - Add local-only native execution, explicit JSON argument arrays, byte-range

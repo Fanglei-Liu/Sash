@@ -1,7 +1,10 @@
 Sash · check a change in the current directory
 
   sash doctor                           Check native argument and stream handling
+  sash changes --json                   Inspect staged edits, renames and new files
   sash find OLD --context 1 --json       Search tracked files and keep the result ID
+  sash find OLD --also NEW --json        Count both names in one pass
+  sash verify ID --pattern 0             Check absence of the first pattern
   sash show ID --page 2                 Display an original page and flag changes
   sash read a.txt b.txt --lines 40      Read current contents with SHA-256 hashes
   sash verify ID --expect absent        Repeat the original query after editing
@@ -12,4 +15,5 @@ Sash · check a change in the current directory
 Exit 0 means complete observation or assertion satisfied. Exit 1 refutes the
 assertion. Exit 2 marks a gap or unknown result. Exit 3 means an operation error.
 Use --scope working for new non-ignored files, --encoding '*.ini=gbk' for GBK.
+Use --commit with a full local Git commit ID to check the same fixed tree again.
 Search excerpts are saved locally as plaintext. Use --no-store to skip saving.
