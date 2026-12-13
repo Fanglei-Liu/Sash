@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Verify a [byte-exact literal replacement](docs/cli.md#verify-an-exact-replacement)
+  across the original file set in the CLI and read-only MCP. Report
+  unexpected edits and missing evidence separately.
+
 - Select files with [`-g` or `--glob`](docs/cli.md#file-globs) in the CLI
   or `globs` in MCP. Repeat the selection during verification, including
   newly eligible files. Keep literal paths distinct.

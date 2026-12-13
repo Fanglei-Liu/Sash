@@ -20,7 +20,12 @@ fn same(root: &Path, path: &str, digest: &str) -> bool {
     scope::read_file(root, path, MAX_FILE).is_ok_and(|bytes| search::hash(&bytes) == digest)
 }
 
-fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Vec<usize> {
+struct Confirmed {
+    counts: Vec<usize>,
+    paths: BTreeSet<String>,
+}
+
+fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Confirmed {
     let mut gaps: BTreeSet<_> = s.issues.iter().map(|i| i.path.clone()).collect();
     let mut report = |path: &str, reason: &str| {
         if gaps.insert(path.into()) {
@@ -65,7 +70,7 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Vec<usize> {
         },
     );
     let mut boundary_changed = old.boundary.is_some() && old.boundary != s.boundary;
-    let last = match Globs::compile(&s.query.globs)
+    let mut last = match Globs::compile(&s.query.globs)
         .and_then(|globs| scope::enumerate_filtered(root, s.query.scope, &s.query.paths, &globs))
     {
         Ok(listing) => {
@@ -121,16 +126,18 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Vec<usize> {
                 reason: "scope_boundary_changed".into(),
             },
         );
-        return confirmed;
+        last.clear();
     }
-    for (path, file) in &s.files {
-        if last.contains(path) && !gaps.contains(path) {
-            for (sum, n) in confirmed.iter_mut().zip(&file.counts) {
-                *sum += n;
-            }
+    last.retain(|path| s.files.contains_key(path) && !gaps.contains(path));
+    for path in &last {
+        for (sum, n) in confirmed.iter_mut().zip(&s.files[path].counts) {
+            *sum += n;
         }
     }
-    confirmed
+    Confirmed {
+        counts: confirmed,
+        paths: last,
+    }
 }
 
 #[test]
@@ -167,7 +174,7 @@ fn second_pass_detects_equal_size_and_timestamp_edits_and_new_paths() {
         .unwrap();
     assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), mtime);
     fs::write(root.join("extra"), "old").unwrap();
-    assert_eq!(check_current(&root, &mut now, &old), [63, 0]);
+    assert_eq!(check_current(&root, &mut now, &old).counts, [63, 0]);
     assert_eq!(now.issues.len(), 2);
     assert_eq!(now.issues[0].path, "33");
     assert_eq!(now.issues[0].reason, "changed_during_verify");
@@ -198,7 +205,7 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
         reason: "scan_budget".into(),
     });
     let mut now = search::scan(&root, query).unwrap();
-    assert_eq!(check_current(&root, &mut now, &old), [0]);
+    assert_eq!(check_current(&root, &mut now, &old).counts, [0]);
     assert_eq!(now.issues[0].reason, "baseline_membership_unknown");
 
     // Simulate a previously unlistable directory now occupied by file a.
@@ -333,7 +340,12 @@ fn observed(root: &Path, s: &Snapshot, no_store: bool, verdict: &str) -> Result<
 }
 
 pub fn find(root: &Path, query: Query, no_store: bool) -> Result<Value, String> {
-    observed(root, &search::scan(root, query)?, no_store, "observed")
+    observed(
+        root,
+        &search::scan_for_storage(root, query, !no_store)?,
+        no_store,
+        "observed",
+    )
 }
 
 pub fn show(root: &Path, id: &str, page: usize, history: bool) -> Result<Value, String> {
@@ -367,12 +379,12 @@ fn baseline(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
     Ok(old)
 }
 
-fn recheck(root: &Path, old: &Snapshot) -> Result<(Snapshot, Vec<usize>), String> {
-    let mut now = search::scan(root, old.query.clone())?;
+fn recheck(root: &Path, old: &Snapshot, no_store: bool) -> Result<(Snapshot, Vec<usize>), String> {
+    let mut now = search::scan_for_storage(root, old.query.clone(), !no_store)?;
     let confirmed = if now.query.commit.is_some() {
         now.counts.clone()
     } else {
-        check_current(root, &mut now, old)
+        check_current(root, &mut now, old).counts
     };
     Ok((now, confirmed))
 }
@@ -383,6 +395,99 @@ fn decide(expect: Expect, confirmed: usize, complete: bool) -> &'static str {
         (Expect::Present, true, _) | (Expect::Absent, false, true) => "passed",
         _ => "unknown",
     }
+}
+
+/// Compare the raw-byte outcome for every selected file, even those without
+/// an OLD hit. A confirmed mismatch is decisive alongside a separate gap.
+pub fn exact_replacement(
+    root: &Path,
+    id: &str,
+    no_store: bool,
+    history: bool,
+) -> Result<Value, String> {
+    let old = baseline(root, id, history)?;
+    if old.query.replacement().is_none() {
+        return Err("replacement_requires_two_distinct_working_tree_literals".into());
+    }
+    if old.counts.len() != 2 || old.files.values().any(|f| f.counts.len() != 2) {
+        return Err("incompatible_result".into());
+    }
+    let mut now = search::scan_for_storage(root, old.query.clone(), !no_store)?;
+    let confirmed = check_current(root, &mut now, &old);
+    let mut mismatches: Vec<(&str, &str)> = Vec::new();
+    let mut unavailable: Vec<(&str, &str)> = Vec::new();
+    let mut checked_files = 0;
+    let mut verified_replacements = 0;
+    let previous_gaps = old
+        .issues
+        .iter()
+        .map(|i| i.path.as_str())
+        .collect::<BTreeSet<_>>();
+    for issue in &old.issues {
+        unavailable.push((&issue.path, "baseline_gap"));
+    }
+    if old.counts[0] == 0 {
+        unavailable.push((".", "no_original_matches"));
+    }
+    for path in &confirmed.paths {
+        if previous_gaps.contains(path.as_str()) {
+            continue;
+        }
+        let Some(before) = old.files.get(path) else {
+            if old.issues.is_empty() {
+                mismatches.push((path, "unexpected_file"));
+            } else {
+                unavailable.push((path, "no_baseline_file"));
+            }
+            continue;
+        };
+        let expected = if before.counts[0] == 0 {
+            &before.sha256
+        } else {
+            match &before.replacement {
+                Some(Ok(hash)) => hash,
+                Some(Err(reason)) => {
+                    unavailable.push((path, reason.as_str()));
+                    continue;
+                }
+                None => {
+                    unavailable.push((path, "replacement_digest_unavailable"));
+                    continue;
+                }
+            }
+        };
+        checked_files += 1;
+        if now.files[path].sha256 == *expected {
+            verified_replacements += before.counts[0];
+        } else {
+            mismatches.push((path, "unexpected_bytes"));
+        }
+    }
+    let complete =
+        unavailable.is_empty() && now.issues.is_empty() && checked_files == old.files.len();
+    let verdict = if !mismatches.is_empty() {
+        "failed"
+    } else if !complete || verified_replacements != old.counts[0] {
+        "unknown"
+    } else {
+        "passed"
+    };
+    let mut data = observed(root, &now, no_store, verdict)?;
+    data["baseline_id"] = json!(id);
+    let examples = |rows: &[(&str, &str)]| {
+        rows.iter()
+            .take(20)
+            .map(|(path, reason)| json!({"path":path,"reason":reason}))
+            .collect::<Vec<_>>()
+    };
+    data["replacement"] = json!({
+        "complete":complete, "confirmed_counts":confirmed.counts,
+        "original_occurrences":old.counts[0], "verified_replacements":verified_replacements,
+        "checked_files":checked_files, "baseline_files_read":old.files.len(),
+        "mismatch_count":mismatches.len(), "mismatches":examples(&mismatches),
+        "unavailable_count":unavailable.len(), "unavailable":examples(&unavailable),
+    });
+    Ok(data)
 }
 
 /// Check all conditions against one observation interval. Even a failed
@@ -402,7 +507,7 @@ pub fn verify_all(
     if old.files.values().any(|file| file.counts.len() != size) {
         return Err("incompatible_result".into());
     }
-    let (now, confirmed) = recheck(root, &old)?;
+    let (now, confirmed) = recheck(root, &old, no_store)?;
     let mut overall = "passed";
     let mut checks = Vec::with_capacity(size);
     for (n, &expect) in expectations.iter().enumerate() {
@@ -445,7 +550,7 @@ pub fn verify(
             }
         }
     }
-    let (now, counts) = recheck(root, &old)?;
+    let (now, counts) = recheck(root, &old, no_store)?;
     let confirmed = counts[0];
     let verdict = decide(expect, confirmed, now.issues.is_empty());
     let mut data = observed(root, &now, no_store, verdict)?;

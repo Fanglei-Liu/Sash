@@ -164,6 +164,48 @@ A scan accepts up to 16 patterns. `counts` follows input order and
 a new observation and a delta for that selected pattern.
 The original result ID still refers to the full set.
 
+### Verify an exact replacement
+
+In builds after 0.6.0, start with two distinct literals in OLD, NEW order.
+Choose a working-tree scope. Keep the result ID and edit with the host.
+
+```powershell
+$base = sash find QUEUE_DEPTH --also QUEUE_LIMIT --scope working -g 'modules/**/*.env' --json | ConvertFrom-Json
+# Make the intended edits in the editor.
+sash verify $base.id --exact-replacement --json
+```
+
+The initial search hashes the bytes expected after one non-overlapping
+replacement pass, including matches beyond the displayed and retained hits.
+It copies all unrelated byte ranges directly into the hash. This preserves
+line endings, BOMs and alternate GBK byte spellings. Only NEW is encoded.
+Unmatched files use their original SHA-256. Sash never writes project files.
+
+| Verdict | Evidence |
+| --- | --- |
+| `passed` | At least one OLD occurrence, stable coverage, the same file set, and all expected hashes match |
+| `failed` | A confirmed file differs from its expected bytes or a new file appears after a complete baseline |
+| `unknown` | No decisive mismatch, but a missing file, unstable read, unavailable digest, earlier gap or zero initial OLD matches prevents confirmation |
+
+Use `replacement.checked_files` and `verified_replacements` for the files
+and occurrences that could be checked. Inspect both `issues` and
+`replacement.unavailable`. Current coverage can be complete even when
+the original file could not be read. A separate `replacement.complete`
+describes comparison coverage. The mismatch and unavailable counts cover
+all items. Each example list shows at most 20, possibly fewer in MCP.
+
+Saved two-literal working-tree scans compute these extra hashes for files
+containing OLD. The additional work is bounded at four million replacements
+and a conservative 512 MiB byte budget per scan, with an 8 MiB limit per
+expected file. A GBK replacement must round-trip. A missing expected hash
+leaves ordinary presence checks available. Start a new baseline before
+editing if using an older saved ID.
+
+Use this option alone. NEW may contain OLD, so a correct substitution can
+leave the old text present. If other edits are intentional, choose the
+presence checks below. Neither operation checks permissions, index state,
+file contents outside the selection or application behavior.
+
 ### Check several conditions together
 
 ```powershell

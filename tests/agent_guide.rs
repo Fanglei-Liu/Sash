@@ -42,6 +42,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "--args-stdin",
                     "UTF8Encoding",
                     "absent,present",
+                    "--exact-replacement",
                 ] {
                     assert!(guide.contains(term));
                 }
@@ -53,6 +54,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "sash_show",
                     "sash_verify",
                     "expect_all",
+                    "exact_replacement",
                 ] {
                     assert!(guide.contains(term));
                 }

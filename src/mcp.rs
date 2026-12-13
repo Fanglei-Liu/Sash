@@ -35,6 +35,7 @@ pub enum Action {
         id: String,
         expect: Option<Expect>,
         expect_all: Option<Vec<Expect>>,
+        exact_replacement: bool,
         pattern: Option<usize>,
     },
     Read {
@@ -119,6 +120,9 @@ struct Verify {
     /// One condition per term, e.g. ["absent", "present"]. Omit expect and pattern.
     #[serde(default)]
     expect_all: Option<Vec<Expect>>,
+    /// Check raw bytes after replacing every literal OLD with NEW. Use alone with id.
+    #[serde(default)]
+    exact_replacement: bool,
     /// Zero-based index when choosing one of several patterns.
     #[serde(default)]
     pattern: Option<usize>,
@@ -184,6 +188,7 @@ impl Serialize for DecisionFirst<'_> {
             "baseline_pattern",
             "storage_error",
             "hint",
+            "replacement",
             "counts",
             "checks",
             "issues_truncated",
@@ -284,7 +289,7 @@ impl Sash {
     }
 
     #[tool(
-        description = "Recheck current files using the saved id. For OLD then NEW use expect_all=[\"absent\",\"present\"]. Inspect verdict, checks and issues. An unknown verdict cannot confirm removal.",
+        description = "Recheck current files by id. For OLD then NEW use expect_all=[\"absent\",\"present\"] to check presence, or exact_replacement=true for byte-exact literal edits. Inspect verdict and issues. An unknown result cannot confirm removal.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -296,6 +301,7 @@ impl Sash {
             id: args.id,
             expect: args.expect,
             expect_all: args.expect_all,
+            exact_replacement: args.exact_replacement,
             pattern: args.pattern,
         })
         .await
