@@ -43,6 +43,11 @@ checks file globs and the JSON exit for a missing path. These are fixed
 invocations through PowerShell. The rule is guidance for a caller, and
 Sash does not automatically intercept native commands or retry them.
 
+The same test adds two temporary directories to each child shell's PATH
+with a copy of the executable under the same test name. It checks that
+both are discoverable and that the [guide](../docs/agents.md) selects
+one path in the expected directory. It never launches either copy.
+
 ## Compact replies
 
 Run `python -B evals/compact_replies.py target/release/sash.exe` to

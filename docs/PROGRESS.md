@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-14 · Resolve one program before running it
+
+- Three fresh sessions on a similar 48-file INI exercise each made
+  one saved search and one recheck. All three returned the expected
+  eight edits with the original staged entries. One needed to correct
+  a separate Git invocation before the search.
+- On this Windows machine PowerShell found two Git applications.
+  Expanding `.Source` on both can pass an array to the call operator.
+  The [guide](agents.md) selects one path for review. The
+  [shell fixture](../evals/shell_choice.py) supplies two candidates
+  without changing the caller's PATH.
+
 ## 2026-12-14 · Verify the edit and the staged entries together
 
 - Three fresh sessions on the same 48-file exercise each chose the

@@ -42,6 +42,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
             if mode == "cli" {
                 for term in [
                     "Get-Command",
+                    "Application)[0].Source",
                     "Legacy",
                     "cli_exit",
                     "--path src -g '*.env'",

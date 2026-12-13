@@ -48,6 +48,11 @@ def commands(legacy, rg):
         lines.append("$PSNativeCommandArgumentPassing = 'Legacy'")
     lines.extend([
         "Write-Output ($PSVersionTable.PSVersion.ToString() + '/' + $PSNativeCommandArgumentPassing)",
+        "$all = @(Get-Command sash-choice-test.exe -CommandType Application -All)",
+        "$chosen = @(Get-Command sash-choice-test.exe -CommandType Application)[0].Source",
+        "if ($all.Count -ne 2 -or $chosen -isnot [string] -or "
+        "$chosen -ne $env:SASH_CHOICE_FIRST) { throw 'unexpected command resolution' }",
+        "Write-Output ('selected/' + $all.Count)",
         "$legacy = $PSVersionTable.PSVersion.Major -lt 7 -or "
         "$PSNativeCommandArgumentPassing -notin @('Standard','Windows')",
     ])
@@ -113,6 +118,7 @@ def measure(shell, legacy, folder, env):
     require(marks == bytes(range(len(tests))), "missing, repeated or reordered Python invocations")
     lines = [v for v in result.stdout.decode("ascii").splitlines() if v]
     version, mode = lines.pop(0).split("/")
+    require(lines.pop(0) == "selected/2", "expected one path from two installations")
     require(not legacy or mode == "Legacy", "Legacy mode not active")
     old = int(version.split(".")[0]) < 7 or mode not in ("Standard", "Windows")
     pipes, altered = [], []
@@ -159,6 +165,7 @@ def measure(shell, legacy, folder, env):
         controls_changed_with_exit_zero=altered, unquoted_compiler_argv=unquoted,
         selected_probe_calls=len(CASES), control_probe_calls=len(marks) - len(CASES),
         each_probe_once=True, sash_glob="passed", gap_exit=gap["cli_exit"], rg_control=raw_glob,
+        duplicate_executable="first of two",
     )
 
 
@@ -172,8 +179,16 @@ def main():
         parser.error("Windows PowerShell 5.1 and PowerShell 7 are required")
     with tempfile.TemporaryDirectory(prefix="sash-choice-") as temp:
         base = Path(temp).resolve()
+        # Only the test shells see these two candidates. Inspect their
+        # resolution without launching either copy or editing the parent PATH.
+        roots = [base / name for name in ("first tools", "second tools")]
+        for root in roots:
+            root.mkdir()
+            shutil.copyfile(exe, root / "sash-choice-test.exe")
         env = dict(os.environ, SASH_CHOICE_PY=sys.executable, SASH_CHOICE_EXE=str(exe),
                    SASH_CHOICE_RG=shutil.which("rg.exe") or "", SASH_STATE_DIR=str(base / "state"))
+        env.update(PATH=os.pathsep.join([*map(str, roots), env["PATH"]]),
+                   SASH_CHOICE_FIRST=str(roots[0] / "sash-choice-test.exe"))
         results = [measure(shell, legacy, base, env)
                    for shell, legacy in [(shells[0], False), (shells[1], False), (shells[1], True)]]
     print(json.dumps(dict(fixture="fixed_synthetic_commands", cases=len(CASES), results=results),
