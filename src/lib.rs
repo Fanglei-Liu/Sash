@@ -8,4 +8,5 @@ pub mod scope;
 pub mod search;
 mod store;
 pub mod text;
+pub mod tree;
 pub mod verify;

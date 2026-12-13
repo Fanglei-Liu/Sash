@@ -30,6 +30,10 @@ pub struct Query {
     #[serde(default)]
     #[arg(long)]
     pub regex: bool,
+    /// Search exact Git commit bytes by full local object ID
+    #[serde(default)]
+    #[arg(long)]
+    pub commit: Option<String>,
     /// Git-tracked, tracked plus non-ignored files, or a directory walk
     #[arg(long, value_enum, default_value = "tracked")]
     pub scope: Scope,
@@ -124,47 +128,55 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
     let pattern = text::Pattern::compile(&terms, query.regex)?;
     let mut counts = vec![0; terms.len()];
     let started_ms = timestamp();
-    let mut listing = scope::enumerate(root, query.scope, &query.paths)?;
+    let fixed = query
+        .commit
+        .as_ref()
+        .map(|rev| {
+            if query.scope != Scope::Tracked {
+                return Err("commit_requires_tracked_scope".into());
+            }
+            crate::tree::list(root, rev, &query.paths)
+        })
+        .transpose()?;
+    let mut listing = match &fixed {
+        Some(tree) => scope::Listing {
+            files: vec![],
+            issues: tree.issues.clone(),
+        },
+        None => scope::enumerate(root, query.scope, &query.paths)?,
+    };
     let mut files = BTreeMap::new();
     let mut hits = Vec::new();
     let mut total = 0;
     let mut remaining = MAX_DETAIL;
     let mut scanned = 0;
-    if listing.files.is_empty() && listing.issues.is_empty() {
+    if fixed.is_none() && listing.files.is_empty() && listing.issues.is_empty() {
         listing.issues.push(Issue {
             path: ".".into(),
             reason: "empty_scope".into(),
         });
     }
-    for (i, path) in listing.files.into_iter().enumerate() {
-        if i >= MAX_FILES || scanned >= MAX_SCAN {
-            listing.issues.push(Issue {
-                path: ".".into(),
-                reason: "scan_budget".into(),
-            });
-            break;
-        }
+    let mut consume = |path: &str, raw: Result<&[u8], String>| {
         let codec = rules
             .iter()
             .rev()
-            .find(|(glob, _)| glob.is_match(&path))
+            .find(|(glob, _)| glob.is_match(path))
             .map_or("auto", |(_, name)| name.as_str());
-        let result = scope::read_file(root, &path, MAX_FILE).and_then(|raw| {
-            scanned += raw.len();
+        let result = raw.and_then(|raw| {
             let capacity = if remaining == 0 {
                 0
             } else {
                 MAX_HITS - hits.len()
             };
-            let result = pattern.scan(&raw, codec, query.context, capacity)?;
+            let result = pattern.scan(raw, codec, query.context, capacity)?;
             for (total, n) in counts.iter_mut().zip(&result.counts) {
                 *total += n;
             }
-            let sha256 = hash(&raw);
+            let sha256 = hash(raw);
             total += result.total;
             for hit in result.hits {
                 let entry = Entry {
-                    path: path.clone(),
+                    path: path.into(),
                     encoding: result.encoding.clone(),
                     sha256: sha256.clone(),
                     hit,
@@ -185,9 +197,36 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
         });
         match result {
             Ok(file) => {
-                files.insert(path, file);
+                files.insert(path.to_owned(), file);
             }
-            Err(reason) => listing.issues.push(Issue { path, reason }),
+            Err(reason) => listing.issues.push(Issue {
+                path: path.to_owned(),
+                reason,
+            }),
+        }
+    };
+    if let Some(tree) = fixed {
+        crate::tree::visit(root, &tree, consume)?;
+    } else {
+        let mut stopped = false;
+        for (i, path) in listing.files.into_iter().enumerate() {
+            if i >= MAX_FILES || scanned >= MAX_SCAN {
+                stopped = true;
+                break;
+            }
+            match scope::read_file(root, &path, MAX_FILE) {
+                Ok(raw) => {
+                    scanned += raw.len();
+                    consume(&path, Ok(&raw));
+                }
+                Err(reason) => consume(&path, Err(reason)),
+            }
+        }
+        if stopped {
+            listing.issues.push(Issue {
+                path: ".".into(),
+                reason: "scan_budget".into(),
+            });
         }
     }
     Ok(Snapshot {
@@ -209,6 +248,7 @@ mod tests {
     fn query() -> Query {
         Query {
             query: "Y".into(),
+            commit: None,
             also: vec![],
             regex: false,
             scope: Scope::Directory,

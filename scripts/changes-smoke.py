@@ -32,6 +32,7 @@ def main(exe, root):
         "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Synthetic base")
     if inventory()["clean"] is not True:
         raise ValueError("clean tree expected")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, env=env).decode().strip()
     git("mv", "old.txt", "新 name.txt")
     path.write_bytes(b"changed in index\n")
     git("add", "--", "both")
@@ -45,6 +46,25 @@ def main(exe, root):
             or rows["untracked"]["kind"] != "untracked"):
         raise ValueError(report)
     print("PASS changes, rename, mixed stage, ignored and untracked names, unchanged index")
+    # Put the result store outside the bound checkout.
+    with tempfile.TemporaryDirectory(prefix="sash-state-") as state:
+        env["SASH_STATE_DIR"] = str(Path(state).resolve())
+
+        def check(*args):
+            raw = subprocess.check_output([exe, *args, "--json"], cwd=root, env=env, timeout=35)
+            return json.loads(raw)
+
+        first = check("find", "moved", "--commit", commit)
+        if first["total"] != 1 or first["hits"][0]["path"] != "old.txt":
+            raise ValueError("fixed query followed a rename on disk")
+        if check("show", first["id"])["stale_paths"] != ["old.txt"]:
+            raise ValueError("historical path was not marked stale in this worktree")
+        again = check("verify", first["id"], "--expect", "present")
+        if again["confirmed"] != 1 or again["query"]["commit"] != commit:
+            raise ValueError("the original commit was not preserved")
+        if check("find", "moved", "--no-store")["hits"][0]["path"] != "新 name.txt":
+            raise ValueError("current search ignored the worktree")
+        print("PASS fixed tree and working tree diverge after a staged rename")
 
 
 if __name__ == "__main__":

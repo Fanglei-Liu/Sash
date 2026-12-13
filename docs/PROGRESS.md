@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-13 · Fixed Git observations
+
+- A staged rename now has a paired test. The current checkout returns the
+  new path and a pinned commit returns the old path, even on recheck.
+- A commit search requires a full local object ID and remains CLI-only.
+  Limits and unavailable objects surface as errors or coverage gaps.
+
 ## 2026-12-13 · Choose a scope from Git changes
 
 - Added a bounded, read-only Git change inventory to the CLI. A disposable
