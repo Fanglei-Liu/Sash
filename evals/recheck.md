@@ -185,3 +185,28 @@ include hashes of both executables and of the normalized evidence.
 The comparison includes all changes between the two releases. Use the
 local build comparison above to isolate the path change. Each clock
 covers the find and verification commands and excludes the edit.
+
+### Checking the file name on the read handle
+
+On 2026-12-14 we compared a local Windows GNU release build of 0.9.0
+with two development builds. Both kept the root, ancestor and leaf
+checks. For eligible Git paths the reader now checks the normalized
+name on the same open file it will read. The second content check and
+the final Git inventory still run independently. The second build
+includes a regression test that reuses a path after opening it and a
+small cleanup of the enumeration callback.
+
+The working-scope procedure above ran two warmups and 20 measured
+pairs per size and seed. Both builds produced the same normalized
+evidence as the 0.9.0 release check.
+
+| Seed | Files | Before median ms | After median ms | Before p95 ms | After p95 ms | Total time saved | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [417](results/windows-0.9.0-dev-handle-417.json) | 48 | 150.7 | 146.7 | 157.0 | 175.0 | −1.6% | 14/20 |
+| 417 | 768 | 513.7 | 460.3 | 591.6 | 543.7 | 10.1% | 19/20 |
+| [651](results/windows-0.9.0-dev-handle-651.json) | 48 | 151.0 | 147.3 | 161.3 | 159.1 | 2.4% | 17/20 |
+| 651 | 768 | 533.5 | 461.9 | 595.7 | 553.8 | 11.3% | 20/20 |
+
+The 48-file results were mixed. In the first run the tail got slower
+and total time increased despite a lower median. At 768 files both runs
+saved time. These measurements cover the local CLI on a warm filesystem.

@@ -150,16 +150,23 @@ pub fn read_file(root: &Path, path: &str, max: u64) -> Result<Vec<u8>, String> {
     read_checked(path, max)
 }
 
-fn read_checked(path: PathBuf, max: u64) -> Result<Vec<u8>, String> {
+fn open_leaf(path: &Path) -> Result<fs::File, String> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
-        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
         options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
-    let mut file = options.open(path).map_err(io_reason)?;
+    options.open(path).map_err(io_reason)
+}
+
+fn read_checked(path: PathBuf, max: u64) -> Result<Vec<u8>, String> {
+    read_handle(open_leaf(&path)?, max)
+}
+
+fn read_handle(mut file: fs::File, max: u64) -> Result<Vec<u8>, String> {
     let before = file.metadata().map_err(io_reason)?;
     check_link(&before)?;
     if !before.is_file() {
@@ -184,6 +191,43 @@ fn read_checked(path: PathBuf, max: u64) -> Result<Vec<u8>, String> {
         return Err("changed_during_read".into());
     }
     Ok(data)
+}
+
+// A Git path passed index_path and regular_file, including every reparse
+// check. Confirm its normalized spelling on the open file before reading.
+// Keep the path-based fallback for non-drive roots and unavailable handles.
+#[cfg(windows)]
+fn named_file(root: &Path, path: &Path) -> Result<Option<fs::File>, String> {
+    use std::os::windows::{ffi::OsStrExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
+
+    if !matches!(root.components().next(), Some(Component::Prefix(p))
+        if matches!(p.kind(), std::path::Prefix::VerbatimDisk(_)))
+    {
+        return Ok(None);
+    }
+    let Ok(file) = open_leaf(path) else {
+        return Ok(None);
+    };
+    let expected = path.as_os_str().encode_wide();
+    let mut buffer = vec![0u16; expected.clone().count() + 1];
+    // SAFETY: file stays open and the buffer has space for the requested
+    // number of UTF-16 code units, including the terminating zero.
+    let len = unsafe {
+        GetFinalPathNameByHandleW(
+            file.as_raw_handle(),
+            buffer.as_mut_ptr(),
+            buffer.len() as u32,
+            0,
+        )
+    } as usize;
+    if len == 0 {
+        return Ok(None);
+    }
+    if len >= buffer.len() || !expected.eq(buffer[..len].iter().copied()) {
+        return Err("ambiguous_git_path".into());
+    }
+    Ok(Some(file))
 }
 
 fn under(path: &str, prefix: &str) -> bool {
@@ -484,12 +528,6 @@ fn git_files(
     drop(output);
     #[cfg(windows)]
     let base = root.canonicalize().map_err(io_reason);
-    let check = |path: &str| -> Result<PathBuf, String> {
-        let file = regular_file(root, path)?;
-        #[cfg(windows)]
-        verify_spelling(base.as_deref().map_err(Clone::clone)?, &file, path)?;
-        Ok(file)
-    };
     // Consume a pending first scan only after parsing the entire Git output.
     // Over the file cap we need the complete list of valid paths first.
     let mut visited = 0;
@@ -500,7 +538,20 @@ fn git_files(
         visited = crate::ordered::visit(
             &candidates,
             allowance,
-            |path| check(path).map(|file| read_checked(file, read.max_file)),
+            |path| -> Result<_, String> {
+                let file = regular_file(root, path)?;
+                #[cfg(windows)]
+                {
+                    let base = base.as_deref().map_err(Clone::clone)?;
+                    if base == root {
+                        if let Some(handle) = named_file(root, &file)? {
+                            return Ok(read_handle(handle, read.max_file));
+                        }
+                    }
+                    verify_spelling(base, &file, path)?;
+                }
+                Ok(read_checked(file, read.max_file))
+            },
             |path, checked| {
                 // A failed open is a read issue, distinct from a rejected path.
                 match checked {
@@ -519,7 +570,14 @@ fn git_files(
     crate::ordered::visit(
         &candidates[visited..],
         usize::MAX,
-        |path| check(path).map(|_| ()),
+        |path| {
+            let file = regular_file(root, path);
+            #[cfg(windows)]
+            let file = file.and_then(|file| {
+                verify_spelling(base.as_deref().map_err(Clone::clone)?, &file, path)
+            });
+            file.map(|_| ())
+        },
         |path, checked| {
             match checked {
                 Ok(()) => listing.files.push(path.clone()),
@@ -805,6 +863,27 @@ mod tests {
                 working_entry(record.as_bytes()).unwrap_err(),
                 "invalid_git_working_record"
             );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_read_uses_the_checked_handle_even_after_a_name_is_reused() {
+        let temp = tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let folder = root.join("名字 [1] 🦀");
+        fs::create_dir(&folder).unwrap();
+        let path = folder.join("Example.txt");
+        fs::write(&path, b"first").unwrap();
+        let file = named_file(&root, &path).unwrap().unwrap();
+        fs::rename(&path, folder.join("moved.txt")).unwrap();
+        fs::write(&path, b"second").unwrap();
+        assert_eq!(read_handle(file, 5).unwrap(), b"first");
+        let fresh = named_file(&root, &path).unwrap().unwrap();
+        assert_eq!(read_handle(fresh, 5).unwrap_err(), "too_large");
+        let alias = folder.join("example.txt");
+        if alias.is_file() {
+            assert_eq!(named_file(&root, &alias).unwrap_err(), "ambiguous_git_path");
         }
     }
 

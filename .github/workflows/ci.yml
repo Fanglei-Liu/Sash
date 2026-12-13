@@ -71,6 +71,9 @@ jobs:
       - name: Check junctions, filename spelling and available symlink support
         if: runner.os == 'Windows'
         run: python -I -B evals/trials/link_checks.py target/debug/sash.exe
+      - name: Check symbolic links in directory and Git scopes
+        if: runner.os != 'Windows'
+        run: python3 -I -B evals/trials/link_checks.py target/debug/sash
       - name: Exercise the executable regression collector
         if: runner.os == 'Windows'
         run: python -B evals/trials/check_candidate.py target/debug/sash.exe

@@ -28,6 +28,17 @@ def check(exe: Path) -> dict:
         outside.mkdir()
         target = outside / "example"
         target.write_bytes(b"TOKEN OUTSIDE_CANARY")
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+        env.update(SASH_STATE_DIR=str(temp / "state"), GIT_CONFIG_NOSYSTEM="1",
+                   GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+        (work / "file").write_bytes(b"placeholder")
+        (work / "dir").mkdir()
+        (work / "dir" / "example").write_bytes(b"placeholder")
+        for args in (["init", "-q", "--template="], ["add", "--", "file", "dir"]):
+            subprocess.run(["git", *args], cwd=work, env=env, stdin=subprocess.DEVNULL,
+                           check=True, timeout=20, capture_output=True)
+        (work / "file").rename(temp / "original-file")
+        (work / "dir").rename(temp / "original-dir")
         try:
             (work / "file").symlink_to(target)
             (work / "dir").symlink_to(outside, target_is_directory=True)
@@ -35,16 +46,18 @@ def check(exe: Path) -> dict:
             if os.name == "nt" and exc.winerror == 1314:
                 return notes
             raise
-        p = subprocess.run([exe, "find", "TOKEN", "--scope", "directory", "--json"],
-                           cwd=work, stdin=subprocess.DEVNULL, capture_output=True, timeout=20,
-                           env=dict(os.environ, SASH_STATE_DIR=str(temp / "state")))
-        data = json.loads(p.stdout)
-        if (p.returncode != 2 or data["cli_exit"] != 2 or data["total"] or data["files_read"]
-                or data["complete"] or b"OUTSIDE_CANARY" in p.stdout + p.stderr
-                or {(i["path"], i["reason"]) for i in data["issues"]} !=
-                {("file", "link_or_reparse_point"), ("dir", "link_or_reparse_point")}):
-            raise ValueError("unexpected symbolic link result")
-        notes["symlink"] = "Both file and directory symlinks were reported with zero files read."
+        for scope in ("directory", "tracked", "working"):
+            p = subprocess.run([exe, "find", "TOKEN", "--scope", scope, "--json"],
+                               cwd=work, stdin=subprocess.DEVNULL, capture_output=True,
+                               timeout=20, env=env)
+            data = json.loads(p.stdout)
+            flagged = {i["path"] for i in data["issues"] if i["reason"] == "link_or_reparse_point"}
+            ancestor = "dir" if scope == "directory" else "dir/example"
+            if (p.returncode != 2 or data["cli_exit"] != 2 or data["total"] or data["files_read"]
+                    or data["complete"] or b"OUTSIDE_CANARY" in p.stdout + p.stderr
+                    or not {"file", ancestor} <= flagged):
+                raise ValueError(f"unexpected symbolic link result in {scope}")
+        notes["symlink"] = "Three scopes flagged both file and directory symlinks with zero files read."
     return notes
 
 
