@@ -169,3 +169,19 @@ A [separate build with seed 651](results/windows-0.8.0-dev-paths-repeat.json)
 won 17/20 and 20/20, saving 6.5% and 16.9% respectively. These
 development timings measure the same presence and absence assertions.
 They do not measure the gap to a specialized static helper.
+
+### Repeating the path check with release binaries
+
+On 2026-12-14 we repeated the same working-scope comparison with the
+downloaded Windows x64 MSVC builds. Each size had two warmups and
+20 measured pairs, with seed 417. The [raw data](results/windows-0.9.0-working.json)
+include hashes of both executables and of the normalized evidence.
+
+| Files | 0.8.0 median ms | 0.9.0 median ms | 0.8.0 p95 ms | 0.9.0 p95 ms | Total time saved | Faster 0.9.0 pairs |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 | 159.7 | 153.4 | 170.1 | 164.2 | 4.2% | 19/20 |
+| 768 | 637.5 | 526.6 | 738.4 | 578.6 | 18.7% | 20/20 |
+
+The comparison includes all changes between the two releases. Use the
+local build comparison above to isolate the path change. Each clock
+covers the find and verification commands and excludes the edit.

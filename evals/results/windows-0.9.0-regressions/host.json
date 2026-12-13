@@ -1,0 +1,7 @@
+{
+  "candidate_sha256": "ffe22cb0787bf5df7e61c3dc109989accdc9763eb86cbec53d8363307c91a373",
+  "missing": [],
+  "observations": {
+    "host_truncation": "A Codex command budget of 230 tokens clipped a 620-token result. CLI 1, native exit 7 and a run ID remained. The hidden marker MIDDLE_431 was recovered from [960,970). The child counter stayed at one."
+  }
+}

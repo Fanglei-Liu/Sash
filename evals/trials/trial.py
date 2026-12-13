@@ -342,6 +342,7 @@ def regression_status(lock, root):
     if any(item.get("status") in ("failed", "undetermined_solvable") for item in checks.values()):
         return "failed"
     if (bundle.get("suite") != REGRESSION_SUITE or not REQUIRED_CHECKS <= checks.keys()
+            or evidence.get("missing", []) != []
             or len(checks) != evidence["cases"]
             or any(item.get("status") != "passed" or not label(item.get("observation"))
                    for item in checks.values())):
