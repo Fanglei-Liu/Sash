@@ -13,10 +13,21 @@ or the [read-only MCP setup](docs/mcp.md).
 ## Try it
 
 Download the Windows x64 preview and verify it using the
-[installation guide](docs/install.md). Run from your Git root.
+[installation guide](docs/install.md). If you are unsure how the
+agent's PowerShell passes arguments, copy this fixed example exactly.
+Run it once from that same command tool. Use Sash 0.9.0 or later.
 
 ```powershell
-sash doctor
+sash doctor --json --handoff -- a '' b '{"x":"a b"}' c '中文' d 'path with space\'
+```
+
+Check [`handoff`](docs/cli.md#check-the-current-shell-invocation)
+for dropped or altered values. If any check fails, review the
+[JSON argument example](docs/run.md#choose-the-argument-source).
+
+To check an edit, run from the Git root.
+
+```powershell
 $result = sash find OLD_FLAG --encoding 'legacy.ini=gbk' --context 1 --json | ConvertFrom-Json
 $result.hits
 $result.issues

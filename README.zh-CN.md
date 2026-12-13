@@ -10,10 +10,19 @@ Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数�
 
 ## 快速试用
 
-下载 Windows x64 预览版，按[安装说明](docs/install.md)核验文件，在 Git 仓库根目录运行以下命令。
+下载 Windows x64 预览版，按[安装说明](docs/install.md)核验文件。自 0.9.0 起，
+不确定 Agent 的 PowerShell 如何传参时，可在它实际使用的命令工具中原样运行一次。
 
 ```powershell
-sash doctor
+sash doctor --json --handoff -- a '' b '{"x":"a b"}' c '中文' d 'path with space\'
+```
+
+查看 [`handoff`](docs/cli.md#check-the-current-shell-invocation)，了解哪些参数被丢弃或改写。
+发现异常时先核对示例，再参考 [JSON 数组传参](docs/run.md#choose-the-argument-source)。
+
+核对代码修改时，在 Git 仓库根目录运行以下命令。
+
+```powershell
 $result = sash find OLD_FLAG --encoding 'legacy.ini=gbk' --context 1 --json | ConvertFrom-Json
 $result.hits
 $result.issues

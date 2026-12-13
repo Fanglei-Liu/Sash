@@ -184,6 +184,8 @@ try {
     $archive = Join-Path $scratch $zipName
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive)
     Test-SashArchive $archive $scratch $version
+    & python -B (Join-Path $PSScriptRoot 'doctor-handoff.py') (Join-Path $scratch 'unpacked/sash.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged shell handoff check failed.' }
     if ($CheckLinks) {
         & python -I -B (Join-Path $root 'evals/trials/link_checks.py') (Join-Path $scratch 'unpacked/sash.exe')
         if ($LASTEXITCODE -ne 0) { throw 'Packaged filesystem link checks failed.' }

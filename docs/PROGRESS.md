@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-14 · 0.9.0 Windows candidate
+
+- Put the one-time PowerShell handoff check in both quick starts.
+  Test the extracted executable under Windows PowerShell and both
+  current and legacy argument modes of PowerShell 7.
+- Collect the path checks on the hosted build and compare the
+  executable digest to the downloaded archive before using the results.
+  Keep all remaining gaps visible.
+
 ## 2026-12-14 · Tie regression observations to a specific binary
 
 - The [collector](../evals/trials/README.md#check-a-candidate-executable)
