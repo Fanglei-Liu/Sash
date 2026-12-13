@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-13 · Working-tree verification
+
+- [Search primitives](https://github.com/Fanglei-Liu/Sash/pull/3) passed on all three platforms.
+  The Linux job exercises file names with invalid UTF-8 bytes. The macOS runner
+  rejected creation of that fixture before the search could run.
+- The Windows CLI passed all 20 [development cases](../evals/README.md).
+  Rechecking preserves a counterexample even alongside a coverage gap.
+- Next, build a Windows candidate and verify a clean extraction.
+
 ## 2026-12-13 · Probe and offline baselines
 
 - The native probe passed Windows, macOS and Linux CI in [PR 1](https://github.com/Fanglei-Liu/Sash/pull/1).

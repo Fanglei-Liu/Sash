@@ -204,7 +204,7 @@ def judge(case, result, action, page=1):
 
 def evaluate(case, tools, sash):
     with tempfile.TemporaryDirectory(prefix="sash-eval-") as folder:
-        fixture = Fixture(Path(folder), case)
+        fixture = Fixture(Path(folder).resolve(), case)
         record = {tool: [baseline(fixture, tool, case.hits)] for tool in tools}
         if sash:
             args = ["find", case.query, "--json", "--limit", str(case.limit), "--context", "1"]
