@@ -59,10 +59,11 @@ def evidence(repo, contents, index):
 
 
 class Fixture:
-    def __init__(self, folder, git, files):
+    def __init__(self, folder, git, files, scope):
         folder.mkdir()
         self.folder = folder
         self.files = files
+        self.scope = scope
         self.env = isolated_env(folder)
         self.repo = folder / "worktree"
         self.repo.mkdir()
@@ -72,7 +73,24 @@ class Fixture:
         require(len(self.original) == CHANGED == 8, "expected exactly eight edits")
         self.hits = [evidence(self.repo, contents, i)
                      for i, contents in enumerate((self.original, self.edited))]
-        invoke(self.repo, self.env, [git, "add", "--force", "--", "."])
+        # Leave the final four edits out of the index in working scope.
+        # Literal pathspecs protect the bracketed names in the corpus.
+        new = list(self.hits[0])[CHANGED // 2:] if scope == "working" else []
+        exclusions = [f":(exclude,literal){name}" for name in new]
+        invoke(self.repo, self.env, [git, "add", "--force", "--", ".", *exclusions])
+        if scope == "working":
+            # Use a repository-local rule outside the measured file set.
+            exclude = self.repo / ".git" / "info" / "exclude"
+            exclude.parent.mkdir(exist_ok=True)
+            exclude.write_bytes(b"/ignored.txt\n")
+            (self.repo / "ignored.txt").write_bytes(b"OLD_FLAG\nNEW_FLAG\n")
+            _, raw = invoke(self.repo, self.env,
+                            [git, "ls-files", "-z", "--others", "--exclude-standard"])
+            require(raw.decode().split("\0") == sorted(new) + [""], "wrong untracked fixture")
+        _, raw = invoke(self.repo, self.env, [git, "ls-files", "-z", "--cached"])
+        tracked = raw.decode().split("\0")[:-1]
+        require(len(tracked) == files - len(new) and set(self.hits[0]) - set(new) <= set(tracked),
+                "wrong tracked fixture")
 
     def check(self, data, index):
         expected = dict(
@@ -85,11 +103,11 @@ class Fixture:
         for key, value in expected.items():
             require(canonical(data[key]) == canonical(value), f"wrong {key}")
         query = data["query"]
-        require(query["scope"] == "tracked" and query["query"] == TERMS[0]
+        require(query["scope"] == self.scope and query["query"] == TERMS[0]
                 and query["also"] == [TERMS[1]] and query["regex"] is False, "wrong query")
-        hits = {hit["path"]: hit for hit in data["hits"]}
-        require(len(data["hits"]) == CHANGED and canonical(hits) == canonical(self.hits[index]),
-                "wrong hit coordinates, text or content hash")
+        hits = self.hits[index]
+        require(canonical(data["hits"]) == canonical([hits[name] for name in sorted(hits)]),
+                "wrong hit order, coordinates, text or content hash")
         if index:
             checks = []
             for i, expect in enumerate(("absent", "present")):
@@ -106,7 +124,7 @@ class Fixture:
         for path, contents in self.original.items():
             path.write_bytes(contents)
         find_ns, raw = invoke(self.repo, env, [
-            exe, "find", TERMS[0], "--also", TERMS[1], "--scope", "tracked", "--json",
+            exe, "find", TERMS[0], "--also", TERMS[1], "--scope", self.scope, "--json",
         ])
         found = json.loads(raw)
         key = found["id"]
@@ -155,7 +173,7 @@ def summarize(rows):
 def run(args, git, folder):
     builds = {arm: getattr(args, arm).resolve(strict=True) for arm in ARMS}
     hashes = {arm: file_hash(path) for arm, path in builds.items()}
-    fixtures = {n: Fixture(folder / str(n), git, n) for n in args.sizes}
+    fixtures = {n: Fixture(folder / str(n), git, n, args.scope) for n in args.sizes}
     rng = random.Random(args.seed)
     runs, digests = [], {}
     for phase, count in (("warmup", args.warmups), ("sample", args.pairs)):
@@ -172,7 +190,8 @@ def run(args, git, folder):
             runs.append(row)
     require(all(file_hash(path) == hashes[arm] for arm, path in builds.items()), "build changed")
     return dict(
-        schema=1, experiment="synthetic_tracked_literal_rename", seed=args.seed,
+        schema=1, experiment=f"synthetic_{args.scope}_literal_rename", seed=args.seed,
+        scope=args.scope, untracked_edits=CHANGED // 2 if args.scope == "working" else 0,
         os=platform.system(), os_release=platform.release(), machine=platform.machine(),
         python=platform.python_version(), build_sha256=hashes,
         script_sha256=file_hash(Path(__file__)),
@@ -194,6 +213,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument("--scope", choices=("tracked", "working"), default="tracked")
     parser.add_argument("--pairs", type=int, default=10)
     parser.add_argument("--warmups", type=int, default=2)
     parser.add_argument("--sizes", type=int, nargs="+", default=[48, 768])

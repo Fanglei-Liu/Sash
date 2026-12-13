@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-14 · Use one Git listing per working scan
+
+- Git's record tags disambiguate new filenames that resemble index rows.
+  Check out-of-order names, missing files, skip-worktree and conflict
+  stages in the [Git fixture](../scripts/changes-smoke.py).
+- In [40 paired CLI runs](../evals/recheck.md#working-results), the
+  combined listing reduced median time for search and strict verification
+  by about 95 ms at 48 files and 116 ms at 768 files. The query, matches,
+  hashes and coverage remained identical. The default tracked scope and
+  the directory scan use their existing paths.
+
 ## 2026-12-14 · Count the commands behind each answer
 
 - A first submission can be correct after several failed invocations.

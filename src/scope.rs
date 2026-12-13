@@ -328,6 +328,18 @@ fn index_entry(record: &[u8]) -> Result<(&[u8], Option<&'static str>), String> {
     Ok((&record[tab + 1..], reason))
 }
 
+// With -t, Git labels each record before any user-controlled bytes. An
+// untracked path can itself look exactly like a stage record (including a tab).
+fn working_entry(record: &[u8]) -> Result<(&[u8], Option<&'static str>), String> {
+    match record {
+        [b'?', b' ', path @ ..] if !path.is_empty() => Ok((path, None)),
+        [b'H' | b'S' | b'M', b' ', entry @ ..] => {
+            index_entry(entry).map_err(|_| "invalid_git_working_record".into())
+        }
+        _ => Err("invalid_git_working_record".into()),
+    }
+}
+
 pub(crate) fn index_path(raw: &str) -> Result<String, String> {
     let name = relative(raw)?;
     if name.is_empty() || name != raw {
@@ -356,7 +368,7 @@ fn git_files(
     filters: &[String],
     globs: &Globs,
     listing: &mut Listing,
-    tracked: bool,
+    working: bool,
 ) -> Result<(), String> {
     let mut command = git_command(root)?;
     if listing.boundary == Some(Boundary::GitRoot) {
@@ -380,12 +392,9 @@ fn git_files(
             }
         }
     }
-    command.args(["ls-files", "-z"]);
-    if tracked {
-        command.arg("--stage");
-    } else {
-        // Untracked names can themselves look exactly like a stage record.
-        command.args(["--others", "--exclude-standard"]);
+    command.args(["ls-files", "-z", "--stage"]);
+    if working {
+        command.args(["-t", "--cached", "--others", "--exclude-standard"]);
     }
     let output = command
         .output()
@@ -398,10 +407,10 @@ fn git_files(
     }
     let mut candidates = Vec::new();
     for record in output.stdout.split(|&b| b == 0).filter(|r| !r.is_empty()) {
-        let (raw, problem) = if tracked {
-            index_entry(record)?
+        let (raw, problem) = if working {
+            working_entry(record)?
         } else {
-            (record, None)
+            index_entry(record)?
         };
         let Ok(raw) = std::str::from_utf8(raw) else {
             if filters.iter().any(|f| {
@@ -504,11 +513,18 @@ pub(crate) fn enumerate_filtered(
                     Err(e) if e.kind() == io::ErrorKind::NotFound => Boundary::GitSubdirectory,
                     Err(e) => return Err(io_reason(e)),
                 });
-                git_files(root, &filters, globs, &mut listing, true)?;
-                if scope == Scope::Working {
-                    if let Err(reason) = git_files(root, &filters, globs, &mut listing, false) {
-                        listing.issue(".", &reason);
+                let working = scope == Scope::Working;
+                if let Err(reason) = git_files(root, &filters, globs, &mut listing, working) {
+                    // If the combined listing failed, try to retain tracked
+                    // evidence. Never certify this as a complete working scan.
+                    if !working
+                        || !(reason.starts_with("git_ls_files_failed:")
+                            || reason == "invalid_git_working_record")
+                    {
+                        return Err(reason);
                     }
+                    listing.issue(".", &reason);
+                    git_files(root, &filters, globs, &mut listing, false)?;
                 }
             }
         }
@@ -647,6 +663,39 @@ mod tests {
             assert_eq!(index_entry(record.as_bytes()).unwrap().1, Some(reason));
         }
         assert!(index_entry(b"broken").is_err());
+    }
+
+    #[test]
+    fn working_records_use_git_tags_even_for_stage_shaped_names() {
+        for path in [
+            "100644 abc 0\tfake",
+            "H 120000 abc 0\tx",
+            "? space\nline",
+            " 中文",
+        ] {
+            let record = format!("? {path}");
+            assert_eq!(
+                working_entry(record.as_bytes()).unwrap(),
+                (path.as_bytes(), None)
+            );
+        }
+        for tag in ["H", "S"] {
+            let record = format!("{tag} 100755 abc 0\t? one\ttwo");
+            assert_eq!(
+                working_entry(record.as_bytes()).unwrap(),
+                (&b"? one\ttwo"[..], None)
+            );
+        }
+        assert_eq!(
+            working_entry(b"M 100644 abc 2\tconflict").unwrap().1,
+            Some("unmerged_index")
+        );
+        for record in ["? ", "R unknown", "H missing_stage", "unlabeled"] {
+            assert_eq!(
+                working_entry(record.as_bytes()).unwrap_err(),
+                "invalid_git_working_record"
+            );
+        }
     }
 
     #[cfg(windows)]

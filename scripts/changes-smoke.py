@@ -94,6 +94,32 @@ def main(exe, root):
             raise ValueError("wrong working-tree membership, coverage or order")
         print("PASS tracked and working inventories, missing paths and ordered evidence")
 
+        # Only Git's tag separates a stage entry from a new filename.
+        # Keep skip-worktree entries, conflict stages and ignored decoys.
+        (root / "skipped").write_bytes(b"tag-test")
+        git("add", "--", "skipped")
+        git("update-index", "--skip-worktree", "skipped")
+        oid = subprocess.check_output(["git", "hash-object", "skipped"], cwd=root,
+                                      env=env, timeout=15).strip()
+        stages = b"".join(b"100644 " + oid + b" " + stage + b"\tconflict\n"
+                          for stage in (b"1", b"2", b"3"))
+        subprocess.run(["git", "update-index", "--index-info"], input=stages, cwd=root,
+                       env=env, check=True, capture_output=True, timeout=15)
+        decoy = "H 100644 abc 0 fake" if os.name == "nt" else "100644 abc 0\tfake"
+        (root / decoy).write_bytes(b"tag-test")
+        (root / "ignored").write_bytes(b"tag-test")
+        before = (root / ".git/index").read_bytes()
+        probe = subprocess.run([exe, "find", "tag-test", "--scope", "working", "--no-store",
+                                "--json"], cwd=root, env=env, capture_output=True, timeout=35)
+        data = json.loads(probe.stdout)
+        if (probe.returncode != 2 or data["complete"] or data["total"] != 2
+                or [hit["path"] for hit in data["hits"]] != sorted([decoy, "skipped"])
+                or [i for i in data["issues"] if i["path"] == "conflict"] != [
+                    {"path": "conflict", "reason": "unmerged_index"}]
+                or before != (root / ".git/index").read_bytes()):
+            raise ValueError("incorrect identity or status in the tagged Git listing")
+        print("PASS stage-shaped filenames, skip-worktree and unmerged stages")
+
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="sash-status-") as tmp:

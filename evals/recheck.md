@@ -44,9 +44,9 @@ MCP client or a complete model session.
 
 The [cross-version check](strict_recheck.py) runs a fresh two-term
 `find` and a single `verify --expect-all absent,present --no-store`
-per build. Both commands use the tracked scope. Each run restores eight
-old names, saves a baseline in a new state directory and replaces the
-eight names before verification. Times include CLI startup, Git, snapshot
+per build. Both commands use the tracked scope by default. Each run restores
+eight old names, saves a baseline in a new state directory and replaces
+the eight names before verification. Times include CLI startup, Git, snapshot
 I/O and pipe reads. They exclude fixture setup, edits and Python checks.
 
 Build both revisions with the same release profile, target and flags,
@@ -54,7 +54,18 @@ keeping the first executable in a separate location.
 
 ```powershell
 python -B evals/strict_recheck.py $baseline $candidate --pairs 20 --warmups 2 --sizes 48 768 --seed 417
+python -B evals/strict_recheck.py $baseline $candidate --scope working --pairs 20 --warmups 2 --sizes 48 768 --seed 417
 ```
+
+Use `--scope working` to leave four of the eight edited files untracked.
+The other four remain in the index. An extra file contains both names
+and is ignored through `.git/info/exclude`. It contributes neither files
+nor bytes to the reported size. The harness checks Git membership before
+timing, then checks the ordered hits, exact content hashes and both
+assertions against the same eight expected changes in either scope.
+Each report records the scope and number of untracked edits.
+
+### Tracked results
 
 The Windows x64 run on 2026-12-13 compared 0.5.0 (`9fa1bca`) with
 0.6.0-dev. Both used Rust 1.100.1, x86_64-pc-windows-gnu and rust-lld.
@@ -82,3 +93,34 @@ counts and deltas. The responses agreed after removing only the top-level
 IDs and timestamps. These two synthetic file sets share a single edit
 pattern. Disk contention, different file sizes and cold caches can change
 the trade-off. The experiment measures Sash CLI versions only.
+
+### Working results
+
+The working scope includes tracked and non-ignored new files. The
+0.7.0 build started Git separately for each set. The new build uses
+`git ls-files -z --stage -t --cached --others --exclude-standard`. A
+successful search followed by verification needs three listings, so this
+saves three Git launches. A failed combined listing can still return
+tracked evidence with an explicit gap.
+
+On 2026-12-14 both local builds used Rust 1.100.1 for
+x86_64-pc-windows-gnu with rust-lld, Git 2.55.0.windows.3 and Python 3.9.7.
+These are development binaries. Use the command above with
+`--scope working --pairs 20 --warmups 2 --sizes 48 768 --seed 417`.
+
+| Files | 0.7.0 median ms | New median ms | 0.7.0 p95 ms | New p95 ms | Total time saved |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 | 255.1 | 159.7 | 267.4 | 170.6 | 36.8% |
+| 768 | 737.5 | 621.3 | 810.7 | 715.2 | 14.6% |
+
+Each row includes both search and verification. The new build was
+faster in 20 of 20 pairs at 48 files and 19 of 20 at 768.
+The [raw results](results/windows-0.7.0-dev-working.json)
+include every pair and the normalized evidence digests. Larger trees
+spend more time reading files, which still get two reads during
+verification. The result applies to this CLI workload on a warm filesystem.
+It cannot establish an agent's time per correct task.
+
+An [earlier run](results/windows-0.7.0-dev-working-initial.json) before
+the fallback for malformed tagged records showed similar total savings
+of 36.6% and 15.1%. Absolute timings varied across the two runs.
