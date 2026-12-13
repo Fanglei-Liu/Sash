@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-14 · 0.9.1 Windows candidate
+
+Used the revised first-call guidance to update both Cargo files and
+the [installation example](install.md). The initial search showed
+both package names and all five version locations. The exact replacement
+and staged entry checks passed. A separate byte comparison and
+`git ls-files --stage -z` agreed. This was a development use of Sash.
+
 ## 2026-12-14 · Check the package name on the first call
 
 - A [development replay](../evals/release-replay.md) of a three-file

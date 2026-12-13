@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.1 · 2026-12-14
+
+- Validate Git path spelling on the open Windows file before its first
+  read. Preserve the per-component link checks, second content read
+  and final inventory. See the [paired comparisons](evals/recheck.md#checking-the-file-name-on-the-read-handle).
+- Show a recovery hint when saving fails. Preserve the original
+  search verdict, native exit and output preview.
+- Add version context and saved ID checks to the bilingual
+  [agent guides](docs/agents.md). The [release edit replay](evals/release-replay.md)
+  records the extra calls and the setup mistakes behind the change.
+
 ## 0.9.0 · 2026-12-14
 
 - Check the actual shell arguments against a [fixed sample](docs/cli.md#check-the-current-shell-invocation)
