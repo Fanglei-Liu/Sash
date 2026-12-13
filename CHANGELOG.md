@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Check the actual shell arguments against a [fixed sample](docs/cli.md#check-the-current-shell-invocation)
+  with `doctor --handoff`. Original doctor calls still check the native child.
+- Validate and open selected Git paths in one worker during the first
+  read. Keep both content reads and the last inventory on a recheck.
+
 ## 0.8.0 · 2026-12-14
 
 - Flag [ambiguous encoding rules](docs/encoding.md) on nested paths.

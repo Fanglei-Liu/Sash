@@ -17,6 +17,9 @@ instructions. Start a new session in the project. To undo the change, remove
 the added lines and start a new session.
 
 For an ordinary command with simple arguments, use the host's native tool.
+If the host's argument handling is uncertain, run the
+[fixed shell sample](cli.md#check-the-current-shell-invocation) once
+from the agent's own command tool before sending fragile values.
 When you need one absolute path, inspect a single application before use.
 Multiple Git installations can make `(Get-Command git.exe -CommandType Application).Source`
 an array. Check that the selected path and version are the intended ones.
@@ -50,6 +53,9 @@ sash guide --agent mcp --lang zh
 以上命令只打印指引。审核后将适用内容合并到项目的 `AGENTS.md`（Codex）或
 `CLAUDE.md`（Claude Code），保留原有规则。打开新会话生效。删除新增段落并重开会话即可撤销。
 指引不会授予权限。执行前核对绝对路径、完整参数和输入，保留宿主审批。
+0.8.0 之后的开发版可从 Agent 实际使用的命令工具运行一次
+[固定样本](cli.md#check-the-current-shell-invocation)，逐项检查空串、JSON 引号、
+中文和带空格的尾斜杠路径。请原样复制，不要填入真实参数或敏感信息。
 PowerShell 传递空参数、嵌套引号和中文时，可使用[实测示例](run.md#choose-the-argument-source)。
 PowerShell 5.1、Legacy 或参数模式未知时，尤其注意空值、内嵌双引号以及含空格且末尾
 带反斜杠的路径。简单命令可以直调，编译开关等字面参数应加引号。查看 Sash JSON 中的

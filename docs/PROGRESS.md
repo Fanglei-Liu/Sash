@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-14 · Measure the shell handoff directly
+
+- The [doctor sample](cli.md#check-the-current-shell-invocation) checks
+  the outer invocation separately from the Sash child probe. The
+  original `sash doctor` output is unchanged.
+- The [test](../scripts/doctor-handoff.py) compares four argument
+  groups with what an independent Python process received. Locally
+  Windows PowerShell 5.1 passed only Unicode. PowerShell 7.7 in
+  Windows mode passed all four, while Legacy mode passed Unicode
+  and the trailing backslash. These are observations of one fixed
+  command per mode. The separate 12-command suite uses other inputs.
+
 ## 2026-12-14 · Read a checked Git path immediately
 
 - At or below the file limit, each worker validates the path and
