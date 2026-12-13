@@ -1,0 +1,12 @@
+/target/
+/.local/
+/plans/
+/research/
+/SASH-RESEARCH.md
+/.sash/
+/dist/
+.env
+.env.*
+*.pdb
+__pycache__/
+*.pyc
