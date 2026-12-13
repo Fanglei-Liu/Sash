@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-14 · Check the package name on the first call
+
+- A [development replay](../evals/release-replay.md) of a three-file
+  version update exposed an ambiguous version line and a rejected state
+  directory. All nine final trees matched their references. Both the
+  native and Sash sessions finished in three tool calls in the last round.
+- The four [agent guides](agents.md) now suggest one line of context for
+  versions and a saved ID before edits. Each is within 1,400 UTF-8 bytes.
+- A failed save adds `storage_hint` alongside `storage_error`. The
+  observation, child exit, preview and existing path restrictions remain
+  intact. A deliberate `--no-store` leaves out the warning.
+
 ## 2026-12-14 · Check the open Windows file before reading
 
 - For a canonical Windows drive path, compare the file handle's

@@ -393,6 +393,41 @@ fn clean(value: &Value) -> String {
     out
 }
 
+fn print_storage_warning(d: &Value, zh: bool) {
+    if let Some(err) = d["storage_error"].as_str() {
+        println!(
+            "! {}  {err}",
+            if zh {
+                "结果未保存"
+            } else {
+                "Result was not saved"
+            }
+        );
+        if zh {
+            if matches!(
+                err,
+                "unsafe_state_dir"
+                    | "state_in_workspace"
+                    | "state_dir_not_private"
+                    | "state_dir_unavailable"
+            ) {
+                println!(
+                    "请将 SASH_STATE_DIR 设为工作区外的私有绝对路径，避免 ..、链接和目录联接。"
+                );
+            }
+            if d["kind"] == "run" {
+                println!("无法取回完整输出，请勿自动重跑命令。");
+            } else if d["verdict"] == "observed" {
+                println!("如需复查，请在编辑前取得已保存的查询 ID。");
+            } else {
+                println!("请保留原基线 ID。");
+            }
+        } else if let Some(hint) = d["storage_hint"].as_str() {
+            println!("{hint}");
+        }
+    }
+}
+
 fn human(d: &Value, zh: bool) {
     if let Some(changes) = d["changes"].as_array() {
         println!(
@@ -529,9 +564,7 @@ fn human(d: &Value, zh: bool) {
                 }
             );
         }
-        if !d["storage_error"].is_null() {
-            println!("! {}", clean(&d["storage_error"]));
-        }
+        print_storage_warning(d, zh);
         return;
     }
     if let Some(items) = d["items"].as_array() {
@@ -678,16 +711,7 @@ fn human(d: &Value, zh: bool) {
             }
         );
     }
-    if let Some(err) = d["storage_error"].as_str() {
-        println!(
-            "! {}  {err}",
-            if zh {
-                "结果未保存"
-            } else {
-                "Result was not saved"
-            }
-        );
-    }
+    print_storage_warning(d, zh);
     if let Some(delta) = d["delta"].as_object() {
         let (removed, remaining, added) = (&delta["removed"], &delta["remaining"], &delta["added"]);
         if zh {

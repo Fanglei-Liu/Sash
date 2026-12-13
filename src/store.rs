@@ -15,6 +15,28 @@ const MAX_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_COUNT: usize = 128;
 const ID_CHARS: usize = 24;
 
+/// Keep storage failures distinct from the search verdict or native exit.
+/// Never include the configured path or any user content in this hint.
+pub(crate) fn unsaved(data: &mut serde_json::Value, reason: String) {
+    let hint = match reason.as_str() {
+        "unsafe_state_dir" | "state_in_workspace" | "state_dir_not_private" | "state_dir_unavailable" => {
+            "Use a private absolute SASH_STATE_DIR outside the workspace without '..', links or junctions."
+        }
+        "state_permission_denied" => "Check write access to the private SASH_STATE_DIR.",
+        "result_too_large" => "This record exceeds the local size limit.",
+        _ => "Check result storage before relying on a saved ID.",
+    };
+    let action = match data["kind"].as_str() {
+        Some("run") => "No output was saved. Do not automatically repeat the command.",
+        _ if data["verdict"] == "observed" => {
+            "Get a saved find ID before editing if you need verification."
+        }
+        _ => "No new ID was saved. Keep the original baseline ID.",
+    };
+    data["storage_error"] = serde_json::json!(reason);
+    data["storage_hint"] = serde_json::json!(format!("{hint} {action}"));
+}
+
 #[derive(Serialize, Deserialize)]
 struct Record<T> {
     schema: u32,

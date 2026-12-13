@@ -116,7 +116,10 @@ avoids the extra process.
   exact bytes to a binary pipe or file. Use a binary-safe receiving program.
 - Saved stdout and stderr can contain secrets. Records share the [local
   plaintext store](cli.md) with search results. Use `--no-store` to avoid
-  saving and check `storage_error` before attempting retrieval.
+  saving and check `storage_error` before attempting retrieval. An absent
+  ID after a save failure means the preview may be all you have. Check
+  `storage_hint` and the child status before deciding what to do. Never
+  automatically repeat a command to recover missing output.
 
 ## Preserve the end of a long log
 

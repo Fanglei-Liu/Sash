@@ -17,6 +17,13 @@ instructions. Start a new session in the project. To undo the change, remove
 the added lines and start a new session.
 
 For an ordinary command with simple arguments, use the host's native tool.
+When a matching line needs a label, ask for that context on the first
+call. For example, `sash find 0.8.0 --also 0.9.0 --path Cargo.lock --context 1 --compact`
+can return the line with the package name beside a version in a Cargo
+lockfile. MCP callers can add `"context":1` to `sash_find`. Check that
+the lines identify the intended package and that you have a saved ID
+before relying on a later recheck. Context may include sensitive text.
+
 If the host's argument handling is uncertain, run the
 [fixed shell sample](cli.md#check-the-current-shell-invocation) once
 from the agent's own command tool before sending fragile values.
@@ -53,6 +60,8 @@ sash guide --agent mcp --lang zh
 以上命令只打印指引。审核后将适用内容合并到项目的 `AGENTS.md`（Codex）或
 `CLAUDE.md`（Claude Code），保留原有规则。打开新会话生效。删除新增段落并重开会话即可撤销。
 指引不会授予权限。执行前核对绝对路径、完整参数和输入，保留宿主审批。
+查版本号时可用 `--context 1` 或 MCP 的 `"context":1`，核对相邻行中的包名。
+相邻行可能包含敏感内容。需要复查时，在编辑前确认已拿到查询 ID。
 从 0.9.0 起，可在 Agent 实际使用的命令工具中运行一次
 [固定样本](cli.md#check-the-current-shell-invocation)，逐项检查空串、JSON 引号、
 中文和带空格的尾斜杠路径。请原样复制，不要填入真实参数或敏感信息。

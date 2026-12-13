@@ -411,7 +411,7 @@ fn observed(root: &Path, s: &Snapshot, no_store: bool, verdict: &str) -> Result<
         verdict,
     )?;
     if let Err(reason) = saved {
-        data["storage_error"] = json!(reason);
+        store::unsaved(&mut data, reason);
     }
     Ok(data)
 }
