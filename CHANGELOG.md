@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Send a reviewed JSON argument array to `run --args-stdin` without an
+  intermediate file. The Windows pipe requires a UTF-8 BOM. See the
+  [PowerShell example](docs/run.md#choose-the-argument-source).
+
 - Explain scope and tool selection in the read-only MCP catalog. Exercise
   all four tools through a disposable Codex app server session.
 

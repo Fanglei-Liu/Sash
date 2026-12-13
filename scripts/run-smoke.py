@@ -1,6 +1,7 @@
 """Exercise Sash run/output with an isolated Python child. Python 3.9+, no shell."""
 
 import argparse
+import codecs
 import hashlib
 import json
 import os
@@ -112,7 +113,49 @@ class Fixture:
             check(self.invoke(*args, "--raw") == wanted, f"{name}: bad raw page at {offset}")
 
 
+def argument_pipe(f):
+    # Launch one explicit program. The array is not a command line and
+    # nothing in it reaches child stdin, including trailing CRLF.
+    tail = [*ARGV, "-Clinker-flavor=ld.lld", "$(not-a-command)", "?"]
+    args = ["-I", "-S", "-c", PROBE, *tail]
+    raw = json.dumps(args, ensure_ascii=False, separators=(",", ":")).encode()
+    payload = codecs.BOM_UTF8 + raw + b"\r\n"
+    command = ["run", "--json", "--no-store", "--env", "SASH_RUN_FIXTURE=" + VALUE]
+    counter = f.root / "invocations.bin"
+
+    def pipe(data, *extra, expected=3, positional=()):
+        return json.loads(f.invoke(*command, "--args-stdin", *extra, "--", PYTHON, *positional,
+                                   data=data, expected=expected))
+
+    first = pipe(payload, expected=0)
+    fields("pipe status", first, id=None, code=0, stdin_complete=True)
+    check(json.loads(first["stdout"]["preview"]) == [tail, VALUE], "argument array changed")
+    fields("no forwarded data", first["stderr"], total=0, complete=True)
+    file = f.root / "args.json"
+    file.write_bytes(raw)
+    from_file = json.loads(f.invoke(*command, "--args-file", file, "--stdin", "--", PYTHON,
+                                    data=b"input"))
+    check(from_file["stdout"] == first["stdout"], "file and pipe argv differ")
+    fields("file plus stdin", from_file["stderr"], total=5, preview="input")
+    if os.name == "nt":
+        check("requires_utf8_bom" in pipe(raw)["error"], "unmarked Windows pipe accepted")
+    else:
+        pipe(raw, expected=0)
+    expected_runs = b"xx" if os.name == "nt" else b"xxx"
+    check(counter.read_bytes() == expected_runs, "unexpected number of calls")
+    for data in [b"", b"[1]", b'{"program":"bad"}', b'["x"] ["y"]', b'["\\u0000"]',
+                 b'["private_argument",null]', b'["\xff"]', b"[]" + b" " * 1048576]:
+        rejected = pipe(codecs.BOM_UTF8 + data)
+        check("error" in rejected and "private_argument" not in rejected["error"],
+              "malformed argv leaked data or was accepted")
+    pipe(payload, "--args-file", file)
+    pipe(payload, "--stdin")
+    pipe(payload, positional=("-I", "-S", "-c", PROBE))
+    check(counter.read_bytes() == expected_runs, "a rejected request invoked the probe")
+
+
 def exercise(f):
+    argument_pipe(f)
     old = f.run(PROBE, *ARGV, data=INPUT, options=("--env", "SASH_RUN_FIXTURE=" + VALUE,
                                                  "--cwd", f.cwd))
     counter = f.cwd / "invocations.bin"
@@ -163,7 +206,7 @@ def main():
         parser.error(f"missing executable: {exe}")
     with tempfile.TemporaryDirectory(prefix="sash-run-") as folder:
         exercise(Fixture(exe, Path(folder).resolve()))
-    print("PASS native argv, stdin, dual-stream limits, exit codes, timeout and saved output")
+    print("PASS native argv, argument pipe, stdin, dual-stream limits, exit codes, timeout and saved output")
 
 
 if __name__ == "__main__":

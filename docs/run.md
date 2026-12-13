@@ -22,8 +22,34 @@ preview decodes as UTF-8 with replacement and carries a `lossy` flag. Read
 at `next_offset` while it is non-null. A last retained page can be truncated.
 Check `complete` for that stream before drawing conclusions.
 
-To avoid the calling shell's interpretation of argument values, put the
-argument array alone in a trusted JSON file. Keep the executable explicit.
+## Choose the argument source
+
+Use positional arguments for simple, already quoted values. If a PowerShell
+step needs to preserve empty strings, embedded quotes, JSON or a trailing
+backslash, pass the entire argument array through a pipe in one call.
+Keep the authorized executable path explicit. The following example
+requires the 0.6 development build.
+
+```powershell
+$python = (Get-Command -CommandType Application python.exe | Select-Object -First 1).Source
+& {
+    $OutputEncoding = [Text.UTF8Encoding]::new($true)
+    $items = @('-I', '-c', 'import sys,json; print(json.dumps(sys.argv[1:]))', '', '{"key":"a b"}', '中文', '-Clinker-flavor=ld.lld')
+    ConvertTo-Json -InputObject $items -Compress | sash run --args-stdin --no-store --json -- $python
+}
+```
+
+The local block restores the caller's output encoding. On Windows the
+argument pipe requires a UTF-8 BOM. The setting above writes that prefix.
+An ASCII pipe can replace characters with `?` and still produce valid JSON.
+Sash rejects a missing prefix before launching the child. A BOM identifies
+the transport and cannot recover text already damaged upstream.
+
+Both JSON sources accept one array of strings up to 1 MiB including the
+prefix and trailing line ending. Review the **entire** pipeline and all
+values with the host's usual approvals. Never feed untrusted output to
+this option. The child sees EOF on stdin. To send input to the child too,
+use a trusted JSON file for the arguments and add `--stdin`.
 
 ```powershell
 $items = @('-I', '-c', 'import sys; print(repr(sys.argv[1:]))', '', '{"key":"a b"}', '中文')
@@ -35,11 +61,25 @@ Use an unused path for the example. The UTF-8 JSON file may have a BOM.
 In a PowerShell 7.7 test on Windows, an unquoted `-Clinker-flavor=ld.lld`
 reached the program as two arguments, `-Clinker-flavor=ld` and `.lld`.
 Quoting it or including it as a JSON string preserved one argument.
-Do not combine it with positional child arguments. When passing a script,
+Choose just one argument source. When passing a script,
 supply the approved interpreter's absolute path and its normal file argument
 explicitly. On Windows, direct `.bat` and `.cmd` execution is rejected. A
 program with a custom argument parser may interpret the native command
 line differently. Sash cannot repair an argument changed before startup.
+
+The [Windows check](../scripts/shell-smoke.ps1) passes the same array
+through each route to Python. On one Windows x64 machine with Python 3.9.7,
+the 12 values included an empty string, nested quotes, a trailing backslash,
+Chinese text and a compiler switch. Ratios count received arguments.
+
+| Shell | Direct | Positional via Sash | JSON file | JSON pipe |
+| --- | ---: | ---: | ---: | ---: |
+| Windows PowerShell 5.1 | 2/12 | 2/12 | 12/12 | 12/12 |
+| PowerShell 7.7, Windows mode | 12/12 | 12/12 | 12/12 | 12/12 |
+
+Every 12/12 result also matched the original values in order. The two
+short arrays had corrupted contents. This one argument set illustrates
+a transport difference. It does not measure retry frequency or speed.
 
 ## Status and limits
 
@@ -118,6 +158,10 @@ pytest fixture disables external plugin autoload in its own process.
 
 `run` 仅限本地命令行，继承调用方权限。先核对程序和全部参数，保留宿主审批和隔离。
 传入绝对程序路径，复杂参数可用 UTF-8 JSON 数组文件。`--stdin` 显式转发输入。
+0.6 开发版可用上面的 PowerShell 代码块和 `--args-stdin` 直接传参数数组。
+在 Windows 下须用带 BOM 的 UTF-8，避免默认 ASCII 管道把中文变成问号。
+整条管道及参数都要经过宿主审批。参数占用标准输入，不能与 `--stdin`、
+`--args-file` 或额外的位置参数混用。子程序也需要输入时请用参数文件。
 `output` 按原编号和字节位置取回，不会重跑。双路输出分别保留、计数和标记截断。
 退出码、超时、输出是否完整、屏幕是否展示完整需要分开判断。日志默认明文保存，
 处理敏感输出时使用 `--no-store`。
