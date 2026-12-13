@@ -29,9 +29,31 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> usize {
             });
         }
     };
+    // A missing UTF-16 BOM can leave perfectly valid UTF-8 for different
+    // characters. Keep this evidence through retries, even across read errors.
+    for path in &old.auto_utf16 {
+        if !s.files.contains_key(path) {
+            s.auto_utf16.insert(path.clone());
+        }
+    }
     for (path, file) in &s.files {
-        if !same(root, path, &file.sha256) {
+        let checked = scope::read_file(root, path, MAX_FILE)
+            .ok()
+            .filter(|bytes| search::hash(bytes) == file.sha256);
+        let Some(bytes) = checked else {
             report(path, "changed_during_verify");
+            if old.auto_utf16.contains(path) {
+                s.auto_utf16.insert(path.clone());
+            }
+            continue;
+        };
+        if old.auto_utf16.contains(path)
+            && !s.auto_utf16.contains(path)
+            && !bytes.is_empty()
+            && !bytes.starts_with(&[0xef, 0xbb, 0xbf])
+        {
+            report(path, "encoding_changed");
+            s.auto_utf16.insert(path.clone());
         }
     }
     let last = match scope::enumerate(root, s.query.scope, &s.query.paths) {
@@ -59,11 +81,14 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> usize {
     };
     // A budget stop or root listing failure leaves the previous membership
     // unknowable, even if the current (possibly smaller) tree fits.
-    if old
-        .issues
-        .iter()
-        .any(|i| i.path == "." && i.reason != "empty_scope")
-    {
+    if old.issues.iter().any(|i| {
+        (i.path == "." && i.reason != "empty_scope")
+            // A failed directory lookup may have hidden a subtree. A
+            // regular file with the same name cannot recover that inventory.
+            || (old.query.scope == scope::Scope::Directory
+                && (matches!(i.reason.as_str(), "permission_denied" | "not_found")
+                    || i.reason.starts_with("io_error:")))
+    }) {
         report(".", "baseline_membership_unknown");
     }
     for path in old.files.keys().chain(old.issues.iter().map(|i| &i.path)) {
@@ -103,6 +128,16 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
     let mut now = search::scan(&root, query).unwrap();
     assert_eq!(check_current(&root, &mut now, &old), 0);
     assert_eq!(now.issues[0].reason, "baseline_membership_unknown");
+
+    // Simulate a previously unlistable directory now occupied by file a.
+    old.files.clear();
+    old.issues = vec![Issue {
+        path: "a".into(),
+        reason: "permission_denied".into(),
+    }];
+    let mut replacement = search::scan(&root, old.query.clone()).unwrap();
+    check_current(&root, &mut replacement, &old);
+    assert_eq!(replacement.issues[0].reason, "baseline_membership_unknown");
 }
 
 fn delta(old: &Snapshot, new: &Snapshot) -> Value {
@@ -229,6 +264,15 @@ pub fn verify(
     history: bool,
 ) -> Result<Value, String> {
     let mut old = load(root, id, history)?;
+    // Recover the available evidence from older, auto-only observations.
+    if old.query.encoding.is_empty() && old.auto_utf16.is_empty() {
+        old.auto_utf16.extend(
+            old.hits
+                .iter()
+                .filter(|h| h.encoding.starts_with("utf-16"))
+                .map(|h| h.path.clone()),
+        );
+    }
     if !old.query.also.is_empty() || pattern.is_some() {
         let n = pattern.ok_or("choose_pattern_index")?;
         if n > old.query.also.len() {
