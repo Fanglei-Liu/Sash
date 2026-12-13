@@ -53,7 +53,7 @@ sash guide --agent mcp --lang zh
 以上命令只打印指引。审核后将适用内容合并到项目的 `AGENTS.md`（Codex）或
 `CLAUDE.md`（Claude Code），保留原有规则。打开新会话生效。删除新增段落并重开会话即可撤销。
 指引不会授予权限。执行前核对绝对路径、完整参数和输入，保留宿主审批。
-0.8.0 之后的开发版可从 Agent 实际使用的命令工具运行一次
+从 0.9.0 起，可在 Agent 实际使用的命令工具中运行一次
 [固定样本](cli.md#check-the-current-shell-invocation)，逐项检查空串、JSON 引号、
 中文和带空格的尾斜杠路径。请原样复制，不要填入真实参数或敏感信息。
 PowerShell 传递空参数、嵌套引号和中文时，可使用[实测示例](run.md#choose-the-argument-source)。

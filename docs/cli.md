@@ -35,7 +35,7 @@ certify the parent shell, installed tools, aliases or a different agent session.
 
 ### Check the current shell invocation
 
-In builds after 0.8.0, copy this fixed PowerShell sample exactly. Use
+In 0.9.0 or later, copy this fixed PowerShell sample exactly. Use
 it once when checking an unfamiliar setup or after changing providers.
 Do not substitute real inputs or secrets.
 

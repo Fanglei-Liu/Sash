@@ -1,11 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 · 2026-12-14
 
 - Check the actual shell arguments against a [fixed sample](docs/cli.md#check-the-current-shell-invocation)
   with `doctor --handoff`. Original doctor calls still check the native child.
 - Validate and open selected Git paths in one worker during the first
   read. Keep both content reads and the last inventory on a recheck.
+- Publish a [static exact-edit comparison](docs/comparison.md#exact-replacement-and-staged-entries)
+  and a [regression runner](evals/trials/README.md#check-a-candidate-executable)
+  that records missing evidence against the supplied executable's hash.
 
 ## 0.8.0 · 2026-12-14
 
