@@ -248,6 +248,45 @@ def exercise(exe, folder):
     checks["untracked_directory"] = (
         "An untracked nested checkout blocked a recursive suffix search and a previous "
         "absence check, while an unrelated selected path and rooted glob remained complete.")
+
+    # A short answer must not change which files exact verification covers.
+    repo = folder / "selection"
+    repo.mkdir()
+    git("init", "--quiet", "--template=")
+    git("config", "core.autocrlf", "false")
+    many = ("名称\r\n" * 2050).encode("utf8")
+    other = put("a.txt", many)
+    first = put("b.txt", "旧名称\r\n".encode("gbk"))
+    git("add", "--", "a.txt", "b.txt")
+    second = put("c.txt", "旧名称\n".encode("utf8"))
+    index = git("ls-files", "--stage", "-z")
+    selected = sash("find", "旧名称", "--also", "名称", "--hit-pattern", "0",
+                    "--scope", "working", "--encoding", "b.txt=gbk", "--limit", "1")
+    key = selected["id"]
+    require(selected["counts"] == [2, 2052] and selected["files_read"] == 3
+            and selected["baseline"] == dict(exact_ready=True, index_ready=True)
+            and selected["hit_pattern"] == 0 and selected["retained"] == 2
+            and selected["hit_capture_complete"] and not selected["capture_complete"]
+            and selected["has_more"] and selected["hits"][0]["path"] == "b.txt",
+            "selected old locations before retention limits")
+    first.write_bytes("名称\r\n".encode("gbk"))
+    second.write_bytes("名称\n".encode("utf8"))
+    page = sash("show", key, "--page", "2")
+    require(page["hits"][0]["text"] == "旧名称" and page["stale_paths"] == ["c.txt"]
+            and not page["has_more"], "selected untracked page")
+    verify = ("verify", key, "--exact-replacement", "--same-index")
+    good = sash(*verify)
+    other.write_bytes(many + b"\n")
+    changed = sash(*verify, code=1)
+    require(good["counts"] == changed["counts"] == [0, 2052]
+            and good["replacement"]["verified_replacements"] == 2
+            and good["replacement"]["checked_files"] == 3
+            and changed["replacement"]["mismatches"] == [dict(path="a.txt", reason="unexpected_bytes")]
+            and changed["index_entries"]["verdict"] == "passed"
+            and index == git("ls-files", "--stage", "-z"), "selected verification scope")
+    checks["selected_hit_scope"] = (
+        "Kept both old locations after 2050 destinations, including an untracked page. "
+        "At equal counts an unrelated line ending edit still failed exact verification.")
     return checks
 
 

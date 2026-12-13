@@ -1,5 +1,20 @@
 # Development log
 
+## 2026-12-14 · Rechecked the 0.11.0 download
+
+The [preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.11.0)
+passed the original 54 checks and a new
+[selected location check](../evals/trials/search_checks.py).
+The executable SHA-256 matched the
+[Windows job](https://github.com/Fanglei-Liu/Sash/actions/runs/49163443955/job/151237440145).
+The extra case puts 2,050 destination matches before two old names
+in a tracked GBK file and a new UTF-8 file. Replacing both names leaves
+the destination count unchanged because the new name occurs inside the
+old one. Adding a newline to a third file still fails the exact check.
+The [trial scorer](../evals/trials/README.md) treats a 54-check receipt
+as incomplete under the expanded suite. These are regression checks.
+End-to-end agent performance remains open.
+
 ## 2026-12-14 · 0.11.0 Windows candidate
 
 Used the new selection on the two Cargo files and the installation

@@ -99,10 +99,12 @@ shows the shape of a single entry.
 }
 ~~~
 
-List the 54 required IDs from the pinned [scoring program](trial.py).
+List the 55 required IDs from the pinned [scoring program](trial.py).
 Two checks added after 0.9.1 cover Git directory markers in working scope
-and readiness for exact replacements in mixed encodings. Earlier receipts
-cover the original 52 checks and are incomplete under the expanded suite.
+and readiness for exact replacements in mixed encodings. A third check
+after 0.11.0 exercises selected locations with nested terms, a stale
+untracked page and an edit in a file with only destination matches.
+Earlier receipts cover 52 or 54 checks and need fresh observations.
 
 ~~~sh
 python -B -c "import trial; print(*sorted(trial.REQUIRED_CHECKS))"
