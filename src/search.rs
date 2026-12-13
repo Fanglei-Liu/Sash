@@ -128,6 +128,8 @@ pub struct Snapshot {
     pub observation: Option<Observation>,
     #[serde(default)]
     pub boundary: Option<scope::Boundary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_sha256: Option<String>,
     pub started_ms: u64,
     pub ended_ms: u64,
     pub files: BTreeMap<String, File>,
@@ -176,6 +178,7 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
     let mut listing = match &fixed {
         Some(tree) => scope::Listing {
             boundary: Some(scope::Boundary::FixedCommit),
+            index_sha256: None,
             files: vec![],
             issues: tree.issues.clone(),
         },
@@ -294,6 +297,7 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
     }
     Ok(Snapshot {
         boundary: listing.boundary,
+        index_sha256: listing.index_sha256,
         observation: Some(if query.commit.is_some() {
             Observation::FixedCommit
         } else {

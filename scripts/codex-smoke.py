@@ -78,6 +78,7 @@ def main(executable):
                     raise ValueError(f"{name} missing read-only hints, description or strict schema")
             if ("directory" not in server["tools"]["sash_find"]["description"]
                     or "globs" not in server["tools"]["sash_find"]["inputSchema"]["properties"]
+                    or "same_index" not in server["tools"]["sash_verify"]["inputSchema"]["properties"]
                     or "expect_all" not in server["tools"]["sash_verify"]["description"]):
                 raise ValueError("scope or verification guidance missing from Codex")
             print("PASS Codex isolated discovery, descriptions, schemas and hints", ", ".join(names))
@@ -122,10 +123,18 @@ def main(executable):
                 raise ValueError("exact replacement failed through Codex")
             if not exact["compact"] or exact["hits"] or exact["omitted_hits"] != 1:
                 raise ValueError("unexpected compact recheck through Codex")
+            if "index_entries" in exact or "verdict" in exact["replacement"]:
+                raise ValueError("unexpected index fields on a byte-only check")
+            combined = call(9, "sash_verify", id=first["id"], exact_replacement=True,
+                            same_index=True, compact=True)
+            if (combined["verdict"] != "unknown" or combined["compact"]
+                    or combined["index_entries"]["verdict"] != "unknown"
+                    or combined["replacement"]["verdict"] != "passed"):
+                raise ValueError("directory scope cannot confirm an unchanged Git index")
             (root / "gap.txt").write_bytes(b"\xff")
-            verify(9, "unknown", [0, 2])
+            verify(10, "unknown", [0, 2])
             sample.write_bytes(b"NEW_FLAG\nOLD_FLAG\n")
-            verify(10, "failed", [1, 1])
+            verify(11, "failed", [1, 1])
             print("PASS Codex RPC, stale page, current read and three recheck verdicts. No model turn.")
         finally:
             proc.stdin.close()

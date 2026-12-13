@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Verify [staged entries](docs/cli.md#preserve-staged-entries) with
+  `--exact-replacement --same-index` or the read-only MCP equivalent.
+  Use the counts from the same recheck to inspect old and new names.
+
 - Explain when a glob selects an exact dotfile name. Include a recursive
   suffix example in both agent guides. Keep the requested scope intact.
 

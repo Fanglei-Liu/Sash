@@ -80,6 +80,7 @@ impl Serialize for DecisionFirst<'_> {
             "hint_code",
             "hint",
             "counts",
+            "index_entries",
             "replacement",
             "checks",
             "issues_truncated",

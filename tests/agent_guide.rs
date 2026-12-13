@@ -35,6 +35,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                 "git_subdirectory",
                 "compact",
                 "*.env",
+                "counts",
             ] {
                 assert!(guide.contains(term));
             }
@@ -48,6 +49,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "UTF8Encoding",
                     "absent,present",
                     "--exact-replacement",
+                    "--same-index",
                 ] {
                     assert!(guide.contains(term));
                 }
@@ -60,6 +62,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "sash_verify",
                     "expect_all",
                     "exact_replacement",
+                    "same_index",
                 ] {
                     assert!(guide.contains(term));
                 }

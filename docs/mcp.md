@@ -72,9 +72,14 @@ An empty selection cannot confirm removal.
 
 For literal-only substitutions in 0.7.0 or later, use
 `{"id":"RESULT_ID","exact_replacement":true}` on `sash_verify` after
-an OLD, NEW search. Do not supply another assertion. Inspect
+an OLD, NEW search. Omit the presence checks. Inspect
 `replacement.complete`, `mismatch_count` and `unavailable_count`
 alongside the verdict. See [exact replacement](cli.md#verify-an-exact-replacement).
+
+At a Git root, builds after 0.7.0 also accept `"same_index":true` with
+`"exact_replacement":true`. This checks [staged entries](cli.md#preserve-staged-entries)
+across the whole root, even for a filtered search. Read `counts` in OLD,
+NEW order and check coverage before concluding that the old name is gone.
 
 | Tool | Input example | Check before proceeding |
 | --- | --- | --- |
@@ -122,6 +127,9 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 在 `src` 内匹配任一类型。字面路径仍放在 `paths`。复查会重新筛选，空范围无法证明清零。
 仅替换两个字面量时，按旧名、新名的顺序查询，再向 `sash_verify` 传
 `{"id":"RESULT_ID","exact_replacement":true}`，核对 `verdict` 和 `replacement` 中的缺口及不符项。
+从 0.7.0 之后的构建起，在 Git 根目录还可同时加 `"same_index":true`，比较整个仓库的
+暂存条目，包含搜索范围之外的条目。查看 `index_entries.verdict` 和 `replacement.verdict`。
+复查的 `counts` 已按旧名、新名顺序给出数量，确认覆盖完整后即可判断是否有残留。
 用宿主编辑器改完后，向 `sash_verify` 传入原来的 `id` 和
 `"expect_all":["absent","present"]`。出现 `unknown` 时检查未读路径，
 不要据此断定旧名称已经清空。

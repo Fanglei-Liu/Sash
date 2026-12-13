@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-14 · Verify the edit and the staged entries together
+
+- Three fresh sessions on the same 48-file exercise each chose the
+  suffix filter on the first Sash search. Each also repeated a search
+  after verification and checked the index separately. These are
+  observations on one development task, without a timing comparison.
+- A [combined check](cli.md#preserve-staged-entries) reuses the three
+  existing listings. It notices a changed staged blob even when the
+  short Git status stays the same. An old 0.7.0 baseline verified the
+  file bytes but left the staged result unknown, as required.
+
 ## 2026-12-14 · Catch a narrow file selection before editing
 
 - In a small local exercise, three separate agent sessions initially

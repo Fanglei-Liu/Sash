@@ -17,7 +17,7 @@ PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
     "sash_find": {"query", "also", "regex", "scope", "paths", "globs", "encoding", "context", "limit", "compact"},
     "sash_show": {"id", "page"},
-    "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "compact"},
+    "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "same_index", "compact"},
     "sash_read": {"paths", "start", "lines", "encoding"},
 }
 FILE = "设置 [v2].txt"
@@ -260,6 +260,25 @@ def boundaries(exe, base, env):
             fields(name, error, isError=True)
             fields(name, error["structuredContent"], error="commit_history_requires_cli")
 
+        pair = client.call("sash_find", query="NEW", also=["DONE"], globs=["src/*.txt"])
+        error = client.request("tools/call", {"name": "sash_verify", "arguments": {
+            "id": pair["id"], "same_index": True,
+        }})
+        fields("index without replacement", error, isError=True)
+        fields("conflict", error["structuredContent"], error="conflicting_expectations")
+        options = dict(id=pair["id"], exact_replacement=True, same_index=True, compact=True)
+        (child / "inside.txt").write_bytes(b"DONE\n")
+        clean = client.call("sash_verify", **options)
+        fields("unchanged index", clean, verdict="passed", compact=True)
+        fields("entries", clean["index_entries"], verdict="passed")
+        # Only the index comparison should notice a staged edit outside the glob.
+        (parent / "outside.txt").write_bytes(b"edited parent marker OLD\n")
+        git(parent, "add", "-f", "--", "outside.txt")
+        changed = client.call("sash_verify", **options)
+        fields("outside staged edit", changed, verdict="failed", compact=False, files_read=1)
+        fields("entries", changed["index_entries"], verdict="failed")
+        fields("selected bytes", changed["replacement"], verdict="passed")
+
     def local(data, boundary, verdict):
         fields("subtree", data, boundary=boundary, verdict=verdict, total=0,
                files_read=1, hits=[], complete=verdict != "unknown")
@@ -268,6 +287,18 @@ def boundaries(exe, base, env):
               "subtree leaked its parent directory, file name or contents")
 
     with session(exe, child, env) as client:
+        pair = client.call("sash_find", query="DONE", also=["NEW"])
+        options = dict(id=pair["id"], exact_replacement=True, same_index=True)
+        mismatch = client.call("sash_verify", **options)
+        fields("mismatch wins over unknown index", mismatch, verdict="failed")
+        fields("subtree entries", mismatch["index_entries"], verdict="unknown")
+        fields("subtree bytes", mismatch["replacement"], verdict="failed")
+        (child / "inside.txt").write_bytes(b"NEW\n")
+        partial = client.call("sash_verify", **options)
+        fields("no root index evidence", partial, verdict="unknown", boundary="git_subdirectory")
+        fields("subtree entries", partial["index_entries"], verdict="unknown")
+        fields("subtree bytes", partial["replacement"], verdict="passed")
+        check("outside.txt" not in json.dumps(partial), "index check leaked a parent path")
         first, second = cli(child, "find", "OLD"), client.call("sash_find", query="OLD")
         for found in (first, second):
             local(found, "git_subdirectory", "observed")
