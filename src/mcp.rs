@@ -27,6 +27,7 @@ pub enum Action {
         encoding: Vec<String>,
         context: usize,
         limit: usize,
+        compact: bool,
     },
     Show {
         id: String,
@@ -38,6 +39,7 @@ pub enum Action {
         expect_all: Option<Vec<Expect>>,
         exact_replacement: bool,
         pattern: Option<usize>,
+        compact: bool,
     },
     Read {
         paths: Vec<String>,
@@ -98,6 +100,9 @@ struct Find {
     /// Hits per page.
     #[serde(default = "page_size")]
     limit: usize,
+    /// Return match lines without hashes or byte offsets. Use sash_show for full hits.
+    #[serde(default)]
+    compact: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -127,6 +132,9 @@ struct Verify {
     /// Zero-based index when choosing one of several patterns.
     #[serde(default)]
     pattern: Option<usize>,
+    /// Skip repeated matches on a complete, saved pass. Keep checks and gaps.
+    #[serde(default)]
+    compact: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -220,6 +228,7 @@ impl Sash {
             encoding: args.encoding,
             context: args.context,
             limit: args.limit,
+            compact: args.compact,
         })
         .await
     }
@@ -255,6 +264,7 @@ impl Sash {
             expect_all: args.expect_all,
             exact_replacement: args.exact_replacement,
             pattern: args.pattern,
+            compact: args.compact,
         })
         .await
     }

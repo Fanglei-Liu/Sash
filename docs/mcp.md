@@ -6,6 +6,15 @@ root. Sash reads files and writes a private result cache outside that root.
 Keep the host's process and filesystem isolation enabled. Never point a
 server at a drive root, a home directory or a tree with unrelated secrets.
 
+In builds after 0.7.0, add `"compact":true` to `sash_find` and
+`sash_verify` for [compact replies](cli.md#compact-replies).
+Call `sash_show` with the returned ID and page 1 for full retained hits.
+MCP response limits still apply to every call.
+
+从 0.7.0 之后的构建起，查询和复查可用 `"compact":true`。完整且已保存的复查
+通过后不重复展示命中，`omitted_hits` 表示本页省略的条数。用新结果的 ID 调
+`sash_show` 从第一页取回。失败、存在缺口或未保存时保留原有详情，仍受响应大小限制。
+
 ## Codex CLI
 
 Use the [Codex MCP setup guide](https://learn.chatgpt.com/docs/extend/mcp?surface=cli).

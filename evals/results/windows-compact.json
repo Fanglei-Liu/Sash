@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "experiment": "synthetic_tracked_exact_replacement",
+  "files": 48,
+  "source_bytes": 50592,
+  "edits": 8,
+  "executable_sha256": "96af22b3b2f4399b814c331e4ec3e37941c4d3a414f7a198f293412de7d22343",
+  "script_sha256": "63a66de1af86b33e7c2bcb66e0281bc5a2c2377c7af147b8b3666f3a7e243fd7",
+  "replies": {
+    "full": {
+      "find": {
+        "bytes": 2590,
+        "sha256": "a1c4c6d2592239ee1d01df83cb3fc92a37421cb90a098a1748300a40b368107e"
+      },
+      "verify": {
+        "bytes": 2854,
+        "sha256": "6dc17b26e523970b4350f5684b68f4bad041a8b50330b0f79dc5a90a41912bb2"
+      }
+    },
+    "compact": {
+      "find": {
+        "bytes": 1559,
+        "sha256": "437b76a11ef8f7c160e5bf920f01df0a894f43c75d941354a05db3e50f7c1c60"
+      },
+      "verify": {
+        "bytes": 812,
+        "sha256": "e3509eb7718d1bd45756571f190edabeedcccb39cc7bb73d8980454624b56d78"
+      }
+    },
+    "recovery": {
+      "find": {
+        "bytes": 2607,
+        "sha256": "a9e89fe3b81b894cc0261117d2554a1afa634577c0a0ef1f4cec99c8190ee64d"
+      },
+      "verify": {
+        "bytes": 2605,
+        "sha256": "a0be0f3114d0d6e60c208ada82008012f9c0d94ec7c4abb2941aa6857fec7b15"
+      }
+    }
+  },
+  "total_bytes": {
+    "full": 5444,
+    "compact": 2371
+  },
+  "saved_bytes": 3073,
+  "measurement": "Raw stdout bytes including final newline. Totals cover find and verify. Recovery shows both saved first pages separately. Hashes include IDs and times."
+}

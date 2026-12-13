@@ -33,6 +33,37 @@ An unchanged page says nothing about paths outside that page.
 `doctor` checks a Sash child and reports filenames found on PATH. It cannot
 certify the parent shell, installed tools, aliases or a different agent session.
 
+## Compact replies
+
+In builds after 0.7.0, `--compact` on `find` or `verify` requests JSON.
+Use it when you want to read and edit the matching lines first.
+
+```powershell
+$start = sash find OLD_FLAG --also NEW_FLAG --compact | ConvertFrom-Json
+$start.hits
+# After the intended literal edits, use the saved ID.
+$check = sash verify $start.id --exact-replacement --compact | ConvertFrom-Json
+$check | Select-Object cli_exit, verdict, complete, replacement, issues
+# Optional detail from this recheck, including hashes and byte offsets.
+sash show $check.id --page 1 --json
+```
+
+Check the ID and coverage before continuing. Only a complete saved
+observation qualifies. A compact search retains the matching line, path,
+line and column, pattern, encoding, clipping and any surrounding lines.
+It omits hashes, byte offsets and empty context arrays.
+
+On a complete, saved pass, verification returns `hits: []` and counts
+the hidden hits **on this page** in `omitted_hits`. Read `total`, `counts`,
+`capture_complete` and the checks or replacement details to understand
+the result. Start at page 1 of the **new ID** to see the retained hits.
+The original query, pagination and local plaintext storage are unchanged.
+
+If coverage is incomplete, a check fails, the verdict is unknown or
+the result was unsaved, `compact: false` indicates normal detail. This
+also applies to a presence check that passed despite a gap. Plain
+`--json` always requests the full format. See [response sizes](../evals/README.md#compact-replies).
+
 ## File globs
 
 In 0.7.0 or later, quote file patterns and give them to Sash with

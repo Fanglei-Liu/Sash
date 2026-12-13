@@ -96,10 +96,12 @@ def main(executable):
                 return value
 
             first = call(4, "sash_find", query="OLD_FLAG", also=["NEW_FLAG"],
-                         scope="directory", globs=["*.txt"], limit=1)
+                         scope="directory", globs=["*.txt"], limit=1, compact=True)
             if (first["counts"] != [2, 0] or not first["complete"] or not first["id"]
                     or first["files_read"] != 1 or first["query"]["globs"] != ["*.txt"]):
                 raise ValueError("missing filtered two-term baseline")
+            if not first["compact"] or "sha256" in first["hits"][0]:
+                raise ValueError("expected compact hits through Codex")
             sample.write_bytes(b"NEW_FLAG\nNEW_FLAG\n")
             page = call(5, "sash_show", id=first["id"], page=2)
             if page["stale_paths"] != [sample.name] or page["hits"][0]["text"] != "OLD_FLAG":
@@ -115,9 +117,11 @@ def main(executable):
                     raise ValueError(f"expected {verdict} with {counts}")
 
             verify(7, "passed", [0, 2])
-            exact = call(8, "sash_verify", id=first["id"], exact_replacement=True)
+            exact = call(8, "sash_verify", id=first["id"], exact_replacement=True, compact=True)
             if exact["verdict"] != "passed" or exact["replacement"]["verified_replacements"] != 2:
                 raise ValueError("exact replacement failed through Codex")
+            if not exact["compact"] or exact["hits"] or exact["omitted_hits"] != 1:
+                raise ValueError("unexpected compact recheck through Codex")
             (root / "gap.txt").write_bytes(b"\xff")
             verify(9, "unknown", [0, 2])
             sample.write_bytes(b"NEW_FLAG\nOLD_FLAG\n")

@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-14 · Avoid repeating the matching lines after a clean pass
+
+- The [compact reply check](../evals/README.md#compact-replies) compared
+  both JSON forms and recovered the full saved matches. Two responses
+  used 3,073 fewer bytes on this fixture. Fetching both full pages would
+  cost more than asking for full output up front.
+- The CLI and read-only MCP share the same output rules. Preserve
+  details for failures, gaps and missing IDs. Check a passed presence
+  assertion with incomplete coverage separately from a clean pass.
+
 ## 2026-12-14 · Use one Git listing per working scan
 
 - Git's record tags disambiguate new filenames that resemble index rows.
