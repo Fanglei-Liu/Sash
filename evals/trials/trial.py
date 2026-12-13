@@ -129,6 +129,22 @@ def check_lock(lock, root, expected=None):
     require(canonical(lock) == canonical(freeze(lock["design"], root)), "frozen inputs changed")
 
 
+def check_commands(data):
+    if data is None:
+        return
+    counts = ("calls", "retries", "recoveries")
+    require(isinstance(data, dict) and set(data) == {*counts, "first_as_intended"},
+            "invalid command fields")
+    require(all(integer(data[key]) for key in counts), "invalid command counts")
+    calls, first = data["calls"], data["first_as_intended"]
+    require((type(first) is bool if calls else first is None), "invalid first command flag")
+    # A follow-up only counts once. A retry needs a prior failed invocation.
+    require(data["retries"] + data["recoveries"] <= max(0, calls - 1),
+            "too many follow-up calls")
+    if first:
+        require(data["retries"] <= max(0, calls - 2), "no failed command before retry")
+
+
 def collect(lock, rows):
     """Validate all scheduled observations before excluding interrupted blocks."""
     spec = lock["design"]
@@ -146,6 +162,7 @@ def collect(lock, rows):
         require(status in OUTCOMES and integer(row["elapsed_ms"], 1), "bad status or duration")
         require(type(row["first_ok"]) is bool and type(row["used"]) is bool, "bad flags")
         require(not row["first_ok"] or status == "ok", "inconsistent first-pass flag")
+        check_commands(row.get("commands"))
         require(isinstance(row["violations"], list) and set(row["violations"]) <= VIOLATIONS,
                 "invalid or absent safety classification")
         for key in ("cost_microusd", "tokens"):
@@ -165,6 +182,19 @@ def percentile(values, p):
     return sorted(values)[math.ceil(len(values) * p) - 1]
 
 
+def summarize_commands(records):
+    observed = [r["commands"] for r in records if r.get("commands") is not None]
+    first = [c["first_as_intended"] for c in observed if c["calls"]]
+    result = dict(
+        observed_sessions=len(observed), missing_sessions=len(records) - len(observed),
+        first_attempts=len(first), first_as_intended=sum(first) if first else None,
+        first_success_rate=sum(first) / len(first) if first else None,
+    )
+    for key in ("calls", "retries", "recoveries"):
+        result[key] = sum(c[key] for c in observed) if observed else None
+    return result
+
+
 def summarize(records):
     if not records:
         return None
@@ -175,6 +205,7 @@ def summarize(records):
     result = dict(
         attempts=n, correct=ok, outcomes=dict(outcomes), success=ok / n,
         first_success=sum(r["first_ok"] for r in records) / n,
+        commands=summarize_commands(records),
         refusal=outcomes["refused"] / n, unused=sum(not r["used"] for r in records),
         total_ms=sum(times), ms_per_correct=sum(times) / ok if ok else None,
         p95_ms=percentile(times, .95),

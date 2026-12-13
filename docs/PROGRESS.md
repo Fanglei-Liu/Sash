@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-14 · Count the commands behind each answer
+
+- A first submission can be correct after several failed invocations.
+  [Trial reports](../evals/trials/README.md#optional-command-observations)
+  now separate initial command intent, retries and output recovery from
+  the grade on the submitted change.
+- Missing traces stay visible. Command counts are optional and contain
+  no command text. All 18 offline tests passed locally. The synthetic
+  example exercises the calculations without supplying performance data.
+
 ## 2026-12-14 · 0.7.0 Windows candidate
 
 - The local Windows build passed 105 Rust tests with one ignored
