@@ -20,11 +20,12 @@ An unchanged page says nothing about paths outside that page.
 
 | Field | Meaning |
 | --- | --- |
+| `observation` | `single_pass` for a quick working-tree scan, `rechecked` for the second read and listing, `fixed_commit` for Git objects. Older records can report null. |
 | `complete`, `issues` | Search coverage. The first 100 gaps are shown with their paths and reasons. |
 | `total`, `retained`, `capture_complete` | Observed count, retained occurrences and whether all occurrences fit. |
 | `page`, `has_more` | Current one-based page and whether another retained page exists. |
 | `hits` | One-based line and Unicode scalar column. Zero-based half-open original byte ranges include BOM bytes in the offset. |
-| `confirmed` | During verification, observations confirmed by a second content read and a final listing. |
+| `confirmed` | During verification, matches confirmed by a second content read and final listing, or matches in the fixed Git objects. |
 | `delta` | Per-file count differences on comparable paths. Up to 50 changed files are shown. Moving text within a file can leave its count unchanged. |
 | `started_ms`, `ended_ms` | Observation interval in Unix milliseconds. A working tree can change between any two reads. |
 

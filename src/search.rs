@@ -99,8 +99,18 @@ pub struct File {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Observation {
+    SinglePass,
+    Rechecked,
+    FixedCommit,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Snapshot {
     pub query: Query,
+    #[serde(default)]
+    pub observation: Option<Observation>,
     pub started_ms: u64,
     pub ended_ms: u64,
     pub files: BTreeMap<String, File>,
@@ -237,6 +247,11 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
         }
     }
     Ok(Snapshot {
+        observation: Some(if query.commit.is_some() {
+            Observation::FixedCommit
+        } else {
+            Observation::SinglePass
+        }),
         query,
         started_ms,
         ended_ms: timestamp(),

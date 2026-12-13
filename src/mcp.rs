@@ -2,13 +2,13 @@
 
 use rmcp::{
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
-    model::CallToolResult,
+    model::{CallToolResult, ContentBlock},
     tool, tool_handler, tool_router,
     transport::stdio,
     ServerHandler, ServiceExt,
 };
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{ser::SerializeMap, Deserialize, Serialize, Serializer};
 use serde_json::json;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
@@ -145,6 +145,61 @@ fn failure(reason: &str) -> CallToolResult {
     CallToolResult::structured_error(json!({ "error": reason }))
 }
 
+// A text-only host may cut off long messages. Put the decision and coverage
+// before any untrusted file excerpts. Both representations stay equivalent.
+struct DecisionFirst<'a>(&'a serde_json::Value);
+
+impl Serialize for DecisionFirst<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let Some(object) = self.0.as_object() else {
+            return self.0.serialize(serializer);
+        };
+        let first = [
+            "verdict",
+            "observation",
+            "complete",
+            "confirmed",
+            "total",
+            "issue_count",
+            "capture_complete",
+            "display_limited",
+            "stale_count",
+            "id",
+            "page",
+            "has_more",
+            "expect",
+            "baseline_pattern",
+            "storage_error",
+            "hint",
+            "counts",
+            "issues_truncated",
+            "issues",
+            "stale_paths",
+        ];
+        let mut map = serializer.serialize_map(Some(object.len()))?;
+        for key in first {
+            if let Some(value) = object.get(key) {
+                map.serialize_entry(key, value)?;
+            }
+        }
+        for (key, value) in object {
+            if !first.contains(&key.as_str()) {
+                map.serialize_entry(key, value)?;
+            }
+        }
+        map.end()
+    }
+}
+
+fn response(value: serde_json::Value) -> CallToolResult {
+    let Ok(text) = serde_json::to_string(&DecisionFirst(&value)) else {
+        return failure("response_serialization_failed");
+    };
+    let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
+    result.structured_content = Some(value);
+    result
+}
+
 impl Sash {
     async fn query(&self, action: Action) -> CallToolResult {
         // Keep file scans off the transport thread. Move the permit into the
@@ -161,7 +216,7 @@ impl Sash {
             crate::mcp_query(&root, action)
         });
         match task.await {
-            Ok(Ok(value)) => CallToolResult::structured(value),
+            Ok(Ok(value)) => response(value),
             Ok(Err(reason)) => failure(&reason),
             Err(_) => failure("query_worker_failed"),
         }
@@ -171,7 +226,7 @@ impl Sash {
 #[tool_router]
 impl Sash {
     #[tool(
-        description = "Find a literal in current workspace files. Check coverage before inferring absence. Saved results use a local cache.",
+        description = "Search current files for literals or line regexes in one pass. Inspect gaps. Use the saved ID with sash_verify after edits.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,

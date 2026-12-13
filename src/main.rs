@@ -184,15 +184,18 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
     Ok(data)
 }
 
-// Preserve the aggregate evidence even when the SDK's duplicated text and
-// structured payload require a smaller first page.
+// Keep both the structured data and its separately escaped MCP text copy
+// bounded. Reserve headroom for the JSON-RPC envelope and ordinary IDs.
 fn limit_response(data: &mut Value) -> Result<(), String> {
-    let size = |d: &Value| {
-        serde_json::to_vec(d)
-            .map(|v| v.len())
-            .map_err(|e| e.to_string())
+    let fits = |d: &Value| -> Result<bool, String> {
+        let body = serde_json::to_string(d).map_err(|e| e.to_string())?;
+        if body.len() > 64 * 1024 {
+            return Ok(false);
+        }
+        let text = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
+        Ok(body.len() + text.len() <= 127 * 1024)
     };
-    if size(data)? <= 65536 {
+    if fits(data)? {
         return Ok(());
     }
     data["display_limited"] = json!(true);
@@ -231,11 +234,21 @@ fn limit_response(data: &mut Value) -> Result<(), String> {
                 data["stale_paths_truncated"] = json!(true);
             }
         }
-        if size(data)? <= 65536 {
+        if fits(data)? {
             return Ok(());
         }
     }
     Err("response_too_large".into())
+}
+
+#[test]
+fn escaped_text_copy_counts_against_the_response_limit() {
+    let mut page = json!({"verdict":"observed","hits":[{"text":"\\".repeat(25000)}]});
+    assert!(serde_json::to_vec(&page).unwrap().len() < 65536);
+    limit_response(&mut page).unwrap();
+    assert_eq!(page["display_limited"], true);
+    assert_eq!(page["omitted_hits"], 1);
+    assert_eq!(page["verdict"], "observed");
 }
 
 #[test]
@@ -416,10 +429,20 @@ fn human(d: &Value, zh: bool) {
         &d["issue_count"],
         clean(&d["id"]),
     );
+    let mode = match (zh, d["observation"].as_str()) {
+        (true, Some("single_pass")) => "单次扫描",
+        (true, Some("rechecked")) => "工作区复查",
+        (true, Some("fixed_commit")) => "固定提交",
+        (_, Some(value)) => value,
+        (true, None) => "旧记录",
+        (false, None) => "legacy",
+    };
     if zh {
-        println!("{label} · 命中 {total} 处 · 已读 {files} 个文件 · 缺口 {issues} 项 · 结果 {id}");
+        println!("{label} · {mode} · 命中 {total} 处 · 已读 {files} 个文件 · 缺口 {issues} 项 · 结果 {id}");
     } else {
-        println!("{label} · {total} matches · {files} files read · {issues} gaps · result {id}");
+        println!(
+            "{label} · {mode} · {total} matches · {files} files read · {issues} gaps · result {id}"
+        );
     }
     for i in d["issues"].as_array().into_iter().flatten() {
         println!("! {}  {}", clean(&i["path"]), clean(&i["reason"]));
