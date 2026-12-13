@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-14 · Check the open Windows file before reading
+
+- For a canonical Windows drive path, compare the file handle's
+  normalized UTF-16 name with the checked Git path. Keep all component
+  checks and refuse aliases before reading. Other roots and unavailable
+  handles keep the existing path checks.
+- A new test renames the open file and puts different bytes at the old
+  path. It verifies that the original handle still reads the first
+  file and that a new open enforces the byte limit on its replacement.
+  The symbolic link fixture now exercises Git scopes as well.
+- [Two local comparisons](../evals/recheck.md#checking-the-file-name-on-the-read-handle)
+  saved 10.1% and 11.3% at 768 files. Total time at 48 files varied in
+  both directions. No change to the agent trial status.
+
 ## 2026-12-14 · Verify the downloaded 0.9.0 build
 
 - All [52 executable checks](../evals/trials/README.md#windows-090-receipt)
