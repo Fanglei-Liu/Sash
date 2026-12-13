@@ -158,6 +158,14 @@ The diagnostic command reads the two streams of that record and never
 executes the program. Exit zero for `diagnose` means the report was read.
 The native child exit code remains in the report.
 
+Rust libtest's quiet format (`-q`) can report a failed name after a
+`running N tests` header. With `--nocapture`, a panic in a different
+stream does not supply a source line for that name. pytest paths and
+bracketed parameter IDs can contain ` - `. Unbalanced brackets can leave
+only the file, with `ambiguous_node_id` and an `unknown` outcome.
+A directory containing `.py - ` can look like the start of an error
+description and prevent name extraction.
+
 Only selected English uncoloured UTF-8 formats are recognized. Output is
 untrusted. Test names and locations are leads. Multiple summaries,
 incomplete logs or incompatible evidence can produce `unknown`. Even
@@ -194,6 +202,10 @@ pytest fixture disables external plugin autoload in its own process.
 退出码、超时、输出是否完整、屏幕是否展示完整需要分开判断。日志默认明文保存，
 处理敏感输出时使用 `--no-store`。
 使用 `--framework pytest` 或 `--framework rust` 查看此次测试输出中的失败阶段和位置。
+Rust 的 `-q` 输出若保留了测试数量标题，也能提取失败名称。使用 `--nocapture`
+时，若 panic 和名称分属不同的输出流，Sash 不会推断行号。pytest 路径和参数
+标识内的 ` - ` 会保留。方括号不配对时可能只返回文件，标记 `ambiguous_node_id`
+并将结果设为 `unknown`。目录名内的 `.py - ` 可能与错误说明的开头混淆，导致名称缺失。
 `diagnose` 只读旧记录。日志可能被截断或包含误导信息，不能仅凭摘要认定整套测试通过。
 遇到无法按 UTF-8 解码的行时，结果为 `unknown`，并标记 `invalid_utf8`。
 仍可查看完整行中的失败名称和摘要。Sash 不会跨过坏行推断失败位置。

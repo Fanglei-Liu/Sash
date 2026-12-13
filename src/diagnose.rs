@@ -93,6 +93,44 @@ fn rust_summary(line: &str) -> Option<Report> {
     })
 }
 
+// pytest separates an explanation from a node ID with " - ". The same
+// sequence may occur in a directory name or a parametrized test ID.
+fn pytest_node(tail: &str, require_node: bool) -> Option<(&str, Option<&str>)> {
+    let end = tail.match_indices(".py").map(|(i, _)| i + 3).find(|&i| {
+        let rest = &tail[i..];
+        rest.is_empty() || rest.starts_with("::") || rest.starts_with(" - ")
+    })?;
+    let file = &tail[..end];
+    let Some(node) = tail[end..].strip_prefix("::") else {
+        // A diagnostic can itself mention another test. Do not scan through it.
+        return (!require_node).then_some((file, Some(file)));
+    };
+    let mut depth = 0usize;
+    for (i, ch) in node.char_indices() {
+        match ch {
+            '[' => depth += 1,
+            ']' if depth == 0 => return Some((file, None)),
+            ']' => depth -= 1,
+            ' ' if depth == 0 && node[i..].starts_with(" - ") => {
+                return Some((file, (i > 0).then_some(&tail[..end + 2 + i])));
+            }
+            _ => {}
+        }
+    }
+    Some((file, (depth == 0 && !node.is_empty()).then_some(tail)))
+}
+
+fn terse_name(line: &str) -> Option<&str> {
+    let name = line.strip_suffix(" --- FAILED")?;
+    name.split("::")
+        .all(|part| {
+            let mut chars = part.strip_prefix("r#").unwrap_or(part).chars();
+            chars.next().is_some_and(|c| c == '_' || c.is_alphabetic())
+                && chars.all(|c| c == '_' || c.is_alphanumeric())
+        })
+        .then_some(name)
+}
+
 #[derive(Serialize)]
 struct Failure<'a> {
     name: Option<&'a str>,
@@ -188,18 +226,21 @@ impl<'a> Evidence<'a> {
         } else {
             return;
         };
-        let name = tail.split(" - ").next().unwrap_or_default();
-        let file = name.split("::").next().unwrap_or_default();
-        if file.ends_with(".py") && (stage != "test" || name.contains("::")) {
-            self.failed(stage);
-            self.detail(Some(name), Some(file), None);
+        let Some((file, name)) = pytest_node(tail, stage == "test") else {
+            return;
+        };
+        self.failed(stage);
+        if name.is_none() {
+            self.note("ambiguous_node_id");
         }
+        self.detail(name, Some(file), None);
     }
 
-    fn rust(&mut self, line: &'a str, previous: &str) {
+    fn rust(&mut self, line: &'a str, previous: &str, in_suite: bool) {
         if let Some(name) = line
             .strip_prefix("test ")
             .and_then(|s| s.strip_suffix(" ... FAILED"))
+            .or_else(|| if in_suite { terse_name(line) } else { None })
         {
             if !name.is_empty() {
                 self.failed("test");
@@ -252,6 +293,7 @@ impl<'a> Evidence<'a> {
         let start = self.failures.len();
         let mut previous = "";
         let mut empty = false;
+        let mut in_suite = false;
         for raw in text.lines() {
             let line = raw.trim();
             if line.is_empty() {
@@ -264,6 +306,7 @@ impl<'a> Evidence<'a> {
                 rust_summary(line)
             };
             if let Some(report) = summary {
+                in_suite = false;
                 if report == Report::Positive
                     && (empty || !stdout || !text.trim_end().ends_with(line))
                 {
@@ -277,7 +320,17 @@ impl<'a> Evidence<'a> {
             } else if pytest {
                 self.pytest(line);
             } else {
-                self.rust(line, previous);
+                // libtest prints user-controlled captured output after this heading.
+                if line == "failures:" {
+                    in_suite = false;
+                } else if let Some(count) = line
+                    .strip_prefix("running ")
+                    .and_then(|s| s.strip_suffix(" tests").or_else(|| s.strip_suffix(" test")))
+                    .and_then(number)
+                {
+                    in_suite = count > 0;
+                }
+                self.rust(line, previous, in_suite);
             }
             previous = line;
         }
@@ -441,6 +494,66 @@ mod tests {
                 "name": "C:\\my dir\\测试.py::test_a[1]", "file": "C:\\my dir\\测试.py", "line": 19
             }])
         );
+    }
+
+    #[test]
+    fn pytest_keeps_separators_in_paths_and_nested_ids() {
+        let file = r"data - tests\test_many.py";
+        let name = format!("{file}::TestFoo::test_demo[文[1 - 2] - x]");
+        for reason in ["", " - AssertionError: [a - b]", " - other.py::foo"] {
+            let out = format!("{file}:19: AssertionError\nFAILED {name}{reason}");
+            let result = run("pytest", &out, 1);
+            assert_eq!(
+                result["failures"],
+                json!([{"name":name,"file":file,"line":19}])
+            );
+        }
+        let out = format!("ERROR {file} - cannot import other.py::foo");
+        assert_eq!(run("pytest", &out, 1)["failures"][0]["name"], file);
+        let out = "FAILED missing.py - see other.py::test_foo";
+        assert_eq!(run("pytest", out, 1)["failures"], json!([]));
+    }
+
+    #[test]
+    fn pytest_does_not_guess_a_partial_test_name() {
+        for node in ["test_a[one - two", "test_a] - error", ""] {
+            let out = format!("a.py:3: AssertionError\nFAILED a.py::{node}\n1 failed in 0.01s");
+            let result = run("pytest", &out, 1);
+            assert_eq!(
+                result["failures"],
+                json!([{"name":null,"file":"a.py","line":null}])
+            );
+            assert_eq!(result["outcome"], "unknown");
+            assert_eq!(result["unconfirmed"], json!(["ambiguous_node_id"]));
+        }
+    }
+
+    #[test]
+    fn terse_rust_uses_only_the_current_suite_and_stream() {
+        let out = "running 3 tests\n. 1/3\ntests::测试 --- FAILED\n.\nfailures:\n";
+        let panic = "thread 'tests::测试' (19) panicked at lib.rs:5:8:\n";
+        let captured = "---- tests::测试 stdout ----\nmock --- FAILED\n";
+        let together = run("rust", &format!("{out}{captured}{panic}"), 101);
+        assert_eq!(
+            together["failures"],
+            json!([{"name":"tests::测试","file":"lib.rs","line":5}])
+        );
+        let split = diagnose("rust", out.as_bytes(), panic.as_bytes(), Some(101), true).unwrap();
+        assert_eq!(
+            split["failures"],
+            json!([{"name":"tests::测试","file":null,"line":null}])
+        );
+        for other in [
+            "task --- FAILED",
+            "running 0 tests\na --- FAILED",
+            "running 1 test\nother message --- FAILED",
+            &format!("running 1 test\n{OK}\ntask --- FAILED"),
+        ] {
+            assert_eq!(run("rust", other, 101)["failures"], json!([]));
+        }
+        let damaged = b"running 1 test\n\xff\na --- FAILED";
+        let result = diagnose("rust", damaged, b"", Some(101), true).unwrap();
+        assert_eq!(result["failures"], json!([]));
     }
 
     #[test]
