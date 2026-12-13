@@ -1,0 +1,46 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '27 3 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: rustup default stable
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: python3 scripts/check_docs.py
+        if: runner.os != 'Windows'
+      - run: python scripts/check_docs.py
+        if: runner.os == 'Windows'
+      - name: Check the native probe from Windows PowerShell
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $probe = .\target\debug\sash.exe doctor --json | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or !$probe.ok) { throw 'Native probe failed' }
+      - name: Check the native probe from PowerShell 7
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $probe = .\target\debug\sash.exe doctor --json | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or !$probe.ok) { throw 'Native probe failed' }
