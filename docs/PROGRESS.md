@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-14 · Tie regression observations to a specific binary
+
+- The [collector](../evals/trials/README.md#check-a-candidate-executable)
+  ran 49 named checks on the downloaded 0.8.0 executable, including
+  actual pytest, concurrent file writes, native statuses and storage
+  failures. The Windows junction fixture passed separately. This
+  host did not grant permission to create a real symbolic link.
+- A separate host test limited the command response to 230 tokens.
+  The resulting message retained the child code 7 and the run ID,
+  but the middle marker was absent. Reading ten bytes at offset 960
+  recovered the marker. The child counter was still one.
+- A missing check keeps the primary decision preliminary. Even a
+  complete executable receipt supplies no held-out agent observations.
+
 ## 2026-12-14 · Measure the shell handoff directly
 
 - The [doctor sample](cli.md#check-the-current-shell-invocation) checks

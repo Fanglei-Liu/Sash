@@ -4,9 +4,11 @@
 Build, stage, and smoke-test the Windows x86_64 release archive.
 .PARAMETER SkipBuild
 Use the existing release executable. Cargo, Git 2.45+ and Python 3.9+ are still required.
+.PARAMETER CheckLinks
+Exercise temporary directory junctions and available symlinks on the extracted binary.
 #>
 [CmdletBinding()]
-param([switch] $SkipBuild)
+param([switch] $SkipBuild, [switch] $CheckLinks)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -182,6 +184,10 @@ try {
     $archive = Join-Path $scratch $zipName
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive)
     Test-SashArchive $archive $scratch $version
+    if ($CheckLinks) {
+        & python -I -B (Join-Path $root 'evals/trials/link_checks.py') (Join-Path $scratch 'unpacked/sash.exe')
+        if ($LASTEXITCODE -ne 0) { throw 'Packaged filesystem link checks failed.' }
+    }
     & {
         $PSNativeCommandArgumentPassing = 'Legacy'
         & (Join-Path $PSScriptRoot 'shell-smoke.ps1') -Sash (Join-Path $scratch 'unpacked/sash.exe')
