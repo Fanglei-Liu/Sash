@@ -32,6 +32,10 @@ jobs:
         if: runner.os != 'Windows'
       - run: python scripts/check_docs.py
         if: runner.os == 'Windows'
+      - run: python -B evals/run.py --baseline-only
+        if: runner.os == 'Windows'
+      - run: python3 -B evals/run.py --baseline-only
+        if: runner.os != 'Windows'
       - name: Check the native probe from Windows PowerShell
         if: runner.os == 'Windows'
         shell: powershell

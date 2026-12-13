@@ -1,0 +1,43 @@
+# Sash v0.1 development set
+
+Run from the repository root with Python 3.9+, Git and optionally ripgrep on
+`PATH`. The runner uses the standard library, temporary Git indexes and synthetic
+files. Each case has its own worktree and a sibling `SASH_STATE_DIR`. No network,
+commits or changes to your checkout are required.
+
+```sh
+python -B evals/run.py --baseline-only
+python -B evals/run.py --sash target/release/sash.exe
+```
+
+On Unix use `target/release/sash`. Add `--json` for per-case exit codes. The
+runner exits 1 on any failed check. Missing ripgrep is a skip.
+
+## What gets checked
+
+[cases.py](cases.py) labels 12 routine and 8 edge cases by hand. The common
+check compares every literal occurrence by path, line and Unicode scalar column.
+Git supplies the candidate list for both baselines. The adapter passes literal
+paths, groups files by the declared encoding and feeds `git grep -F` the encoded
+pattern on stdin. It gives `rg -F --json` the same encoding with `--encoding`.
+This allows both tools to search mixed GBK and UTF-8 inputs. The adapter converts
+byte columns using the original Git worktree line or ripgrep's decoded line.
+
+For Sash, the runner also checks original byte ranges, one line of context,
+coverage, issue paths, totals, pagination, JSON verdicts and process exits. It
+rechecks after edits, including a same-size rewrite with the timestamp restored.
+It reads the original second page twice after a fresh verification. Malformed
+UTF-8 and missing tracked files simulate gaps without depending on local ACLs.
+One surviving match refutes absence even when another file is missing.
+
+## Interpreting results
+
+Each baseline exit list contains one entry per observation, first the initial
+search and then any recheck. Inner lists contain process exits in encoding order
+(`gbk` before `utf-8`). An empty list means there were no candidate files and
+the adapter ran no search. Git and ripgrep exits are preserved as observed.
+For example, a missing file can produce a ripgrep error alongside valid hits.
+Sash has separate checks for its own verification and snapshot contract.
+
+These are reproducible CLI checks on a public development set. They establish
+neither an agent success rate nor an end-to-end performance advantage.
