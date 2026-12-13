@@ -72,6 +72,58 @@ fn assert_checks(data: &Value, verdict: &str, expected: &[(&str, usize, &str)]) 
 }
 
 #[test]
+fn many_files_keep_page_order_and_a_survivor_despite_gaps() {
+    let ws = Workspace::new();
+    for i in (0..72).rev() {
+        ws.write(&format!("item-{i:02}"), "OLD");
+    }
+    let first = ws.call(
+        &[
+            "find",
+            "OLD",
+            "--also",
+            "NEW",
+            "--scope",
+            "directory",
+            "--limit",
+            "10",
+        ],
+        0,
+    );
+    let page = |data: &Value| ws.call(&["show", id(data), "--page", "4"], 0);
+    let before = page(&first);
+    for i in 0..71 {
+        ws.write(&format!("item-{i:02}"), "NEW");
+    }
+    ws.write("item-32", [0xff]);
+    fs::remove_file(ws.root.join("item-01")).unwrap();
+    let result = ws.verify(&first, "absent,present", 1);
+    assert_checks(
+        &result,
+        "failed",
+        &[("absent", 1, "failed"), ("present", 69, "passed")],
+    );
+    assert_eq!(result["complete"], false);
+    assert_eq!(result["issue_count"], 2);
+    assert_eq!(result["issues"][0]["path"], "item-32");
+    assert_eq!(result["issues"][1]["reason"], "scope_shrank");
+    let after = ws.call(&["show", id(&result), "--page", "4"], 2);
+    assert_eq!(after["issues"], result["issues"]);
+    assert_eq!(after["hits"][0]["path"], "item-31");
+    assert_eq!(after["hits"][1]["path"], "item-33");
+    let original = page(&first);
+    assert_eq!(original["hits"], before["hits"]);
+    assert_eq!(original["stale_paths"].as_array().unwrap().len(), 10);
+    ws.write("item-71", "NEW");
+    let unknown = ws.verify(&first, "absent,present", 2);
+    assert_checks(
+        &unknown,
+        "unknown",
+        &[("absent", 0, "unknown"), ("present", 70, "passed")],
+    );
+}
+
+#[test]
 fn regex_rechecks_preserve_each_baseline_and_both_saved_pages() {
     let ws = Workspace::new();
     ws.write("a", "OLD_1 NEW_1 OLD_2 OLD_3");

@@ -72,6 +72,28 @@ def main(exe, root):
             raise ValueError("current search ignored the worktree")
         print("PASS fixed tree and working tree diverge after a staged rename")
 
+        # Both Git inventories exceed the reader threshold. Two missing
+        # tracked paths must remain visible alongside the surviving hits.
+        batch = root / "batch"
+        batch.mkdir()
+        for i in reversed(range(48)):
+            (batch / f"a{i:02}").write_bytes(b"needle")
+        git("add", "--", "batch")
+        for i in range(48):
+            (batch / f"b{i:02}").write_bytes(b"needle")
+        tracked = check("find", "needle", "--path", "batch")
+        working = check("find", "needle", "--path", "batch", "--scope", "working")
+        if tracked["total"] != 48 or working["total"] != 96:
+            raise ValueError("tracked and untracked paths were mixed")
+        for name in ["a31", "a05"]:
+            (batch / name).unlink()
+        rechecked = check("verify", working["id"], "--expect", "present")
+        if (rechecked["complete"] or rechecked["confirmed"] != 94
+                or [i["path"] for i in rechecked["issues"]] != ["batch/a05", "batch/a31"]
+                or rechecked["hits"][5]["path"] != "batch/a06"):
+            raise ValueError("wrong working-tree membership, coverage or order")
+        print("PASS tracked and working inventories, missing paths and ordered evidence")
+
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="sash-status-") as tmp:

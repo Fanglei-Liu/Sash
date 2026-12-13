@@ -50,11 +50,11 @@ def isolated_env(folder):
     return env
 
 
-def corpus(repo):
+def corpus(repo, files=FILES):
     """One literal reference in each of eight files. Other lines are ordinary UTF-8."""
     edits = {}
     size = 0
-    for i in range(FILES):
+    for i in range(files):
         path = repo / (f"文档/设置 [{i:02}].txt" if i % 2 else f"src/module {i:02}.txt")
         path.parent.mkdir(exist_ok=True)
         lines = [f"module_{i:02}.setting_{j:02} = value_{j:02}" for j in range(32)]

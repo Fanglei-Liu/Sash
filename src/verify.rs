@@ -36,26 +36,33 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Vec<usize> {
             s.auto_utf16.insert(path.clone());
         }
     }
-    for (path, file) in &s.files {
-        let checked = scope::read_file(root, path, MAX_FILE)
-            .ok()
-            .filter(|bytes| search::hash(bytes) == file.sha256);
-        let Some(bytes) = checked else {
-            report(path, "changed_during_verify");
-            if old.auto_utf16.contains(path) {
-                s.auto_utf16.insert(path.clone());
+    let entries: Vec<_> = s.files.iter().collect();
+    crate::ordered::visit(
+        &entries,
+        usize::MAX,
+        |&(path, file)| {
+            let bytes = scope::read_file(root, path, MAX_FILE).ok()?;
+            (search::hash(&bytes) == file.sha256)
+                .then(|| bytes.is_empty() || bytes.starts_with(&[0xef, 0xbb, 0xbf]))
+        },
+        |&(path, _), checked| {
+            let prior_utf16 = old.auto_utf16.contains(path);
+            match checked {
+                None => {
+                    report(path, "changed_during_verify");
+                    if prior_utf16 {
+                        s.auto_utf16.insert(path.clone());
+                    }
+                }
+                Some(false) if prior_utf16 && !s.auto_utf16.contains(path) => {
+                    report(path, "encoding_changed");
+                    s.auto_utf16.insert(path.clone());
+                }
+                _ => {}
             }
-            continue;
-        };
-        if old.auto_utf16.contains(path)
-            && !s.auto_utf16.contains(path)
-            && !bytes.is_empty()
-            && !bytes.starts_with(&[0xef, 0xbb, 0xbf])
-        {
-            report(path, "encoding_changed");
-            s.auto_utf16.insert(path.clone());
-        }
-    }
+            usize::MAX
+        },
+    );
     let last = match scope::enumerate(root, s.query.scope, &s.query.paths) {
         Ok(listing) => {
             for i in listing.issues {
@@ -107,6 +114,47 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Vec<usize> {
         }
     }
     confirmed
+}
+
+#[test]
+fn second_pass_detects_equal_size_and_timestamp_edits_and_new_paths() {
+    use std::fs::{self, File};
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    for i in 0..64 {
+        fs::write(root.join(format!("{i:02}")), "old").unwrap();
+    }
+    let query = Query {
+        query: "old".into(),
+        commit: None,
+        also: vec!["new".into()],
+        regex: false,
+        scope: scope::Scope::Directory,
+        paths: vec![],
+        encoding: vec![],
+        context: 0,
+        limit: 10,
+    };
+    let old = search::scan(&root, query.clone()).unwrap();
+    let mut now = search::scan(&root, query).unwrap();
+    let path = root.join("33");
+    let mtime = fs::metadata(&path).unwrap().modified().unwrap();
+    fs::write(&path, "new").unwrap();
+    File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(mtime)
+        .unwrap();
+    assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), mtime);
+    fs::write(root.join("extra"), "old").unwrap();
+    assert_eq!(check_current(&root, &mut now, &old), [63, 0]);
+    assert_eq!(now.issues.len(), 2);
+    assert_eq!(now.issues[0].path, "33");
+    assert_eq!(now.issues[0].reason, "changed_during_verify");
+    assert_eq!(now.issues[1].path, "extra");
+    assert_eq!(now.issues[1].reason, "scope_changed_during_verify");
 }
 
 #[test]

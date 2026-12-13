@@ -225,21 +225,25 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
     if let Some(tree) = fixed {
         crate::tree::visit(root, &tree, consume)?;
     } else {
-        let mut stopped = false;
-        for (i, path) in listing.files.into_iter().enumerate() {
-            if i >= MAX_FILES || scanned >= MAX_SCAN {
-                stopped = true;
-                break;
-            }
-            match scope::read_file(root, &path, MAX_FILE) {
-                Ok(raw) => {
-                    scanned += raw.len();
-                    consume(&path, Ok(&raw));
+        // The sequential limit is checked before opening each file. Reserve
+        // MAX_FILE for pending reads so even the last read starts in budget.
+        let allowance = |bytes| MAX_SCAN.saturating_sub(bytes).div_ceil(MAX_FILE as usize);
+        let visited = crate::ordered::visit(
+            &listing.files[..listing.files.len().min(MAX_FILES)],
+            allowance(scanned),
+            |path| scope::read_file(root, path, MAX_FILE),
+            |path, result| {
+                match result {
+                    Ok(raw) => {
+                        scanned += raw.len();
+                        consume(path, Ok(&raw));
+                    }
+                    Err(reason) => consume(path, Err(reason)),
                 }
-                Err(reason) => consume(&path, Err(reason)),
-            }
-        }
-        if stopped {
+                allowance(scanned)
+            },
+        );
+        if visited < listing.files.len() {
             listing.issues.push(Issue {
                 path: ".".into(),
                 reason: "scan_budget".into(),

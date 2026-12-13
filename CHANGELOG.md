@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Overlap working-tree file reads and verification on larger path sets.
+  Keep the original page order and repeat content and membership checks.
+  See the [Windows measurements](evals/recheck.md#strict-working-tree-reads-across-two-builds)
+  and [buffer limits](docs/cli.md).
+
 ## 0.5.0 · 2026-12-13
 
 - Run one recheck for every condition of a multi-pattern baseline. Use
