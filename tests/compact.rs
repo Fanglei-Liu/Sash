@@ -3,10 +3,13 @@ use serde_json::{json, Value};
 use std::{fs, path::Path, process::Command};
 
 fn call(root: &Path, args: &[&str], expected: i32) -> Value {
+    // A macOS temporary path can begin at a symlink such as /var.
+    // Pass the actual parent while leaving the final state path untouched.
+    let parent = root.parent().unwrap().canonicalize().unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_sash"))
         .args(args)
         .current_dir(root)
-        .env("SASH_STATE_DIR", root.parent().unwrap().join("state"))
+        .env("SASH_STATE_DIR", parent.join("state"))
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(expected), "{output:?}");
