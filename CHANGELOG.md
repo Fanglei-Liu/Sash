@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Reduce Git launches for [working-scope searches](evals/recheck.md#working-results).
+  A tagged listing now distinguishes tracked and new files in a single
+  process. Rechecks still read contents twice and repeat the listing.
+
 ## 0.7.0 · 2026-12-14
 
 - Put the CLI exit code and decision before long JSON excerpts. A
