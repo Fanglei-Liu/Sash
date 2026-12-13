@@ -1,5 +1,29 @@
 # Development log
 
+## 2026-12-14 · 0.11.1 Windows candidate
+
+The release check stopped before writing because it assumed that the
+new version had no previous matches. The lockfile already contained
+`0.11.1` in the versions of `strsim` and `wasi`. We checked those entries
+and repeated the search. It retained all five old locations. After
+editing, the counts changed from [5, 2] to [0, 7]. Exact replacement
+and staged entry checks passed. Independent byte and index checks
+confirmed that both unrelated versions were untouched.
+There are no changes to CLI options, MCP tools or saved result formats.
+
+### Recover failed test names on the first call
+
+Eight controlled Windows failures used Rust libtest with and without
+`-q` and `--nocapture`, and pytest with ordinary, spaced and parameterized
+names and shorter output. The 0.11.0 download reported four complete
+names and three matching source lines. The local development build
+reported eight names and six matching lines. In two cases the panic
+was on stderr and the name on stdout. We left the lines unset.
+Each test ran once and its two saved diagnoses matched the first.
+These development examples do not measure agent performance.
+The [fixture script](../scripts/test-diagnosis.py) includes a quiet
+Rust test and a pytest case with both separators.
+
 ## 2026-12-14 · Inspect the Windows file before reading its bytes
 
 On canonical drive paths, inspect the leaf on the handle that supplies
