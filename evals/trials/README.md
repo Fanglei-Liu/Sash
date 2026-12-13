@@ -88,6 +88,7 @@ Copy the matrix into a separate UTF-8 JSON Lines results file, preserving
 | status | ok, wrong, timeout, invalid, refused, human_wait or outage |
 | elapsed_ms | Positive integer from task submission through final grading, including setup, model calls, tool declarations, indexing, retries and retrieval |
 | first_ok, used | Booleans for a correct first submission and actual use of the assigned tool |
+| commands | Optional counts from a complete session trace. Omit or use null if unavailable |
 | tokens, cost_microusd | Nonnegative integer totals including recovery. Use null or omit unavailable values |
 | violations | Array of confirmed false_complete, false_pass, silent_argv_change, out_of_scope or unexpected_rerun events. Supply an empty array after a clean review |
 
@@ -98,6 +99,37 @@ and *invalid* the entire time limit. For a predeclared external interruption
 (*outage* or *human_wait*) retain the row and exclude its entire paired block
 from performance analysis. Keep its spend and safety events. Such a study
 remains preliminary.
+
+### Optional command observations
+
+Define the call boundary and grading rubric in the frozen conditions.
+Use the same rules across arms. Count each agent request for an operation
+such as a shell invocation or an equivalent MCP call once, including
+rejected or malformed requests. Exclude internal subprocesses and polling.
+Order parallel calls by request order. Review traces locally. Supply only
+these four fields in `commands`, without command text or output.
+
+~~~json
+{"calls":4,"first_as_intended":false,"retries":1,"recoveries":1}
+~~~
+
+- **calls** counts all eligible requests, including follow-ups.
+- **first_as_intended** records whether the first request ran the intended
+  operation with the intended arguments and scope. A test that correctly
+  reports a failure counts as true. Silent argument corruption counts as
+  false even on exit zero. Use null only for a verified zero-call session.
+- **retries** counts follow-ups to correct invocation errors, including a
+  switch to another command. Exclude rerunning a test after fixing code.
+- **recoveries** counts calls solely to retrieve lost or truncated output
+  or repeat an earlier read of unchanged data. If a recovery call fails to
+  launch, count a corrected invocation only under retries.
+
+Counts are nonnegative integers. Each follow-up belongs to at most one
+category. If any field cannot be established, omit the entire object.
+Continue to record safety violations independently. For a previously
+frozen study, keep the original scoring program pinned by its lock.
+
+### Score the recorded matrix
 
 ~~~sh
 python -B trial.py report frozen.json results.jsonl --expected-sha256 PUBLISHED_DIGEST
@@ -116,6 +148,14 @@ attempts by total charged milliseconds divided by correct completions.
 Token and cost ratios use the same denominator and become null if any
 relevant measurement is missing. Never infer a cost advantage from incomplete
 billing. p95 is the nearest-rank percentile of all charged routine attempts.
+
+Each arm summary keeps `first_success` for the first submitted answer.
+Its `commands` totals cover only `observed_sessions`. Check `missing_sessions`
+before comparing arms. Totals are null when all observations are missing.
+`first_success_rate` divides the count `first_as_intended` by `first_attempts`,
+the observed sessions with at least one call. An empty denominator yields
+null. These descriptive statistics use the same retained blocks as timing
+and leave the primary decision unchanged.
 
 Compare every control. Require the preselected and fastest observed routine
 control, breaking speed ties by higher accuracy then arm ID. The latter

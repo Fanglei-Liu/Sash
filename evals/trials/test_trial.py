@@ -142,6 +142,58 @@ class TrialTests(unittest.TestCase):
         self.assertFalse(result["billing_complete"])
         self.assertIsNone(result["normal"]["other"]["cost_microusd_per_correct"])
 
+    def test_commands_are_distinct_from_submission_and_optional_by_arm(self):
+        calls = dict(calls=4, first_as_intended=False, retries=1, recoveries=1)
+        for row in self.rows:
+            if row["arm"] != "example":
+                continue
+            if row["task"] == "synthetic-0":
+                row["commands"] = {
+                    1: calls,
+                    2: dict(calls=2, first_as_intended=True, retries=0, recoveries=1),
+                    3: dict(calls=0, first_as_intended=None, retries=0, recoveries=0),
+                }[row["repeat"]]
+            elif row["task"] == "synthetic-12":
+                row.update(commands=calls if row["repeat"] == 1 else None)
+        result = self.score()
+        normal = result["normal"]["example"]
+        self.assertEqual(normal["first_success"], 1)
+        self.assertEqual(normal["commands"], dict(
+            observed_sessions=3, missing_sessions=33, calls=6, retries=1, recoveries=2,
+            first_attempts=2, first_as_intended=1, first_success_rate=.5,
+        ))
+        self.assertEqual(result["normal"]["native"]["commands"], dict(
+            observed_sessions=0, missing_sessions=36, calls=None, retries=None, recoveries=None,
+            first_attempts=0, first_as_intended=None, first_success_rate=None,
+        ))
+        edge = result["edge"]["example"]["commands"]
+        self.assertEqual((edge["missing_sessions"], edge["first_success_rate"]), (23, 0))
+        group = next(s for s in result["strata"] if s["kind"] == "normal"
+                     and s["language"] == "en" and s["cache"] == "warm")
+        self.assertEqual(group["arms"]["example"]["commands"]["calls"], 6)
+        self.assertTrue(all(result["comparisons"]["other"]["checks"].values()))
+
+    def test_no_command_and_excluded_command_differ_from_missing(self):
+        zero = dict(calls=0, first_as_intended=None, retries=0, recoveries=0)
+        self.rows[0].update(status="outage", first_ok=False)
+        self.rows[1].update(commands=dict(zero, calls=2, first_as_intended=False, retries=1))
+        self.rows[4].update(commands=zero)
+        kept, _ = trial.collect(self.lock, self.rows)
+        data = trial.summarize(kept)["commands"]
+        self.assertEqual((data["observed_sessions"], data["calls"], data["retries"]), (1, 0, 0))
+        self.assertIsNone(data["first_success_rate"])
+
+    def test_invalid_command_observations_rejected_even_on_outage(self):
+        valid = dict(calls=2, first_as_intended=False, retries=1, recoveries=0)
+        for bad in ([], {}, dict(valid, text="unexpected"), dict(valid, calls=True),
+                    dict(valid, first_as_intended=1), dict(valid, first_as_intended=None),
+                    dict(valid, retries=-1), dict(valid, recoveries=0.5),
+                    dict(valid, recoveries=1), dict(valid, first_as_intended=True),
+                    dict(valid, calls=0, retries=0), dict(valid, calls=1)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.rows[0].update(commands=bad, status="outage", first_ok=False)
+                trial.collect(self.lock, self.rows)
+
     def test_failure_charges_and_nearest_rank(self):
         for r in self.rows:
             r.update(tokens=10, cost_microusd=2)
