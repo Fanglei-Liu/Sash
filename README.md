@@ -38,9 +38,15 @@ outside Git. Searches default to tracked working-tree content.
 **Privacy** · Matching excerpts and queries are stored locally as plaintext.
 Use `--no-store` to skip saving. See [limits and storage](docs/cli.md).
 
+## Inspect a failure once
+
+Use [native runs](docs/run.md) for an authorized local process. The CLI captures stdout
+and stderr separately. Ask for a byte range with `sash output` or use `sash diagnose`
+for pytest and Rust test logs. Reading stored output never starts the program again.
+
 ## Read-only client
 
-In 0.2.0, use `sash guide` or follow the [MCP setup](docs/mcp.md)
+Use `sash guide` or follow the [MCP setup](docs/mcp.md)
 for a workspace-bound server. Use `sash read a.txt b.txt --lines 40` to read a
 range across files. Compare content hashes before joining successive ranges.
 

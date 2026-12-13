@@ -34,9 +34,15 @@ sash verify $result.id --expect absent
 
 **隐私** · 查询和匹配片段以明文保存在本机。使用 `--no-store` 跳过保存。详见[范围与存储限制](docs/cli.md)。
 
+## 测试失败后直接查原记录
+
+用[本地执行命令](docs/run.md)启动已授权的程序，分别保留标准输出和错误输出。
+`sash output` 按字节位置读取，`sash diagnose` 定位 pytest 和 Rust 测试中的失败。
+读取旧记录不会再次启动程序。
+
 ## 只读接入
 
-0.2.0 支持 `sash guide --lang zh` 和[只读 MCP](docs/mcp.md)。
+使用 `sash guide --lang zh` 查看示例，也可接入[只读 MCP](docs/mcp.md)。
 用 `sash read a.txt b.txt --lines 40` 同时读取多个文件，拼接多次读取结果前请核对内容哈希。
 
 ## 验证范围

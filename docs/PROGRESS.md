@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-13 · 0.3.0 candidate
+
+- The Windows candidate passed both native runner and MCP smoke tests after
+  extraction. The optimized binary passed all 20 CLI development cases and
+  reproduced both failure locations on first inspection.
+- Re-downloaded 0.2.0 from GitHub. The checksum, provenance and extracted
+  four-tool contract passed. No agent throughput claim has been established.
+
 ## 2026-12-13 · Saved failure diagnostics
 
 - The [test fixture](../scripts/test-diagnosis.py) produced real failures at
