@@ -1,0 +1,51 @@
+# First call on Windows · 让 Agent 选对第一次调用
+
+Choose the interface that the agent actually has. These commands print
+short Markdown snippets in the 0.6 development build. They do not change
+the project, register a server or grant permission.
+
+| Available interface | Preview | When to use it |
+| --- | --- | --- |
+| Trusted Sash CLI available to PowerShell | `sash guide --agent cli` | Native commands, batch reads, migration checks and saved output |
+| Four [MCP tools](mcp.md) connected to this workspace | `sash guide --agent mcp` | Read-only search, pagination, file reads and verification |
+
+Review one snippet. Adjust executable paths and commands to the project.
+If useful, merge the relevant lines into the existing project instructions
+for [Codex (`AGENTS.md`)](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
+or [Claude Code (`CLAUDE.md`)](https://code.claude.com/docs/en/memory). Preserve existing
+instructions. Start a new session in the project. To undo the change, remove
+the added lines and start a new session.
+
+For an ordinary command with simple arguments, use the host's native tool.
+For fragile PowerShell arguments, see the [tested UTF-8 example](run.md#choose-the-argument-source).
+Approve the entire invocation, including the input array. Avoid blanket
+approval of an execution wrapper. The MCP server cannot run commands.
+
+## 中文
+
+先根据 Agent 实际能用的接口选择一种。已在 PowerShell 配好可信的 Sash 命令行时，
+查看第一种。只接入四个只读 MCP 工具时，查看第二种。
+
+```powershell
+sash guide --agent cli --lang zh
+sash guide --agent mcp --lang zh
+```
+
+以上命令只打印指引。审核后将适用内容合并到项目的 `AGENTS.md`（Codex）或
+`CLAUDE.md`（Claude Code），保留原有规则。打开新会话生效。删除新增段落并重开会话即可撤销。
+指引不会授予权限。执行前核对绝对路径、完整参数和输入，保留宿主审批。
+PowerShell 传递空参数、嵌套引号和中文时，可使用[实测示例](run.md#choose-the-argument-source)。
+
+## Verify the handoff
+
+```powershell
+python -B scripts/prompt-smoke.py target/release/sash.exe
+python -B scripts/codex-smoke.py target/release/sash.exe
+```
+
+The first check uses `codex debug prompt-input` with a disposable home
+and project. It checks each generated snippet appears once before the
+synthetic user request. The second exercises the MCP tools through Codex
+RPC. Both were tested with Codex CLI 0.177.4. Neither sends a model request.
+Only the Codex prompt was checked. A client rendering an instruction does
+not establish that a model will use it, save time or need fewer retries.

@@ -1,0 +1,59 @@
+//! A project instruction is reviewed before use. Rendering must leave
+//! existing files intact and avoid including workspace text or local paths.
+use std::{fs, process::Command};
+
+#[test]
+fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let existing = "untrusted project text 048fg";
+    for name in ["AGENTS.md", "CLAUDE.md"] {
+        fs::write(root.join(name), existing).unwrap();
+    }
+    for mode in ["cli", "mcp"] {
+        for lang in ["en", "zh"] {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_sash"));
+            command
+                .current_dir(root)
+                .args(["guide", "--agent", mode, "--lang", lang]);
+            let text = command.output().unwrap();
+            assert!(text.status.success());
+            let guide = String::from_utf8(text.stdout).unwrap();
+            let raw = command.arg("--json").output().unwrap();
+            assert!(raw.status.success());
+            let doc: serde_json::Value = serde_json::from_slice(&raw.stdout).unwrap();
+            assert_eq!(doc["guide"], guide);
+            assert!(!guide.contains(existing));
+            assert!(!guide.contains(root.file_name().unwrap().to_str().unwrap()));
+            assert!(guide.len() <= 1400);
+            for term in ["working", "directory", "unknown"] {
+                assert!(guide.contains(term));
+            }
+            if mode == "cli" {
+                for term in [
+                    "Get-Command",
+                    "--args-stdin",
+                    "UTF8Encoding",
+                    "absent,present",
+                ] {
+                    assert!(guide.contains(term));
+                }
+            } else {
+                for term in [
+                    "sash_read",
+                    "sash_find",
+                    "sash_show",
+                    "sash_verify",
+                    "expect_all",
+                ] {
+                    assert!(guide.contains(term));
+                }
+                assert!(!guide.contains("sash run"));
+            }
+        }
+    }
+    for name in ["AGENTS.md", "CLAUDE.md"] {
+        assert_eq!(fs::read_to_string(root.join(name)).unwrap(), existing);
+    }
+    assert_eq!(fs::read_dir(root).unwrap().count(), 2);
+}

@@ -2,10 +2,13 @@
 
 [简体中文](README.zh-CN.md) · [CLI reference](docs/cli.md) · [Run the demo](docs/demo.md) · [Development log](docs/PROGRESS.md)
 
-**Check what a rename left behind.** Sash is a Windows-first search and
-verification CLI for coding agents. A search returns the matches it found
-and the files it could not check. After an edit, repeat that exact query
-and distinguish a surviving occurrence from an inconclusive zero.
+**Run Windows commands with the intended arguments and check what an edit left behind.**
+Sash gives coding agents a native CLI and four read-only MCP tools. Keep
+quoted arguments intact, inspect a failed command without rerunning it,
+and tell a clean rename from a search that skipped files.
+
+For Codex or Claude Code, start with the [project instructions](docs/agents.md)
+or the [read-only MCP setup](docs/mcp.md).
 
 ## Try it
 

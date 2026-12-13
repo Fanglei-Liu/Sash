@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-13 · Project instructions before the first command
+
+- [Opt-in guidance](agents.md) covers the installed CLI or just the
+  connected read-only tools. Rendering never writes to the project.
+- Codex CLI 0.177.4 rendered all four language and interface combinations
+  in a temporary project before the user request. The check inspects
+  prompt placement only. Claude Code prompt placement and real model
+  choices remain unmeasured.
+
 ## 2026-12-13 · First-call argument fidelity
 
 - A [12-argument check](run.md#choose-the-argument-source) reproduced

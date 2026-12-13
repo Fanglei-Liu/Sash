@@ -2,8 +2,11 @@
 
 [English](README.md) · [命令参考](docs/cli.md) · [运行演示](docs/demo.md) · [开发进度](docs/PROGRESS.md)
 
-**改完名字，查清还剩哪些引用。** Sash 是面向编程 Agent 的 Windows 优先命令行工具。
-每次搜索会同时列出命中位置和没能检查的文件。编辑后可以按相同条件复查，分辨还有遗漏、证据不足和已查完三种情况。
+**让 Agent 在 Windows 上传对命令参数，改完代码能查清遗漏。**
+Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数组传递，
+命令失败后可直接取回上次输出，改名后可区分仍有残留、证据不足和已查完。
+
+在 Codex 或 Claude Code 中使用时，可先查看[项目指引](docs/agents.md)或[只读 MCP 接入方式](docs/mcp.md)。
 
 ## 快速试用
 

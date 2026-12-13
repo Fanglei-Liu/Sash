@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Print a short, reviewable [project instruction](docs/agents.md) in English
+  or Chinese with `sash guide --agent cli` or `sash guide --agent mcp`.
+
 - Send a reviewed JSON argument array to `run --args-stdin` without an
   intermediate file. The Windows pipe requires a UTF-8 BOM. See the
   [PowerShell example](docs/run.md#choose-the-argument-source).
