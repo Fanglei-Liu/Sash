@@ -1,4 +1,5 @@
 mod doctor;
+mod mcp;
 use clap::{Parser, Subcommand, ValueEnum};
 use sash_agent::{
     search::Query,
@@ -33,6 +34,25 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Show examples and verdicts in English or Chinese
+    Guide,
+    /// Serve four read-only tools on standard input and output
+    Mcp {
+        /// Bind the server to one trusted workspace
+        #[arg(long)]
+        root: std::path::PathBuf,
+    },
+    /// Read a range from one or more files in the working tree
+    Read {
+        #[arg(required = true)]
+        paths: Vec<String>,
+        #[arg(long, default_value_t = 1)]
+        start: usize,
+        #[arg(long, default_value_t = 100)]
+        lines: usize,
+        #[arg(long, default_value = "auto")]
+        encoding: String,
+    },
     /// Check native argument and stream handling in this environment
     Doctor,
     /// Find literal occurrences and record any gaps in coverage
@@ -64,6 +84,12 @@ enum Action {
 
 fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
     match command {
+        Action::Read {
+            paths,
+            start,
+            lines,
+            encoding,
+        } => batch(root, &paths, start, lines, &encoding),
         Action::Find { query, no_store } => verify::find(root, query, no_store),
         Action::Show { id, page } => verify::show(root, &id, page),
         Action::Verify {
@@ -73,6 +99,76 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
         } => verify::verify(root, &id, expect, no_store),
         _ => unreachable!(),
     }
+}
+
+fn batch(
+    root: &Path,
+    paths: &[String],
+    start: usize,
+    lines: usize,
+    encoding: &str,
+) -> Result<Value, String> {
+    let batch = sash_agent::read::batch(root, paths, start, lines, encoding)?;
+    Ok(
+        json!({"schema_version":1,"items":batch.items,"complete":batch.complete,"verdict":"observed"}),
+    )
+}
+
+fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
+    let mut data = match action {
+        mcp::Action::Find {
+            query,
+            scope,
+            paths,
+            encoding,
+            context,
+            limit,
+        } => {
+            let scope = serde_json::from_value(json!(scope)).map_err(|_| "invalid_scope")?;
+            verify::find(
+                root,
+                Query {
+                    query,
+                    scope,
+                    paths,
+                    encoding,
+                    context,
+                    limit,
+                },
+                false,
+            )?
+        }
+        mcp::Action::Show { id, page } => verify::show(root, &id, page)?,
+        mcp::Action::Verify { id, expect } => {
+            let expect =
+                serde_json::from_value(json!(expect)).map_err(|_| "invalid_expectation")?;
+            verify::verify(root, &id, expect, false)?
+        }
+        mcp::Action::Read {
+            paths,
+            start,
+            lines,
+            encoding,
+        } => batch(root, &paths, start, lines, &encoding)?,
+    };
+    // The SDK serializes structured content twice. Preserve the verdict and a
+    // bounded summary when a page would overflow the transport budget.
+    if serde_json::to_vec(&data).map_err(|e| e.to_string())?.len() > 65536 {
+        data["display_limited"] = json!(true);
+        data["hint"] = json!("Narrow the paths, context or page size and repeat the query.");
+        for key in ["query", "delta", "stale_paths"] {
+            data.as_object_mut().unwrap().remove(key);
+        }
+        for key in ["hits", "issues", "items"] {
+            if let Some(a) = data[key].as_array_mut() {
+                a.truncate(1);
+            }
+        }
+        if serde_json::to_vec(&data).map_err(|e| e.to_string())?.len() > 65536 {
+            return Err("response_too_large".into());
+        }
+    }
+    Ok(data)
 }
 
 fn clean(value: &Value) -> String {
@@ -88,6 +184,29 @@ fn clean(value: &Value) -> String {
 }
 
 fn human(d: &Value, zh: bool) {
+    if let Some(items) = d["items"].as_array() {
+        for item in items {
+            println!(
+                "{}  {}–{}  {}",
+                clean(&item["path"]),
+                item["start"],
+                item["end"],
+                clean(&item["sha256"])
+            );
+            if let Some(s) = item["text"].as_str() {
+                for line in s.lines() {
+                    println!("{}", clean(&json!(line)));
+                }
+            }
+            if let Some(reason) = item["issue"].as_str() {
+                println!("! {reason}");
+            }
+            if let Some(next) = item["next_line"].as_u64() {
+                println!("  --start {next}");
+            }
+        }
+        return;
+    }
     let verdict = clean(&d["verdict"]);
     let label = if zh {
         match verdict.as_str() {
@@ -210,6 +329,28 @@ fn main() -> ExitCode {
     };
     let zh = cli.lang == Language::Zh;
     match cli.command {
+        Action::Guide => {
+            let text = if zh {
+                include_str!("../docs/guide.zh-CN.txt")
+            } else {
+                include_str!("../docs/guide.txt")
+            };
+            if cli.json {
+                println!("{}", json!({"schema_version":1,"guide":text}));
+            } else {
+                print!("{text}");
+            }
+            return ExitCode::SUCCESS;
+        }
+        Action::Mcp { root } => {
+            return match mcp::serve(root) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("{error}");
+                    ExitCode::from(3)
+                }
+            }
+        }
         Action::Doctor => return doctor::report(cli.json, zh),
         Action::Probe { values } => return doctor::echo_probe(values),
         _ => {}

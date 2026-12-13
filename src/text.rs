@@ -114,6 +114,26 @@ impl Encoding {
     }
 }
 
+fn decoded<'a>(raw: &'a [u8], encoding: &str) -> Result<(Encoding, usize, Cow<'a, str>), String> {
+    let (codec, skip) = Encoding::detect(raw, encoding)?;
+    let text = codec.decode(&raw[skip..])?;
+    if text
+        .bytes()
+        .any(|b| matches!(b, 0..=8 | 11 | 14..=31 | 127))
+    {
+        return Err("binary data or ambiguous encoding (control byte in decoded text)".into());
+    }
+    Ok((codec, skip, text))
+}
+
+pub(crate) fn decode_text<'a>(
+    raw: &'a [u8],
+    encoding: &str,
+) -> Result<(&'static str, Cow<'a, str>), String> {
+    let (codec, _, text) = decoded(raw, encoding)?;
+    Ok((codec.name(), text))
+}
+
 /// Lines and Unicode scalar columns start at one. Byte ranges are zero-based,
 /// half-open and include any BOM in the offset. Only retained hits have excerpts.
 pub fn scan(
@@ -126,14 +146,7 @@ pub fn scan(
     if needle.is_empty() || needle.contains(['\n', '\r', '\0']) {
         return Err("expected a nonempty single-line literal".into());
     }
-    let (codec, skip) = Encoding::detect(raw, encoding)?;
-    let text = codec.decode(&raw[skip..])?;
-    if text
-        .bytes()
-        .any(|b| matches!(b, 0..=8 | 11 | 14..=31 | 127))
-    {
-        return Err("binary data or ambiguous encoding (control byte in decoded text)".into());
-    }
+    let (codec, skip, text) = decoded(raw, encoding)?;
 
     // Advance monotonically through both coordinate systems. No per-character
     // index, repeated prefix transcodes or copies of every line in the file.

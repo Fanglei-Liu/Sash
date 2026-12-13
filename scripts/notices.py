@@ -16,26 +16,35 @@ NOTICE = re.compile(
     re.IGNORECASE,
 )
 
-# Review new expressions when updating Cargo.lock. Copy all available notices
-# and check for the listed full texts. r-efi bundles its MIT terms in AUTHORS.
+# Each tuple is a group of alternatives. All groups must be satisfied. Keep
+# the reviewed SPDX expressions explicit rather than accepting arbitrary ORs.
+# The old Cargo slash syntax also offers a choice. ident_case ships MIT only.
+DUAL = ("MIT", "Apache-2.0")
 REQUIRED = {
-    "MIT": ("MIT",),
-    "MIT OR Apache-2.0": ("MIT", "Apache-2.0"),
-    "MIT/Apache-2.0": ("MIT", "Apache-2.0"),
-    "Apache-2.0 OR MIT": ("MIT", "Apache-2.0"),
-    "Unlicense OR MIT": ("Unlicense", "MIT"),
-    "(MIT OR Apache-2.0) AND Unicode-3.0": ("MIT", "Apache-2.0", "Unicode-3.0"),
-    "(Apache-2.0 OR MIT) AND BSD-3-Clause": ("Apache-2.0", "MIT", "BSD-3-Clause"),
-    "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT": ("Apache-2.0", "LLVM-exception", "MIT"),
-    "MIT OR Apache-2.0 OR LGPL-2.1-or-later": ("MIT",),
+    "MIT": (("MIT",),),
+    "Apache-2.0": (("Apache-2.0",),),
+    "MIT OR Apache-2.0": (DUAL,),
+    "MIT/Apache-2.0": (DUAL,),
+    "Apache-2.0 OR MIT": (DUAL,),
+    "Unlicense OR MIT": (("MIT", "Unlicense"),),
+    "(MIT OR Apache-2.0) AND Unicode-3.0": (DUAL, ("Unicode-3.0",)),
+    "(Apache-2.0 OR MIT) AND BSD-3-Clause": (DUAL, ("BSD-3-Clause",)),
+    "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT": (DUAL,),
+    "MIT OR Apache-2.0 OR LGPL-2.1-or-later": (DUAL,),
+    "Zlib OR Apache-2.0 OR MIT": (("MIT", "Apache-2.0", "Zlib"),),
 }
+# Require markers from the beginning and end of a single text. For example,
+# the Unicode license also contains the first sentence of the MIT grant.
 MARKERS = {
-    "MIT": b"permission is hereby granted, free of charge",
-    "Apache-2.0": b"apache license version 2.0",
-    "Unlicense": b"free and unencumbered software released into the public domain",
-    "Unicode-3.0": b"unicode license v3",
-    "BSD-3-Clause": b"neither the name",
-    "LLVM-exception": b"llvm exceptions to the apache 2.0 license",
+    "MIT": (b"permission is hereby granted, free of charge", b"other dealings in the software"),
+    "Apache-2.0": (b"apache license version 2.0", b"end of terms and conditions"),
+    "Unlicense": (b"free and unencumbered software released into the public domain",
+                  b"other dealings in the software"),
+    "Unicode-3.0": (b"unicode license v3", b"authorization of the copyright holder"),
+    "BSD-3-Clause": (b"redistribution and use in source and binary forms", b"neither the name",
+                     b"even if advised of the possibility of such damage"),
+    "Zlib": (b"the origin of this software must not be misrepresented",
+             b"this notice may not be removed or altered from any source distribution"),
 }
 
 
@@ -62,6 +71,7 @@ def license_texts(package, checksum):
     registry = Path(package["manifest_path"]).parent.parent
     archive = registry.parent.parent / "cache" / registry.name / f"{crate}.crate"
     texts = {}
+    root_texts = []
     with archive.open("rb") as stream:
         digest = hashlib.sha256()
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -72,15 +82,30 @@ def license_texts(package, checksum):
         with tarfile.open(fileobj=stream, mode="r:gz") as files:
             for member in files:
                 folder, _, name = member.name.partition("/")
-                if folder == crate and member.isfile() and NOTICE.fullmatch(name):
-                    texts[f"licenses/{crate}/{name}"] = files.extractfile(member).read()
+                parts = name.split("/")
+                if folder != crate or not member.isfile() or not NOTICE.fullmatch(parts[-1]):
+                    continue
+                # Preserve nested notices (regex-syntax, tracing-core) but
+                # never interpret archive names as arbitrary Windows paths.
+                if any(not re.fullmatch(r"[\w-]+(?:\.[\w-]+)*", part)
+                       or re.match(r"(?i)^(con|aux|prn|nul|com\d|lpt\d)(\.|$)", part)
+                       for part in parts):
+                    raise ValueError(f"{crate}: unsafe license path {name!r}")
+                path = f"licenses/{crate}/{name}"
+                if path in texts:
+                    raise ValueError(f"{crate}: duplicate license path {name!r}")
+                texts[path] = files.extractfile(member).read()
+                if len(parts) == 1:
+                    root_texts.append(b" ".join(texts[path].lower().split()))
 
-    # These markers catch missing texts (including unicode-ident and
-    # encoding_rs supplementary terms). They do not constitute legal review.
-    combined = b" ".join(b"\n".join(texts.values()).lower().split())
-    for identifier in REQUIRED[expression]:
-        if MARKERS[identifier] not in combined:
-            raise ValueError(f"{crate}: missing or unrecognized {identifier} text")
+    # A notice for bundled code cannot substitute for the crate's own terms.
+    # Keep all notices verbatim, including rmcp's Apache/MIT transition notice.
+    # These format checks are a packaging guard, not legal review.
+    for alternatives in REQUIRED[expression]:
+        if not any(all(marker in text for marker in MARKERS[identifier])
+                   for identifier in alternatives for text in root_texts):
+            expected = " OR ".join(alternatives)
+            raise ValueError(f"{crate}: missing or unrecognized {expected} text")
     return texts
 
 

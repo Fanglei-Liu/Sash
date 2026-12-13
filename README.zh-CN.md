@@ -34,6 +34,11 @@ sash verify $result.id --expect absent
 
 **隐私** · 查询和匹配片段以明文保存在本机。使用 `--no-store` 跳过保存。详见[范围与存储限制](docs/cli.md)。
 
+## 只读接入
+
+开发分支支持 `sash guide --lang zh` 和[只读 MCP](docs/mcp.md)。
+用 `sash read a.txt b.txt --lines 40` 同时读取多个文件，拼接多次读取结果前请核对内容哈希。
+
 ## 验证范围
 
 [离线对照](docs/comparison.md)覆盖 20 个合成样例，[设计决策](docs/adr/0001-evidence.md)说明复查能证明什么。

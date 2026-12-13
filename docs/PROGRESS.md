@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-13 · Read-only MCP
+
+- [0.1.0](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.1.0) shipped with checksums and build provenance.
+- On Windows x64, the [stdio harness](../scripts/mcp-smoke.py) exercised all four tools.
+  A temporary Codex CLI 0.177.4 home discovered the exact four names via app-server.
+  Nested client startup returned Windows error 5 inside the original sandbox.
+  Discovery succeeded when the client could start its local subprocess.
+- Next, test voluntary tool selection with independent model sessions.
+  Discovery alone cannot measure tool choice or throughput.
+
 ## 2026-12-13 · 0.1.0 candidate
 
 - A local Windows x64 build passed the [demo](demo.md) and [20 fixtures](comparison.md).

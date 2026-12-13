@@ -1,0 +1,251 @@
+"""Offline MCP stdio regression test. Run with Python 3.9+, Git and a built Sash."""
+
+import argparse
+import codecs
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from threading import Timer
+
+
+PROTOCOLS = ("2025-11-25", "2025-06-18")
+TOOLS = {
+    "sash_find": {"query", "scope", "paths", "encoding", "context", "limit"},
+    "sash_show": {"id", "page"},
+    "sash_verify": {"id", "expect"},
+    "sash_read": {"paths", "start", "lines", "encoding"},
+}
+FILE = "设置 [v2].txt"
+TEXT = "开始\r\n🙂 OLD\r\n第二 OLD\r\n结束"
+ORIGINAL = codecs.BOM_UTF8 + TEXT.encode()
+UPDATED = ORIGINAL.replace(b"OLD", b"NEW")
+LEGACY = "旧 OLD\r\n".encode("gbk")
+
+
+def check(condition, detail):
+    if not condition:
+        raise ValueError(detail)
+
+
+def fields(label, data, **expected):
+    for key, wanted in expected.items():
+        value = data[key]
+        check(type(value) is type(wanted) and value == wanted,
+              f"{label}.{key}: got {value!r}, expected {wanted!r}")
+
+
+class Client:
+    def __init__(self, process):
+        self.process = process
+        self.seq = 0
+
+    def send(self, **message):
+        data = json.dumps({"jsonrpc": "2.0", **message}, ensure_ascii=False)
+        self.process.stdin.write(data.encode() + b"\n")
+        self.process.stdin.flush()
+
+    def request(self, method, params, reject=False):
+        self.seq += 1
+        self.send(id=self.seq, method=method, params=params)
+        line = self.process.stdout.readline(1024 * 1024)
+        check(line.endswith(b"\n"), f"{method}: incomplete response, EOF or timeout")
+        response = json.loads(line.decode("utf-8"))
+        fields(method, response, jsonrpc="2.0", id=self.seq)
+        check(("result" in response) != ("error" in response), f"{method}: bad envelope")
+        if reject:
+            denied = "error" in response or response["result"].get("isError") is True
+            check(denied, f"{params['name']}: request unexpectedly accepted")
+            content = json.dumps(response, ensure_ascii=False)
+            check("第二 OLD" not in content and "outside marker" not in content,
+                  f"{params['name']}: response leaked data across workspaces")
+            return
+        check("result" in response, f"{method}: {response.get('error')}")
+        return response["result"]
+
+    def initialize(self):
+        info = self.request("initialize", {
+            "protocolVersion": PROTOCOLS[0],
+            "clientInfo": {"name": "sash-smoke", "version": "1.0"},
+            "capabilities": {},
+        })
+        check(info["protocolVersion"] in PROTOCOLS, "unsupported negotiated protocol")
+        check(info["serverInfo"]["name"] and info["serverInfo"]["version"], "no server info")
+        check("tools" in info["capabilities"], "missing tools capability")
+        self.send(method="notifications/initialized")
+
+    def inventory(self):
+        listing = self.request("tools/list", {})
+        tools = listing["tools"]
+        check(not listing.get("nextCursor"), "unexpected additional tools page")
+        check(sorted(t["name"] for t in tools) == sorted(TOOLS), "expected four tools")
+        for tool in tools:
+            name = tool["name"]
+            schema = tool["inputSchema"]
+            fields(name, schema, type="object", additionalProperties=False)
+            check(set(schema["properties"]) == TOOLS[name], f"{name}: unexpected inputs")
+            fields(name, tool["annotations"], readOnlyHint=True, destructiveHint=False,
+                   openWorldHint=False)
+
+    def call(self, name, **arguments):
+        result = self.request("tools/call", {"name": name, "arguments": arguments})
+        check(isinstance(result["content"], list), f"{name}: missing MCP content")
+        data = result.get("structuredContent")
+        check(isinstance(data, dict), f"{name}: missing structuredContent: {str(result)[:300]}")
+        if data.get("complete") and data.get("verdict") != "failed":
+            check(not result.get("isError"), f"{name}: successful operation marked as error")
+        return data
+
+
+@contextmanager
+def session(exe, root, env):
+    # Deliberately launch outside the repository. The host selects the root.
+    with subprocess.Popen(
+        [exe, "mcp", "--root", root], cwd=root.parent, env=env,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    ) as process:
+        # Windows pipes cannot be monitored with select(). Bound the whole session.
+        deadline = Timer(60, process.kill)
+        deadline.daemon = True
+        deadline.start()
+        try:
+            client = Client(process)
+            client.initialize()
+            yield client
+            process.stdin.close()
+            check(process.wait(timeout=10) == 0, "MCP did not shut down cleanly on EOF")
+            check(not process.stdout.read(1), "unexpected extra output on stdout")
+        finally:
+            deadline.cancel()
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=10)
+
+
+def repository(root, env, raw):
+    root.mkdir()
+    (root / FILE).write_bytes(raw)
+    (root / "untracked.txt").write_bytes(LEGACY)
+    for args in [("init", "--quiet", "--template="), ("add", "-f", "--", FILE)]:
+        subprocess.run(["git", *args], cwd=root, env=env, check=True, timeout=20)
+
+
+def result(data, verdict, total, page=1, issue=False):
+    fields(verdict, data, verdict=verdict, total=total, complete=not issue,
+           page=page, has_more=total > page)
+    check(isinstance(data["id"], str) and data["id"].strip(), f"{verdict}: no id")
+    check(len(data["hits"]) == int(total >= page), f"{verdict}: wrong page size")
+    if issue:
+        check(len(data["issues"]) == 1 and data["issues"][0]["reason"], "missing issue")
+        fields(verdict, data["issues"][0], path=FILE)
+    else:
+        fields(verdict, data, issues=[])
+
+
+def original_page(data, page):
+    result(data, "observed", 2, page)
+    lines = TEXT.splitlines()
+    offset = ORIGINAL.index(b"OLD") if page == 1 else ORIGINAL.rindex(b"OLD")
+    fields(f"page {page}", data["hits"][0], path=FILE, line=page + 1, column=page + 2,
+           byte_start=offset, byte_end=offset + 3, text=lines[page],
+           before=[lines[page - 1]], after=[lines[page + 1]])
+
+
+def read_pages(client, outside):
+    digest = hashlib.sha256(ORIGINAL).hexdigest()
+    for start, end, next_line in [(1, 2, 3), (3, 4, None)]:
+        page = client.call("sash_read", paths=[FILE], start=start, lines=2, encoding="auto")
+        fields("read", page, complete=True)
+        item, = page["items"]
+        fields("read", item, path=FILE, start=start, end=end, next_line=next_line,
+               text="".join(TEXT.splitlines(keepends=True)[start - 1:end]),
+               sha256=digest, encoding="utf-8", issue=None)
+
+    paths = [FILE, "../outside.txt", str(outside), ".git/config"]
+    partial = client.call("sash_read", paths=paths, start=1, lines=1, encoding="auto")
+    fields("partial read", partial, complete=False)
+    check([i["path"] for i in partial["items"]] == paths, "read changed item order")
+    fields("allowed read", partial["items"][0], text="开始\r\n", sha256=digest)
+    for item in partial["items"][1:]:
+        fields("denied read", item, text="", sha256=None)
+        check(item["issue"], "denied read lacks a reason")
+
+
+def exercise(exe, base):
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env.update(SASH_STATE_DIR=str(base / "state"), GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
+    root, other = base / "示例 workspace", base / "other"
+    repository(root, env, ORIGINAL)
+    repository(other, env, b"unrelated\n")
+    outside = base / "outside.txt"
+    outside.write_bytes(b"outside marker")
+    source = root / FILE
+    with session(exe, root, env) as client:
+        client.inventory()
+        client.request("tools/call", {
+            "name": "sash_read", "arguments": {"root": str(base), "paths": ["outside.txt"]},
+        }, reject=True)
+        read_pages(client, outside)
+        legacy = client.call("sash_find", query="OLD", scope="working", paths=["untracked.txt"],
+                             encoding=["untracked.txt=gbk"], context=0, limit=1)
+        result(legacy, "observed", 1)
+        fields("legacy", legacy["hits"][0], path="untracked.txt", line=1, column=3,
+               byte_start=3, byte_end=6, text="旧 OLD")
+        # Omitting scope must exclude untracked.txt, even after the migration.
+        first = client.call("sash_find", query="OLD", context=1, limit=1)
+        original_page(first, 1)
+        snapshot = first["id"]
+        second = client.call("sash_show", id=snapshot, page=2)
+        original_page(second, 2)
+        fields("show", second, id=snapshot)
+        check(source.read_bytes() == ORIGINAL, "tool modified the tracked file")
+
+        source.write_bytes(ORIGINAL.replace(b"OLD", b"NEW", 1))
+        residual = client.call("sash_verify", id=snapshot, expect="absent")
+        result(residual, "failed", 1)
+        fields("residual", residual["hits"][0], path=FILE, line=3, before=["🙂 NEW"])
+        source.write_bytes(b"\xff\x80\x80\n")
+        result(client.call("sash_verify", id=snapshot, expect="absent"), "unknown", 0, issue=True)
+        source.write_bytes(UPDATED)
+        result(client.call("sash_verify", id=snapshot, expect="absent"), "passed", 0)
+        now = client.call("sash_read", paths=[FILE], start=1, lines=4, encoding="auto")
+        fields("live read", now["items"][0], sha256=hashlib.sha256(UPDATED).hexdigest(),
+               text=TEXT.replace("OLD", "NEW"))
+
+    # The same state directory must preserve original pages across restarts,
+    # without conferring access from a different repository.
+    with session(exe, root, env) as client:
+        saved = client.call("sash_show", id=snapshot, page=2)
+        original_page(saved, 2)
+        fields("saved page", saved, id=snapshot, hits=second["hits"])
+    with session(exe, other, env) as client:
+        for name, args in [("sash_show", {"page": 2}), ("sash_verify", {"expect": "absent"})]:
+            client.request("tools/call", {
+                "name": name, "arguments": {"id": snapshot, **args},
+            }, reject=True)
+    check(source.read_bytes() == UPDATED and outside.read_bytes() == b"outside marker"
+          and (root / "untracked.txt").read_bytes() == LEGACY,
+          "unexpected workspace or parent file changes")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("exe", type=Path, help="path to the Sash executable")
+    exe = parser.parse_args().exe.resolve()
+    if not exe.is_file():
+        parser.error(f"missing executable: {exe}")
+    with tempfile.TemporaryDirectory(prefix="sash-mcp-") as folder:
+        exercise(exe, Path(folder).resolve())
+    print("PASS MCP stdio, four read-only tools, workspace isolation, paging and verification")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, subprocess.SubprocessError, LookupError, TypeError, ValueError) as exc:
+        sys.exit(f"FAIL MCP: {exc}")
