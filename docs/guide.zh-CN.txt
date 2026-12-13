@@ -6,6 +6,8 @@ Sash · 在当前目录复查改动
   sash read a.txt b.txt --lines 40      批量读取当前内容及 SHA-256
   sash verify ID --expect absent        修改后按原范围确认旧名称是否清零
   sash mcp --root PATH                  通过标准输入输出提供四个只读工具
+  sash run -- PROGRAM ARGS              按绝对路径运行已授权的原生程序
+  sash output ID --stream stderr        取回已保留的错误输出，避免重跑
 
 退出码 0 代表观察完整或断言通过，1 代表断言未通过，2 代表有缺口或无法确认，3 代表操作失败。
 --scope working 加入未被忽略的新文件，--encoding '*.ini=gbk' 指定文件编码。

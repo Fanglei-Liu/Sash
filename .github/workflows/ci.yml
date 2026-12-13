@@ -40,6 +40,10 @@ jobs:
         if: runner.os == 'Windows'
       - run: python3 scripts/mcp-smoke.py target/debug/sash
         if: runner.os != 'Windows'
+      - run: python scripts/run-smoke.py target/debug/sash.exe
+        if: runner.os == 'Windows'
+      - run: python3 scripts/run-smoke.py target/debug/sash
+        if: runner.os != 'Windows'
       - run: python -B evals/run.py --sash target/debug/sash.exe
         if: runner.os == 'Windows'
       - run: python3 -B evals/run.py --sash target/debug/sash
@@ -50,9 +54,11 @@ jobs:
         run: |
           $probe = .\target\debug\sash.exe doctor --json | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or !$probe.ok) { throw 'Native probe failed' }
+          .\scripts\shell-smoke.ps1 -Sash .\target\debug\sash.exe
       - name: Check the native probe from PowerShell 7
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $probe = .\target\debug\sash.exe doctor --json | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or !$probe.ok) { throw 'Native probe failed' }
+          .\scripts\shell-smoke.ps1 -Sash .\target\debug\sash.exe

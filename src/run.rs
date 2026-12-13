@@ -1,0 +1,211 @@
+//! Native execution is local to the CLI. No MCP handler accepts these types.
+use crate::{
+    process::{self, Run, Stream},
+    store,
+};
+use clap::{Args, ValueEnum};
+use serde_json::{json, Value};
+use std::{
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+#[derive(Args)]
+pub struct Launch {
+    /// Time limit in milliseconds, including child execution
+    #[arg(long, default_value_t = 120_000)]
+    timeout_ms: u64,
+    /// Maximum retained bytes per stream, from 0 to 1048576
+    #[arg(long, default_value_t = 262_144)]
+    keep_bytes: usize,
+    /// Read up to 8 MiB of binary input from stdin before launching
+    #[arg(long)]
+    stdin: bool,
+    /// Optional child working directory
+    #[arg(long)]
+    cwd: Option<PathBuf>,
+    /// Set a child variable with NAME=VALUE, repeatable
+    #[arg(long = "env")]
+    vars: Vec<String>,
+    /// Do not save a record of this run
+    #[arg(long)]
+    no_store: bool,
+    /// Read only the child argument array from UTF-8 JSON to avoid shell quoting
+    #[arg(long)]
+    args_file: Option<PathBuf>,
+    /// Absolute program path followed by literal arguments after --
+    #[arg(last=true,required=true,num_args=1..)]
+    command: Vec<String>,
+}
+
+#[derive(Clone, Copy, ValueEnum, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Channel {
+    Stdout,
+    Stderr,
+}
+
+#[derive(Args)]
+pub struct Page {
+    id: String,
+    #[arg(long, value_enum, default_value = "stdout")]
+    stream: Channel,
+    #[arg(long, default_value_t = 0)]
+    offset: usize,
+    #[arg(long, default_value_t = 4096)]
+    length: usize,
+    /// Write the exact bytes to a pipe or file
+    #[arg(long, conflicts_with = "json")]
+    raw: bool,
+}
+
+fn stats(s: &Stream) -> Value {
+    json!({"total":s.total,"retained":s.data.len(),"complete":s.complete})
+}
+
+fn preview(s: &Stream) -> Value {
+    let bytes = &s.data[..s.data.len().min(2048)];
+    let mut result = stats(s);
+    result["preview"] = json!(String::from_utf8_lossy(bytes));
+    result["preview_bytes"] = json!(bytes.len());
+    result["preview_lossy"] = json!(std::str::from_utf8(bytes).is_err());
+    result
+}
+
+pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
+    if options.keep_bytes > 1024 * 1024 || !(1..=86_400_000).contains(&options.timeout_ms) {
+        return Err("invalid_run_limits".into());
+    }
+    let Some((program, args)) = options.command.split_first() else {
+        return Err("missing_program".into());
+    };
+    let from_file: Vec<String>;
+    let args = if let Some(path) = &options.args_file {
+        if !args.is_empty() {
+            return Err("ambiguous_argument_sources".into());
+        }
+        let mut bytes = Vec::new();
+        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+        if !file.metadata().map_err(|e| e.to_string())?.is_file() {
+            return Err("invalid_arguments_file".into());
+        }
+        file.take(1048577)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        if bytes.len() > 1048576 {
+            return Err("argument_file_too_large".into());
+        }
+        from_file =
+            serde_json::from_slice(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes))
+                .map_err(|e| {
+                    format!(
+                        "expected a JSON array of strings at line {} column {}",
+                        e.line(),
+                        e.column()
+                    )
+                })?;
+        from_file.as_slice()
+    } else {
+        args
+    };
+    let cwd = options
+        .cwd
+        .as_deref()
+        .unwrap_or(root)
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+    let vars = options
+        .vars
+        .iter()
+        .map(|v| {
+            v.split_once('=')
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .ok_or("expected NAME=VALUE")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut input = Vec::new();
+    if options.stdin {
+        const MAX: usize = 8 * 1024 * 1024;
+        io::stdin()
+            .lock()
+            .take((MAX + 1) as u64)
+            .read_to_end(&mut input)
+            .map_err(|e| e.to_string())?;
+        if input.len() > MAX {
+            return Err("stdin_too_large".into());
+        }
+    }
+    let run = process::execute(
+        Path::new(program),
+        args,
+        &cwd,
+        &vars,
+        input,
+        Duration::from_millis(options.timeout_ms),
+        options.keep_bytes,
+    )?;
+    let status = if run.timed_out {
+        "timed_out"
+    } else if run.code.is_none() {
+        "interrupted"
+    } else {
+        "exited"
+    };
+    let mut report = json!({
+        "schema_version":1,"kind":"run","id":null,"code":run.code,"timed_out":run.timed_out,
+        "elapsed_ms":run.elapsed_ms,"stdin_complete":run.stdin_complete,
+        "status":status,"stdout":preview(&run.stdout),"stderr":preview(&run.stderr)
+    });
+    #[cfg(windows)]
+    {
+        report["windows_exit_code"] = json!(run.code.map(|code| code as u32));
+    }
+    if !options.no_store {
+        match store::save(root, &run) {
+            Ok(id) => report["id"] = json!(id),
+            Err(error) => report["storage_error"] = json!(error),
+        }
+    }
+    Ok(report)
+}
+
+pub fn output(root: &Path, page: Page) -> Result<Value, String> {
+    if !(1..=65536).contains(&page.length) {
+        return Err("length_out_of_bounds".into());
+    }
+    let run: Run = store::load(root, &page.id)?;
+    let stream = match page.stream {
+        Channel::Stdout => run.stdout,
+        Channel::Stderr => run.stderr,
+    };
+    let n = stream.data.len();
+    if page.offset > n {
+        return Err("offset_not_retained".into());
+    }
+    let end = n.min(page.offset + page.length);
+    let bytes = &stream.data[page.offset..end];
+    if page.raw {
+        let mut out = io::stdout().lock();
+        out.write_all(bytes)
+            .and_then(|_| out.flush())
+            .map_err(|e| e.to_string())?;
+        return Ok(Value::Null);
+    }
+    let mut data = stats(&stream);
+    data["schema_version"] = json!(1);
+    data["id"] = json!(page.id);
+    data["kind"] = json!("output");
+    data["stream"] = json!(page.stream);
+    data["offset"] = json!(page.offset);
+    data["next_offset"] = json!((end < n).then_some(end));
+    data["text"] = json!(String::from_utf8_lossy(bytes));
+    data["lossy"] = json!(std::str::from_utf8(bytes).is_err());
+    let mut hex = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        use std::fmt::Write;
+        write!(hex, "{b:02x}").unwrap();
+    }
+    data["hex"] = json!(hex);
+    Ok(data)
+}

@@ -34,6 +34,10 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Execute one authorized native program and capture both streams
+    Run(sash_agent::run::Launch),
+    /// Read retained bytes from an earlier run without executing it again
+    Output(sash_agent::run::Page),
     /// Show examples and verdicts in English or Chinese
     Guide,
     /// Serve four read-only tools on standard input and output
@@ -84,6 +88,8 @@ enum Action {
 
 fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
     match command {
+        Action::Run(options) => sash_agent::run::launch(root, options),
+        Action::Output(page) => sash_agent::run::output(root, page),
         Action::Read {
             paths,
             start,
@@ -237,6 +243,54 @@ fn clean(value: &Value) -> String {
 }
 
 fn human(d: &Value, zh: bool) {
+    if d["kind"] == "output" {
+        println!("{}", clean(&d["text"]));
+        if d["complete"] == false {
+            println!(
+                "! {}",
+                if zh {
+                    "本次输出保留不完整"
+                } else {
+                    "Incomplete stream capture"
+                }
+            );
+        }
+        return;
+    }
+    if d["kind"] == "run" {
+        println!(
+            "{} · {} · {} ms · {} {}",
+            clean(&d["status"]),
+            d["code"],
+            d["elapsed_ms"],
+            if zh { "结果" } else { "result" },
+            clean(&d["id"])
+        );
+        for key in ["stdout", "stderr"] {
+            let stream = &d[key];
+            println!(
+                "{key}  {}/{} bytes  complete={}",
+                stream["retained"], stream["total"], stream["complete"]
+            );
+            for line in stream["preview"].as_str().unwrap_or("").lines() {
+                println!("  {}", clean(&json!(line)));
+            }
+        }
+        if d["stdin_complete"] == false {
+            println!(
+                "! stdin {}",
+                if zh {
+                    "写入未完成"
+                } else {
+                    "write incomplete"
+                }
+            );
+        }
+        if !d["storage_error"].is_null() {
+            println!("! {}", clean(&d["storage_error"]));
+        }
+        return;
+    }
     if let Some(items) = d["items"].as_array() {
         for item in items {
             println!(
@@ -413,13 +467,20 @@ fn main() -> ExitCode {
         .map_err(|e| e.to_string())
         .and_then(|root| dispatch(&root, cli.command));
     match result {
+        Ok(Value::Null) => ExitCode::SUCCESS,
         Ok(data) => {
             if cli.json {
                 println!("{data}");
             } else {
                 human(&data, zh);
             }
-            ExitCode::from(verify::exit(&data))
+            let exit = match data["kind"].as_str() {
+                Some("output") => 0,
+                Some("run") if data["status"] != "exited" => 2,
+                Some("run") => u8::from(data["code"] != 0),
+                _ => verify::exit(&data),
+            };
+            ExitCode::from(exit)
         }
         Err(error) => {
             if cli.json {

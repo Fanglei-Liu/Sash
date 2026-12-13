@@ -6,6 +6,8 @@ Sash · check a change in the current directory
   sash read a.txt b.txt --lines 40      Read current contents with SHA-256 hashes
   sash verify ID --expect absent        Repeat the original query after editing
   sash mcp --root PATH                  Serve four read-only tools on stdio
+  sash run -- PROGRAM ARGS              Launch an approved absolute native path
+  sash output ID --stream stderr        Read retained output without re-running
 
 Exit 0 means complete observation or assertion satisfied. Exit 1 refutes the
 assertion. Exit 2 marks a gap or unknown result. Exit 3 means an operation error.
