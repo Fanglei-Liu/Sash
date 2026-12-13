@@ -178,6 +178,24 @@ def glob_queries(exe, root, env, cli):
                   "glob escaped a literal path or lost a nested match")
         fields("basename", find(["*.rs"]), files_read=2, total=2)
         fields("root only", find(["./*.rs"]), files_read=1, total=1)
+        (src / "sub/app.env").write_bytes(b"OLD")
+        (root / "other.env").write_bytes(b"OLD")
+        empty_dot = find(["src/**/.env"])
+        fields("exact dotfile absent", empty_dot, complete=False, files_read=0,
+               hint_code="literal_dotfile")
+        check("*.env" in empty_dot["hint"], "missing suffix example")
+        (src / ".env").write_bytes(b"OLD")
+        narrow = find(["src/**/.env"], compact=True)
+        fields("exact dotfile only", narrow, complete=True, total=1, hint_code="literal_dotfile")
+        wide = find(["*.env"], paths=["src"], compact=True)
+        fields("suffix within path", wide, complete=True, total=2)
+        check("hint_code" not in wide and {h["path"] for h in wide["hits"]} ==
+              {"src/.env", "src/sub/app.env"}, "unexpected suffix expansion")
+        (src / ".env").write_bytes(b"NEW")
+        fields("preserve exact scope", client.call("sash_verify", id=narrow["id"], compact=True),
+               verdict="passed", complete=True, total=0, hint_code="literal_dotfile")
+        fields("suffix still has hit", client.call("sash_verify", id=wide["id"]),
+               verdict="failed", complete=True, total=1)
         for empty in (find(["sub/*.ini"]), find(["./*.rs"], paths=["src"])):
             fields("empty intersection", empty, complete=False, total=0, files_read=0)
             check(any(i["reason"] in ("empty_scope", "no_candidates") for i in empty["issues"]),

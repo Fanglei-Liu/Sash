@@ -154,6 +154,45 @@ fn encoding_guard_also_covers_a_file_without_baseline_hits() {
 }
 
 #[test]
+fn a_literal_dotfile_hint_never_changes_the_selected_set() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap().join("tree");
+    fs::create_dir_all(root.join("src/.nested")).unwrap();
+    fs::write(root.join("src/.nested/app.env"), "OLD").unwrap();
+    let exact = ["find", "OLD", "--scope", "directory", "-g", "src/**/.env"];
+    let missing = call(&root, &exact, 2);
+    assert_eq!(missing["files_read"], 0);
+    assert_eq!(missing["hint_code"], "literal_dotfile");
+    fs::write(root.join("src/.env"), "NEW").unwrap();
+    let narrow = call(&root, &exact, 0);
+    assert_eq!(narrow["files_read"], 1);
+    assert_eq!(narrow["total"], 0);
+    let id = narrow["id"].as_str().unwrap();
+    for action in ["show", "verify"] {
+        let data = call(&root, &[action, id], 0);
+        assert_eq!(data["hint_code"], "literal_dotfile");
+        assert_eq!(data["files_read"], 1);
+    }
+    let wide = call(
+        &root,
+        &[
+            "find",
+            "OLD",
+            "--scope",
+            "directory",
+            "--path",
+            "src",
+            "-g",
+            "*.env",
+        ],
+        0,
+    );
+    assert_eq!(wide["files_read"], 2);
+    assert_eq!(wide["total"], 1);
+    assert!(wide.get("hint_code").is_none());
+}
+
+#[test]
 fn path_metacharacters_never_silently_expand_and_glob_ids_are_isolated() {
     let base = tempfile::tempdir().unwrap();
     let root = base.path().canonicalize().unwrap().join("tree");

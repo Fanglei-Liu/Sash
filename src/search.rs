@@ -41,7 +41,7 @@ pub struct Query {
     /// Restrict to a root-relative file or directory, repeatable
     #[arg(long = "path")]
     pub paths: Vec<String>,
-    /// Include matching files. '*.rs' at any depth, 'src/*.rs' from the root
+    /// Include matching files. Use --path src -g '*.rs' recursively. '.env' selects only that name
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[arg(short = 'g', long = "glob")]
     pub globs: Vec<String>,

@@ -289,7 +289,9 @@ fn limit_response(data: &mut Value) -> Result<(), String> {
         return Ok(());
     }
     data["display_limited"] = json!(true);
-    data["hint"] = json!("Narrow the paths, context or page size and repeat the query.");
+    if data.get("hint").is_none() {
+        data["hint"] = json!("Narrow the paths, context or page size and repeat the query.");
+    }
     data.as_object_mut().unwrap().remove("query");
     if let Some(changes) = data
         .pointer_mut("/delta/changes")
@@ -543,7 +545,9 @@ fn human(d: &Value, zh: bool) {
     if let Some(hint) = d["hint"].as_str() {
         println!(
             "{}",
-            if zh {
+            if zh && d["hint_code"] == "literal_dotfile" {
+                "当前模式按完整文件名筛选。要匹配后缀，请保留目录范围并在文件名前加 *。例如 **/.env 只选 .env，**/*.env 也选 app.env。"
+            } else if zh {
                 "--path 使用字面路径。要匹配文件名，请用 --glob 'src/*.rs'。"
             } else {
                 hint

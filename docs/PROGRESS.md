@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-14 · Catch a narrow file selection before editing
+
+- In a small local exercise, three separate agent sessions initially
+  selected the exact name `.env` when looking for a suffix. All three
+  corrected the selection and completed the same edit. These observations
+  describe one synthetic task and cannot estimate the frequency of retries.
+- The [guide](agents.md) now shows a literal directory with a suffix glob.
+  The [CLI tests](../tests/verification.rs) and [MCP checks](../scripts/mcp-smoke.py)
+  cover both an empty result and an exact dotfile alongside another
+  matching suffix. Neither interface expands the user's selection.
+
 ## 2026-12-14 · Avoid repeating the matching lines after a clean pass
 
 - The [compact reply check](../evals/README.md#compact-replies) compared

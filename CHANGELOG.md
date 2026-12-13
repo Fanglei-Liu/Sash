@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Explain when a glob selects an exact dotfile name. Include a recursive
+  suffix example in both agent guides. Keep the requested scope intact.
+
 - Request [compact JSON](docs/cli.md#compact-replies) for CLI and MCP
   searches and rechecks. Retain full saved matches for later retrieval.
 
