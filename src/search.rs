@@ -1,5 +1,6 @@
 //! Gather observations independently of pagination and assertion semantics.
 use crate::{
+    filters::Globs,
     scope::{self, Issue, Scope},
     text::{self, Hit},
 };
@@ -40,6 +41,10 @@ pub struct Query {
     /// Restrict to a root-relative file or directory, repeatable
     #[arg(long = "path")]
     pub paths: Vec<String>,
+    /// Include matching files. '*.rs' at any depth, 'src/*.rs' from the root
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[arg(short = 'g', long = "glob")]
+    pub globs: Vec<String>,
     /// Override decoding with GLOB=ENCODING. Last match wins
     #[arg(long = "encoding")]
     pub encoding: Vec<String>,
@@ -138,6 +143,7 @@ pub fn hash(raw: &[u8]) -> String {
 
 pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
     let rules = query.rules()?;
+    let globs = Globs::compile(&query.globs)?;
     let mut terms = vec![query.query.clone()];
     terms.extend_from_slice(&query.also);
     let pattern = text::Pattern::compile(&terms, query.regex)?;
@@ -150,7 +156,7 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
             if query.scope != Scope::Tracked {
                 return Err("commit_requires_tracked_scope".into());
             }
-            crate::tree::list(root, rev, &query.paths)
+            crate::tree::list_filtered(root, rev, &query.paths, &globs)
         })
         .transpose()?;
     let mut listing = match &fixed {
@@ -159,7 +165,7 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
             files: vec![],
             issues: tree.issues.clone(),
         },
-        None => scope::enumerate(root, query.scope, &query.paths)?,
+        None => scope::enumerate_filtered(root, query.scope, &query.paths, &globs)?,
     };
     let mut files = BTreeMap::new();
     let mut auto_utf16 = BTreeSet::new();
@@ -284,6 +290,7 @@ mod tests {
             regex: false,
             scope: Scope::Directory,
             paths: vec![],
+            globs: vec![],
             encoding: vec![],
             context: 1,
             limit: 1,

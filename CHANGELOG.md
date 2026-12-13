@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Select files with [`-g` or `--glob`](docs/cli.md#file-globs) in the CLI
+  or `globs` in MCP. Repeat the selection during verification, including
+  newly eligible files. Keep literal paths distinct.
+
 - Report the [search boundary](docs/cli.md#scope-and-text) in the CLI
   and read-only MCP results. Preserve it on saved pages. Rechecking a
   subtree that became a Git root now reports an unknown verdict.

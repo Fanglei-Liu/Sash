@@ -1,5 +1,6 @@
 //! A verification performs a fresh scan. Showing a page never changes the observation.
 use crate::{
+    filters::Globs,
     scope::{self, Issue},
     search::{self, Query, Snapshot, MAX_FILE},
     store,
@@ -64,7 +65,9 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Vec<usize> {
         },
     );
     let mut boundary_changed = old.boundary.is_some() && old.boundary != s.boundary;
-    let last = match scope::enumerate(root, s.query.scope, &s.query.paths) {
+    let last = match Globs::compile(&s.query.globs)
+        .and_then(|globs| scope::enumerate_filtered(root, s.query.scope, &s.query.paths, &globs))
+    {
         Ok(listing) => {
             boundary_changed |= listing.boundary != s.boundary;
             for i in listing.issues {
@@ -146,6 +149,7 @@ fn second_pass_detects_equal_size_and_timestamp_edits_and_new_paths() {
         regex: false,
         scope: scope::Scope::Directory,
         paths: vec![],
+        globs: vec![],
         encoding: vec![],
         context: 0,
         limit: 10,
@@ -183,6 +187,7 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
         regex: false,
         scope: scope::Scope::Directory,
         paths: vec![],
+        globs: vec![],
         encoding: vec![],
         context: 0,
         limit: 10,
@@ -248,7 +253,7 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
         return Err("page_not_retained".into());
     }
     let end = s.hits.len().min(start.saturating_add(s.query.limit));
-    Ok(json!({
+    let mut data = json!({
         "schema_version":1,"query":s.query,"id":id,"page":page,"observation":s.observation,
         "boundary":s.boundary,
         "counts":if s.counts.is_empty(){vec![s.total]}else{s.counts.clone()},
@@ -258,7 +263,14 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
         "issues":&s.issues[..s.issues.len().min(100)],"issue_count":s.issues.len(),
         "issues_truncated":s.issues.len()>100,"verdict":verdict,
         "started_ms":s.started_ms,"ended_ms":s.ended_ms
-    }))
+    });
+    if s.issues
+        .iter()
+        .any(|i| i.reason == "no_candidates" && i.path.contains(['*', '?']))
+    {
+        data["hint"] = json!("Paths are literal. To match file names use --glob 'src/*.rs' in the CLI or globs=[\"src/*.rs\"] in sash_find.");
+    }
+    Ok(data)
 }
 
 // Older clients must reject unfamiliar query semantics instead of treating
@@ -266,6 +278,7 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Stored {
+    Filtered { filtered: Snapshot },
     Fixed { pinned: Snapshot },
     Extended { extended: Snapshot },
     Legacy(Snapshot),
@@ -273,6 +286,8 @@ enum Stored {
 
 fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
     match store::load(root, id)? {
+        Stored::Filtered { filtered } if history || filtered.query.commit.is_none() => Ok(filtered),
+        Stored::Filtered { .. } => Err("commit_history_requires_cli".into()),
         Stored::Fixed { pinned } if history => Ok(pinned),
         Stored::Fixed { .. } => Err("commit_history_requires_cli".into()),
         Stored::Extended { extended: s } | Stored::Legacy(s) => Ok(s),
@@ -282,6 +297,14 @@ fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
 fn observed(root: &Path, s: &Snapshot, no_store: bool, verdict: &str) -> Result<Value, String> {
     let saved = if no_store {
         Ok(None)
+    } else if !s.query.globs.is_empty() {
+        // Older readers ignore unknown query fields. Use a distinct envelope
+        // so they cannot silently recheck these IDs with a wider scope.
+        #[derive(Serialize)]
+        struct Filtered<'a> {
+            filtered: &'a Snapshot,
+        }
+        store::save(root, &Filtered { filtered: s }).map(Some)
     } else if s.query.commit.is_some() {
         #[derive(Serialize)]
         struct Fixed<'a> {

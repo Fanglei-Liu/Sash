@@ -22,6 +22,7 @@ def main(executable):
         home.mkdir()
         sample = root / "设置 [1].txt"
         sample.write_bytes(b"OLD_FLAG\nOLD_FLAG\n")
+        (root / "outside.md").write_bytes(b"OLD_FLAG\n")
         env = {k: v for k, v in os.environ.items()
                if k.upper() in {"PATH", "PATHEXT", "SYSTEMROOT", "TEMP", "TMP", "WINDIR",
                                 "COMSPEC", "HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA"}}
@@ -76,6 +77,7 @@ def main(executable):
                         or tool["inputSchema"].get("additionalProperties") is not False):
                     raise ValueError(f"{name} missing read-only hints, description or strict schema")
             if ("directory" not in server["tools"]["sash_find"]["description"]
+                    or "globs" not in server["tools"]["sash_find"]["inputSchema"]["properties"]
                     or "expect_all" not in server["tools"]["sash_verify"]["description"]):
                 raise ValueError("scope or verification guidance missing from Codex")
             print("PASS Codex isolated discovery, descriptions, schemas and hints", ", ".join(names))
@@ -94,9 +96,10 @@ def main(executable):
                 return value
 
             first = call(4, "sash_find", query="OLD_FLAG", also=["NEW_FLAG"],
-                         scope="directory", limit=1)
-            if first["counts"] != [2, 0] or not first["complete"] or not first["id"]:
-                raise ValueError("missing two-term baseline")
+                         scope="directory", globs=["*.txt"], limit=1)
+            if (first["counts"] != [2, 0] or not first["complete"] or not first["id"]
+                    or first["files_read"] != 1 or first["query"]["globs"] != ["*.txt"]):
+                raise ValueError("missing filtered two-term baseline")
             sample.write_bytes(b"NEW_FLAG\nNEW_FLAG\n")
             page = call(5, "sash_show", id=first["id"], page=2)
             if page["stale_paths"] != [sample.name] or page["hits"][0]["text"] != "OLD_FLAG":

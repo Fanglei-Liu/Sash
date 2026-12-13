@@ -138,6 +138,67 @@ fn encoding_guard_also_covers_a_file_without_baseline_hits() {
 }
 
 #[test]
+fn path_metacharacters_never_silently_expand_and_glob_ids_are_isolated() {
+    let base = tempfile::tempdir().unwrap();
+    let root = base.path().canonicalize().unwrap().join("tree");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("app[1].txt"), "OLD").unwrap();
+    fs::write(root.join("app1.txt"), "NEW").unwrap();
+    let literal = call(
+        &root,
+        &[
+            "find",
+            "OLD",
+            "--scope",
+            "directory",
+            "--path",
+            "app[1].txt",
+        ],
+        0,
+    );
+    assert_eq!(literal["total"], 1);
+    let mistake = call(
+        &root,
+        &["find", "OLD", "--scope", "directory", "--path", "*.txt"],
+        2,
+    );
+    assert_eq!(mistake["files_read"], 0);
+    assert!(mistake["hint"].as_str().unwrap().contains("--glob"));
+    let selected = call(
+        &root,
+        &[
+            "find",
+            "OLD",
+            "--also",
+            "NEW",
+            "--scope",
+            "directory",
+            "-g",
+            "app[1].txt",
+        ],
+        0,
+    );
+    assert_eq!(selected["counts"], serde_json::json!([0, 1]));
+    let id = selected["id"].as_str().unwrap();
+    let record = fs::read(
+        base.path()
+            .join("state/results-v1")
+            .join(format!("{id}.json")),
+    )
+    .unwrap();
+    let saved: Value = serde_json::from_slice(&record).unwrap();
+    assert_eq!(
+        saved["value"]["filtered"]["query"]["globs"][0],
+        "app[1].txt"
+    );
+    for key in ["query", "extended", "pinned"] {
+        assert!(saved["value"].get(key).is_none());
+    }
+    let answer = call(&root, &["verify", id, "--expect-all", "absent,present"], 0);
+    assert_eq!(answer["files_read"], 1);
+}
+
+#[test]
 fn no_store_and_invalid_input_never_create_state() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap().join("work");

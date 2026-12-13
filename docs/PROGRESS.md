@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-14 · Match file names across shells
+
+- PowerShell 7.7 passed `docs/agent*.txt` unchanged to a native program.
+  The literal Sash path selected nothing. The new [file glob](cli.md#file-globs)
+  selected all four guide files. The literal form remains available for
+  names containing brackets.
+- The [MCP test](../scripts/mcp-smoke.py) checks cross-interface IDs,
+  nonmatching invalid text, GBK, new matches and disappearing files.
+  Codex RPC used a filtered baseline without a model request.
+  The released 0.6.0 reader rejected glob IDs for literal, multi-term,
+  regex and fixed-commit searches.
+
 ## 2026-12-14 · Include discovery in the comparison
 
 - [Clean renames](comparison.md#clean-rename-with-file-discovery) change

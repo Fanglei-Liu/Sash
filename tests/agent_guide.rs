@@ -38,6 +38,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
             if mode == "cli" {
                 for term in [
                     "Get-Command",
+                    "-g 'src/*.rs'",
                     "--args-stdin",
                     "UTF8Encoding",
                     "absent,present",
@@ -48,6 +49,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                 for term in [
                     "sash_read",
                     "sash_find",
+                    "globs",
                     "sash_show",
                     "sash_verify",
                     "expect_all",

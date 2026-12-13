@@ -160,11 +160,21 @@ fn git_listing_failed(error: &str) -> bool {
         || error.starts_with("git_ls_files_failed:")
 }
 
-fn git_hint(zh: bool) -> &'static str {
-    if zh {
-        "请检查 PATH 中的 Git 和当前工作区。若要单独查目录，可在 find 时明确选择 --scope directory，范围可能包含被 Git 忽略的文件。"
+fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
+    if reason == "invalid_glob" {
+        Some(if zh {
+            "请用相对路径和正斜杠，例如 -g 'src/*.rs'。不支持 ! 排除规则。"
+        } else {
+            "Use relative patterns with forward slashes, e.g. -g 'src/*.rs'. Negated globs are unsupported."
+        })
+    } else if git_listing_failed(reason) {
+        Some(if zh {
+            "请检查 PATH 中的 Git 和当前工作区。若要单独查目录，可在 find 时明确选择 --scope directory，范围可能包含被 Git 忽略的文件。"
+        } else {
+            "Check Git on PATH and the checkout. A separate search with sash find --scope directory can include ignored files."
+        })
     } else {
-        "Check Git on PATH and the checkout. A separate search with sash find --scope directory can include ignored files."
+        None
     }
 }
 
@@ -176,6 +186,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             regex,
             scope,
             paths,
+            globs,
             encoding,
             context,
             limit,
@@ -190,6 +201,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
                     regex,
                     scope,
                     paths,
+                    globs,
                     encoding,
                     context,
                     limit,
@@ -489,6 +501,16 @@ fn human(d: &Value, zh: bool) {
         }
         return;
     }
+    if let Some(hint) = d["hint"].as_str() {
+        println!(
+            "{}",
+            if zh {
+                "--path 使用字面路径。要匹配文件名，请用 --glob 'src/*.rs'。"
+            } else {
+                hint
+            }
+        );
+    }
     if d["boundary"] == "git_subdirectory" {
         println!(
             "{}",
@@ -724,8 +746,8 @@ fn main() -> ExitCode {
         Err(error) => {
             if cli.json {
                 let mut data = json!({"schema_version":1,"error":error});
-                if git_listing_failed(&error) {
-                    data["hint"] = json!(git_hint(false));
+                if let Some(hint) = error_hint(&error, false) {
+                    data["hint"] = json!(hint);
                 }
                 println!("{data}");
             } else {
@@ -738,8 +760,8 @@ fn main() -> ExitCode {
                     },
                     clean(&json!(error))
                 );
-                if git_listing_failed(&error) {
-                    eprintln!("{}", git_hint(zh));
+                if let Some(hint) = error_hint(&error, zh) {
+                    eprintln!("{hint}");
                 }
             }
             ExitCode::from(3)

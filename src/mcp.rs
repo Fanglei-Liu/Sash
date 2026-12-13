@@ -22,6 +22,7 @@ pub enum Action {
         regex: bool,
         scope: String,
         paths: Vec<String>,
+        globs: Vec<String>,
         encoding: Vec<String>,
         context: usize,
         limit: usize,
@@ -83,6 +84,9 @@ struct Find {
     /// Optional literal file or directory names relative to the workspace.
     #[serde(default)]
     paths: Vec<String>,
+    /// Include files matching any of these globs within paths. Examples: "*.rs" at any depth, "src/*.rs" at the root.
+    #[serde(default)]
+    globs: Vec<String>,
     /// Optional GLOB=ENCODING overrides such as "src/*.txt=gbk".
     #[serde(default)]
     encoding: Vec<String>,
@@ -147,6 +151,8 @@ fn failure(reason: &str) -> CallToolResult {
     let mut data = json!({ "error": reason });
     if crate::git_listing_failed(reason) {
         data["hint"] = json!("Check Git on PATH and the workspace. A separate sash_find with scope=directory can include ignored files.");
+    } else if reason == "invalid_glob" {
+        data["hint"] = json!("Use relative globs with forward slashes, e.g. globs=[\"src/*.rs\"]. Negated globs are unsupported.");
     }
     CallToolResult::structured_error(data)
 }
@@ -234,7 +240,7 @@ impl Sash {
 #[tool_router]
 impl Sash {
     #[tool(
-        description = "Search literals or line regexes. For a rename use query=OLD and also=[\"NEW\"], keep id for sash_verify. Default tracked starts here. working adds non-ignored files. Use directory outside Git. Inspect issues and boundary. git_subdirectory is local only.",
+        description = "Search literals or line regexes. For renames use query=OLD and also=[\"NEW\"], keep id for sash_verify. Default tracked starts here. working adds non-ignored files. Use directory outside Git. paths are literal, globs match names. Inspect issues and boundary.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -253,6 +259,7 @@ impl Sash {
             }
             .into(),
             paths: args.paths,
+            globs: args.globs,
             encoding: args.encoding,
             context: args.context,
             limit: args.limit,

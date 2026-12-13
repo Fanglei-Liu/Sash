@@ -33,6 +33,42 @@ An unchanged page says nothing about paths outside that page.
 `doctor` checks a Sash child and reports filenames found on PATH. It cannot
 certify the parent shell, installed tools, aliases or a different agent session.
 
+## File globs
+
+In builds after 0.6.0, quote file patterns and give them to Sash with
+`-g` or `--glob`. This works in Windows PowerShell and PowerShell 7
+without relying on shell expansion. The [MCP equivalent](mcp.md) is
+`"globs":["src/**/*.rs"]`.
+
+```powershell
+sash find OLD_FLAG --also NEW_FLAG -g 'src/**/*.rs' -g 'docs/*.md' --json
+sash verify RESULT_ID --expect-all absent,present --json
+```
+
+| Selection | Includes |
+| --- | --- |
+| `-g '*.rs'` | Rust file names at any depth, including at the root |
+| `-g './*.rs'` | Rust files directly under the starting directory |
+| `-g 'src/*.rs'` | Direct children of `src` |
+| `-g 'src/**/*.rs'` | Direct and nested matches under `src` |
+| `--path src -g '*.rs' -g '*.toml'` | Either file type within the literal `src` subtree |
+| `--path 'docs/[v2].md'` | One literal name, including both brackets |
+
+Globs are case-sensitive, use forward slashes and match files in the
+selected scope. Repeated globs form a union. A file matching twice is read
+once per scan. Each literal path still needs a candidate. An empty selection
+is inconclusive. A link or submodule that could hide a matching descendant
+can leave a gap. Globs cannot include ignored files in Git modes or override
+directory exclusions. A tracked file is still eligible if later ignored.
+
+Use at most 64 positive globs, 4,096 UTF-8 bytes per pattern and 16 KiB
+in total. Empty components, absolute paths, backslashes, `..` components,
+colons and leading `!` are rejected. Encoding rules keep their own
+root-relative matching semantics. A new matching file is included on
+verification. A previously selected file moved outside the filter leaves
+a gap. Older Sash versions reject IDs with file globs. Upgrade the reader
+before sharing these IDs between CLI and MCP.
+
 ## Scope and text
 
 Check `boundary` together with `query.scope`, path filters and `complete`.
