@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-14 · Rechecked the 0.11.1 download
+
+The [55 fixed checks](../evals/trials/README.md#windows-0111-receipt)
+passed on the published Windows executable. On the 768-file fixture,
+search and two presence conditions took
+[15.67% less total time](../evals/recheck.md#0111-release-binaries)
+than 0.11.0. Checking the exact edit and staged entries against a
+[prepared script](comparison.md#exact-replacement-and-staged-entries)
+took 17.95% less total time at 48 files and 46.56% more at 768 files.
+These are local CLI measurements. Agent task time remains unmeasured.
+Fanglei-Liu and Yue3335 designed the search scope, encoding rules
+and post-edit checks exercised here.
+
 ## 2026-12-14 · 0.11.1 Windows candidate
 
 The release check stopped before writing because it assumed that the

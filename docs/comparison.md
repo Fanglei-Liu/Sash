@@ -126,6 +126,32 @@ throughput, model retries or a Windows versus macOS task-time difference.
 
 ## Exact replacement and staged entries
 
+### 0.11.1 release check
+
+The [Windows x64 download](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.11.1)
+saved time on the smaller tree. The prepared Python and Git helper won
+every measured pair on the larger one.
+
+| Files | Python median ms | Sash median ms | Sash total time | Faster Sash pairs |
+| ---: | ---: | ---: | ---: | ---: |
+| 48 | 171.34 | 141.67 | 17.95% less | 20/20 |
+| 768 | 267.38 | 393.09 | 46.56% more | 0/20 |
+
+The [raw results](../evals/results/windows-0.11.1-exact.json) cover
+two warmup pairs and 20 timed pairs at each size on 2026-12-14.
+We used [the same static UTF-8 fixture](../evals/README.md#exact-replacement-control)
+with Git 2.55.0.windows.3 and Python 3.9.7. Each pair includes search
+and a check of the resulting bytes and staged entries. Total time
+compares the sums across measured pairs. Both tools caught a moved
+untracked reference, an unrelated line ending change and a staged-only
+edit. Timing excludes the edit, grading and writing the helper.
+
+The [comparison with 0.11.0](../evals/recheck.md#0111-release-binaries)
+checks disappearance and presence. Its timings answer a different
+question. Neither experiment includes a model session.
+
+### 0.8.0 release check
+
 **The faster option changed with the number of files.** For a fixed
 UTF-8 rename, Sash 0.8.0 took 9.5% less total time than a ready-made
 Python helper at 48 files. At 768 files the helper finished in less than
