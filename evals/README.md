@@ -22,6 +22,11 @@ They do not estimate the frequency of a problem in developer sessions.
 
 ## Literal searches
 
+To include discovery before and after a clean rename, run
+`python -B evals/rename_control.py target/release/sash.exe` with Git
+and ripgrep on PATH. The [workflow comparison](../docs/comparison.md#clean-rename-with-file-discovery)
+uses the same generator as the [strict recheck experiment](recheck.md).
+
 To check what one command reveals before any supplemental validation, run
 `python -B evals/first_call.py target/release/sash.exe` with Git and ripgrep
 on PATH. See the [Windows results and method](../docs/comparison.md#first-call-evidence).
