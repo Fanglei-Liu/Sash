@@ -54,6 +54,8 @@ class Client:
         self.send(id=self.seq, method=method, params=params)
         line = self.process.stdout.readline(1024 * 1024)
         check(line.endswith(b"\n"), f"{method}: incomplete response, EOF or timeout")
+        if method == "tools/call" and not reject:
+            check(len(line) <= 128 * 1024, "unexpected tool reply over 128 KiB")
         response = json.loads(line.decode("utf-8"))
         fields(method, response, jsonrpc="2.0", id=self.seq)
         check(("result" in response) != ("error" in response), f"{method}: bad envelope")
@@ -96,6 +98,12 @@ class Client:
         check(isinstance(result["content"], list), f"{name}: missing MCP content")
         data = result.get("structuredContent")
         check(isinstance(data, dict), f"{name}: missing structuredContent: {str(result)[:300]}")
+        text = result["content"][0]["text"]
+        check(text.startswith('{"verdict":'), "decision not visible at the start of the text")
+        check(json.loads(text) == data, "text and structured content disagree")
+        if "hits" in data:
+            for key in ("complete", "issue_count", "capture_complete", "id", "observation"):
+                check(f'"{key}":' in text[:512], f"missing early field {key}")
         if data.get("complete") and data.get("verdict") != "failed":
             check(not result.get("isError"), f"{name}: successful operation marked as error")
         return data
@@ -198,6 +206,7 @@ def exercise(exe, base):
                byte_start=3, byte_end=6, text="旧 OLD")
         # Omitting scope must exclude untracked.txt, even after the migration.
         first = client.call("sash_find", query="OLD", context=1, limit=1)
+        fields("one-pass query", first, observation="single_pass")
         terms = client.call("sash_find", query="OL[D]", also=["NEW"], regex=True)
         fields("multi-pattern", terms, counts=[2, 0])
         original_page(first, 1)
@@ -209,6 +218,9 @@ def exercise(exe, base):
 
         source.write_bytes(ORIGINAL.replace(b"OLD", b"NEW", 1))
         residual = client.call("sash_verify", id=snapshot, expect="absent")
+        fields("checked observation", residual, observation="rechecked")
+        fields("saved recheck", client.call("sash_show", id=residual["id"]),
+               observation="rechecked", verdict="observed")
         result(residual, "failed", 1)
         fields("residual", residual["hits"][0], path=FILE, line=3, before=["🙂 NEW"])
         source.write_bytes(b"\xff\x80\x80\n")
@@ -221,6 +233,12 @@ def exercise(exe, base):
         now = client.call("sash_read", paths=[FILE], start=1, lines=4, encoding="auto")
         fields("live read", now["items"][0], sha256=hashlib.sha256(UPDATED).hexdigest(),
                text=TEXT.replace("OLD", "NEW"))
+
+        source.write_bytes((b'OLD ' + b'"' * 800 + b'\n') * 100)
+        large = client.call("sash_find", query="OLD", limit=100)
+        fields("oversized page", large, total=100, display_limited=True, complete=True)
+        check(large["omitted_hits"] + len(large["hits"]) == 100, "lost hit accounting")
+        source.write_bytes(UPDATED)
 
     # The same state directory must preserve original pages across restarts,
     # without conferring access from a different repository.

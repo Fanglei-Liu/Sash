@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-13 · Read-only client responses
+
+- Added explicit observation modes. A saved recheck retains its mode when
+  paged without asserting that the current workspace has stayed unchanged.
+- The stdio test checks text and structured results for equal data. It checks
+  the first 512 bytes for coverage fields and exercises a 100-hit page with
+  quote-heavy excerpts. Actual host truncation policies can differ.
+- On Windows, a temporary Codex home discovered the four tools. Claude Code
+  2.1.332 reported a connected local server in an isolated configuration.
+  Both test registrations were removed. Neither check started a model turn.
+
 ## 2026-12-13 · Ambiguous edits
 
 - Removing the UTF-16LE BOM from `中` leaves the bytes for `-N` in UTF-8.

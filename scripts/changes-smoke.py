@@ -55,6 +55,8 @@ def main(exe, root):
             return json.loads(raw)
 
         first = check("find", "moved", "--commit", commit)
+        if first["observation"] != "fixed_commit":
+            raise ValueError("expected a fixed observation")
         if first["total"] != 1 or first["hits"][0]["path"] != "old.txt":
             raise ValueError("fixed query followed a rename on disk")
         if check("show", first["id"])["stale_paths"] != ["old.txt"]:

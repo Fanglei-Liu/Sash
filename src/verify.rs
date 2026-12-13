@@ -97,6 +97,7 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> usize {
         }
     }
     s.ended_ms = search::timestamp();
+    s.observation = Some(search::Observation::Rechecked);
     s.files
         .iter()
         .filter(|(p, _)| last.contains(*p) && !gaps.contains(*p))
@@ -175,7 +176,7 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
     }
     let end = s.hits.len().min(start.saturating_add(s.query.limit));
     Ok(json!({
-        "schema_version":1,"query":s.query,"id":id,"page":page,
+        "schema_version":1,"query":s.query,"id":id,"page":page,"observation":s.observation,
         "counts":if s.counts.is_empty(){vec![s.total]}else{s.counts.clone()},
         "hits":&s.hits[start..end],"total":s.total,"retained":s.hits.len(),
         "capture_complete":s.total==s.hits.len(),"has_more":end<s.hits.len(),
