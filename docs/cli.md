@@ -101,9 +101,29 @@ sash verify $both.id --pattern 1 --expect present
 ```
 
 A scan accepts up to 16 patterns. `counts` follows input order and
-`hits[].pattern` starts at zero. A multi-pattern recheck requires an explicit
-index. The new observation and its delta refer only to that selected pattern.
+`hits[].pattern` starts at zero. A recheck with an explicit index produces
+a new observation and a delta for that selected pattern.
 The original result ID still refers to the full set.
+
+### Check several conditions together · 0.5 development build
+
+```powershell
+sash verify $both.id --expect-all absent,present --json
+```
+
+Give one condition in input order for every pattern. Use two to sixteen
+patterns. Do not combine this option with `--expect` or `--pattern`.
+All assertions share one new scan, the same content recheck and the same
+final path listing. A working tree can still change between reads.
+
+- Inspect `checks` for each pattern's expectation, confirmed count, verdict
+  and per-file count changes. Combined results omit repeated file lists.
+- A single failed assertion makes the overall result fail. Otherwise any
+  inconclusive assertion makes it unknown. All assertions must pass for
+  exit 0. With confirmed witnesses, presence can pass despite coverage gaps.
+- The new ID retains the entire set. A page limit applies across patterns.
+  Confirmed counts include matches beyond retained pages. A file-level
+  decoding or regex budget failure leaves a gap for the whole scan.
 
 Pass `--regex` for line-oriented Rust regular expressions. Matches within a
 pattern do not overlap. Different patterns can match the same bytes and

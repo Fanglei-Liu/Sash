@@ -5,6 +5,7 @@ Sash · 在当前目录复查改动
   sash find OLD --context 1 --json       搜索跟踪文件并保存结果编号
   sash find OLD --also NEW --json        一次扫描分别统计新旧名称
   sash verify ID --pattern 0             确认第一项是否已清零
+  sash verify ID --expect-all absent,present   一次复查旧名称消失且新名称存在
   sash show ID --page 2                 查看原结果第二页并提示文件变动
   sash read a.txt b.txt --lines 40      批量读取当前内容及 SHA-256
   sash verify ID --expect absent        修改后按原范围确认旧名称是否清零

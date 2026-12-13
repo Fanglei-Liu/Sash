@@ -64,6 +64,10 @@ def main(exe, root):
         again = check("verify", first["id"], "--expect", "present")
         if again["confirmed"] != 1 or again["query"]["commit"] != commit:
             raise ValueError("the original commit was not preserved")
+        multi = check("find", "changed", "--also", "base", "--commit", commit)
+        pinned = check("verify", multi["id"], "--expect-all", "absent,present")
+        if pinned["counts"] != [0, 1] or pinned["observation"] != "fixed_commit":
+            raise ValueError("combined verification did not use the saved commit")
         if check("find", "moved", "--no-store")["hits"][0]["path"] != "新 name.txt":
             raise ValueError("current search ignored the worktree")
         print("PASS fixed tree and working tree diverge after a staged rename")

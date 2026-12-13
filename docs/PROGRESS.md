@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-13 · One recheck for both migration conditions
+
+- A multi-pattern query can recheck all its conditions in one CLI or MCP call.
+  Tests cover mixed verdicts, missing byte order marks, repeated queries,
+  old pages and matches beyond the excerpt budget.
+- In one [synthetic Windows comparison](../evals/recheck.md), sharing a
+  tracked recheck reduced total measured CLI time by 49.3% across 20 pairs.
+  This compares two invocation patterns of the same build on a warm fixture.
+
 ## 2026-12-13 · 0.4.0 candidate
 
 - The extracted Windows x64 archive passed the Git, MCP and process checks.

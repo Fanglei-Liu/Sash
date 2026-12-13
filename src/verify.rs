@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, path::Path};
 
-#[derive(Clone, Copy, clap::ValueEnum, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, clap::ValueEnum, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Expect {
     Absent,
@@ -19,7 +19,7 @@ fn same(root: &Path, path: &str, digest: &str) -> bool {
     scope::read_file(root, path, MAX_FILE).is_ok_and(|bytes| search::hash(&bytes) == digest)
 }
 
-fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> usize {
+fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Vec<usize> {
     let mut gaps: BTreeSet<_> = s.issues.iter().map(|i| i.path.clone()).collect();
     let mut report = |path: &str, reason: &str| {
         if gaps.insert(path.into()) {
@@ -98,11 +98,15 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> usize {
     }
     s.ended_ms = search::timestamp();
     s.observation = Some(search::Observation::Rechecked);
-    s.files
-        .iter()
-        .filter(|(p, _)| last.contains(*p) && !gaps.contains(*p))
-        .map(|(_, file)| file.count)
-        .sum()
+    let mut confirmed = vec![0; s.counts.len()];
+    for (path, file) in &s.files {
+        if last.contains(path) && !gaps.contains(path) {
+            for (sum, n) in confirmed.iter_mut().zip(&file.counts) {
+                *sum += n;
+            }
+        }
+    }
+    confirmed
 }
 
 #[test]
@@ -127,7 +131,7 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
         reason: "scan_budget".into(),
     });
     let mut now = search::scan(&root, query).unwrap();
-    assert_eq!(check_current(&root, &mut now, &old), 0);
+    assert_eq!(check_current(&root, &mut now, &old), [0]);
     assert_eq!(now.issues[0].reason, "baseline_membership_unknown");
 
     // Simulate a previously unlistable directory now occupied by file a.
@@ -141,7 +145,8 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
     assert_eq!(replacement.issues[0].reason, "baseline_membership_unknown");
 }
 
-fn delta(old: &Snapshot, new: &Snapshot) -> Value {
+fn delta(old: &Snapshot, new: &Snapshot, pattern: Option<usize>) -> Value {
+    let count = |file: &search::File| pattern.map_or(file.count, |n| file.counts[n]);
     let mut changes = Vec::new();
     let (mut removed, mut remaining, mut added, mut changed_paths) = (0, 0, 0, 0);
     let gaps: BTreeSet<_> = new.issues.iter().map(|i| &i.path).collect();
@@ -150,20 +155,26 @@ fn delta(old: &Snapshot, new: &Snapshot) -> Value {
             continue;
         }
         let prior = old.files.get(path);
-        let before = prior.map_or(0, |f| f.count);
-        let after = file.count;
+        let before = prior.map_or(0, count);
+        let after = count(file);
         remaining += before.min(after);
         added += after.saturating_sub(before);
         removed += before.saturating_sub(after);
         if prior.is_none_or(|f| f.sha256 != file.sha256) {
             changed_paths += 1;
-            if changes.len() < 50 {
-                changes.push(json!({"path":path,"before":prior.map(|f|f.count),"after":after}));
+            // Do not repeat long path lists for every member of a combined check.
+            if pattern.is_none() && changes.len() < 50 {
+                changes.push(json!({"path":path,"before":prior.map(count),"after":after}));
             }
         }
     }
-    json!({"removed":removed,"remaining":remaining,"added":added,
-        "changed_paths":changed_paths,"changes":changes,"changes_truncated":changed_paths>changes.len()})
+    let mut summary = json!({"removed":removed,"remaining":remaining,"added":added,
+        "changed_paths":changed_paths});
+    if pattern.is_none() {
+        summary["changes_truncated"] = json!(changed_paths > changes.len());
+        summary["changes"] = json!(changes);
+    }
+    summary
 }
 
 fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<Value, String> {
@@ -256,14 +267,7 @@ pub fn show(root: &Path, id: &str, page: usize, history: bool) -> Result<Value, 
     Ok(data)
 }
 
-pub fn verify(
-    root: &Path,
-    id: &str,
-    expect: Expect,
-    no_store: bool,
-    pattern: Option<usize>,
-    history: bool,
-) -> Result<Value, String> {
+fn baseline(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
     let mut old = load(root, id, history)?;
     // Recover the available evidence from older, auto-only observations.
     if old.query.encoding.is_empty() && old.auto_utf16.is_empty() {
@@ -274,6 +278,72 @@ pub fn verify(
                 .map(|h| h.path.clone()),
         );
     }
+    Ok(old)
+}
+
+fn recheck(root: &Path, old: &Snapshot) -> Result<(Snapshot, Vec<usize>), String> {
+    let mut now = search::scan(root, old.query.clone())?;
+    let confirmed = if now.query.commit.is_some() {
+        now.counts.clone()
+    } else {
+        check_current(root, &mut now, old)
+    };
+    Ok((now, confirmed))
+}
+
+fn decide(expect: Expect, confirmed: usize, complete: bool) -> &'static str {
+    match (expect, confirmed > 0, complete) {
+        (Expect::Absent, true, _) | (Expect::Present, false, true) => "failed",
+        (Expect::Present, true, _) | (Expect::Absent, false, true) => "passed",
+        _ => "unknown",
+    }
+}
+
+/// Check all conditions against one observation interval. Even a failed
+/// condition does not short-circuit the remaining evidence.
+pub fn verify_all(
+    root: &Path,
+    id: &str,
+    expectations: &[Expect],
+    no_store: bool,
+    history: bool,
+) -> Result<Value, String> {
+    let old = baseline(root, id, history)?;
+    let size = 1 + old.query.also.len();
+    if size < 2 || expectations.len() != size {
+        return Err("expected_one_condition_per_pattern".into());
+    }
+    if old.files.values().any(|file| file.counts.len() != size) {
+        return Err("incompatible_result".into());
+    }
+    let (now, confirmed) = recheck(root, &old)?;
+    let mut overall = "passed";
+    let mut checks = Vec::with_capacity(size);
+    for (n, &expect) in expectations.iter().enumerate() {
+        let verdict = decide(expect, confirmed[n], now.issues.is_empty());
+        overall = match (overall, verdict) {
+            ("failed", _) | (_, "failed") => "failed",
+            ("unknown", _) | (_, "unknown") => "unknown",
+            _ => "passed",
+        };
+        checks.push(json!({"pattern":n,"expect":expect,"confirmed":confirmed[n],
+            "verdict":verdict,"delta":delta(&old,&now,Some(n))}));
+    }
+    let mut data = observed(root, &now, no_store, overall)?;
+    data["checks"] = json!(checks);
+    data["baseline_id"] = json!(id);
+    Ok(data)
+}
+
+pub fn verify(
+    root: &Path,
+    id: &str,
+    expect: Expect,
+    no_store: bool,
+    pattern: Option<usize>,
+    history: bool,
+) -> Result<Value, String> {
+    let mut old = baseline(root, id, history)?;
     if !old.query.also.is_empty() || pattern.is_some() {
         let n = pattern.ok_or("choose_pattern_index")?;
         if n > old.query.also.len() {
@@ -289,23 +359,15 @@ pub fn verify(
             }
         }
     }
-    let mut now = search::scan(root, old.query.clone())?;
-    let confirmed = if now.query.commit.is_some() {
-        now.total
-    } else {
-        check_current(root, &mut now, &old)
-    };
-    let verdict = match (expect, confirmed > 0, now.issues.is_empty()) {
-        (Expect::Absent, true, _) | (Expect::Present, false, true) => "failed",
-        (Expect::Present, true, _) | (Expect::Absent, false, true) => "passed",
-        _ => "unknown",
-    };
+    let (now, counts) = recheck(root, &old)?;
+    let confirmed = counts[0];
+    let verdict = decide(expect, confirmed, now.issues.is_empty());
     let mut data = observed(root, &now, no_store, verdict)?;
     data["expect"] = json!(expect);
     data["baseline_pattern"] = json!(pattern.unwrap_or(0));
     data["baseline_id"] = json!(id);
     data["confirmed"] = json!(confirmed);
-    data["delta"] = delta(&old, &now);
+    data["delta"] = delta(&old, &now, None);
     Ok(data)
 }
 
