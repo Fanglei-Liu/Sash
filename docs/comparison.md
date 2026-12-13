@@ -1,4 +1,4 @@
-# Search comparison · Windows x64
+# Workflow comparisons · Windows x64
 
 ## Clean rename with file discovery
 
@@ -154,3 +154,54 @@ cannot isolate the cost of any one safeguard. It also leaves open
 whether an agent would choose either workflow or need fewer attempts.
 See the [procedure](../evals/README.md#exact-replacement-control) and
 [all timed pairs and warmups](../evals/results/windows-0.8.0-exact.json).
+
+### 0.9.0 release check
+
+We repeated the experiment with the [0.9.0 release](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.9.0)
+on 2026-12-14. The script, Git, Python, seed 417 and number of pairs were
+unchanged. Both workflows again caught all three injected errors. The two
+replies used the same number of bytes as in the preceding experiment.
+
+| Files | Python median ms | Sash median ms | Python p95 ms | Sash p95 ms | Faster Sash pairs |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 | 177.6 | 152.3 | 189.8 | 159.9 | 20/20 |
+| 768 | 277.2 | 518.6 | 298.6 | 577.0 | 0/20 |
+
+Across the [measured pairs](../evals/results/windows-0.9.0-exact.json),
+Sash took 15.2% less total time at 48 files and 94.9% more at 768.
+The [separate release comparison](../evals/recheck.md#repeating-the-path-check-with-release-binaries)
+shows improvements on larger trees. The ready-made helper still wins
+on the larger static fixture. Neither study measures agent task time.
+
+## PowerShell argument handoff
+
+On 2026-12-14 we sent twelve fixed argument lists from each shell to
+Python 3.9.7. This tests the whole command including the outer shell.
+The [driver and procedure](../evals/README.md#passing-the-same-arguments-through-fastsh)
+use Sash 0.9.0, fastsh 1.4.3 and a fresh shell per session.
+
+| Route | Windows PowerShell 5.1 | PowerShell 7.7 Windows | PowerShell 7.7 Legacy |
+| --- | ---: | ---: | ---: |
+| Direct array | 8/12 | 12/12 | 9/12 |
+| fastsh run with shlex.join | 9/12 | 12/12 | 9/12 |
+| fastsh run with adjusted quoting | 12/12 | 12/12 | 12/12 |
+| Sash JSON pipe | 12/12 | 12/12 | 12/12 |
+| Selective adjusted fastsh | 12/12 | 12/12 | 12/12 |
+| Selective Sash pipe | 12/12 | 12/12 | 12/12 |
+
+In the two older argument modes, three plain fastsh command strings
+failed to start the child. Those lists contained an apostrophe in a
+path, JSON or inline code. Escaping embedded double quotes for the
+outer shell fixed these specific commands. The adjustment assumes
+the fixture's inputs and is unsuitable as a general escape routine.
+The direct calls that changed arguments still exited successfully.
+
+The selective routes use direct calls for eight lists in the older
+modes and all twelve in Windows mode. In the latter mode the median
+time was 800 ms for a direct session, 1,103 ms for adjusted fastsh
+and 1,062 ms for Sash on every call. In 5.1 the selective routes
+took 847 ms for fastsh and 852 ms for Sash. In Legacy mode they
+took 905 ms and 908 ms. These small differences do not identify a
+winner. The [six timed rounds](../evals/results/windows-0.9.0-handoff.json)
+include shell startup. They exclude caller preparation and grading.
+No persistent MCP session, agent decision or retry was timed.

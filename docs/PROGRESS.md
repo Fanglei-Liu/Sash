@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-14 · Verify the downloaded 0.9.0 build
+
+- All [52 executable checks](../evals/trials/README.md#windows-090-receipt)
+  passed across the local run, Windows release job and a clipped Codex
+  command response. The new offline merger checks build identity and
+  preserves the original evidence digests.
+- At 768 files, the [working-scope pair](../evals/recheck.md#repeating-the-path-check-with-release-binaries)
+  took 18.7% less total time than 0.8.0. On the separate
+  [exact edit check](comparison.md#090-release-check) the static Python
+  helper remained faster at this size.
+- The [PowerShell comparison](comparison.md#powershell-argument-handoff)
+  preserved all twelve lists with both selective strategies. Direct
+  calls passed all twelve under the default PowerShell 7.7 mode.
+
 ## 2026-12-14 · 0.9.0 Windows candidate
 
 - Put the one-time PowerShell handoff check in both quick starts.

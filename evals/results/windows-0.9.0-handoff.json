@@ -1,0 +1,975 @@
+{
+  "schema": 1,
+  "python": "3.9.7",
+  "runs": [
+    {
+      "outcomes": {
+        "sash": {
+          "wrapped": 12,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        },
+        "fastsh": {
+          "wrapped": 12,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "not_started",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "not_started",
+            "inline-code": "not_started",
+            "trailing-slash": "intact"
+          }
+        },
+        "adjusted": {
+          "wrapped": 12,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        },
+        "select_sash": {
+          "wrapped": 4,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        },
+        "direct": {
+          "wrapped": 0,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "changed_or_unreadable",
+            "json": "changed_or_unreadable",
+            "inline-code": "changed_or_unreadable",
+            "trailing-slash": "changed_or_unreadable"
+          }
+        },
+        "select_fastsh": {
+          "wrapped": 4,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        }
+      },
+      "sessions": [
+        {
+          "round": 0,
+          "arm": "sash",
+          "ns": 1030319500
+        },
+        {
+          "round": 0,
+          "arm": "fastsh",
+          "ns": 919722800
+        },
+        {
+          "round": 0,
+          "arm": "adjusted",
+          "ns": 1014388900
+        },
+        {
+          "round": 0,
+          "arm": "select_sash",
+          "ns": 894702100
+        },
+        {
+          "round": 0,
+          "arm": "direct",
+          "ns": 754160500
+        },
+        {
+          "round": 0,
+          "arm": "select_fastsh",
+          "ns": 830528700
+        },
+        {
+          "round": 1,
+          "arm": "select_sash",
+          "ns": 857933900
+        },
+        {
+          "round": 1,
+          "arm": "direct",
+          "ns": 768040900
+        },
+        {
+          "round": 1,
+          "arm": "select_fastsh",
+          "ns": 863118900
+        },
+        {
+          "round": 1,
+          "arm": "sash",
+          "ns": 1045060400
+        },
+        {
+          "round": 1,
+          "arm": "fastsh",
+          "ns": 942658400
+        },
+        {
+          "round": 1,
+          "arm": "adjusted",
+          "ns": 1038219400
+        },
+        {
+          "round": 2,
+          "arm": "fastsh",
+          "ns": 904718300
+        },
+        {
+          "round": 2,
+          "arm": "adjusted",
+          "ns": 1058655900
+        },
+        {
+          "round": 2,
+          "arm": "select_sash",
+          "ns": 867337100
+        },
+        {
+          "round": 2,
+          "arm": "direct",
+          "ns": 794627000
+        },
+        {
+          "round": 2,
+          "arm": "select_fastsh",
+          "ns": 834758400
+        },
+        {
+          "round": 2,
+          "arm": "sash",
+          "ns": 1028030900
+        },
+        {
+          "round": 3,
+          "arm": "direct",
+          "ns": 755130700
+        },
+        {
+          "round": 3,
+          "arm": "select_fastsh",
+          "ns": 851285700
+        },
+        {
+          "round": 3,
+          "arm": "sash",
+          "ns": 1035630200
+        },
+        {
+          "round": 3,
+          "arm": "fastsh",
+          "ns": 910320800
+        },
+        {
+          "round": 3,
+          "arm": "adjusted",
+          "ns": 1035790800
+        },
+        {
+          "round": 3,
+          "arm": "select_sash",
+          "ns": 853671200
+        },
+        {
+          "round": 4,
+          "arm": "select_fastsh",
+          "ns": 853223100
+        },
+        {
+          "round": 4,
+          "arm": "sash",
+          "ns": 1022203000
+        },
+        {
+          "round": 4,
+          "arm": "fastsh",
+          "ns": 930253800
+        },
+        {
+          "round": 4,
+          "arm": "adjusted",
+          "ns": 1069779600
+        },
+        {
+          "round": 4,
+          "arm": "select_sash",
+          "ns": 849658600
+        },
+        {
+          "round": 4,
+          "arm": "direct",
+          "ns": 757545000
+        },
+        {
+          "round": 5,
+          "arm": "sash",
+          "ns": 998228400
+        },
+        {
+          "round": 5,
+          "arm": "fastsh",
+          "ns": 1023518800
+        },
+        {
+          "round": 5,
+          "arm": "adjusted",
+          "ns": 1056814200
+        },
+        {
+          "round": 5,
+          "arm": "select_sash",
+          "ns": 849446200
+        },
+        {
+          "round": 5,
+          "arm": "direct",
+          "ns": 733236300
+        },
+        {
+          "round": 5,
+          "arm": "select_fastsh",
+          "ns": 812612900
+        },
+        {
+          "round": 6,
+          "arm": "adjusted",
+          "ns": 1050511100
+        },
+        {
+          "round": 6,
+          "arm": "select_sash",
+          "ns": 835388500
+        },
+        {
+          "round": 6,
+          "arm": "direct",
+          "ns": 759545100
+        },
+        {
+          "round": 6,
+          "arm": "select_fastsh",
+          "ns": 842210000
+        },
+        {
+          "round": 6,
+          "arm": "sash",
+          "ns": 1032245500
+        },
+        {
+          "round": 6,
+          "arm": "fastsh",
+          "ns": 916375100
+        }
+      ],
+      "shell": "5.1.26100.9818/"
+    },
+    {
+      "outcomes": {
+        "adjusted": {
+          "wrapped": 12,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        },
+        "fastsh": {
+          "wrapped": 12,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        },
+        "select_fastsh": {
+          "wrapped": 0,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        },
+        "select_sash": {
+          "wrapped": 0,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        },
+        "sash": {
+          "wrapped": 12,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        },
+        "direct": {
+          "wrapped": 0,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        }
+      },
+      "sessions": [
+        {
+          "round": 0,
+          "arm": "adjusted",
+          "ns": 1106822300
+        },
+        {
+          "round": 0,
+          "arm": "fastsh",
+          "ns": 1107936100
+        },
+        {
+          "round": 0,
+          "arm": "select_fastsh",
+          "ns": 818089800
+        },
+        {
+          "round": 0,
+          "arm": "select_sash",
+          "ns": 799234100
+        },
+        {
+          "round": 0,
+          "arm": "sash",
+          "ns": 1068963600
+        },
+        {
+          "round": 0,
+          "arm": "direct",
+          "ns": 794463800
+        },
+        {
+          "round": 1,
+          "arm": "direct",
+          "ns": 799287700
+        },
+        {
+          "round": 1,
+          "arm": "adjusted",
+          "ns": 1105831700
+        },
+        {
+          "round": 1,
+          "arm": "fastsh",
+          "ns": 1125120900
+        },
+        {
+          "round": 1,
+          "arm": "select_fastsh",
+          "ns": 812632600
+        },
+        {
+          "round": 1,
+          "arm": "select_sash",
+          "ns": 799252000
+        },
+        {
+          "round": 1,
+          "arm": "sash",
+          "ns": 1052545300
+        },
+        {
+          "round": 2,
+          "arm": "fastsh",
+          "ns": 1067728800
+        },
+        {
+          "round": 2,
+          "arm": "select_fastsh",
+          "ns": 800823800
+        },
+        {
+          "round": 2,
+          "arm": "select_sash",
+          "ns": 824638200
+        },
+        {
+          "round": 2,
+          "arm": "sash",
+          "ns": 1066591500
+        },
+        {
+          "round": 2,
+          "arm": "direct",
+          "ns": 800180800
+        },
+        {
+          "round": 2,
+          "arm": "adjusted",
+          "ns": 1079634000
+        },
+        {
+          "round": 3,
+          "arm": "sash",
+          "ns": 1053521200
+        },
+        {
+          "round": 3,
+          "arm": "direct",
+          "ns": 823690900
+        },
+        {
+          "round": 3,
+          "arm": "adjusted",
+          "ns": 1100950400
+        },
+        {
+          "round": 3,
+          "arm": "fastsh",
+          "ns": 1098778300
+        },
+        {
+          "round": 3,
+          "arm": "select_fastsh",
+          "ns": 990604200
+        },
+        {
+          "round": 3,
+          "arm": "select_sash",
+          "ns": 807800700
+        },
+        {
+          "round": 4,
+          "arm": "select_fastsh",
+          "ns": 803599900
+        },
+        {
+          "round": 4,
+          "arm": "select_sash",
+          "ns": 826843500
+        },
+        {
+          "round": 4,
+          "arm": "sash",
+          "ns": 1067827600
+        },
+        {
+          "round": 4,
+          "arm": "direct",
+          "ns": 785205800
+        },
+        {
+          "round": 4,
+          "arm": "adjusted",
+          "ns": 1115325300
+        },
+        {
+          "round": 4,
+          "arm": "fastsh",
+          "ns": 1086985100
+        },
+        {
+          "round": 5,
+          "arm": "adjusted",
+          "ns": 1128844000
+        },
+        {
+          "round": 5,
+          "arm": "fastsh",
+          "ns": 1093824800
+        },
+        {
+          "round": 5,
+          "arm": "select_fastsh",
+          "ns": 809389200
+        },
+        {
+          "round": 5,
+          "arm": "select_sash",
+          "ns": 808406400
+        },
+        {
+          "round": 5,
+          "arm": "sash",
+          "ns": 1059515900
+        },
+        {
+          "round": 5,
+          "arm": "direct",
+          "ns": 800151500
+        },
+        {
+          "round": 6,
+          "arm": "select_sash",
+          "ns": 851677100
+        },
+        {
+          "round": 6,
+          "arm": "sash",
+          "ns": 1063815100
+        },
+        {
+          "round": 6,
+          "arm": "direct",
+          "ns": 806675900
+        },
+        {
+          "round": 6,
+          "arm": "adjusted",
+          "ns": 1080833300
+        },
+        {
+          "round": 6,
+          "arm": "fastsh",
+          "ns": 1088642400
+        },
+        {
+          "round": 6,
+          "arm": "select_fastsh",
+          "ns": 785537700
+        }
+      ],
+      "shell": "7.7.0/Windows"
+    },
+    {
+      "outcomes": {
+        "sash": {
+          "wrapped": 12,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        },
+        "select_fastsh": {
+          "wrapped": 4,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        },
+        "fastsh": {
+          "wrapped": 12,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "not_started",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "not_started",
+            "inline-code": "not_started",
+            "trailing-slash": "intact"
+          }
+        },
+        "select_sash": {
+          "wrapped": 4,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        },
+        "direct": {
+          "wrapped": 0,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "changed_or_unreadable",
+            "json": "changed_or_unreadable",
+            "inline-code": "changed_or_unreadable",
+            "trailing-slash": "intact"
+          }
+        },
+        "adjusted": {
+          "wrapped": 12,
+          "outcomes": {
+            "plain": "intact",
+            "space": "intact",
+            "unicode": "intact",
+            "literal-path": "intact",
+            "compiler": "intact",
+            "url-path": "intact",
+            "metacharacters": "intact",
+            "regex": "intact",
+            "empty": "intact",
+            "json": "intact",
+            "inline-code": "intact",
+            "trailing-slash": "intact"
+          }
+        }
+      },
+      "sessions": [
+        {
+          "round": 0,
+          "arm": "sash",
+          "ns": 1073456100
+        },
+        {
+          "round": 0,
+          "arm": "select_fastsh",
+          "ns": 924670600
+        },
+        {
+          "round": 0,
+          "arm": "fastsh",
+          "ns": 979974100
+        },
+        {
+          "round": 0,
+          "arm": "select_sash",
+          "ns": 897476700
+        },
+        {
+          "round": 0,
+          "arm": "direct",
+          "ns": 802528800
+        },
+        {
+          "round": 0,
+          "arm": "adjusted",
+          "ns": 1085996100
+        },
+        {
+          "round": 1,
+          "arm": "direct",
+          "ns": 806610600
+        },
+        {
+          "round": 1,
+          "arm": "adjusted",
+          "ns": 1131916700
+        },
+        {
+          "round": 1,
+          "arm": "sash",
+          "ns": 1052101400
+        },
+        {
+          "round": 1,
+          "arm": "select_fastsh",
+          "ns": 879089900
+        },
+        {
+          "round": 1,
+          "arm": "fastsh",
+          "ns": 953943300
+        },
+        {
+          "round": 1,
+          "arm": "select_sash",
+          "ns": 899287700
+        },
+        {
+          "round": 2,
+          "arm": "select_fastsh",
+          "ns": 895046200
+        },
+        {
+          "round": 2,
+          "arm": "fastsh",
+          "ns": 952136100
+        },
+        {
+          "round": 2,
+          "arm": "select_sash",
+          "ns": 904840100
+        },
+        {
+          "round": 2,
+          "arm": "direct",
+          "ns": 790603800
+        },
+        {
+          "round": 2,
+          "arm": "adjusted",
+          "ns": 1106271400
+        },
+        {
+          "round": 2,
+          "arm": "sash",
+          "ns": 1092724700
+        },
+        {
+          "round": 3,
+          "arm": "fastsh",
+          "ns": 933811400
+        },
+        {
+          "round": 3,
+          "arm": "select_sash",
+          "ns": 917979500
+        },
+        {
+          "round": 3,
+          "arm": "direct",
+          "ns": 808894000
+        },
+        {
+          "round": 3,
+          "arm": "adjusted",
+          "ns": 1094606100
+        },
+        {
+          "round": 3,
+          "arm": "sash",
+          "ns": 1069924200
+        },
+        {
+          "round": 3,
+          "arm": "select_fastsh",
+          "ns": 879577600
+        },
+        {
+          "round": 4,
+          "arm": "sash",
+          "ns": 1060366300
+        },
+        {
+          "round": 4,
+          "arm": "select_fastsh",
+          "ns": 918377600
+        },
+        {
+          "round": 4,
+          "arm": "fastsh",
+          "ns": 961153000
+        },
+        {
+          "round": 4,
+          "arm": "select_sash",
+          "ns": 921412900
+        },
+        {
+          "round": 4,
+          "arm": "direct",
+          "ns": 798940100
+        },
+        {
+          "round": 4,
+          "arm": "adjusted",
+          "ns": 1082904400
+        },
+        {
+          "round": 5,
+          "arm": "adjusted",
+          "ns": 1069067700
+        },
+        {
+          "round": 5,
+          "arm": "sash",
+          "ns": 1069577200
+        },
+        {
+          "round": 5,
+          "arm": "select_fastsh",
+          "ns": 914936900
+        },
+        {
+          "round": 5,
+          "arm": "fastsh",
+          "ns": 954023500
+        },
+        {
+          "round": 5,
+          "arm": "select_sash",
+          "ns": 910490600
+        },
+        {
+          "round": 5,
+          "arm": "direct",
+          "ns": 825562500
+        },
+        {
+          "round": 6,
+          "arm": "select_sash",
+          "ns": 895601800
+        },
+        {
+          "round": 6,
+          "arm": "direct",
+          "ns": 802734400
+        },
+        {
+          "round": 6,
+          "arm": "adjusted",
+          "ns": 1152499900
+        },
+        {
+          "round": 6,
+          "arm": "sash",
+          "ns": 1178915200
+        },
+        {
+          "round": 6,
+          "arm": "select_fastsh",
+          "ns": 922194400
+        },
+        {
+          "round": 6,
+          "arm": "fastsh",
+          "ns": 997933400
+        }
+      ],
+      "shell": "7.7.0/Legacy"
+    }
+  ],
+  "sha256": {
+    "sash": "ffe22cb0787bf5df7e61c3dc109989accdc9763eb86cbec53d8363307c91a373",
+    "fastsh": "895a10763ae2c32b0e36aaf9a476a0842c38165e005158137a44ec35ace7c2f3",
+    "driver": "a5a4b1ef6784e3b329a3888d6173c283da6710e8b93202b7264361c13eccbf5b",
+    "cases": "c97fc676967dcbb54d27359400d384c9c5f4fdc650e01dfa6e7f533ba0173ccc",
+    "policy": "b5c1e0afcd34c90548aaefafaff741904792706a161d0d96031b47998cb6605e"
+  },
+  "seed": 417,
+  "smoke": false,
+  "os": "Windows",
+  "machine": "AMD64",
+  "timing": "Wall nanoseconds for one fresh PowerShell process and twelve commands. Round zero is a warmup. Preparation and judging excluded."
+}

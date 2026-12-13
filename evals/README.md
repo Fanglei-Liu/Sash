@@ -1,4 +1,4 @@
-# Sash v0.1 development set
+# Sash development checks
 
 For full agent sessions, see the [offline paired trial protocol](trials/README.md).
 The checks below cover CLI results and cannot establish agent throughput.
@@ -47,6 +47,28 @@ The same test adds two temporary directories to each child shell's PATH
 with a copy of the executable under the same test name. It checks that
 both are discoverable and that the [guide](../docs/agents.md) selects
 one path in the expected directory. It never launches either copy.
+
+## Passing the same arguments through fastsh
+
+On Windows with both PowerShell versions, run the following with trusted
+local binaries. No download or installation is part of the test.
+
+~~~powershell
+python -B evals/handoff_control.py PATH_TO_SASH PATH_TO_FASTSH --seed 417
+~~~
+
+The [driver](handoff_control.py) starts a fresh shell with no profile
+and a temporary home. Each session sends the same twelve lists to an
+isolated Python program. A byte per invocation records which children
+started. The driver checks the echoes and requires stable outcomes
+across one warmup and six timed rounds. Each route occupies each
+position once. Use `--smoke` for the warmup alone.
+
+For the [recorded run](results/windows-0.9.0-handoff.json) we used
+Sash 0.9.0 and the Windows x64 executable from
+[fastsh 1.4.3](https://github.com/QwinkleTee/fastsh/releases/tag/v1.4.3).
+Check the executable hashes against the recorded ones before comparing
+results. See the [observations and limits](../docs/comparison.md#powershell-argument-handoff).
 
 ## Compact replies
 

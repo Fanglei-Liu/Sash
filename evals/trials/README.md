@@ -11,6 +11,7 @@ separate executable test. It runs generated fixtures and never contacts a model.
 
 ~~~sh
 python -B test_trial.py -v
+python -B test_merge_receipt.py -v
 python -B synthetic.py
 ~~~
 
@@ -111,6 +112,41 @@ incomplete suite leaves a real study preliminary. A `failed` or
 blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
+
+### Windows 0.9.0 receipt
+
+We verified the provenance of the [downloaded archive](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.9.0)
+at commit `b740cffd4913d676aab79e18704ad2afb6ab7e2c`. The
+[receipt](../results/windows-0.9.0-regressions/reviewed.json) covers 52 checks.
+All [observations](../results/windows-0.9.0-regressions/observations.json)
+refer to the same SHA-256 of the extracted executable.
+
+- The local Windows run with `--with-pytest --with-rg` supplied 49 checks.
+- The [release build job](https://github.com/Fanglei-Liu/Sash/actions/runs/49150161646/job/151195006030)
+  supplied two checks using real junctions and symbolic links.
+- A Codex command response limited to 230 tokens supplied the last check.
+  Its original 620 tokens included a middle marker missing from the
+  delivered text. The retained run ID recovered the marker in a ten-byte
+  read at offset 960. The independent counter still recorded one execution.
+
+This receipt applies to one binary. Recheck a new build independently.
+The 52 results count as zero sessions toward the paired study.
+
+To reproduce the merge, change to the directory containing the
+[original receipt](../results/windows-0.9.0-regressions/receipt.json) and use the
+extracted executable as the first argument. The offline merger hashes
+the executable without starting it.
+
+~~~sh
+python -B ../../trials/merge_receipt.py PATH_TO_SASH receipt.json links.json host.json --output review
+~~~
+
+Compare both outputs with the published files. Keep the original local
+receipt and evidence, the link observations and the reviewed host
+observations. All must refer to the same binary. The merger rejects
+overlaps and inconsistent inventories, records the input hashes and
+retains failures and violations. It cannot authenticate the observer
+or check the truth of a free-text observation.
 
 ### Check a candidate executable
 
