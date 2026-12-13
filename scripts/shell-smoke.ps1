@@ -21,7 +21,15 @@ try {
         ConvertTo-Json -InputObject $arguments -Compress |
             & $Sash run --no-store --json --args-stdin -- $child | ConvertFrom-Json
     }
-    if ($LASTEXITCODE -ne 0 -or $piped.code -ne 0) { throw 'Piped worker failed' }
+    if ($LASTEXITCODE -ne 0 -or $piped.code -ne 0) {
+        $sashExit = $LASTEXITCODE
+        $header = & {
+            $OutputEncoding = [Text.UTF8Encoding]::new($true)
+            ConvertTo-Json -InputObject $arguments -Compress |
+                & $child -I -S -c 'import sys; print(sys.stdin.buffer.read()[:5].hex())'
+        }
+        throw "Piped worker failed, Sash $sashExit, child $($piped.code), header $header, error $($piped.error)"
+    }
     if ($piped.stdout.preview -cne $reply.stdout.preview) { throw 'Piped arguments differ from file' }
     if (![Object]::ReferenceEquals($original, $OutputEncoding)) { throw 'Output encoding leaked' }
     Write-Host "PASS PowerShell $($PSVersionTable.PSVersion) verified $($sample.Count) arguments by file and pipe"
