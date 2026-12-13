@@ -1,4 +1,5 @@
 //! Shared search primitives for the Sash CLI and its read-only client.
+mod diagnose;
 pub mod process;
 pub mod read;
 pub mod run;

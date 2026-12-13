@@ -63,6 +63,31 @@ line differently. Sash cannot repair an argument changed before startup.
   plaintext store](cli.md) with search results. Use `--no-store` to avoid
   saving and check `storage_error` before attempting retrieval.
 
+## Inspect failing tests
+
+```powershell
+$r = sash run --json --framework pytest -- $python -m pytest | ConvertFrom-Json
+$r.diagnosis
+sash diagnose $r.id --framework pytest --json
+```
+
+Use `--framework rust` for Rust libtest output. Set the framework on the
+first call to get a summary immediately, or inspect a saved run later.
+The diagnostic command reads the two streams of that record and never
+executes the program. Exit zero for `diagnose` means the report was read.
+The native child exit code remains in the report.
+
+Only selected English uncoloured UTF-8 formats are recognized. Output is
+untrusted. Test names and locations are leads. Multiple summaries,
+incomplete logs or incompatible evidence can produce `unknown`. Even
+`reported_passes` only describes an observed summary. This adapter does
+not certify test selection, run completeness or root cause. It loads no
+test plugins and does not inspect old result files.
+
+Run `python scripts/test-diagnosis.py PATH_TO_SASH --with-pytest` with
+Rust and pytest installed to reproduce the failing fixtures. The controlled
+pytest fixture disables external plugin autoload in its own process.
+
 ## 中文速查
 
 `run` 仅限本地命令行，继承调用方权限。先核对程序和全部参数，保留宿主审批和隔离。
@@ -70,3 +95,5 @@ line differently. Sash cannot repair an argument changed before startup.
 `output` 按原编号和字节位置取回，不会重跑。双路输出分别保留、计数和标记截断。
 退出码、超时、输出是否完整、屏幕是否展示完整需要分开判断。日志默认明文保存，
 处理敏感输出时使用 `--no-store`。
+使用 `--framework pytest` 或 `--framework rust` 查看此次测试输出中的失败阶段和位置。
+`diagnose` 只读旧记录。日志可能被截断或包含误导信息，不能仅凭摘要认定整套测试通过。

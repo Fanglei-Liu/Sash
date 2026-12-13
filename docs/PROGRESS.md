@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-13 · Saved failure diagnostics
+
+- The [test fixture](../scripts/test-diagnosis.py) produced real failures at
+  `test_widget.py` line 4 under pytest 6.2.4 and `widget.rs` line 5 under Rust.
+  Both first responses identified the test and line. Each counter stayed at
+  one after two subsequent inspections.
+- The sample covers two deliberately failing cases. More frameworks, colored
+  logs and end-to-end agent comparisons remain outside this result.
+
 ## 2026-12-13 · Native execution
 
 - The Windows Job Object tests covered an exited parent with a live descendant,

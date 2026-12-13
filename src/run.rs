@@ -13,6 +13,9 @@ use std::{
 
 #[derive(Args)]
 pub struct Launch {
+    /// Summarize the current command's own test output
+    #[arg(long, value_enum)]
+    framework: Option<Framework>,
     /// Time limit in milliseconds, including child execution
     #[arg(long, default_value_t = 120_000)]
     timeout_ms: u64,
@@ -44,6 +47,35 @@ pub struct Launch {
 enum Channel {
     Stdout,
     Stderr,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Framework {
+    Pytest,
+    Rust,
+}
+
+fn diagnosis(run: &Run, framework: Framework) -> Result<Value, String> {
+    let name = match framework {
+        Framework::Pytest => "pytest",
+        Framework::Rust => "rust",
+    };
+    let mut info = crate::diagnose::diagnose(
+        name,
+        &run.stdout.data,
+        &run.stderr.data,
+        run.code,
+        !run.timed_out && run.stdout.complete && run.stderr.complete,
+    )?;
+    info["timed_out"] = json!(run.timed_out);
+    Ok(info)
+}
+
+pub fn inspect(root: &Path, id: &str, framework: Framework) -> Result<Value, String> {
+    let run: Run = store::load(root, id)?;
+    Ok(
+        json!({"schema_version":1,"kind":"diagnosis","id":id,"diagnosis":diagnosis(&run,framework)?}),
+    )
 }
 
 #[derive(Args)]
@@ -157,6 +189,9 @@ pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
         "elapsed_ms":run.elapsed_ms,"stdin_complete":run.stdin_complete,
         "status":status,"stdout":preview(&run.stdout),"stderr":preview(&run.stderr)
     });
+    if let Some(framework) = options.framework {
+        report["diagnosis"] = diagnosis(&run, framework)?;
+    }
     #[cfg(windows)]
     {
         report["windows_exit_code"] = json!(run.code.map(|code| code as u32));
