@@ -8,17 +8,23 @@ import sys
 import tempfile
 
 
-def exercise(exe, base, framework, rustc_args=()):
-    work = base / framework
+def exercise(exe, base, framework, rustc_args=(), *, gbk=False):
+    work = base / (framework + "-gbk" if gbk else framework)
     work.mkdir()
     if framework == "pytest":
         source = work / "test_widget.py"
+        output = '    print("\\u4e2d\\u6587")\n' if gbk else ""
         source.write_text(
             'def test_widget():\n'
             '    with open("counter", "ab") as f:\n'
             '        f.write(b"x")\n'
+            f'{output}'
             '    assert 2 == 3\n', encoding="utf-8")
-        child = [sys.executable, "-I", "-m", "pytest", "--color=no", "-q", source.name]
+        # Isolated Python ignores PYTHONIOENCODING. Set only the fixture's
+        # stdout codec, keeping the ASCII pytest summary and the raw GBK line.
+        launch = ["-c", "import sys\nsys.stdout.reconfigure(encoding='gbk', errors='backslashreplace')\n"
+                  "import pytest\nraise SystemExit(pytest.main())", "-s"] if gbk else ["-m", "pytest"]
+        child = [sys.executable, "-I", *launch, "--color=no", "-q", source.name]
     else:
         source = work / "widget.rs"
         source.write_text(
@@ -48,12 +54,19 @@ def exercise(exe, base, framework, rustc_args=()):
         later = invoke("diagnose", result["id"], "--framework", framework, "--json")
         if later["diagnosis"] != evidence:
             raise ValueError("diagnostics changed between reads")
+    if gbk:
+        page = invoke("output", result["id"], "--stream", "stdout", "--length", "65536", "--json")
+        if ("中文".encode("gbk") not in bytes.fromhex(page["hex"])
+                or "invalid_utf8" not in evidence["unconfirmed"]
+                or "1 failed" not in (evidence["summary"] or "")):
+            raise ValueError(f"missing GBK output or intact pytest summary: {evidence}")
     if (work / "counter").read_bytes() != b"x":
         raise ValueError("a retrieval ran the test again")
-    if (evidence["stage"] != "test" or evidence["outcome"] != "reported_failures"
+    expected = "unknown" if gbk else "reported_failures"
+    if (evidence["stage"] != "test" or evidence["outcome"] != expected
             or not any("test_widget" in (f["name"] or "") for f in evidence["failures"])):
         raise ValueError(f"missing failure: {evidence} {result['stdout']['preview'][:800]!r}")
-    print(framework, evidence["outcome"], evidence["failures"], "one invocation, two retrievals")
+    print(work.name, evidence["outcome"], evidence["failures"], "one invocation, two diagnoses")
 
 
 def main():
@@ -69,6 +82,7 @@ def main():
         exercise(exe, base, "rust", options.rustc_arg)
         if options.with_pytest:
             exercise(exe, base, "pytest")
+            exercise(exe, base, "pytest", gbk=True)
 
 
 if __name__ == "__main__":

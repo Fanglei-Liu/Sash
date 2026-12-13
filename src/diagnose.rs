@@ -207,20 +207,41 @@ impl<'a> Evidence<'a> {
     }
 
     fn stream(&mut self, pytest: bool, bytes: &'a [u8], stdout: bool) {
-        let Ok(text) = std::str::from_utf8(bytes) else {
-            self.note("invalid_utf8");
+        // Discard a damaged physical line in full. Keep the surrounding
+        // evidence in separate blocks so neither a traceback nor a compiler
+        // heading can be matched across missing text.
+        let mut start = 0;
+        let mut end = 0;
+        for raw in bytes.split_inclusive(|&b| b == b'\n') {
+            let reason = match std::str::from_utf8(raw) {
+                Err(_) => "invalid_utf8",
+                Ok(text) => {
+                    let line = text.lines().next().unwrap_or_default();
+                    if line.len() <= 8192 && !line.chars().any(|c| c.is_control() && c != '\t') {
+                        end += raw.len();
+                        continue;
+                    }
+                    "unsupported_output"
+                }
+            };
+            self.note(reason);
+            self.block(pytest, &bytes[start..end], stdout);
+            end += raw.len();
+            start = end;
+        }
+        self.block(pytest, &bytes[start..], stdout);
+    }
+
+    fn block(&mut self, pytest: bool, bytes: &'a [u8], stdout: bool) {
+        if bytes.is_empty() {
             return;
-        };
+        }
+        let text = std::str::from_utf8(bytes).expect("each whole line was validated");
         let start = self.failures.len();
         let mut previous = "";
         let mut empty = false;
         for raw in text.lines() {
             let line = raw.trim();
-            if raw.len() > 8192 || raw.chars().any(|c| c.is_control() && c != '\t') {
-                self.note("unsupported_output");
-                previous = "";
-                continue;
-            }
             if line.is_empty() {
                 continue;
             }
@@ -248,7 +269,7 @@ impl<'a> Evidence<'a> {
             }
             previous = line;
         }
-        // Match within one stream only. Never assign the last traceback to
+        // Match within one block only. Never assign the last traceback to
         // every failed test or infer an ordering between stdout and stderr.
         let details = &mut self.failures[start..];
         if !self.reasons.contains(&"detail_limit") {
@@ -430,6 +451,74 @@ mod tests {
         let out = b"FAILED a.py::a\n1 failed in 0.01s";
         let result = diagnose("pytest", out, b"a.py:42: AssertionError", Some(1), true).unwrap();
         assert!(result["failures"][0]["line"].is_null());
+    }
+
+    #[test]
+    fn mixed_pytest_log_keeps_intact_lines_without_guessing_across_gaps() {
+        let out = b"first.py:7: AssertionError\r\nFAILED first.py::test_one\r\n\
+                    second.py:9: AssertionError\r\n\xd6\xd0\xce\xc4\r\n\
+                    FAILED broken.py::test_\xff - bad name\r\n\
+                    FAILED second.py::test_two\r\n2 failed in 0.12s\r\n";
+        let result = diagnose("pytest", out, b"", Some(1), true).unwrap();
+        assert_eq!(result["outcome"], "unknown");
+        assert_eq!(result["stage"], "test");
+        assert_eq!(result["summary"], "2 failed in 0.12s");
+        assert_eq!(result["unconfirmed"], json!(["invalid_utf8"]));
+        assert_eq!(
+            result["failures"],
+            json!([
+                {"name":"first.py::test_one","file":"first.py","line":7},
+                {"name":"second.py::test_two","file":"second.py","line":null}
+            ])
+        );
+    }
+
+    #[test]
+    fn rust_build_and_panic_locations_cannot_cross_bad_lines() {
+        let out = b"test a ... FAILED\n\xff\nthread 'a' panicked at a.rs:3:7:\n";
+        let err = b"error[E0001]: broken\n\xff\n --> wrong.rs:8:2\n\
+                    error[E0002]: other\n --> right.rs:15:4\n";
+        let result = diagnose("rust", out, err, Some(101), false).unwrap();
+        assert_eq!(result["outcome"], "unknown");
+        assert_eq!(result["stage"], "mixed");
+        assert_eq!(
+            result["unconfirmed"],
+            json!(["incomplete_output", "invalid_utf8"])
+        );
+        assert_eq!(
+            result["failures"],
+            json!([
+                {"name":"a","file":null,"line":null},
+                {"name":null,"file":"right.rs","line":15}
+            ])
+        );
+    }
+
+    #[test]
+    fn partial_utf8_never_turns_a_summary_into_a_pass() {
+        for out in [
+            &b"\x80\n1 passed in 0.01s"[..],
+            b"1 passed in 0.01s\n\xe4\xb8",
+            b"\xe4\n\xb8\xad\n1 passed in 0.01s\n",
+        ] {
+            let result = diagnose("pytest", out, b"", Some(0), true).unwrap();
+            assert_eq!(result["outcome"], "unknown");
+            assert_eq!(result["summary"], "1 passed in 0.01s");
+            assert_eq!(result["unconfirmed"], json!(["invalid_utf8"]));
+        }
+    }
+
+    #[test]
+    fn detail_budget_is_shared_by_disconnected_blocks_and_streams() {
+        let out = b"FAILED x.py::a\n\xff\n".repeat(MAX_DETAILS);
+        let err = b"FAILED y.py::b\n25 failed in 0.10s\n";
+        let result = diagnose("pytest", &out, err, Some(1), true).unwrap();
+        assert_eq!(result["failures"].as_array().unwrap().len(), MAX_DETAILS);
+        assert_eq!(
+            result["unconfirmed"],
+            json!(["invalid_utf8", "detail_limit"])
+        );
+        assert_eq!(result["summary"], "25 failed in 0.10s");
     }
 
     #[test]
