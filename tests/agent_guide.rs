@@ -23,6 +23,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
             assert!(raw.status.success());
             let doc: serde_json::Value = serde_json::from_slice(&raw.stdout).unwrap();
             assert_eq!(doc["guide"], guide);
+            assert_eq!(doc["cli_exit"], 0);
             assert!(!guide.contains(existing));
             assert!(!guide.contains(root.file_name().unwrap().to_str().unwrap()));
             assert!(guide.len() <= 1400);
@@ -38,6 +39,8 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
             if mode == "cli" {
                 for term in [
                     "Get-Command",
+                    "Legacy",
+                    "cli_exit",
                     "-g 'src/*.rs'",
                     "--args-stdin",
                     "UTF8Encoding",

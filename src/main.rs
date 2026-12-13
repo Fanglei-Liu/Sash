@@ -1,5 +1,6 @@
 mod doctor;
 mod mcp;
+mod reply;
 use clap::{Parser, Subcommand, ValueEnum};
 use sash_agent::{
     search::Query,
@@ -720,7 +721,7 @@ fn main() -> ExitCode {
                 e.exit();
             }
             if std::env::args_os().any(|s| s == "--json") {
-                println!("{}", json!({"schema_version":1,"error":e.to_string()}));
+                reply::print_cli(json!({"schema_version":1,"error":e.to_string()}), 3);
             } else {
                 let _ = e.print();
             }
@@ -741,7 +742,7 @@ fn main() -> ExitCode {
                 (Some(AgentInterface::Mcp), true) => include_str!("../docs/agent-mcp.zh-CN.txt"),
             };
             if cli.json {
-                println!("{}", json!({"schema_version":1,"guide":text}));
+                reply::print_cli(json!({"schema_version":1,"guide":text}), 0);
             } else {
                 print!("{text}");
             }
@@ -767,17 +768,17 @@ fn main() -> ExitCode {
     match result {
         Ok(Value::Null) => ExitCode::SUCCESS,
         Ok(data) => {
-            if cli.json {
-                println!("{data}");
-            } else {
-                human(&data, zh);
-            }
             let exit = match data["kind"].as_str() {
                 Some("output" | "diagnosis") => 0,
                 Some("run") if data["status"] != "exited" => 2,
                 Some("run") => u8::from(data["code"] != 0),
                 _ => verify::exit(&data),
             };
+            if cli.json {
+                reply::print_cli(data, exit);
+            } else {
+                human(&data, zh);
+            }
             ExitCode::from(exit)
         }
         Err(error) => {
@@ -786,7 +787,7 @@ fn main() -> ExitCode {
                 if let Some(hint) = error_hint(&error, false) {
                     data["hint"] = json!(hint);
                 }
-                println!("{data}");
+                reply::print_cli(data, 3);
             } else {
                 eprintln!(
                     "{}  {}",

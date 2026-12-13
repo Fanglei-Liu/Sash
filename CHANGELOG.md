@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Put the CLI exit code and decision before long JSON excerpts. A
+  PowerShell wrapper may report a different status. Add [first-call
+  checks](evals/README.md#powershell-command-selection) for direct
+  invocation and the JSON pipe.
+
 - Verify a [byte-exact literal replacement](docs/cli.md#verify-an-exact-replacement)
   across the original file set in the CLI and read-only MCP. Report
   unexpected edits and missing evidence separately.

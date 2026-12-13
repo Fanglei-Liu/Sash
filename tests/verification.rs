@@ -10,7 +10,23 @@ fn call(root: &Path, args: &[&str], code: i32) -> Value {
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(code), "{output:?}");
-    serde_json::from_slice(&output.stdout).unwrap()
+    let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(data["cli_exit"], code, "{args:?}");
+    let prefix = String::from_utf8_lossy(&output.stdout[..output.stdout.len().min(512)]);
+    assert!(prefix.contains("\"cli_exit\":"));
+    if data.get("hits").is_some() {
+        for field in [
+            "verdict",
+            "complete",
+            "boundary",
+            "issue_count",
+            "id",
+            "capture_complete",
+        ] {
+            assert!(prefix.contains(&format!("\"{field}\":")), "late {field}");
+        }
+    }
+    data
 }
 
 #[test]

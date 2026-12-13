@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-14 · Keep native status visible in the first reply
+
+- An incomplete local search returned 2. Three PowerShell invocations
+  through the same agent command tool returned 1 for the bare command,
+  2 with explicit propagation and 0 with a trailing successful command.
+  The [JSON status](cli.md#verdicts-and-exits) remained 2 in all three.
+- The [command selection check](../evals/README.md#powershell-command-selection)
+  preserved all twelve lists in three modes. The modern Windows mode
+  needed no pipe on these fixtures. The older modes used four pipes each.
+  Actual model choices remain a separate question.
+
 ## 2026-12-14 · Check for unintended edits
 
 - A clean presence check can miss deletion of a line when the destination
