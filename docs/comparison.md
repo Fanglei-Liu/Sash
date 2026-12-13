@@ -173,6 +173,25 @@ The [separate release comparison](../evals/recheck.md#repeating-the-path-check-w
 shows improvements on larger trees. The ready-made helper still wins
 on the larger static fixture. Neither study measures agent task time.
 
+### 0.9.1 release check
+
+On 2026-12-14 we repeated both comparisons with the downloaded Windows
+x64 binaries. The [exact replacement run](../evals/results/windows-0.9.1-exact.json)
+used the same static Python and Git control, two warmups and 20 measured
+pairs at each size. Both caught all three injected errors.
+
+| Files | Python median ms | Sash median ms | Sash total time | Faster Sash pairs |
+| ---: | ---: | ---: | ---: | ---: |
+| 48 | 175.35 | 146.90 | 18.93% less | 20/20 |
+| 768 | 274.31 | 464.25 | 68.36% more | 0/20 |
+
+In the [separate working-scope comparison](../evals/results/windows-0.9.1-working.json)
+with 0.9.0, the time for a search and two presence conditions increased
+0.48% at 48 files and fell 9.19% at 768. These warm fixtures exclude
+editing, model time and grading. They contain no nested checkouts.
+See the [coverage correction](PROGRESS.md#2026-12-14--untracked-git-directories-and-recursive-searches)
+before relying on an older working-scope result.
+
 ## PowerShell argument handoff
 
 On 2026-12-14 we sent twelve fixed argument lists from each shell to

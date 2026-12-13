@@ -58,12 +58,13 @@ sash verify $both.id --expect-all absent,present
 [`sash verify $both.id --exact-replacement`](docs/cli.md#verify-an-exact-replacement)。
 即使原本就有新名称，误删了含旧名称的整行也能被发现。复查不会修改项目文件。
 
-从 0.8.0 起，可在 Git 根目录一次复查替换结果和[暂存条目](docs/cli.md#preserve-staged-entries)。
-下例在 `src` 内递归选择 Rust 文件。暂存条目检查覆盖整个仓库。
+从 0.10.0 起，编辑前可先看[两项检查](docs/cli.md#verify-an-exact-replacement)。
+即使搜索完整，新文本也可能无法用原编码表示。下例从 Git 根目录出发，
+在 `src` 内递归选择 Rust 文件。[暂存条目检查](docs/cli.md#preserve-staged-entries)覆盖整个仓库。
 
 ```powershell
 $base = sash find OLD_FLAG --also NEW_FLAG --scope working --path src -g '*.rs' --compact | ConvertFrom-Json
-if (!$base.id -or !$base.complete) { throw 'Review the baseline.' }
+if (!$base.baseline.exact_ready -or !$base.baseline.index_ready) { throw 'Review the baseline.' }
 # Edit the files here.
 sash verify $base.id --exact-replacement --same-index --compact
 ```

@@ -65,13 +65,15 @@ If the edit should **only replace one literal with another**, use
 This catches an accidentally deleted line even when the new name already
 existed. The check never edits project files.
 
-In 0.8.0, you can check the same edit and [preserve staged entries](docs/cli.md#preserve-staged-entries)
-in one recheck. Start at the Git root. The file filter applies to the edit.
-The staged comparison covers the whole checkout.
+In 0.10.0 or later, check both [baseline flags](docs/cli.md#verify-an-exact-replacement)
+before editing. Even a complete search may lack the expected bytes if
+the new text cannot be encoded. Start at the Git root. The edit below
+selects Rust files under `src`. The [staged entry check](docs/cli.md#preserve-staged-entries)
+covers the whole checkout.
 
 ```powershell
 $base = sash find OLD_FLAG --also NEW_FLAG --scope working --path src -g '*.rs' --compact | ConvertFrom-Json
-if (!$base.id -or !$base.complete) { throw 'Review the baseline.' }
+if (!$base.baseline.exact_ready -or !$base.baseline.index_ready) { throw 'Review the baseline.' }
 # Edit the files here.
 sash verify $base.id --exact-replacement --same-index --compact
 ```

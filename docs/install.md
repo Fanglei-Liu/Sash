@@ -9,11 +9,11 @@ using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
 程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
 
 ```powershell
-$zip = 'sash-0.9.1-windows-x86_64.zip'
+$zip = 'sash-0.10.0-windows-x86_64.zip'
 $line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
 if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.9.1
-$env:Path = "$(Resolve-Path .\Sash-0.9.1);$env:Path"
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.10.0
+$env:Path = "$(Resolve-Path .\Sash-0.10.0);$env:Path"
 sash doctor --lang zh
 ```
 

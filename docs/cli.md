@@ -269,8 +269,8 @@ describes comparison coverage. The mismatch and unavailable counts cover
 all items. Each example list shows at most 20, possibly fewer in MCP.
 
 **Before editing** check the `baseline` object returned by a new `find`
-for two distinct working-tree literals. This field is new on the development
-branch. Older builds lack this check. The guards above and below require it.
+for two distinct working-tree literals. The guards above and below require
+0.10.0 or later. Older builds lack this check.
 
 - `exact_ready` requires a saved ID, complete coverage, an OLD match and
   every expected file hash. If false, check the first blocker in `reason`
