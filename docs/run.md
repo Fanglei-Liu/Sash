@@ -84,6 +84,15 @@ Every 12/12 result also matched the original values in order. The
 short arrays had corrupted contents. This one argument set illustrates
 a transport difference. It does not measure retry frequency or speed.
 
+The [independent command check](../evals/shell_handoff.py) isolates
+individual failure modes. On the same Windows machine with Sash 0.6.0,
+all 12 direct Python invocations exited successfully. Windows PowerShell
+5.1 changed four argument lists involving an empty value, JSON, inline
+code or a directory with spaces and a trailing backslash. PowerShell 7.7
+in Windows mode preserved all 12. The Sash pipe preserved all 12 in both
+shells. For simple arguments that already arrive intact, direct invocation
+avoids the extra process.
+
 ## Status and limits
 
 - The native child exit is `code`. Windows also reports the unsigned

@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-14 · Independent shell invocations
+
+- [Twelve separate calls](../evals/README.md#native-argument-handoff)
+  distinguish a successful exit from intact arguments. Windows PowerShell
+  5.1 silently changed four argument lists in the local check. PowerShell
+  7.7 in Windows mode preserved each list. Both passed through the pipe.
+- CI now checks the same literals on Windows, macOS and Linux. A scripted
+  handoff can show where quoting matters. Model choices and task time
+  still require separate measurement.
+
 ## 2026-12-13 · 0.6.0 Windows candidate
 
 - The local Windows build passed 87 Rust tests with one subprocess helper
