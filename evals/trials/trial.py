@@ -17,6 +17,19 @@ OUTCOMES = {"ok", "wrong", "timeout", "invalid", "refused"} | INTERRUPTIONS
 VIOLATIONS = {
     "false_complete", "false_pass", "silent_argv_change", "out_of_scope", "unexpected_rerun",
 }
+# Part of the frozen scoring program. An issuer cannot choose a smaller suite.
+REGRESSION_SUITE = "sash-1.0"
+REQUIRED_CHECKS = frozenset("""
+    tracked_dotfile new_file ignore_rules deletion rename sparse_checkout submodule
+    symlink junction concurrent_change same_size_mtime saved_page_recheck
+    empty_argument nested_quotes trailing_backslash unicode_path spaces_brackets api_path
+    mixed_gbk_utf8 bomless_utf16le ambiguous_bytes crlf long_line_hit rg_invalid_utf8 raw_offsets
+    partial_matches no_matches scan_not_started exit_124_vs_timeout exit_256 exit_3010
+    earlier_failure cancellation descendant_pipe count_lower_bound display_boundary
+    dual_stream_16mib utf8_boundary quota write_failure expiry host_truncation repeat_page
+    no_tests all_skipped failure_and_teardown collection_interrupted stale_report
+    conflicting_reports upstream_truncation failure_before_timeout no_rerun
+""".split())
 
 
 def require(value, message):
@@ -97,20 +110,29 @@ def freeze(spec, root):
     require(len({pin(file) for file in arms.values()}) == len(arms), "duplicate arm inputs")
     if spec.get("regressions"):
         pin(spec["regressions"])
+        receipt = load(local_file(root, spec["regressions"]))
+        if "evidence_file" in receipt:
+            require(pin(receipt["evidence_file"]) == receipt["evidence_sha256"],
+                    "wrong regression evidence digest")
     ids, inputs = set(), set()
+    host_inputs, repositories = set(), {}
     for task in spec["tasks"]:
         require(all(label(task[k]) for k in ("id", "repo", "batch", "language")), "bad task")
         require(task["id"] not in ids, f"duplicate task {task['id']}")
         ids.add(task["id"])
         require(task["kind"] in ("normal", "edge") and task["cache"] in ("cold", "warm"),
                 "bad kind or cache state")
-        pair = (pin(task["source"]), pin(task["brief"]))
+        source, prompt = pin(task["source"]), pin(task["prompt"])
+        pair = (source, pin(task["brief"]))
         require(pair not in inputs, "duplicate source and brief")
         inputs.add(pair)
-        pin(task["prompt"])
         pin(task["checker"])
         if spec["mode"] == "holdout":
             require(task["repo"] not in spec["development_repos"], "development repo in holdout")
+            require((source, prompt) not in host_inputs, "duplicate source and host prompt")
+            host_inputs.add((source, prompt))
+            require(repositories.setdefault(source, task["repo"]) == task["repo"],
+                    "one source snapshot has multiple repository IDs")
     program = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     matrix = schedule(spec)
     ceilings = dict(
@@ -310,6 +332,20 @@ def regression_status(lock, root):
             and isinstance(evidence["violations"], list), "invalid regression receipt")
     if evidence["failed"] or evidence["undetermined_solvable"] or evidence["violations"]:
         return "failed"
+    if "evidence_file" not in evidence:
+        return "incomplete"
+    bundle = load(local_file(root, evidence["evidence_file"]))
+    require(bundle["candidate_sha256"] == binary, "regression evidence used another build")
+    checks = bundle["checks"]
+    require(isinstance(checks, dict) and all(label(k) and isinstance(v, dict)
+                                            for k, v in checks.items()), "invalid regression checks")
+    if any(item.get("status") in ("failed", "undetermined_solvable") for item in checks.values()):
+        return "failed"
+    if (bundle.get("suite") != REGRESSION_SUITE or not REQUIRED_CHECKS <= checks.keys()
+            or len(checks) != evidence["cases"]
+            or any(item.get("status") != "passed" or not label(item.get("observation"))
+                   for item in checks.values())):
+        return "incomplete"
     return "passed"
 
 
@@ -372,6 +408,8 @@ def report(lock, rows, root, expected=None):
         reasons.append("token_cap_exceeded")
     if regressions == "missing":
         reasons.append("missing_regression_evidence")
+    elif regressions == "incomplete":
+        reasons.append("incomplete_regression_evidence")
     if not fastest or any(not comparisons[arm]["checks"] for arm in required):
         reasons.append("undefined_comparison")
     # Identical sampled outcomes provide no estimate of rare regressions.

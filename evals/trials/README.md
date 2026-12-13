@@ -63,12 +63,52 @@ as en or zh, **kind** (normal or edge), **cache** (cold or warm), and four
 file paths. **source** is an immutable repository snapshot, **brief** the
 task description, **prompt** the exact host input and **checker** the independent
 grader with its reference data. Repeated source and brief pairs are rejected.
-Check task independence and repository identities in review.
+For a holdout, the same source bytes and host prompt bytes cannot count
+as two tasks, even across batches with different briefs or filenames.
+One snapshot must have a single repository ID. Review task independence,
+repacked snapshots, forks and equivalent prompts separately.
+
+### Fixed regression evidence
 
 The optional regression receipt contains **candidate_sha256**, positive
 **cases**, counts **failed** and **undetermined_solvable**, and an array
-**violations**. Keep the independent raw evidence for audit. The program
-checks the receipt against the candidate digest and trusts its issuer.
+**violations**. The receipt also needs **evidence_file**, a JSON path
+relative to the design directory, and **evidence_sha256**, the lowercase
+SHA-256 of its exact bytes, for a definitive decision. Freeze pins both
+files. Both must name the same candidate digest as the executable.
+
+The evidence file records one entry per check. This abbreviated example
+shows the shape of a single entry.
+
+~~~json
+{
+  "suite": "sash-1.0",
+  "candidate_sha256": "<candidate executable SHA-256>",
+  "checks": {
+    "exit_256": {"status": "passed", "observation": "Child code 256, CLI exit 1"}
+  }
+}
+~~~
+
+List the 52 required IDs from the pinned [scoring program](trial.py).
+
+~~~sh
+python -B -c "import trial; print(*sorted(trial.REQUIRED_CHECKS))"
+~~~
+
+Include scope changes, text and argument fidelity, native process
+results, output retention and test diagnosis. For `dual_stream_16mib`,
+each stream must exceed 16 MiB. For `host_truncation`, inspect the result
+actually delivered to the agent. Keep a nonempty, redacted observation
+for each check. Count additional checks in **cases** and include them too.
+
+A definitive pass requires all IDs, matching counts and `passed` for
+every entry. A legacy summary, skipped check, missing observation or
+incomplete suite leaves a real study preliminary. A `failed` or
+`undetermined_solvable` entry or a failure or violation in the receipt
+blocks a real study even if coverage is incomplete. Digest mismatches
+invalidate the input. The scorer trusts the independent issuer to grade
+observations. Keep the original evidence for audit.
 
 ## Record the complete matrix
 
