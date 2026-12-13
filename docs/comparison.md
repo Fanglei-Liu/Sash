@@ -1,5 +1,42 @@
 # Search comparison · Windows x64
 
+## Clean rename with file discovery
+
+**For quick lookups in ordinary text, ripgrep was the fastest tool here.**
+On 2026-12-14 the [rename check](../evals/rename_control.py) ran eight
+measured rounds per size with the Windows 0.6.0 release, Git 2.55.0.windows.3,
+ripgrep 15.2.0 and Python 3.9.7. Each cell shows the median combined time
+of two calls in milliseconds. All four workflows returned the eight
+expected paths, lines and texts both before and after the edit.
+
+| Workflow | 48 files | 768 files | Median bytes at 768 files |
+| --- | ---: | ---: | ---: |
+| ripgrep twice | 43.93 | 106.40 | 738 |
+| Git grep twice | 71.16 | 184.26 | 706 |
+| Sash directory find then verify | 52.63 | 370.09 | 5,401 |
+| Sash tracked find then verify | 153.93 | 614.29 | 5,397 |
+
+Every source file in the synthetic checkout was tracked, readable UTF-8
+and eligible in all four modes. The runner changed eight lines in eight
+files, from `OLD_FLAG` to `NEW_FLAG`. Each command searched for both names.
+The two conventional searches rediscovered files and returned matching lines
+each time. Sash also persisted the original result, compared file contents,
+rechecked membership and evaluated both assertions against one observation.
+Its extra checks had a cost even though every file was valid here.
+
+The timer includes discovery, fresh process startup, capturing stdout
+and parsing matches. It excludes fixture creation, rewriting files and
+grading against the known answer. Two warmup rounds preceded the measured
+rounds. Each tool occupied each position twice. See the
+[rounds, timings and build hash](../evals/results/windows-0.6.0-rename.json).
+
+These runs measure a clean edit. They do not price a false conclusion
+or a model retry. A missing file or invalid byte sequence changes which
+evidence is sufficient. See [first-call evidence](#first-call-evidence)
+for that separate question with the candidate names supplied.
+
+## Literal location checks
+
 On 2026-12-13, the Sash 0.1.0 release build, Git 2.55.0.windows.3 and
 ripgrep 15.2.0 ran the [same synthetic fixtures](../evals/README.md)
 on Windows with Python 3.9.7. The adapters supplied the same declared

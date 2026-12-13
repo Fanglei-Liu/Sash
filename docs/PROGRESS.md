@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-14 · Include discovery in the comparison
+
+- [Clean renames](comparison.md#clean-rename-with-file-discovery) change
+  the timing picture. When every input is readable, two ripgrep searches
+  beat a saved Sash search and strict verification at both sizes tested.
+  On 768 files, the default Sash workflow took 614 ms and returned over
+  5 KiB. Ripgrep took 106 ms and returned under 1 KiB.
+- Measure where the extra evidence avoids a wrong answer or repeated
+  work in an agent session. Keep direct commands available for routine
+  tasks and account for output size as well as time.
+
 ## 2026-12-14 · Check the search boundary
 
 - A successful subtree search can miss a sibling reference. The CLI

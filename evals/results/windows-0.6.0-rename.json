@@ -1,0 +1,716 @@
+{
+  "os": "Windows",
+  "python": "3.9.7",
+  "sha256": "c9ef575fab20b0fd6a12bfbca51ea36e872d2a43a6e5945c88ed8452d28a926e",
+  "versions": [
+    "sash 0.6.0",
+    "git version 2.55.0.windows.3",
+    "ripgrep 15.2.0"
+  ],
+  "runs": [
+    {
+      "files": 48,
+      "size": 50592,
+      "medians": {
+        "git": {
+          "first_ms": 35.38,
+          "second_ms": 35.63,
+          "total_ms": 71.16,
+          "bytes": 706.0
+        },
+        "rg": {
+          "first_ms": 21.74,
+          "second_ms": 22.27,
+          "total_ms": 43.93,
+          "bytes": 738.0
+        },
+        "tracked": {
+          "first_ms": 57.35,
+          "second_ms": 97.2,
+          "total_ms": 153.93,
+          "bytes": 5395.0
+        },
+        "directory": {
+          "first_ms": 22.78,
+          "second_ms": 29.87,
+          "total_ms": 52.63,
+          "bytes": 5399.0
+        }
+      },
+      "rounds": [
+        {
+          "round": -2,
+          "tool": "tracked",
+          "first_ns": 62224500,
+          "second_ns": 105084000,
+          "total_ns": 167308500,
+          "bytes": 5395
+        },
+        {
+          "round": -2,
+          "tool": "directory",
+          "first_ns": 24453100,
+          "second_ns": 32732700,
+          "total_ns": 57185800,
+          "bytes": 5399
+        },
+        {
+          "round": -2,
+          "tool": "rg",
+          "first_ns": 21917500,
+          "second_ns": 22252300,
+          "total_ns": 44169800,
+          "bytes": 738
+        },
+        {
+          "round": -2,
+          "tool": "git",
+          "first_ns": 36384300,
+          "second_ns": 33788500,
+          "total_ns": 70172800,
+          "bytes": 706
+        },
+        {
+          "round": -1,
+          "tool": "directory",
+          "first_ns": 25151500,
+          "second_ns": 29063100,
+          "total_ns": 54214600,
+          "bytes": 5399
+        },
+        {
+          "round": -1,
+          "tool": "git",
+          "first_ns": 34015000,
+          "second_ns": 34165200,
+          "total_ns": 68180200,
+          "bytes": 706
+        },
+        {
+          "round": -1,
+          "tool": "tracked",
+          "first_ns": 61550000,
+          "second_ns": 107686900,
+          "total_ns": 169236900,
+          "bytes": 5395
+        },
+        {
+          "round": -1,
+          "tool": "rg",
+          "first_ns": 22877600,
+          "second_ns": 22143700,
+          "total_ns": 45021300,
+          "bytes": 738
+        },
+        {
+          "round": 0,
+          "tool": "git",
+          "first_ns": 34115100,
+          "second_ns": 35504500,
+          "total_ns": 69619600,
+          "bytes": 706
+        },
+        {
+          "round": 0,
+          "tool": "rg",
+          "first_ns": 21354000,
+          "second_ns": 21445800,
+          "total_ns": 42799800,
+          "bytes": 738
+        },
+        {
+          "round": 0,
+          "tool": "directory",
+          "first_ns": 23087100,
+          "second_ns": 29311400,
+          "total_ns": 52398500,
+          "bytes": 5399
+        },
+        {
+          "round": 0,
+          "tool": "tracked",
+          "first_ns": 56943800,
+          "second_ns": 96712400,
+          "total_ns": 153656200,
+          "bytes": 5395
+        },
+        {
+          "round": 1,
+          "tool": "rg",
+          "first_ns": 20987200,
+          "second_ns": 20479000,
+          "total_ns": 41466200,
+          "bytes": 738
+        },
+        {
+          "round": 1,
+          "tool": "tracked",
+          "first_ns": 57750800,
+          "second_ns": 96783300,
+          "total_ns": 154534100,
+          "bytes": 5395
+        },
+        {
+          "round": 1,
+          "tool": "git",
+          "first_ns": 35430200,
+          "second_ns": 36754600,
+          "total_ns": 72184800,
+          "bytes": 706
+        },
+        {
+          "round": 1,
+          "tool": "directory",
+          "first_ns": 21743300,
+          "second_ns": 30114400,
+          "total_ns": 51857700,
+          "bytes": 5399
+        },
+        {
+          "round": 2,
+          "tool": "tracked",
+          "first_ns": 54503200,
+          "second_ns": 97799400,
+          "total_ns": 152302600,
+          "bytes": 5395
+        },
+        {
+          "round": 2,
+          "tool": "directory",
+          "first_ns": 21861300,
+          "second_ns": 29346700,
+          "total_ns": 51208000,
+          "bytes": 5399
+        },
+        {
+          "round": 2,
+          "tool": "rg",
+          "first_ns": 21880500,
+          "second_ns": 21231800,
+          "total_ns": 43112300,
+          "bytes": 738
+        },
+        {
+          "round": 2,
+          "tool": "git",
+          "first_ns": 34868600,
+          "second_ns": 34993400,
+          "total_ns": 69862000,
+          "bytes": 706
+        },
+        {
+          "round": 3,
+          "tool": "directory",
+          "first_ns": 23232700,
+          "second_ns": 29634700,
+          "total_ns": 52867400,
+          "bytes": 5399
+        },
+        {
+          "round": 3,
+          "tool": "git",
+          "first_ns": 35720900,
+          "second_ns": 35515900,
+          "total_ns": 71236800,
+          "bytes": 706
+        },
+        {
+          "round": 3,
+          "tool": "tracked",
+          "first_ns": 59479500,
+          "second_ns": 103432900,
+          "total_ns": 162912400,
+          "bytes": 5395
+        },
+        {
+          "round": 3,
+          "tool": "rg",
+          "first_ns": 21839700,
+          "second_ns": 22900000,
+          "total_ns": 44739700,
+          "bytes": 738
+        },
+        {
+          "round": 4,
+          "tool": "git",
+          "first_ns": 35334000,
+          "second_ns": 35748900,
+          "total_ns": 71082900,
+          "bytes": 706
+        },
+        {
+          "round": 4,
+          "tool": "rg",
+          "first_ns": 20691100,
+          "second_ns": 21661700,
+          "total_ns": 42352800,
+          "bytes": 738
+        },
+        {
+          "round": 4,
+          "tool": "directory",
+          "first_ns": 22240400,
+          "second_ns": 28717500,
+          "total_ns": 50957900,
+          "bytes": 5399
+        },
+        {
+          "round": 4,
+          "tool": "tracked",
+          "first_ns": 55973500,
+          "second_ns": 94589700,
+          "total_ns": 150563200,
+          "bytes": 5395
+        },
+        {
+          "round": 5,
+          "tool": "rg",
+          "first_ns": 21644700,
+          "second_ns": 23885500,
+          "total_ns": 45530200,
+          "bytes": 738
+        },
+        {
+          "round": 5,
+          "tool": "tracked",
+          "first_ns": 55857200,
+          "second_ns": 98343900,
+          "total_ns": 154201100,
+          "bytes": 5395
+        },
+        {
+          "round": 5,
+          "tool": "git",
+          "first_ns": 34873200,
+          "second_ns": 35098400,
+          "total_ns": 69971600,
+          "bytes": 706
+        },
+        {
+          "round": 5,
+          "tool": "directory",
+          "first_ns": 23698200,
+          "second_ns": 33253200,
+          "total_ns": 56951400,
+          "bytes": 5399
+        },
+        {
+          "round": 6,
+          "tool": "tracked",
+          "first_ns": 58243800,
+          "second_ns": 97609300,
+          "total_ns": 155853100,
+          "bytes": 5395
+        },
+        {
+          "round": 6,
+          "tool": "directory",
+          "first_ns": 25224100,
+          "second_ns": 31333500,
+          "total_ns": 56557600,
+          "bytes": 5399
+        },
+        {
+          "round": 6,
+          "tool": "rg",
+          "first_ns": 25201900,
+          "second_ns": 23776300,
+          "total_ns": 48978200,
+          "bytes": 738
+        },
+        {
+          "round": 6,
+          "tool": "git",
+          "first_ns": 36414000,
+          "second_ns": 38542800,
+          "total_ns": 74956800,
+          "bytes": 706
+        },
+        {
+          "round": 7,
+          "tool": "directory",
+          "first_ns": 22480700,
+          "second_ns": 31030800,
+          "total_ns": 53511500,
+          "bytes": 5399
+        },
+        {
+          "round": 7,
+          "tool": "git",
+          "first_ns": 36309400,
+          "second_ns": 38734500,
+          "total_ns": 75043900,
+          "bytes": 706
+        },
+        {
+          "round": 7,
+          "tool": "tracked",
+          "first_ns": 58061200,
+          "second_ns": 94917000,
+          "total_ns": 152978200,
+          "bytes": 5395
+        },
+        {
+          "round": 7,
+          "tool": "rg",
+          "first_ns": 22457100,
+          "second_ns": 22887700,
+          "total_ns": 45344800,
+          "bytes": 738
+        }
+      ]
+    },
+    {
+      "files": 768,
+      "size": 832288,
+      "medians": {
+        "git": {
+          "first_ms": 93.55,
+          "second_ms": 90.98,
+          "total_ms": 184.26,
+          "bytes": 706.0
+        },
+        "rg": {
+          "first_ms": 53.68,
+          "second_ms": 52.79,
+          "total_ms": 106.4,
+          "bytes": 738.0
+        },
+        "tracked": {
+          "first_ms": 206.33,
+          "second_ms": 405.53,
+          "total_ms": 614.29,
+          "bytes": 5397.0
+        },
+        "directory": {
+          "first_ms": 130.02,
+          "second_ms": 240.16,
+          "total_ms": 370.09,
+          "bytes": 5401.0
+        }
+      },
+      "rounds": [
+        {
+          "round": -2,
+          "tool": "tracked",
+          "first_ns": 234414700,
+          "second_ns": 419334300,
+          "total_ns": 653749000,
+          "bytes": 5397
+        },
+        {
+          "round": -2,
+          "tool": "directory",
+          "first_ns": 145475400,
+          "second_ns": 307696200,
+          "total_ns": 453171600,
+          "bytes": 5401
+        },
+        {
+          "round": -2,
+          "tool": "rg",
+          "first_ns": 64522400,
+          "second_ns": 61161000,
+          "total_ns": 125683400,
+          "bytes": 738
+        },
+        {
+          "round": -2,
+          "tool": "git",
+          "first_ns": 91728000,
+          "second_ns": 91981200,
+          "total_ns": 183709200,
+          "bytes": 706
+        },
+        {
+          "round": -1,
+          "tool": "directory",
+          "first_ns": 132908000,
+          "second_ns": 266102700,
+          "total_ns": 399010700,
+          "bytes": 5401
+        },
+        {
+          "round": -1,
+          "tool": "git",
+          "first_ns": 91453600,
+          "second_ns": 91230400,
+          "total_ns": 182684000,
+          "bytes": 706
+        },
+        {
+          "round": -1,
+          "tool": "tracked",
+          "first_ns": 201131400,
+          "second_ns": 445465200,
+          "total_ns": 646596600,
+          "bytes": 5397
+        },
+        {
+          "round": -1,
+          "tool": "rg",
+          "first_ns": 55145800,
+          "second_ns": 53891800,
+          "total_ns": 109037600,
+          "bytes": 738
+        },
+        {
+          "round": 0,
+          "tool": "git",
+          "first_ns": 91588600,
+          "second_ns": 88895700,
+          "total_ns": 180484300,
+          "bytes": 706
+        },
+        {
+          "round": 0,
+          "tool": "rg",
+          "first_ns": 54672000,
+          "second_ns": 52667300,
+          "total_ns": 107339300,
+          "bytes": 738
+        },
+        {
+          "round": 0,
+          "tool": "directory",
+          "first_ns": 124256900,
+          "second_ns": 241181300,
+          "total_ns": 365438200,
+          "bytes": 5401
+        },
+        {
+          "round": 0,
+          "tool": "tracked",
+          "first_ns": 232179900,
+          "second_ns": 432047200,
+          "total_ns": 664227100,
+          "bytes": 5397
+        },
+        {
+          "round": 1,
+          "tool": "rg",
+          "first_ns": 51569500,
+          "second_ns": 52918400,
+          "total_ns": 104487900,
+          "bytes": 738
+        },
+        {
+          "round": 1,
+          "tool": "tracked",
+          "first_ns": 204200000,
+          "second_ns": 407692900,
+          "total_ns": 611892900,
+          "bytes": 5397
+        },
+        {
+          "round": 1,
+          "tool": "git",
+          "first_ns": 92573900,
+          "second_ns": 92028900,
+          "total_ns": 184602800,
+          "bytes": 706
+        },
+        {
+          "round": 1,
+          "tool": "directory",
+          "first_ns": 124482900,
+          "second_ns": 234730500,
+          "total_ns": 359213400,
+          "bytes": 5401
+        },
+        {
+          "round": 2,
+          "tool": "tracked",
+          "first_ns": 204973700,
+          "second_ns": 411707300,
+          "total_ns": 616681000,
+          "bytes": 5397
+        },
+        {
+          "round": 2,
+          "tool": "directory",
+          "first_ns": 134374600,
+          "second_ns": 232383400,
+          "total_ns": 366758000,
+          "bytes": 5401
+        },
+        {
+          "round": 2,
+          "tool": "rg",
+          "first_ns": 54184300,
+          "second_ns": 54313100,
+          "total_ns": 108497400,
+          "bytes": 738
+        },
+        {
+          "round": 2,
+          "tool": "git",
+          "first_ns": 89654900,
+          "second_ns": 91220200,
+          "total_ns": 180875100,
+          "bytes": 706
+        },
+        {
+          "round": 3,
+          "tool": "directory",
+          "first_ns": 127791400,
+          "second_ns": 249174100,
+          "total_ns": 376965500,
+          "bytes": 5401
+        },
+        {
+          "round": 3,
+          "tool": "git",
+          "first_ns": 96181100,
+          "second_ns": 94594500,
+          "total_ns": 190775600,
+          "bytes": 706
+        },
+        {
+          "round": 3,
+          "tool": "tracked",
+          "first_ns": 207458300,
+          "second_ns": 398149900,
+          "total_ns": 605608200,
+          "bytes": 5397
+        },
+        {
+          "round": 3,
+          "tool": "rg",
+          "first_ns": 54214300,
+          "second_ns": 55186700,
+          "total_ns": 109401000,
+          "bytes": 738
+        },
+        {
+          "round": 4,
+          "tool": "git",
+          "first_ns": 96270900,
+          "second_ns": 87645800,
+          "total_ns": 183916700,
+          "bytes": 706
+        },
+        {
+          "round": 4,
+          "tool": "rg",
+          "first_ns": 51198500,
+          "second_ns": 50003800,
+          "total_ns": 101202300,
+          "bytes": 738
+        },
+        {
+          "round": 4,
+          "tool": "directory",
+          "first_ns": 136824300,
+          "second_ns": 234796100,
+          "total_ns": 371620400,
+          "bytes": 5401
+        },
+        {
+          "round": 4,
+          "tool": "tracked",
+          "first_ns": 224772900,
+          "second_ns": 483131400,
+          "total_ns": 707904300,
+          "bytes": 5397
+        },
+        {
+          "round": 5,
+          "tool": "rg",
+          "first_ns": 53181600,
+          "second_ns": 52597600,
+          "total_ns": 105779200,
+          "bytes": 738
+        },
+        {
+          "round": 5,
+          "tool": "tracked",
+          "first_ns": 205192700,
+          "second_ns": 399431600,
+          "total_ns": 604624300,
+          "bytes": 5397
+        },
+        {
+          "round": 5,
+          "tool": "git",
+          "first_ns": 94535900,
+          "second_ns": 90744600,
+          "total_ns": 185280500,
+          "bytes": 706
+        },
+        {
+          "round": 5,
+          "tool": "directory",
+          "first_ns": 124533300,
+          "second_ns": 244030900,
+          "total_ns": 368564200,
+          "bytes": 5401
+        },
+        {
+          "round": 6,
+          "tool": "tracked",
+          "first_ns": 202215000,
+          "second_ns": 391821800,
+          "total_ns": 594036800,
+          "bytes": 5397
+        },
+        {
+          "round": 6,
+          "tool": "directory",
+          "first_ns": 135910000,
+          "second_ns": 239146000,
+          "total_ns": 375056000,
+          "bytes": 5401
+        },
+        {
+          "round": 6,
+          "tool": "rg",
+          "first_ns": 56165500,
+          "second_ns": 50849700,
+          "total_ns": 107015200,
+          "bytes": 738
+        },
+        {
+          "round": 6,
+          "tool": "git",
+          "first_ns": 88850300,
+          "second_ns": 88561200,
+          "total_ns": 177411500,
+          "bytes": 706
+        },
+        {
+          "round": 7,
+          "tool": "directory",
+          "first_ns": 132245300,
+          "second_ns": 262082700,
+          "total_ns": 394328000,
+          "bytes": 5401
+        },
+        {
+          "round": 7,
+          "tool": "git",
+          "first_ns": 104922800,
+          "second_ns": 94230300,
+          "total_ns": 199153100,
+          "bytes": 706
+        },
+        {
+          "round": 7,
+          "tool": "tracked",
+          "first_ns": 216975500,
+          "second_ns": 403362300,
+          "total_ns": 620337800,
+          "bytes": 5397
+        },
+        {
+          "round": 7,
+          "tool": "rg",
+          "first_ns": 51442500,
+          "second_ns": 53169700,
+          "total_ns": 104612200,
+          "bytes": 738
+        }
+      ]
+    }
+  ]
+}
