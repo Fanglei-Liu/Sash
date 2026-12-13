@@ -114,7 +114,7 @@ class Client:
         check(text.startswith('{"verdict":'), "decision not visible at the start of the text")
         check(json.loads(text) == data, "text and structured content disagree")
         if "hits" in data:
-            for key in ("complete", "issue_count", "capture_complete", "id", "observation"):
+            for key in ("complete", "issue_count", "capture_complete", "id", "observation", "boundary"):
                 check(f'"{key}":' in text[:512], f"missing early field {key}")
         if data.get("complete") and data.get("verdict") != "failed":
             check(not result.get("isError"), f"{name}: successful operation marked as error")
@@ -152,6 +152,89 @@ def repository(root, env, raw):
     (root / "untracked.txt").write_bytes(LEGACY)
     for args in [("init", "--quiet", "--template="), ("add", "-f", "--", FILE)]:
         subprocess.run(["git", *args], cwd=root, env=env, check=True, timeout=20)
+
+
+def boundaries(exe, base, env):
+    def git(root, *args):
+        return subprocess.check_output(["git", *args], cwd=root, env=env, timeout=20).decode().strip()
+
+    def cli(root, *args, code=0):
+        proc = subprocess.run([exe, *args, "--json"], cwd=root, env=env,
+                              capture_output=True, timeout=30)
+        check(proc.returncode == code, f"{args[0]}: unexpected exit {proc.returncode}")
+        return json.loads(proc.stdout)
+
+    parent, plain = base / "parent-repo", base / "plain"
+    child = parent / "src"
+    child.mkdir(parents=True)
+    (parent / "outside.txt").write_bytes(b"parent marker OLD\n")
+    (child / "inside.txt").write_bytes(b"NEW\n")
+    git(parent, "init", "--quiet", "--template=")
+    git(parent, "add", "-f", "--", "outside.txt", "src/inside.txt")
+    with session(exe, parent, env) as client:
+        for found in (cli(parent, "find", "OLD"), client.call("sash_find", query="OLD")):
+            fields("root", found, boundary="git_root", complete=True, files_read=2, total=1)
+            fields("outer hit", found["hits"][0], path="outside.txt", text="parent marker OLD")
+
+    # A local commit object suffices for CLI history. No branch or ref is updated.
+    oid = git(parent, "-c", "user.name=Sash Fixture", "-c", "user.email=fixture@example.invalid",
+              "commit-tree", git(parent, "write-tree"), "-m", "Boundary fixture")
+    pinned = cli(parent, "find", "OLD", "--commit", oid)
+    for data in (pinned, cli(parent, "show", pinned["id"]),
+                 cli(parent, "verify", pinned["id"], "--expect", "present")):
+        fields("fixed", data, boundary="fixed_commit", complete=True, total=1)
+
+    def local(data, boundary, verdict):
+        fields("subtree", data, boundary=boundary, verdict=verdict, total=0,
+               files_read=1, hits=[], complete=verdict != "unknown")
+        text = json.dumps(data).lower()
+        check(all(marker not in text for marker in (parent.name, "outside.txt", "parent marker")),
+              "subtree leaked its parent directory, file name or contents")
+
+    with session(exe, child, env) as client:
+        first, second = cli(child, "find", "OLD"), client.call("sash_find", query="OLD")
+        for found in (first, second):
+            local(found, "git_subdirectory", "observed")
+        # Exercise saved IDs across interfaces, including an unchanged working tree.
+        local(client.call("sash_verify", id=first["id"]), "git_subdirectory", "passed")
+        local(cli(child, "verify", second["id"]), "git_subdirectory", "passed")
+        # Git normally passes over an empty .git and finds the parent.
+        # Never label that local-only result as a checkout-wide one.
+        (child / ".git").mkdir()
+        invalid = cli(child, "find", "OLD", code=3)
+        check("error" in invalid and "hint" in invalid, "invalid .git accepted as a Git root")
+        git(child, "init", "--quiet", "--template=")
+        git(child, "add", "-f", "--", "inside.txt")
+        for changed in (client.call("sash_verify", id=first["id"]),
+                        cli(child, "verify", second["id"], code=2)):
+            local(changed, "git_root", "unknown")
+            check(any(i["reason"] == "scope_boundary_changed" for i in changed["issues"]),
+                  "changed Git boundary went unreported")
+        local(client.call("sash_show", id=first["id"]), "git_subdirectory", "observed")
+        local(cli(child, "show", second["id"]), "git_subdirectory", "observed")
+
+    plain.mkdir()
+    (plain / ".gitignore").write_bytes(b"ignored.txt\n")
+    (plain / "ignored.txt").write_bytes(b"OLD\n")
+    with session(exe, plain, env) as client:
+        response = client.request("tools/call", {"name": "sash_find", "arguments": {"query": "OLD"}})
+        fields("no repository", response, isError=True)
+        for error in (response["structuredContent"], cli(plain, "find", "OLD", code=3)):
+            check(error["error"] and all(word in error["hint"].lower()
+                                         for word in ("directory", "ignored")),
+                  "missing scope recovery hint or ignored file warning")
+        for found in (cli(plain, "find", "OLD", "--scope", "directory"),
+                      client.call("sash_find", query="OLD", scope="directory")):
+            fields("explicit directory", found, boundary="directory", complete=True, total=1)
+
+    # The parent cannot be encoded as a single Git discovery ceiling.
+    special = base / ("with" + os.pathsep + "separator") / "checkout"
+    special.mkdir(parents=True)
+    git(special, "init", "--quiet", "--template=", "--separate-git-dir", str(base / "metadata"))
+    (special / "file.txt").write_bytes(b"NEW\n")
+    git(special, "add", "--", "file.txt")
+    fields("git file", cli(special, "find", "NEW", "--scope", "working"),
+           boundary="git_root", complete=True, files_read=1, total=1)
 
 
 def result(data, verdict, total, page=1, issue=False):
@@ -199,6 +282,7 @@ def exercise(exe, base):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
     env.update(SASH_STATE_DIR=str(base / "state"), GIT_CONFIG_GLOBAL=os.devnull,
                GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
+    boundaries(exe, base, env)
     root, other = base / "示例 workspace", base / "other"
     repository(root, env, ORIGINAL)
     repository(other, env, b"unrelated\n")
@@ -286,7 +370,7 @@ def main():
         parser.error(f"missing executable: {exe}")
     with tempfile.TemporaryDirectory(prefix="sash-mcp-") as folder:
         exercise(exe, Path(folder).resolve())
-    print("PASS MCP stdio, four read-only tools, workspace isolation, paging and verification")
+    print("PASS CLI and MCP boundaries, four read-only tools, workspace isolation, paging and verification")
 
 
 if __name__ == "__main__":

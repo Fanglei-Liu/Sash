@@ -20,6 +20,7 @@ An unchanged page says nothing about paths outside that page.
 
 | Field | Meaning |
 | --- | --- |
+| `boundary` | Search starting point in builds after 0.6.0. Values are `git_root`, `git_subdirectory`, `directory` or `fixed_commit`. Null for older records or a rejected selection. |
 | `observation` | `single_pass` for a quick working-tree scan, `rechecked` for the second read and listing, `fixed_commit` for Git objects. Older records can report null. |
 | `complete`, `issues` | Search coverage. The first 100 gaps are shown with their paths and reasons. |
 | `total`, `retained`, `capture_complete` | Observed count, retained occurrences and whether all occurrences fit. |
@@ -33,6 +34,22 @@ An unchanged page says nothing about paths outside that page.
 certify the parent shell, installed tools, aliases or a different agent session.
 
 ## Scope and text
+
+Check `boundary` together with `query.scope`, path filters and `complete`.
+For example, a complete search in `src` with `git_subdirectory` can miss
+a reference in a sibling directory. To check the whole working tree,
+start a new query from its authorized root, without path filters.
+The CLI never widens a query automatically.
+
+For a successful Git listing, Sash distinguishes a local `.git` directory
+or worktree file from Git discovery above the starting directory. A
+malformed local marker cannot silently select a parent checkout. This
+does not identify a particular repository or detect a replacement with the
+same layout. `show` preserves the saved boundary. If it switches between a
+root and a subtree before or during verification, `scope_boundary_changed`
+makes the verdict unknown even if all names and bytes match. Start a new
+search once the intended boundary is clear. Old records still load, but
+only a new baseline can establish the earlier boundary for this comparison.
 
 Run `sash changes --json` at the root of a trusted Git checkout to inspect
 what changed before choosing a verification scope. The report distinguishes
@@ -48,7 +65,8 @@ tree, keep the default search scope.
 - `tracked` uses Git's index to select names, including dot paths. The bytes come
   from disk, including unstaged edits. Run at the Git root for the whole tree.
 - `working` adds non-ignored, untracked files. Both modes require a trusted Git
-  installation on PATH. An unavailable Git command is an operation error.
+  installation on PATH. A Git listing failure keeps its error and includes
+  a recovery hint. Review directory scope before switching.
 - `directory` walks the current tree, including ignored text. It skips `.git` and
   directories named `.sash`, `.local`, `target` or `node_modules`. Use in trusted
   directories. Results can include secrets.

@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-14 · Check the search boundary
+
+- A successful subtree search can miss a sibling reference. The CLI
+  and MCP show the observed [boundary](cli.md#scope-and-text) and keep
+  it on historical pages. The [regression check](../scripts/mcp-smoke.py)
+  changes a subtree into a Git root with identical names and bytes.
+  Rechecking the original ID returns unknown.
+- The default search stays in the selected workspace. Recovering from
+  an unavailable Git listing takes an explicit scope choice. This check
+  cannot detect a repository swap with the same boundary and file state.
+
 ## 2026-12-14 · Evidence on the first search
 
 - [On supplied Windows paths](comparison.md#first-call-evidence), all

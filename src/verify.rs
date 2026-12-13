@@ -63,8 +63,10 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Vec<usize> {
             usize::MAX
         },
     );
+    let mut boundary_changed = old.boundary.is_some() && old.boundary != s.boundary;
     let last = match scope::enumerate(root, s.query.scope, &s.query.paths) {
         Ok(listing) => {
+            boundary_changed |= listing.boundary != s.boundary;
             for i in listing.issues {
                 report(&i.path, &i.reason);
             }
@@ -106,6 +108,18 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Vec<usize> {
     s.ended_ms = search::timestamp();
     s.observation = Some(search::Observation::Rechecked);
     let mut confirmed = vec![0; s.counts.len()];
+    if boundary_changed {
+        // Keep this visible even when "." already has another gap or the
+        // page of per-file issues is full. Counts remain observable only.
+        s.issues.insert(
+            0,
+            Issue {
+                path: ".".into(),
+                reason: "scope_boundary_changed".into(),
+            },
+        );
+        return confirmed;
+    }
     for (path, file) in &s.files {
         if last.contains(path) && !gaps.contains(path) {
             for (sum, n) in confirmed.iter_mut().zip(&file.counts) {
@@ -236,6 +250,7 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
     let end = s.hits.len().min(start.saturating_add(s.query.limit));
     Ok(json!({
         "schema_version":1,"query":s.query,"id":id,"page":page,"observation":s.observation,
+        "boundary":s.boundary,
         "counts":if s.counts.is_empty(){vec![s.total]}else{s.counts.clone()},
         "hits":&s.hits[start..end],"total":s.total,"retained":s.hits.len(),
         "capture_complete":s.total==s.hits.len(),"has_more":end<s.hits.len(),

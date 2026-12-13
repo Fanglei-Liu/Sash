@@ -26,7 +26,13 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
             assert!(!guide.contains(existing));
             assert!(!guide.contains(root.file_name().unwrap().to_str().unwrap()));
             assert!(guide.len() <= 1400);
-            for term in ["working", "directory", "unknown"] {
+            for term in [
+                "working",
+                "directory",
+                "unknown",
+                "boundary",
+                "git_subdirectory",
+            ] {
                 assert!(guide.contains(term));
             }
             if mode == "cli" {

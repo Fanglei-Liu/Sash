@@ -17,8 +17,20 @@ pub enum Scope {
     Directory,
 }
 
+/// The starting point of an observation. Scope rules and literal path
+/// filters still apply even at the root of a checkout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Boundary {
+    GitRoot,
+    GitSubdirectory,
+    Directory,
+    FixedCommit,
+}
+
 #[derive(Debug, Default)]
 pub struct Listing {
+    pub boundary: Option<Boundary>,
     pub files: Vec<String>,
     pub issues: Vec<Issue>,
 }
@@ -340,6 +352,27 @@ fn git_files(
     tracked: bool,
 ) -> Result<(), String> {
     let mut command = git_command(root)?;
+    if listing.boundary == Some(Boundary::GitRoot) {
+        // An invalid .git directory can make ls-files silently discover a
+        // parent repository. Keep Git's own discovery and ownership checks,
+        // but require it to stop before looking in the parent.
+        if let Some(parent) = root.parent() {
+            let sep = if cfg!(windows) { b';' } else { b':' };
+            if parent.as_os_str().as_encoded_bytes().contains(&sep) {
+                // This name cannot be represented as one Git ceiling entry.
+                // Check the prefix explicitly for this uncommon case.
+                let prefix = git_command(root)?
+                    .args(["rev-parse", "--is-inside-work-tree", "--show-prefix"])
+                    .output()
+                    .map_err(|e| format!("git_start: {}", io_reason(e)))?;
+                if !prefix.status.success() || prefix.stdout != b"true\n\n" {
+                    return Err("git_root_unverified".into());
+                }
+            } else {
+                command.env("GIT_CEILING_DIRECTORIES", parent);
+            }
+        }
+    }
     command.args(["ls-files", "-z"]);
     if tracked {
         command.arg("--stage");
@@ -436,13 +469,22 @@ pub fn enumerate(root: &Path, scope: Scope, paths: &[String]) -> Result<Listing,
     }
     if !filters.is_empty() {
         match scope {
-            Scope::Directory => directory(root, &filters, &mut listing),
+            Scope::Directory => {
+                listing.boundary = Some(Boundary::Directory);
+                directory(root, &filters, &mut listing);
+            }
             Scope::Tracked | Scope::Working => {
-                match fs::symlink_metadata(root.join(".git")) {
-                    Ok(meta) => check_link(&meta)?,
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                // A linked worktree can have a .git file. With no local
+                // marker, successful ls-files only covers this subtree.
+                // Do not request or expose a parent path.
+                listing.boundary = Some(match fs::symlink_metadata(root.join(".git")) {
+                    Ok(meta) => {
+                        check_link(&meta)?;
+                        Boundary::GitRoot
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Boundary::GitSubdirectory,
                     Err(e) => return Err(io_reason(e)),
-                }
+                });
                 git_files(root, &filters, &mut listing, true)?;
                 if scope == Scope::Working {
                     if let Err(reason) = git_files(root, &filters, &mut listing, false) {

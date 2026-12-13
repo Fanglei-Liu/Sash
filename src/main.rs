@@ -154,6 +154,20 @@ fn batch(
     )
 }
 
+fn git_listing_failed(error: &str) -> bool {
+    matches!(error, "git_not_found" | "git_root_unverified")
+        || error.starts_with("git_start:")
+        || error.starts_with("git_ls_files_failed:")
+}
+
+fn git_hint(zh: bool) -> &'static str {
+    if zh {
+        "请检查 PATH 中的 Git 和当前工作区。若要单独查目录，可在 find 时明确选择 --scope directory，范围可能包含被 Git 忽略的文件。"
+    } else {
+        "Check Git on PATH and the checkout. A separate search with sash find --scope directory can include ignored files."
+    }
+}
+
 fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
     let mut data = match action {
         mcp::Action::Find {
@@ -475,6 +489,16 @@ fn human(d: &Value, zh: bool) {
         }
         return;
     }
+    if d["boundary"] == "git_subdirectory" {
+        println!(
+            "{}",
+            if zh {
+                "仅检查当前 Git 子目录。若需检查整个工作区，请在已授权的仓库根目录重新查询。"
+            } else {
+                "Git subdirectory only. For a checkout-wide search, start at the authorized Git root."
+            }
+        );
+    }
     if let Some(commit) = d["query"]["commit"].as_str() {
         println!("{} {commit}", if zh { "固定提交" } else { "Fixed commit" });
     }
@@ -699,7 +723,11 @@ fn main() -> ExitCode {
         }
         Err(error) => {
             if cli.json {
-                println!("{}", json!({"schema_version":1,"error":error}));
+                let mut data = json!({"schema_version":1,"error":error});
+                if git_listing_failed(&error) {
+                    data["hint"] = json!(git_hint(false));
+                }
+                println!("{data}");
             } else {
                 eprintln!(
                     "{}  {}",
@@ -710,6 +738,9 @@ fn main() -> ExitCode {
                     },
                     clean(&json!(error))
                 );
+                if git_listing_failed(&error) {
+                    eprintln!("{}", git_hint(zh));
+                }
             }
             ExitCode::from(3)
         }

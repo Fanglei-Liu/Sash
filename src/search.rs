@@ -111,6 +111,8 @@ pub struct Snapshot {
     pub query: Query,
     #[serde(default)]
     pub observation: Option<Observation>,
+    #[serde(default)]
+    pub boundary: Option<scope::Boundary>,
     pub started_ms: u64,
     pub ended_ms: u64,
     pub files: BTreeMap<String, File>,
@@ -153,6 +155,7 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
         .transpose()?;
     let mut listing = match &fixed {
         Some(tree) => scope::Listing {
+            boundary: Some(scope::Boundary::FixedCommit),
             files: vec![],
             issues: tree.issues.clone(),
         },
@@ -251,6 +254,7 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
         }
     }
     Ok(Snapshot {
+        boundary: listing.boundary,
         observation: Some(if query.commit.is_some() {
             Observation::FixedCommit
         } else {
