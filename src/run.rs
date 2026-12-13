@@ -174,13 +174,21 @@ fn argument_array(source: impl Read, piped: bool) -> Result<Vec<String>, String>
     // Windows PowerShell 5.1's ASCII pipe can replace a character with
     // '?' while leaving perfectly valid JSON. Require the UTF-8 preamble
     // produced by the scoped OutputEncoding setting before starting a child.
-    let payload = match bytes.strip_prefix(UTF8_BOM) {
+    let mut payload = match bytes.strip_prefix(UTF8_BOM) {
         Some(raw) => raw,
         None if cfg!(windows) && piped => {
             return Err("argument_pipe_requires_utf8_bom: use $OutputEncoding = [Text.UTF8Encoding]::new($true) in a local PowerShell block".into());
         }
         None => &bytes,
     };
+    // Windows PowerShell 5.1 on hosted runners can write more than one
+    // preamble. Only unquote the contiguous transport prefix. Never touch
+    // bytes inside a JSON value or change the argument-file format.
+    if piped {
+        while let Some(rest) = payload.strip_prefix(UTF8_BOM) {
+            payload = rest;
+        }
+    }
     serde_json::from_slice(payload).map_err(|e| {
         format!(
             "expected a JSON array of strings at line {} column {}",

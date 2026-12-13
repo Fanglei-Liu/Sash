@@ -42,8 +42,10 @@ $python = (Get-Command -CommandType Application python.exe | Select-Object -Firs
 The local block restores the caller's output encoding. On Windows the
 argument pipe requires a UTF-8 BOM. The setting above writes that prefix.
 An ASCII pipe can replace characters with `?` and still produce valid JSON.
-Sash rejects a missing prefix before launching the child. A BOM identifies
-the transport and cannot recover text already damaged upstream.
+Sash rejects a missing prefix before launching the child. It accepts
+consecutive leading UTF-8 preambles on a pipe, observed with Windows
+PowerShell 5.1 on a hosted runner. A BOM inside a quoted string remains
+part of the argument. A BOM cannot recover text already damaged upstream.
 
 Both JSON sources accept one array of strings up to 1 MiB including the
 prefix and trailing line ending. Review the **entire** pipeline and all

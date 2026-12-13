@@ -116,7 +116,7 @@ class Fixture:
 def argument_pipe(f):
     # Launch one explicit program. The array is not a command line and
     # nothing in it reaches child stdin, including trailing CRLF.
-    tail = [*ARGV, "-Clinker-flavor=ld.lld", "$(not-a-command)", "?"]
+    tail = [*ARGV, "-Clinker-flavor=ld.lld", "$(not-a-command)", "?", "\ufeffliteral"]
     args = ["-I", "-S", "-c", PROBE, *tail]
     raw = json.dumps(args, ensure_ascii=False, separators=(",", ":")).encode()
     payload = codecs.BOM_UTF8 + raw + b"\r\n"
@@ -131,6 +131,8 @@ def argument_pipe(f):
     fields("pipe status", first, id=None, code=0, stdin_complete=True)
     check(json.loads(first["stdout"]["preview"]) == [tail, VALUE], "argument array changed")
     fields("no forwarded data", first["stderr"], total=0, complete=True)
+    repeated = pipe(codecs.BOM_UTF8 + payload, expected=0)
+    check(repeated["stdout"] == first["stdout"], "repeated pipe preamble changed an argument")
     file = f.root / "args.json"
     file.write_bytes(raw)
     from_file = json.loads(f.invoke(*command, "--args-file", file, "--stdin", "--", PYTHON,
@@ -141,7 +143,7 @@ def argument_pipe(f):
         check("requires_utf8_bom" in pipe(raw)["error"], "unmarked Windows pipe accepted")
     else:
         pipe(raw, expected=0)
-    expected_runs = b"xx" if os.name == "nt" else b"xxx"
+    expected_runs = b"xxx" if os.name == "nt" else b"xxxx"
     check(counter.read_bytes() == expected_runs, "unexpected number of calls")
     for data in [b"", b"[1]", b'{"program":"bad"}', b'["x"] ["y"]', b'["\\u0000"]',
                  b'["private_argument",null]', b'["\xff"]', b"[]" + b" " * 1048576]:
