@@ -64,6 +64,7 @@ paths must be files under the design directory. Keep the lock beside it.
 | candidate, native, preselected | Three different arm IDs. Include other applicable competitors in arms |
 | budget | Positive integer timeout_ms and max_tokens per session, plus max_cost_microusd for the whole study. One USD is 1,000,000 microdollars |
 | development_repos | Nonempty list of canonical development repository IDs for final analysis. Use consistent identities for forks and mirrors |
+| development_source_sha256 | Optional additional list of lowercase SHA-256 strings for the exact bytes of known development snapshots |
 | tasks | Array of the task objects below |
 | regressions | Optional path to an independent fixed-suite receipt for the candidate. Required for a definitive primary decision |
 
@@ -74,8 +75,23 @@ task description, **prompt** the exact host input and **checker** the independen
 grader with its reference data. Repeated source and brief pairs are rejected.
 For a holdout, the same source bytes and host prompt bytes cannot count
 as two tasks, even across batches with different briefs or filenames.
-One snapshot must have a single repository ID. Review task independence,
-repacked snapshots, forks and equivalent prompts separately.
+Keep each source digest in one batch under one repository ID. Multiple
+tasks in that batch can share a snapshot if they have different prompts
+and briefs. Different revisions of the same repository count as a single
+repository for resampling. Use one spelling throughout. Freeze compares
+IDs case-insensitively, ignoring surrounding space, a trailing slash
+and a terminal `.git`. Common GitHub HTTPS, SSH and `owner/repo` forms
+compare equally. This local check makes no network requests.
+
+Holdout mode also loads [known development inputs](development.json)
+beside the scoring program and pins their contents in the lock. Keep
+that file with the original scorer. Record additional pilot repositories
+and known snapshot digests in the design before freezing. The built-in
+list covers Sash release edits and the `futures-util` 0.3.34 archive used
+for a two-comment edit. The archive checksum is in [Cargo.lock](../../Cargo.lock).
+Do not reuse synthetic scenarios as independent tasks. Compare forks,
+renamed repositories, repacked archives and equivalent prompts manually.
+Matching bytes prove duplication. Different bytes cannot prove independence.
 
 ### Fixed regression evidence
 
