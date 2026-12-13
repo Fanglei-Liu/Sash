@@ -240,7 +240,7 @@ The original result ID still refers to the full set.
 ### Keep locations for one pattern
 
 When NEW is already common, use `--hit-pattern 0` to find the lines
-to edit. This development option retains OLD locations and counts both
+to edit. Available since 0.11.0, this retains OLD locations and counts both
 terms, including any NEW matches inside OLD.
 
 ```powershell
