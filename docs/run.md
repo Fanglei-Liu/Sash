@@ -27,11 +27,14 @@ argument array alone in a trusted JSON file. Keep the executable explicit.
 
 ```powershell
 $items = @('-I', '-c', 'import sys; print(repr(sys.argv[1:]))', '', '{"key":"a b"}', '中文')
-ConvertTo-Json -InputObject $items -Compress | Set-Content -LiteralPath .\arguments.json -Encoding UTF8 -NoClobber
+ConvertTo-Json -InputObject $items -Compress | Out-File -LiteralPath .\arguments.json -Encoding UTF8 -NoClobber
 sash run --args-file .\arguments.json --no-store -- $python
 ```
 
 Use an unused path for the example. The UTF-8 JSON file may have a BOM.
+In a PowerShell 7.7 test on Windows, an unquoted `-Clinker-flavor=ld.lld`
+reached the program as two arguments, `-Clinker-flavor=ld` and `.lld`.
+Quoting it or including it as a JSON string preserved one argument.
 Do not combine it with positional child arguments. When passing a script,
 supply the approved interpreter's absolute path and its normal file argument
 explicitly. On Windows, direct `.bat` and `.cmd` execution is rejected. A

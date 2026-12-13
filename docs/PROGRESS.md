@@ -2,6 +2,9 @@
 
 ## 2026-12-13 · 0.5.0 candidate
 
+- A live PowerShell 7.7 check caught a split compiler flag. The shell
+  smoke test now exercises the documented JSON file creation command
+  with nine arguments, including `-Clinker-flavor=ld.lld`.
 - The Windows build passed 81 tests with one subprocess helper ignored.
   The extracted candidate passed bilingual CLI, Git, MCP, process and
   long log checks. Both failing test fixtures still ran exactly once.

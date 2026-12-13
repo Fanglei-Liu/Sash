@@ -3,12 +3,11 @@ param([Parameter(Mandatory)][string]$Sash)
 $ErrorActionPreference = 'Stop'
 $child = (Get-Command -Name python.exe -CommandType Application | Select-Object -First 1).Source
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('sash-args-' + [guid]::NewGuid().ToString('N') + '.json')
-$sample = @('', '{"key":"a b"}', 'end slash \', 'a\"b', '/api', 'a&b', '--json', [string][char]0x4e2d)
+$sample = @('', '{"key":"a b"}', 'end slash \', 'a\"b', '/api', 'a&b', '--json', [string][char]0x4e2d, '-Clinker-flavor=ld.lld')
 $source = 'import json,sys;print(json.dumps(sys.argv[1:]))'
 $arguments = @('-I','-S','-c',$source) + $sample
-$encoded = ConvertTo-Json -Compress -InputObject $arguments
+ConvertTo-Json -InputObject $arguments -Compress | Out-File -LiteralPath $fixture -Encoding UTF8 -NoClobber
 try {
-    [IO.File]::WriteAllText($fixture, $encoded, [Text.UTF8Encoding]::new($true))
     $reply = & $Sash run --no-store --json --args-file $fixture -- $child | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $reply.code -ne 0) { throw 'Worker failed' }
     $actual = $reply.stdout.preview | ConvertFrom-Json
