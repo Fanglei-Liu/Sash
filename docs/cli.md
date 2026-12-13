@@ -59,13 +59,19 @@ tree, keep the default search scope.
   legacy text. Explicit UTF-16LE and UTF-16BE also work. Use forward slashes.
   A star stays within a path component. Last matching rule wins. Binary-looking
   control characters, invalid sequences and conflicting BOMs cause gaps.
+- When auto-detected UTF-16 loses its BOM, the remaining bytes can look like
+  unrelated UTF-8. Verification reports `encoding_changed` for ambiguous
+  nonempty content. Confirm the intended encoding, then start a new search
+  with an explicit rule such as `--encoding '*.ini=utf-16le'`. Start from a
+  new baseline after upgrading. Older results lack per-file encoding evidence
+  for files without retained matches.
 - Use `--context 0` through `5`, `--limit 1` through `100` and a literal up to
   4,096 UTF-8 bytes. Lines longer than 1,024 bytes can be clipped.
   Search stops accepting files at 40,000 paths or after reaching a 512 MiB
   content budget, with an explicit gap. The limit per file is 8 MiB.
   Up to 2,048 hits or 6 MiB of detail are retained.
 
-- If the original scan stopped early or could not establish root membership,
+- If the original scan stopped early or directory traversal left membership unknown,
   verification reports `baseline_membership_unknown`. Start over with a narrower
   query. Git paths whose Windows spelling cannot be verified also leave a gap.
 

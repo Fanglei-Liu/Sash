@@ -7,7 +7,7 @@ use globset::{GlobBuilder, GlobMatcher};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -104,6 +104,9 @@ pub struct Snapshot {
     pub started_ms: u64,
     pub ended_ms: u64,
     pub files: BTreeMap<String, File>,
+    // Preserve implicit UTF-16 even for files with zero or unretained matches.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub auto_utf16: BTreeSet<String>,
     pub issues: Vec<Issue>,
     pub hits: Vec<Entry>,
     pub total: usize,
@@ -146,6 +149,7 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
         None => scope::enumerate(root, query.scope, &query.paths)?,
     };
     let mut files = BTreeMap::new();
+    let mut auto_utf16 = BTreeSet::new();
     let mut hits = Vec::new();
     let mut total = 0;
     let mut remaining = MAX_DETAIL;
@@ -169,6 +173,9 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
                 MAX_HITS - hits.len()
             };
             let result = pattern.scan(raw, codec, query.context, capacity)?;
+            if codec.eq_ignore_ascii_case("auto") && result.encoding.starts_with("utf-16") {
+                auto_utf16.insert(path.to_owned());
+            }
             for (total, n) in counts.iter_mut().zip(&result.counts) {
                 *total += n;
             }
@@ -234,6 +241,7 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
         started_ms,
         ended_ms: timestamp(),
         files,
+        auto_utf16,
         issues: listing.issues,
         hits,
         total,

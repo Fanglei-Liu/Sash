@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-13 · Ambiguous edits
+
+- Removing the UTF-16LE BOM from `中` leaves the bytes for `-N` in UTF-8.
+  An automatic recheck now preserves the gap, including after another
+  verification. An explicit UTF-16LE rule still finds the character.
+- A path that was inaccessible during a directory walk may have hidden
+  descendants. Replacing it with a readable file cannot clear that uncertainty.
+
 ## 2026-12-13 · Reproducible evaluation
 
 - Added [offline scheduling and analysis](../evals/trials/README.md) for
