@@ -1,6 +1,7 @@
 """All examples in this module are synthetic. No tasks or models are run."""
 
 import copy
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -88,7 +89,7 @@ class TrialTests(unittest.TestCase):
             study = trial.freeze(dict(self.spec, regressions=name), self.root)
             return trial.regression_status(study, self.root)
 
-        self.assertEqual(status(), "passed")
+        self.assertEqual(status(), "incomplete")
         data["undetermined_solvable"] = 1
         self.assertEqual(status(), "failed")
         data["candidate_sha256"] = "wrong"
@@ -114,6 +115,23 @@ class TrialTests(unittest.TestCase):
         self.spec["tasks"][1]["brief"] = self.spec["tasks"][0]["brief"]
         with self.assertRaises(ValueError):
             trial.freeze(self.spec, self.root)
+
+    def test_holdout_checks_input_bytes_across_batches_and_repository_labels(self):
+        first, second = self.spec["tasks"][:2]
+        spec = dict(self.spec, mode="holdout", tasks=[first, second])
+        second.update(repo=first["repo"], prompt="renamed-prompt")
+        prompt = self.root / second["prompt"]
+        prompt.write_bytes((self.root / first["prompt"]).read_bytes())
+        with self.assertRaisesRegex(ValueError, "duplicate source and host prompt"):
+            trial.freeze(spec, self.root)
+        prompt.write_bytes(b"different synthetic request")
+        trial.freeze(spec, self.root)
+        second["repo"] = "other-repo"
+        with self.assertRaisesRegex(ValueError, "multiple repository IDs"):
+            trial.freeze(spec, self.root)
+        second.update(source="another-source", prompt=first["prompt"])
+        (self.root / second["source"]).write_bytes(b"different snapshot")
+        trial.freeze(spec, self.root)
 
     def test_incomplete_extra_reordered_or_reused(self):
         for bad in (self.rows[:-1], self.rows + self.rows[:1], self.rows[::-1]):
@@ -209,23 +227,72 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(trial.percentile(range(1, 21), .95), 19)
         self.assertIn("spend_over_budget", self.score()["limitations"])
 
-    def test_inadequate_coverage_and_identical_outcomes_remain_preliminary(self):
+    def mock_holdout(self):
         # Exercise the decision logic using only made-up values in a temporary folder.
         frozen, rows = synthetic.fixture(self.root, n=60)
         study = frozen["design"]
         study.update(mode="holdout", host="windows-codex", workflow="edit-verify",
                      regressions="receipt.json")
-        receipt = dict(candidate_sha256=frozen["files"]["example"], cases=20,
-                       failed=0, undetermined_solvable=0, violations=[])
-        (self.root / "receipt.json").write_text(json.dumps(receipt), encoding="utf8")
         for i, task in enumerate(study["tasks"]):
-            task.update(kind="normal" if i < 42 else "edge", language="en", cache="warm")
+            task.update(kind="normal" if i < 42 else "edge", source=task["repo"], prompt=task["brief"])
+            (self.root / task["source"]).write_text(task["repo"], encoding="utf8")
+        binary = frozen["files"]["example"]
+        checks = {key: dict(status="passed", observation=f"synthetic {key}")
+                  for key in sorted(trial.REQUIRED_CHECKS)}
+        bundle = dict(candidate_sha256=binary, suite=trial.REGRESSION_SUITE, checks=checks)
+        receipt = dict(candidate_sha256=binary, cases=len(checks), failed=0,
+                       undetermined_solvable=0, violations=[])
 
         def rescore():
+            if bundle:
+                raw = json.dumps(bundle).encode()
+                (self.root / "observations.json").write_bytes(raw)
+                receipt.update(evidence_file="observations.json",
+                               evidence_sha256=hashlib.sha256(raw).hexdigest())
+            (self.root / study["regressions"]).write_text(json.dumps(receipt), encoding="utf8")
             lock = trial.freeze(study, self.root)
             observations = [dict(row, sha256=lock["sha256"]) for row in rows]
             return trial.report(lock, observations, self.root, lock["sha256"])
 
+        return study, rows, receipt, bundle, rescore
+
+    def test_regressions_require_pinned_complete_evidence(self):
+        study, rows, receipt, bundle, rescore = self.mock_holdout()
+        study["development_repos"] = ["separate-repo"]
+        for row in rows:
+            if row["task"] == "synthetic-0" and row["repeat"] == 1 and row["arm"] != "example":
+                row.update(status="wrong", first_ok=False)
+        self.assertEqual(rescore()["primary_gate"], "met")
+        lock = trial.freeze(study, self.root)
+        (self.root / receipt["evidence_file"]).write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "wrong regression evidence digest"):
+            trial.check_lock(lock, self.root)
+        checks = bundle["checks"]
+        receipt["cases"] = 1
+        self.assertEqual(rescore()["primary_gate"], "preliminary")
+        receipt["cases"] = len(checks)
+        checks["unrelated"] = checks.pop("exit_256")
+        self.assertEqual(rescore()["primary_gate"], "preliminary")
+        checks["exit_256"] = checks.pop("unrelated")
+        checks["exit_256"]["observation"] = ""
+        self.assertEqual(rescore()["primary_gate"], "preliminary")
+        checks["exit_256"]["status"] = "failed"
+        self.assertEqual(rescore()["primary_gate"], "blocked")
+        bundle["candidate_sha256"] = "wrong"
+        with self.assertRaisesRegex(ValueError, "another build"):
+            rescore()
+        bundle.clear()
+        del receipt["evidence_file"], receipt["evidence_sha256"]
+        result = rescore()
+        self.assertEqual(result["primary_gate"], "preliminary")
+        self.assertIn("incomplete_regression_evidence", result["limitations"])
+        receipt["failed"] = 1
+        self.assertEqual(rescore()["primary_gate"], "blocked")
+
+    def test_inadequate_coverage_and_identical_outcomes_remain_preliminary(self):
+        study, _, _, _, rescore = self.mock_holdout()
+        for task in study["tasks"]:
+            task.update(language="en", cache="warm")
         result = rescore()
         self.assertEqual(result["primary_gate"], "preliminary")
         self.assertIn("missing_development_repositories", result["limitations"])
