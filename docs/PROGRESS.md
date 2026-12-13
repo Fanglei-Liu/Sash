@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-13 · Repository replay baseline
+
+- [180 scripted observations](../evals/replay/README.md) across 20 edits
+  reproduced the same locations, deleted paths and expected verdicts.
+  The 0.5.0 CLI was slower than both controls on both repositories.
+- Next, reduce repeated metadata work on tracked files while preserving
+  strict content and membership checks. These two development repositories
+  are excluded from future holdouts.
+
 ## 2026-12-13 · 0.5.0 candidate
 
 - A live PowerShell 7.7 check caught a split compiler flag. The shell

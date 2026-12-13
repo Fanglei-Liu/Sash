@@ -32,6 +32,10 @@ jobs:
         if: runner.os == 'Windows'
       - run: python3 -B evals/trials/test_trial.py
         if: runner.os != 'Windows'
+      - run: python -B evals/replay/test_replay.py
+        if: runner.os == 'Windows'
+      - run: python3 -B evals/replay/test_replay.py
+        if: runner.os != 'Windows'
       - run: python3 scripts/check_docs.py
         if: runner.os != 'Windows'
       - run: python scripts/check_docs.py

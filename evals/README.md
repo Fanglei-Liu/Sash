@@ -2,6 +2,7 @@
 
 For full agent sessions, see the [offline paired trial protocol](trials/README.md).
 The checks below cover CLI results and cannot establish agent throughput.
+For scripted edits on two real repositories, see the [repository replay](replay/README.md).
 
 Run from the repository root with Python 3.9+, Git and optionally ripgrep on
 `PATH`. The runner uses the standard library, temporary Git indexes and synthetic
