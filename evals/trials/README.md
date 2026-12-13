@@ -3,7 +3,9 @@
 This protocol measures a complete cross-file edit and its verification on
 native Windows Codex. It plans and scores observations supplied by an external
 study. It never runs a task, calls a model, contacts a service or authorizes
-spending. Use Python 3.9+ from this directory. No packages are required.
+spending. Use Python 3.9+ from this directory. Scoring needs no packages.
+The [local regression runner](#check-a-candidate-executable) below is a
+separate executable test. It runs generated fixtures and never contacts a model.
 
 ## Check the calculations
 
@@ -109,6 +111,49 @@ incomplete suite leaves a real study preliminary. A `failed` or
 blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
+
+### Check a candidate executable
+
+From the repository root, use a trusted Windows Sash executable, Git and
+CPython 3.9+. The full command also needs pytest, ripgrep, PowerShell 7
+and permission to create disposable links. Choose a new output directory.
+
+~~~powershell
+python -B evals/trials/check_candidate.py PATH_TO_SASH --with-pytest --with-rg --with-links --output study
+~~~
+
+The output contains `receipt.json` and `checks.json` for the same executable
+digest. Place the study design and other frozen inputs alongside them.
+Read `missing` before using a receipt. Running without any of the optional
+flags leaves the corresponding checks out. A failed assertion stops the
+run. Retain the failing log and investigate it before collecting new
+results. Never discard a known failure when assembling a final receipt.
+
+| Fixture | What it measures |
+| --- | --- |
+| [Search](search_checks.py) | Temporary Git index, mixed encodings, retained hits, byte ranges and rechecks |
+| [Streams](process_checks.py) | Native argv, exit codes, over 16 MiB per stream, split UTF-8 and repeated retrieval |
+| [Storage](storage_checks.py) | Count-based eviction, expiration and a Windows save failure from a locked record |
+| [Windows processes](lifecycle_checks.py) | Stop only the fixture Sash process, then observe its workers. Also check a descendant holding both pipes |
+| [Extra search cases](edge_checks.py) | With `--with-rg`, decode an actual ripgrep bytes event, check display limits and change a file during verification |
+| [Diagnostics](diagnosis_checks.py) | With `--with-pytest`, run isolated pytest cases. The grader checks JUnit files separately. Sash only sees exit and log evidence |
+| [Links](link_checks.py) | With `--with-links`, check an ancestor junction and real file and directory symlinks. Windows without symlink privileges omits that check |
+
+These are synthetic executable regressions. Timing can affect the
+concurrent change and process cases. Failure to observe the required
+conditions is never a pass. The cancellation check covers termination of
+the wrapper. It does not assess Ctrl+C handling. The storage test covers
+the count cap and a publication failure, not a full disk.
+
+**Host truncation needs an independent observation.** Set a small output
+budget on a real agent command tool, then run a deterministic child with
+a known middle marker and an invocation counter. Confirm the delivered
+preview was cut, the exit and ID survived and the marker is absent.
+Retrieve the exact bytes with `sash output` and check the counter is one.
+Store the host limit, returned fields, byte interval and observed counter
+with the same executable digest. Review supplemental observations and
+update the final evidence, digest and receipt before freezing. The runner
+alone cannot certify this requirement or decide a release.
 
 ## Record the complete matrix
 
