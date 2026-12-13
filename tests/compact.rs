@@ -105,6 +105,46 @@ fn keep_evidence_for_gaps_failures_and_unsaved_replies() {
     fs::write(other.join("state"), "blocked").unwrap();
     let unsaved = call(&workspace, &find, 0);
     assert!(unsaved["storage_error"].is_string());
+    assert!(unsaved["storage_hint"]
+        .as_str()
+        .unwrap()
+        .contains("before editing"));
     assert_eq!(unsaved["compact"], false);
     assert!(unsaved["hits"][0]["sha256"].is_string());
+}
+
+#[test]
+fn unsafe_override_keeps_the_hits_and_warns_before_any_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("repo");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("lock"), "name = example\nversion = 1\n").unwrap();
+    let bad = root.join("..").join("private-marker");
+    let run = |format: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_sash"))
+            .args(["find", "version", "--scope", "directory", "--context", "1"])
+            .args(format)
+            .current_dir(&root)
+            .env("SASH_STATE_DIR", &bad)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(!text.contains("private-marker"));
+        text
+    };
+    let text = run(&["--compact"]);
+    let data: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(data["storage_error"], "unsafe_state_dir");
+    assert!(data["id"].is_null());
+    assert_eq!(data["hits"][0]["before"], json!(["name = example"]));
+    assert!(text.find("storage_hint").unwrap() < text.find("\"hits\"").unwrap());
+    assert!(data["storage_hint"]
+        .as_str()
+        .unwrap()
+        .contains("SASH_STATE_DIR"));
+    assert!(run(&["--lang", "zh"]).contains("编辑前"));
+    let opted_out: Value = serde_json::from_str(&run(&["--json", "--no-store"])).unwrap();
+    assert!(opted_out.get("storage_hint").is_none());
+    assert!(!dir.path().join("private-marker").exists());
 }

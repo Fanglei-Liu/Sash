@@ -371,7 +371,11 @@ A saved query includes literal text, paths, hashes and matching excerpts in
 **plaintext**. `--no-store` skips saving a new observation. Failed persistence
 sets `storage_error` and leaves `id` null. A successful search can therefore
 have no reusable ID. Use an absolute, trusted `SASH_STATE_DIR` outside the
-workspace to override the default state directory.
+workspace to override the default state directory. Use a private path
+without parent components (`..`), links or junctions. On Windows use a
+drive path. Check that `id` is present before editing when a later
+`verify` needs this observation. The `storage_hint` field gives recovery
+guidance when saving fails. A deliberate `--no-store` has no such warning.
 
 | System | Default result directory |
 | --- | --- |

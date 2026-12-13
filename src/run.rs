@@ -284,7 +284,7 @@ pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
     if !options.no_store {
         match store::save(root, &run) {
             Ok(id) => report["id"] = json!(id),
-            Err(error) => report["storage_error"] = json!(error),
+            Err(error) => store::unsaved(&mut report, error),
         }
     }
     Ok(report)

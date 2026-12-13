@@ -199,6 +199,17 @@ def exercise(f):
     check(not denied, "cross-workspace raw request returned data")
     check(counter.read_bytes() == b"x", "retrieving output re-executed the child")
 
+    # A rejected state directory must not mask a real exit or trigger a retry.
+    f.env["SASH_STATE_DIR"] = str(f.root / ".." / "private-marker")
+    raw = f.invoke("run", "--json", "--", sys.executable, "-I", "-S", "-B", "-c",
+                   "with open('calls','ab') as stream: stream.write(b'x')\nraise SystemExit(7)",
+                   expected=1)
+    unsaved = json.loads(raw)
+    fields("unsaved", unsaved, code=7, cli_exit=1, id=None, storage_error="unsafe_state_dir")
+    check("Do not automatically repeat" in unsaved["storage_hint"]
+          and b"private-marker" not in raw and (f.root / "calls").read_bytes() == b"x",
+          "save failure must keep the exit, redact the path and prevent an automatic retry")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
