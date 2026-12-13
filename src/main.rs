@@ -15,6 +15,12 @@ enum Language {
     Zh,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum AgentInterface {
+    Cli,
+    Mcp,
+}
+
 #[derive(Parser)]
 #[command(
     name = "sash",
@@ -47,7 +53,11 @@ enum Action {
     /// Read retained bytes from an earlier run without executing it again
     Output(sash_agent::run::Page),
     /// Show examples and verdicts in English or Chinese
-    Guide,
+    Guide {
+        /// Print a short project instruction for one configured interface, without editing files
+        #[arg(long, value_enum)]
+        agent: Option<AgentInterface>,
+    },
     /// Serve four read-only tools on standard input and output
     Mcp {
         /// Bind the server to one trusted workspace
@@ -636,11 +646,16 @@ fn main() -> ExitCode {
     };
     let zh = cli.lang == Language::Zh;
     match cli.command {
-        Action::Guide => {
-            let text = if zh {
-                include_str!("../docs/guide.zh-CN.txt")
-            } else {
-                include_str!("../docs/guide.txt")
+        Action::Guide { agent } => {
+            // Keep the excerpt portable. Never copy local paths or repository
+            // content into instructions that may be loaded by another agent.
+            let text = match (agent, zh) {
+                (None, true) => include_str!("../docs/guide.zh-CN.txt"),
+                (None, false) => include_str!("../docs/guide.txt"),
+                (Some(AgentInterface::Cli), false) => include_str!("../docs/agent-cli.txt"),
+                (Some(AgentInterface::Cli), true) => include_str!("../docs/agent-cli.zh-CN.txt"),
+                (Some(AgentInterface::Mcp), false) => include_str!("../docs/agent-mcp.txt"),
+                (Some(AgentInterface::Mcp), true) => include_str!("../docs/agent-mcp.zh-CN.txt"),
             };
             if cli.json {
                 println!("{}", json!({"schema_version":1,"guide":text}));

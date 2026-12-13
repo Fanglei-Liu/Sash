@@ -1,0 +1,56 @@
+"""Check generated instructions in Codex's local debug rendering. No model turn."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+def check_prompt(codex, env, root, guide, prompt):
+    output = subprocess.check_output(
+        [codex, "debug", "prompt-input", prompt], cwd=root, env=env, timeout=30,
+        stderr=subprocess.DEVNULL,
+    )
+    # Inspect only the synthetic marker and generated text. Never print the prompt.
+    texts = [
+        part["text"].replace("\r\n", "\n")
+        for item in json.loads(output)
+        if item.get("role") == "user" and item.get("type") == "message"
+        for part in item.get("content", []) if isinstance(part.get("text"), str)
+    ]
+    where = [i for i, text in enumerate(texts) if guide in text]
+    if (len(where) != 1 or texts[where[0]].count(guide) != 1
+            or prompt not in texts[where[0] + 1:]):
+        raise ValueError("expected the entire guide once before the user request")
+
+
+def main(exe):
+    codex = shutil.which("codex")
+    if not codex:
+        raise SystemExit("This optional check requires Codex CLI with debug prompt-input")
+    with tempfile.TemporaryDirectory(prefix="sash-guide-") as folder:
+        base = Path(folder).resolve()
+        home, root = base / "home", base / "project"
+        home.mkdir()
+        root.mkdir()
+        env = {k: v for k, v in os.environ.items()
+               if k.upper() in {"PATH", "PATHEXT", "SYSTEMROOT", "TEMP", "TMP", "WINDIR", "COMSPEC"}}
+        env.update(CODEX_HOME=str(home), HOME=str(home), USERPROFILE=str(home),
+                   LOCALAPPDATA=str(home), APPDATA=str(home), XDG_CONFIG_HOME=str(home))
+        instructions = root / "AGENTS.md"
+        for mode in ("cli", "mcp"):
+            for lang in ("en", "zh"):
+                raw = subprocess.check_output(
+                    [exe, "guide", "--agent", mode, "--lang", lang],
+                    cwd=root, env=env, timeout=10,
+                )
+                guide = raw.decode().replace("\r\n", "\n").strip()
+                instructions.write_bytes(raw)
+                check_prompt(codex, env, root, guide, "Review the sample rename.")
+                print(f"PASS Codex input, {mode}/{lang}, {len(raw)} UTF-8 bytes before user request")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]).resolve(strict=True))
