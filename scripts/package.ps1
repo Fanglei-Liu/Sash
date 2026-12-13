@@ -3,7 +3,7 @@
 .SYNOPSIS
 Build, stage, and smoke-test the Windows x86_64 release archive.
 .PARAMETER SkipBuild
-Use the existing release executable. Cargo and Python 3.9+ are still required.
+Use the existing release executable. Cargo, Git 2.45+ and Python 3.9+ are still required.
 #>
 [CmdletBinding()]
 param([switch] $SkipBuild)
@@ -132,6 +132,8 @@ try {
     $archive = Join-Path $scratch $zipName
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive)
     Test-SashArchive $archive $scratch $version
+    & python (Join-Path $PSScriptRoot 'changes-smoke.py') (Join-Path $scratch 'unpacked/sash.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged Git scope smoke test failed.' }
     & python (Join-Path $PSScriptRoot 'mcp-smoke.py') (Join-Path $scratch 'unpacked/sash.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Packaged MCP smoke test failed.' }
     & python (Join-Path $PSScriptRoot 'run-smoke.py') (Join-Path $scratch 'unpacked/sash.exe')

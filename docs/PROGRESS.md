@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-13 · 0.4.0 candidate
+
+- The extracted Windows x64 archive passed the Git, MCP and process checks.
+  The optimized binary reproduced all [20 CLI cases](comparison.md).
+- On the local Windows GNU toolchain the default fixture linker failed.
+  The diagnostic harness now accepts explicit compiler arguments. With
+  rust-lld, Rust and pytest each located one failure. Both invocation
+  counters stayed at one after two more reads.
+- Next, compare real tasks using the frozen evaluation protocol. Preview
+  results do not establish a speed or cost advantage.
+
 ## 2026-12-13 · Read-only client responses
 
 - Added explicit observation modes. A saved recheck retains its mode when

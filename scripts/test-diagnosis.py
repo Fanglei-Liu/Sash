@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 
-def exercise(exe, base, framework):
+def exercise(exe, base, framework, rustc_args=()):
     work = base / framework
     work.mkdir()
     if framework == "pytest":
@@ -28,7 +28,8 @@ def exercise(exe, base, framework):
             '.unwrap().write_all(b"x").unwrap();\n'
             '    assert_eq!(2,3);\n}\n', encoding="utf-8")
         binary = work / ("widget.exe" if os.name == "nt" else "widget")
-        subprocess.run(["rustc", "--test", source.name, "-o", binary], check=True, cwd=work)
+        subprocess.run(["rustc", *rustc_args, "--test", source.name, "-o", binary],
+                       check=True, cwd=work)
         child = [binary, "--color", "never"]
 
     env = dict(os.environ, SASH_STATE_DIR=str(base / "state"), PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
@@ -59,11 +60,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path)
     parser.add_argument("--with-pytest", action="store_true")
+    parser.add_argument("--rustc-arg", action="append", default=[],
+                        help="Repeat for a non-default test linker, e.g. --rustc-arg=-Clinker=rust-lld")
     options = parser.parse_args()
     exe = options.exe.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="sash-tests-") as folder:
         base = Path(folder).resolve()
-        exercise(exe, base, "rust")
+        exercise(exe, base, "rust", options.rustc_arg)
         if options.with_pytest:
             exercise(exe, base, "pytest")
 

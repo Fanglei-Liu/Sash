@@ -9,11 +9,11 @@ using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
 程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
 
 ```powershell
-$zip = 'sash-0.3.0-windows-x86_64.zip'
+$zip = 'sash-0.4.0-windows-x86_64.zip'
 $line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
 if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.3.0
-$env:Path = "$(Resolve-Path .\Sash-0.3.0);$env:Path"
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.4.0
+$env:Path = "$(Resolve-Path .\Sash-0.4.0);$env:Path"
 sash doctor --lang zh
 ```
 
@@ -21,9 +21,11 @@ This changes PATH in the current shell only. In Windows PowerShell 5.1,
 use `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)` for
 UTF-8 native output if needed. Check `Get-Command sash` if an alias wins.
 Git scopes need Git on PATH. Directory scans need no Git installation.
+Fixed-commit searches require Git 2.45 or newer.
 
 上述 PATH 只在当前会话生效。若 PowerShell 5.1 显示乱码，可在当前会话将
 `[Console]::OutputEncoding` 设置为无 BOM 的 UTF-8。Git 范围要求 PATH 中有 Git。
+固定提交搜索需要 Git 2.45 或更高版本。
 
 ## Upgrade, rollback and removal · 升级、回退与清理
 

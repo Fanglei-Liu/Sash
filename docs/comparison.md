@@ -26,3 +26,15 @@ Sash passed 12 routine and 8 edge cases including its own byte, context,
 pagination, gap and verdict checks. We have no held-out model runs or
 time-per-correct-task data. This public development set cannot establish
 a performance ranking.
+
+## 0.4.0 regression check
+
+On 2026-12-13 the Windows x64 0.4.0 release candidate passed the same 20
+cases using the Git, ripgrep and Python versions above. The JSON output of
+`python -B evals/run.py --sash target/release/sash.exe --json` reproduced the
+existing [exit records](../evals/results/windows-0.1.0.json) byte for byte.
+These cases cover literal searches. Additional checks for multi-pattern
+queries, ambiguous UTF-16 and pinned Git trees live in the
+[verification tests](../tests/verification.rs) and
+[Git fixture](../scripts/changes-smoke.py). The [paired trial protocol](../evals/trials/README.md)
+requires separate observations of real agent sessions.
