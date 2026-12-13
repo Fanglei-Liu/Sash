@@ -86,6 +86,9 @@ enum Action {
         id: String,
         #[arg(long, value_enum, default_value = "absent")]
         expect: Expect,
+        /// Check every pattern together in order, e.g. absent,present
+        #[arg(long, value_enum, value_delimiter = ',', conflicts_with_all = ["expect", "pattern"])]
+        expect_all: Vec<Expect>,
         /// Select a zero-based pattern index from a multi-pattern search
         #[arg(long)]
         pattern: Option<usize>,
@@ -114,9 +117,16 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
         Action::Verify {
             id,
             expect,
+            expect_all,
             pattern,
             no_store,
-        } => verify::verify(root, &id, expect, no_store, pattern, true),
+        } => {
+            if expect_all.is_empty() {
+                verify::verify(root, &id, expect, no_store, pattern, true)
+            } else {
+                verify::verify_all(root, &id, &expect_all, no_store, true)
+            }
+        }
         _ => unreachable!(),
     }
 }
@@ -167,11 +177,24 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
         mcp::Action::Verify {
             id,
             expect,
+            expect_all,
             pattern,
         } => {
-            let expect =
-                serde_json::from_value(json!(expect)).map_err(|_| "invalid_expectation")?;
-            verify::verify(root, &id, expect, false, pattern, false)?
+            if let Some(all) = expect_all {
+                if expect.is_some() || pattern.is_some() {
+                    return Err("conflicting_expectations".into());
+                }
+                verify::verify_all(root, &id, &all, false, false)?
+            } else {
+                verify::verify(
+                    root,
+                    &id,
+                    expect.unwrap_or(Expect::Absent),
+                    false,
+                    pattern,
+                    false,
+                )?
+            }
         }
         mcp::Action::Read {
             paths,
@@ -443,6 +466,27 @@ fn human(d: &Value, zh: bool) {
         println!(
             "{label} · {mode} · {total} matches · {files} files read · {issues} gaps · result {id}"
         );
+    }
+    for check in d["checks"].as_array().into_iter().flatten() {
+        let pattern = &check["pattern"];
+        let confirmed = &check["confirmed"];
+        let condition = clean(&check["expect"]);
+        let verdict = clean(&check["verdict"]);
+        if zh {
+            let target = if condition == "present" {
+                "应存在"
+            } else {
+                "应消失"
+            };
+            let state = match verdict.as_str() {
+                "passed" => "通过",
+                "failed" => "未通过",
+                _ => "无法确认",
+            };
+            println!("[{pattern}] {target} · {state} · 已确认 {confirmed} 处");
+        } else {
+            println!("[{pattern}] {condition} · {verdict} · {confirmed} confirmed");
+        }
     }
     for i in d["issues"].as_array().into_iter().flatten() {
         println!("! {}  {}", clean(&i["path"]), clean(&i["reason"]));

@@ -7,6 +7,7 @@ use rmcp::{
     transport::stdio,
     ServerHandler, ServiceExt,
 };
+use sash_agent::verify::Expect;
 use schemars::JsonSchema;
 use serde::{ser::SerializeMap, Deserialize, Serialize, Serializer};
 use serde_json::json;
@@ -31,7 +32,8 @@ pub enum Action {
     },
     Verify {
         id: String,
-        expect: String,
+        expect: Option<Expect>,
+        expect_all: Option<Vec<Expect>>,
         pattern: Option<usize>,
     },
     Read {
@@ -59,9 +61,6 @@ fn page_size() -> usize {
 }
 fn line_count() -> usize {
     100
-}
-fn absent() -> String {
-    "absent".into()
 }
 fn auto() -> String {
     "auto".into()
@@ -110,10 +109,13 @@ struct Show {
 struct Verify {
     /// Local result ID from sash_find.
     id: String,
-    /// Expected state of the original literal. Defaults to absent.
-    #[serde(default = "absent")]
-    expect: String,
-    /// Zero-based pattern index, required for a multi-pattern baseline.
+    /// Expected state of one selected pattern. Defaults to absent.
+    #[serde(default)]
+    expect: Option<Expect>,
+    /// One condition per term, e.g. ["absent", "present"]. Omit expect and pattern.
+    #[serde(default)]
+    expect_all: Option<Vec<Expect>>,
+    /// Zero-based index when choosing one of several patterns.
     #[serde(default)]
     pattern: Option<usize>,
 }
@@ -172,6 +174,7 @@ impl Serialize for DecisionFirst<'_> {
             "storage_error",
             "hint",
             "counts",
+            "checks",
             "issues_truncated",
             "issues",
             "stale_paths",
@@ -280,6 +283,7 @@ impl Sash {
         self.query(Action::Verify {
             id: args.id,
             expect: args.expect,
+            expect_all: args.expect_all,
             pattern: args.pattern,
         })
         .await

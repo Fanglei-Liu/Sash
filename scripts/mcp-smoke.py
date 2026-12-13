@@ -17,7 +17,7 @@ PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
     "sash_find": {"query", "also", "regex", "scope", "paths", "encoding", "context", "limit"},
     "sash_show": {"id", "page"},
-    "sash_verify": {"id", "expect", "pattern"},
+    "sash_verify": {"id", "expect", "expect_all", "pattern"},
     "sash_read": {"paths", "start", "lines", "encoding"},
 }
 FILE = "设置 [v2].txt"
@@ -226,6 +226,16 @@ def exercise(exe, base):
         source.write_bytes(b"\xff\x80\x80\n")
         result(client.call("sash_verify", id=snapshot, expect="absent"), "unknown", 0, issue=True)
         source.write_bytes(UPDATED)
+        both = client.call("sash_verify", id=terms["id"], expect_all=["absent", "present"])
+        fields("combined", both, verdict="passed", counts=[0, 2])
+        fields("removal", both["checks"][0], verdict="passed", confirmed=0)
+        fields("replacement", both["checks"][1], verdict="passed", confirmed=2)
+        for extra in (dict(pattern=0), dict(expect="absent")):
+            client.request("tools/call", {
+                "name": "sash_verify", "arguments": {
+                    "id": terms["id"], "expect_all": ["absent", "present"], **extra,
+                },
+            }, reject=True)
         fields("old removed", client.call("sash_verify", id=terms["id"], pattern=0), verdict="passed")
         fields("new present", client.call("sash_verify", id=terms["id"], pattern=1,
                                          expect="present"), verdict="passed")

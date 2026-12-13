@@ -51,6 +51,9 @@ Read up to 16 paths, 2,000 lines per path and 32 KiB of escaped text per batch.
 Sash 0.4 accepts extra patterns in `also` and optional `regex`
 in `sash_find`. Choose a zero-based `pattern` for each `sash_verify` call
 on a multi-pattern result. See the [CLI example](cli.md).
+In the 0.5 development build, check all patterns in one request with
+`{"id":"RESULT_ID","expect_all":["absent","present"]}`. Omit `pattern` and
+`expect` in this form. Check the overall verdict and each entry in `checks`.
 `read` observes current files. `show` pages through saved search evidence.
 Each successful tool reply starts its text copy with the verdict and coverage
 fields. Its JSON has the same data as the structured result. The adapter limits
