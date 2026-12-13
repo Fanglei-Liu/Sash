@@ -1,5 +1,8 @@
 # Sash v0.1 development set
 
+For full agent sessions, see the [offline paired trial protocol](trials/README.md).
+The checks below cover CLI results and cannot establish agent throughput.
+
 Run from the repository root with Python 3.9+, Git and optionally ripgrep on
 `PATH`. The runner uses the standard library, temporary Git indexes and synthetic
 files. Each case has its own worktree and a sibling `SASH_STATE_DIR`. No network,

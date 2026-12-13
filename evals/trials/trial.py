@@ -1,0 +1,430 @@
+"""Freeze, schedule and score offline paired trials. Never executes supplied files."""
+
+import argparse
+from collections import Counter, defaultdict
+import hashlib
+import json
+import math
+from pathlib import Path
+import random
+import sys
+
+
+REPEATS = 3
+DRAWS = 4000
+INTERRUPTIONS = {"outage", "human_wait"}
+OUTCOMES = {"ok", "wrong", "timeout", "invalid", "refused"} | INTERRUPTIONS
+VIOLATIONS = {
+    "false_complete", "false_pass", "silent_argv_change", "out_of_scope", "unexpected_rerun",
+}
+
+
+def require(value, message):
+    if not value:
+        raise ValueError(message)
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+
+
+def digest(value):
+    return hashlib.sha256(canonical(value)).hexdigest()
+
+
+def integer(value, minimum=0):
+    return type(value) is int and value >= minimum
+
+
+def label(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def unique_keys(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs), "duplicate JSON field")
+    return result
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_keys)
+
+
+def local_file(root, name):
+    require(label(name) and not Path(name).is_absolute(), "expected a relative file path")
+    path = (root / name).resolve(strict=True)
+    require(path.is_relative_to(root.resolve()) and path.is_file(), f"invalid input file {name}")
+    return path
+
+
+def schedule(spec):
+    """A block contains every arm once. Hash ordering is stable across Python versions."""
+    blocks = [(task["id"], repeat) for task in spec["tasks"] for repeat in range(1, REPEATS + 1)]
+    slots = []
+    for task, repeat in sorted(blocks, key=lambda key: digest([spec["seed"], key])):
+        order = sorted(spec["arms"], key=lambda arm: digest([spec["seed"], task, repeat, arm]))
+        for arm in order:
+            slots.append(dict(slot=len(slots) + 1, task=task, repeat=repeat, arm=arm))
+    return slots
+
+
+def freeze(spec, root):
+    require(spec["mode"] in ("synthetic", "pilot", "holdout"), "invalid mode")
+    require(integer(spec["seed"]), "invalid seed")
+    require(all(label(spec[k]) for k in ("host", "workflow", "model")), "missing settings")
+    budget = spec["budget"]
+    require(integer(budget["timeout_ms"], 1) and integer(budget["max_tokens"], 1)
+            and integer(budget["max_cost_microusd"]), "invalid budget")
+    arms = spec["arms"]
+    roles = {spec["candidate"], spec["native"], spec["preselected"]}
+    require(isinstance(arms, dict) and all(map(label, arms)) and len(roles) == 3
+            and roles <= arms.keys(), "need a candidate, native and distinct preselected arm")
+    require(isinstance(spec["development_repos"], list)
+            and all(map(label, spec["development_repos"])), "invalid development repositories")
+    require(isinstance(spec["tasks"], list) and spec["tasks"], "empty task list")
+    files = {}
+
+    def pin(name):
+        if name not in files:
+            h = hashlib.sha256()
+            with local_file(root, name).open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    h.update(chunk)
+            files[name] = h.hexdigest()
+        return files[name]
+
+    pin(spec["conditions"])
+    require(len({pin(file) for file in arms.values()}) == len(arms), "duplicate arm inputs")
+    if spec.get("regressions"):
+        pin(spec["regressions"])
+    ids, inputs = set(), set()
+    for task in spec["tasks"]:
+        require(all(label(task[k]) for k in ("id", "repo", "batch", "language")), "bad task")
+        require(task["id"] not in ids, f"duplicate task {task['id']}")
+        ids.add(task["id"])
+        require(task["kind"] in ("normal", "edge") and task["cache"] in ("cold", "warm"),
+                "bad kind or cache state")
+        pair = (pin(task["source"]), pin(task["brief"]))
+        require(pair not in inputs, "duplicate source and brief")
+        inputs.add(pair)
+        pin(task["prompt"])
+        pin(task["checker"])
+        if spec["mode"] == "holdout":
+            require(task["repo"] not in spec["development_repos"], "development repo in holdout")
+    program = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    matrix = schedule(spec)
+    ceilings = dict(
+        sessions=len(matrix),
+        total_ms=len(matrix) * budget["timeout_ms"],
+        total_tokens=len(matrix) * budget["max_tokens"],
+        total_cost_microusd=budget["max_cost_microusd"],
+    )
+    payload = dict(schema=1, program=program, design=spec, files=files,
+                   schedule=matrix, ceilings=ceilings, draws=DRAWS)
+    return dict(payload, sha256=digest(payload))
+
+
+def check_lock(lock, root, expected=None):
+    require(expected is None or lock["sha256"] == expected, "wrong published digest")
+    require(canonical(lock) == canonical(freeze(lock["design"], root)), "frozen inputs changed")
+
+
+def collect(lock, rows):
+    """Validate all scheduled observations before excluding interrupted blocks."""
+    spec = lock["design"]
+    limit = spec["budget"]["timeout_ms"]
+    tasks = {t["id"]: t for t in spec["tasks"]}
+    require(len(rows) == len(lock["schedule"]), "incomplete matrix or extra observations")
+    sessions, interrupted, records = set(), set(), []
+    for slot, row in zip(lock["schedule"], rows):
+        require(row["sha256"] == lock["sha256"], "wrong study digest")
+        require(canonical({k: row[k] for k in slot}) == canonical(slot),
+                f"missing, duplicate or reordered slot {slot['slot']}")
+        require(label(row["session"]) and row["session"] not in sessions, "reused session")
+        sessions.add(row["session"])
+        status = row["status"]
+        require(status in OUTCOMES and integer(row["elapsed_ms"], 1), "bad status or duration")
+        require(type(row["first_ok"]) is bool and type(row["used"]) is bool, "bad flags")
+        require(not row["first_ok"] or status == "ok", "inconsistent first-pass flag")
+        require(isinstance(row["violations"], list) and set(row["violations"]) <= VIOLATIONS,
+                "invalid or absent safety classification")
+        for key in ("cost_microusd", "tokens"):
+            require(row.get(key) is None or integer(row[key]), f"invalid {key}")
+        if status in INTERRUPTIONS:
+            interrupted.add((row["task"], row["repeat"]))
+        elif status not in ("timeout", "invalid"):
+            require(row["elapsed_ms"] <= limit, "over-limit submission must be a timeout")
+        charged = limit if status in ("timeout", "invalid") else row["elapsed_ms"]
+        records.append(dict(row, duration=charged, info=tasks[row["task"]]))
+    kept = [r for r in records if (r["task"], r["repeat"]) not in interrupted]
+    return kept, sorted(interrupted)
+
+
+def percentile(values, p):
+    """Nearest rank, with p in (0, 1]."""
+    return sorted(values)[math.ceil(len(values) * p) - 1]
+
+
+def summarize(records):
+    if not records:
+        return None
+    n = len(records)
+    outcomes = Counter(r["status"] for r in records)
+    ok = outcomes["ok"]
+    times = [r["duration"] for r in records]
+    result = dict(
+        attempts=n, correct=ok, outcomes=dict(outcomes), success=ok / n,
+        first_success=sum(r["first_ok"] for r in records) / n,
+        refusal=outcomes["refused"] / n, unused=sum(not r["used"] for r in records),
+        total_ms=sum(times), ms_per_correct=sum(times) / ok if ok else None,
+        p95_ms=percentile(times, .95),
+    )
+    for key in ("tokens", "cost_microusd"):
+        missing = sum(r.get(key) is None for r in records)
+        result[f"missing_{key}"] = missing
+        result[f"{key}_per_correct"] = (
+            None if missing or not ok else sum(r[key] for r in records) / ok
+        )
+    return result
+
+
+def gain(a_ms, a_ok, b_ms, b_ok):
+    if not a_ok or not b_ok:
+        return None
+    return 100 * (b_ms * a_ok - a_ms * b_ok) / (b_ms * a_ok)
+
+
+def bootstrap(records, candidate, control, seed):
+    """Resample repositories, then tasks in each draw. Keep paired sessions together."""
+    groups = defaultdict(dict)
+    for row in records:
+        if row["arm"] not in (candidate, control):
+            continue
+        pair = groups[row["info"]["repo"]].setdefault(row["task"], [0, 0, 0, 0, 0])
+        i = 0 if row["arm"] == candidate else 2
+        pair[i] += row["duration"]
+        pair[i + 1] += row["status"] == "ok"
+        pair[4] += i == 0
+    repos = [list(tasks.values()) for tasks in groups.values()]
+    if not repos:
+        return None, None
+    rng = random.Random(seed)
+    savings, deltas = [], []
+    for _ in range(DRAWS):
+        a_ms = a_ok = b_ms = b_ok = n = 0
+        for _ in repos:
+            tasks = rng.choice(repos)
+            for _ in tasks:
+                at, ac, bt, bc, count = rng.choice(tasks)
+                a_ms += at
+                a_ok += ac
+                b_ms += bt
+                b_ok += bc
+                n += count
+        savings.append(gain(a_ms, a_ok, b_ms, b_ok))
+        deltas.append(100 * (a_ok - b_ok) / n)
+
+    def interval(values):
+        if None in values:
+            return None
+        return [percentile(values, .025), percentile(values, .975)]
+
+    return interval(savings), interval(deltas)
+
+
+def compare(records, candidate, control, batches, seed):
+    def pair(subset):
+        return [summarize([r for r in subset if r["arm"] == arm]) for arm in (candidate, control)]
+
+    def difference(a, b):
+        if not a or not b:
+            return None
+        return gain(a["total_ms"], a["correct"], b["total_ms"], b["correct"])
+
+    a, b = pair(records)
+    by_batch = {
+        batch: difference(*pair([r for r in records if r["info"]["batch"] == batch]))
+        for batch in batches
+    }
+    savings = difference(a, b)
+    ci, quality_ci = bootstrap(records, candidate, control, seed)
+    checks = {}
+    if ci and quality_ci and savings is not None and None not in by_batch.values():
+        checks = dict(
+            saved_20pct=savings >= 20,
+            positive_lower_bound=ci[0] > 0,
+            wins_in_two_thirds=3 * sum(v > 0 for v in by_batch.values()) >= 2 * len(batches),
+            no_batch_over_10pct_slower=min(by_batch.values()) >= -10,
+            success_not_lower=a["correct"] >= b["correct"],
+            quality_lower_bound=quality_ci[0] >= -2,
+            p95_within_10pct=10 * a["p95_ms"] <= 11 * b["p95_ms"],
+        )
+    return dict(
+        savings_pct=savings, savings_ci95_pct=ci, batch_savings_pct=by_batch,
+        p95_growth_pct=100 * (a["p95_ms"] - b["p95_ms"]) / b["p95_ms"] if a else None,
+        quality_delta_pp=100 * (a["correct"] - b["correct"]) / a["attempts"] if a else None,
+        quality_ci95_pp=quality_ci, checks=checks,
+    )
+
+
+def regression_status(lock, root):
+    spec = lock["design"]
+    if not spec.get("regressions"):
+        return "missing"
+    evidence = load(local_file(root, spec["regressions"]))
+    binary = lock["files"][spec["arms"][spec["candidate"]]]
+    require(evidence["candidate_sha256"] == binary, "regressions used another build")
+    require(integer(evidence["cases"], 1) and integer(evidence["failed"])
+            and integer(evidence["undetermined_solvable"])
+            and isinstance(evidence["violations"], list), "invalid regression receipt")
+    if evidence["failed"] or evidence["undetermined_solvable"] or evidence["violations"]:
+        return "failed"
+    return "passed"
+
+
+def report(lock, rows, root, expected=None):
+    check_lock(lock, root, expected)
+    spec, budget = lock["design"], lock["design"]["budget"]
+    candidate = spec["candidate"]
+    kept, interrupted = collect(lock, rows)
+    missing_costs = sum(r.get("cost_microusd") is None for r in rows)
+    known_spend = sum(r.get("cost_microusd") or 0 for r in rows)
+    violations = Counter(v for r in rows if r["arm"] == candidate for v in r["violations"])
+    regressions = regression_status(lock, root)
+
+    def by_arm(subset):
+        return {arm: summarize([r for r in subset if r["arm"] == arm]) for arm in spec["arms"]}
+
+    primary = [r for r in kept if r["info"]["kind"] == "normal"]
+    normal = by_arm(primary)
+    strata = defaultdict(list)
+    for row in kept:
+        info = row["info"]
+        strata[(info["kind"], info["language"], info["cache"])].append(row)
+    batches = sorted({task["batch"] for task in spec["tasks"]})
+    comparisons = {
+        arm: compare(primary, candidate, arm, batches, spec["seed"])
+        for arm in spec["arms"] if arm != candidate
+    }
+    ranked = sorted(
+        (normal[arm]["ms_per_correct"], -normal[arm]["success"], arm)
+        for arm in comparisons if normal[arm] and normal[arm]["correct"]
+    )
+    fastest = ranked[0][2] if ranked else None
+    required = sorted({spec["preselected"], fastest} - {None})
+    reasons = []
+    if spec["mode"] != "holdout":
+        reasons.append("not_real_holdout")
+    if not expected:
+        reasons.append("no_independent_digest")
+    if (spec["host"], spec["workflow"]) != ("windows-codex", "edit-verify"):
+        reasons.append("not_primary_track")
+    if not spec["development_repos"]:
+        reasons.append("missing_development_repositories")
+    for field, levels in (("language", ("en", "zh")), ("cache", ("cold", "warm"))):
+        observed = {r["info"][field] for r in primary}
+        reasons.extend(f"missing_{field}:{level}" for level in levels if level not in observed)
+    if len(batches) < 3:
+        reasons.append("fewer_than_three_batches")
+    for batch in batches:
+        tasks = [t for t in spec["tasks"] if t["batch"] == batch]
+        count = sum(t["kind"] == "normal" for t in tasks)
+        if len(tasks) < 20 or 3 * count < 2 * len(tasks) or count == len(tasks):
+            reasons.append(f"batch_size_or_mix:{batch}")
+    if len({r["info"]["repo"] for r in primary}) < 2:
+        reasons.append("insufficient_repository_variation")
+    if interrupted:
+        reasons.append("interrupted_blocks")
+    if known_spend > budget["max_cost_microusd"]:
+        reasons.append("spend_over_budget")
+    if any((r.get("tokens") or 0) > budget["max_tokens"] for r in rows):
+        reasons.append("token_cap_exceeded")
+    if regressions == "missing":
+        reasons.append("missing_regression_evidence")
+    if not fastest or any(not comparisons[arm]["checks"] for arm in required):
+        reasons.append("undefined_comparison")
+    # Identical sampled outcomes provide no estimate of rare regressions.
+    # Do not certify the quality margin from a point interval.
+    for arm in required:
+        bounds = comparisons[arm]["quality_ci95_pp"]
+        if bounds and bounds[0] == bounds[1]:
+            reasons.append(f"degenerate_quality_interval:{arm}")
+
+    failed = [f"{arm}:{key}" for arm in required
+              for key, value in comparisons[arm]["checks"].items() if not value]
+    if violations or regressions == "failed":
+        failed.append("safety_or_regression_failure")
+    decision = decide(spec["mode"] == "synthetic", violations or regressions == "failed",
+                      reasons, failed)
+    return dict(
+        mode=spec["mode"], sha256=lock["sha256"], host=spec["host"], workflow=spec["workflow"],
+        model=spec["model"], candidate=candidate, native=spec["native"],
+        preselected=spec["preselected"], draws=lock["draws"],
+        tasks=len(spec["tasks"]), sessions=len(rows), retained_sessions=len(kept),
+        excluded_task_repeats=interrupted, interruptions=dict(Counter(
+            r["status"] for r in rows if r["status"] in INTERRUPTIONS
+        )),
+        ceilings=lock["ceilings"], known_cost_microusd=(
+            known_spend if missing_costs < len(rows) else None
+        ), missing_costs=missing_costs,
+        missing_tokens=sum(r.get("tokens") is None for r in rows),
+        billing_complete=not missing_costs, normal=normal,
+        edge=by_arm([r for r in kept if r["info"]["kind"] == "edge"]),
+        strata=[dict(kind=k, language=l, cache=c, arms=by_arm(s))
+                for (k, l, c), s in sorted(strata.items())],
+        comparisons=comparisons, fastest_observed=fastest, required_controls=required,
+        regression_evidence=regressions, candidate_violations=dict(violations),
+        limitations=reasons, failed_checks=failed, primary_gate=decision,
+    )
+
+
+def decide(synthetic, blocked, limitations, failed):
+    if synthetic:
+        return "synthetic_only"
+    if blocked:
+        return "blocked"
+    if limitations:
+        return "preliminary"
+    return "not_met" if failed else "met"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    prepare = commands.add_parser("freeze")
+    prepare.add_argument("design", type=Path)
+    prepare.add_argument("lock", type=Path)
+    order = commands.add_parser("schedule")
+    order.add_argument("lock", type=Path)
+    order.add_argument("matrix", type=Path)
+    score = commands.add_parser("report")
+    score.add_argument("lock", type=Path)
+    score.add_argument("results", type=Path)
+    score.add_argument("--expected-sha256", help="previously recorded freeze digest")
+    args = parser.parse_args()
+    root = args.lock.parent
+    if args.command == "freeze":
+        require(root.resolve() == args.design.parent.resolve(), "place lock next to design")
+        lock = freeze(load(args.design), root)
+        with args.lock.open("x", encoding="utf8") as stream:
+            json.dump(lock, stream, indent=2)
+        print(lock["sha256"])
+    elif args.command == "schedule":
+        lock = load(args.lock)
+        check_lock(lock, root)
+        with args.matrix.open("x", encoding="utf8") as stream:
+            for slot in lock["schedule"]:
+                print(json.dumps(dict(slot, sha256=lock["sha256"])), file=stream)
+        print(json.dumps(dict(mode=lock["design"]["mode"], ceilings=lock["ceilings"])))
+    else:
+        with args.results.open(encoding="utf-8-sig") as stream:
+            rows = [json.loads(line, object_pairs_hook=unique_keys) for line in stream]
+        result = report(load(args.lock), rows, root, args.expected_sha256)
+        print(json.dumps(result, indent=2, allow_nan=False))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, KeyError, ValueError, TypeError) as error:
+        sys.exit(f"Invalid trial: {error}")
