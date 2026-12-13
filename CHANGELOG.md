@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.1 · 2026-12-14
+
+- On Windows, check the file type on the handle used to read the bytes
+  for eligible drive paths. Keep ancestor checks, Git spelling checks,
+  independent rereads and the final inventory. See the
+  [paired development runs](evals/recheck.md#checking-the-leaf-before-reading).
+- Extend direct read checks to directory junctions and symbolic links.
+  The offline trial protocol now checks the planned task mix before
+  collection and requires independently recorded session reviews.
+
 ## 0.11.0 · 2026-12-14
 
 - Use [`--hit-pattern 0`](docs/cli.md#keep-locations-for-one-pattern)

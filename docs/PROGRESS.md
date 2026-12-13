@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-14 · 0.11.1 Windows candidate
+
+The release check stopped before writing because it assumed that the
+new version had no previous matches. The lockfile already contained
+`0.11.1` in the versions of `strsim` and `wasi`. We checked those entries
+and repeated the search. It retained all five old locations. After
+editing, the counts changed from [5, 2] to [0, 7]. Exact replacement
+and staged entry checks passed. Independent byte and index checks
+confirmed that both unrelated versions were untouched.
+There are no changes to CLI options, MCP tools or saved result formats.
+
 ## 2026-12-14 · Inspect the Windows file before reading its bytes
 
 On canonical drive paths, inspect the leaf on the handle that supplies
