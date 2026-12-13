@@ -562,24 +562,35 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn rejects_links_at_any_depth_and_reports_unrepresentable_names() {
-        use std::os::unix::{ffi::OsStrExt, fs::symlink};
+    fn rejects_links_at_any_depth() {
+        use std::os::unix::fs::symlink;
         let temp = tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
         let outside = tempdir().unwrap();
         fs::write(outside.path().join("secret"), "secret").unwrap();
         symlink(outside.path(), root.join("link")).unwrap();
         symlink(outside.path().join("secret"), root.join("file")).unwrap();
-        fs::write(root.join(std::ffi::OsStr::from_bytes(b"bad\xff")), "data").unwrap();
         let listing = enumerate(&root, Scope::Directory, &[]).unwrap();
         assert!(listing.files.is_empty());
-        assert_eq!(listing.issues.len(), 3);
-        assert!(listing.issues.iter().any(|i| i.reason == "path_not_utf8"));
+        assert_eq!(listing.issues.len(), 2);
         for path in ["link/secret", "file"] {
             assert_eq!(
                 read_file(&root, path, 12).unwrap_err(),
                 "link_or_reparse_point"
             );
         }
+    }
+
+    // APFS rejects this fixture before the directory walker can observe it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn reports_unrepresentable_names() {
+        use std::os::unix::ffi::OsStrExt;
+        let temp = tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        fs::write(root.join(std::ffi::OsStr::from_bytes(b"bad\xff")), "data").unwrap();
+        let listing = enumerate(&root, Scope::Directory, &[]).unwrap();
+        assert!(listing.files.is_empty());
+        assert_eq!(listing.issues[0].reason, "path_not_utf8");
     }
 }
