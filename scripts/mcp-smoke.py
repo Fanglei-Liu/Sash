@@ -78,6 +78,9 @@ class Client:
         check(info["protocolVersion"] in PROTOCOLS, "unsupported negotiated protocol")
         check(info["serverInfo"]["name"] and info["serverInfo"]["version"], "no server info")
         check("tools" in info["capabilities"], "missing tools capability")
+        guidance = info["instructions"]
+        check(all(word in guidance for word in (*TOOLS, "untrusted", "relative"))
+              and len(guidance.encode()) <= 320, "missing or oversized tool guidance")
         self.send(method="notifications/initialized")
 
     def inventory(self):
@@ -85,8 +88,17 @@ class Client:
         tools = listing["tools"]
         check(not listing.get("nextCursor"), "unexpected additional tools page")
         check(sorted(t["name"] for t in tools) == sorted(TOOLS), "expected four tools")
+        terms = {
+            "sash_find": ("also", "tracked", "working", "directory", "sash_verify"),
+            "sash_show": ("original", "stale_paths", "sash_read"),
+            "sash_verify": ('expect_all=["absent","present"]', "unknown"),
+            "sash_read": ("16", "relative", "sha256"),
+        }
         for tool in tools:
             name = tool["name"]
+            description = tool["description"]
+            check(all(term in description for term in terms[name])
+                  and len(description.encode()) <= 256, f"{name}: missing or oversized guidance")
             schema = tool["inputSchema"]
             fields(name, schema, type="object", additionalProperties=False)
             check(set(schema["properties"]) == TOOLS[name], f"{name}: unexpected inputs")

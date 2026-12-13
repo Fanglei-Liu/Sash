@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-13 · Tool selection before the first request
+
+- MCP initialization and each tool description now explain when to
+  search, fetch earlier evidence, read current lines or recheck an edit.
+- [Codex CLI 0.177.4](../scripts/codex-smoke.py) received the descriptions
+  and read-only annotations on Windows. An ephemeral thread exercised all
+  four tools and saw the expected verdict after each of three edits.
+- The harness chooses the calls. Autonomous selection and the number of
+  avoided retries still need measurement.
+
 ## 2026-12-13 · Strict working-tree reads
 
 - Bounded readers preserve path order and reserve the maximum file size
