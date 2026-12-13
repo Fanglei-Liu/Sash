@@ -86,6 +86,8 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
     std::fs::write(root.join("a"), "new").unwrap();
     let query = Query {
         query: "old".into(),
+        also: vec![],
+        regex: false,
         scope: scope::Scope::Directory,
         paths: vec![],
         encoding: vec![],
@@ -138,6 +140,7 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
     let end = s.hits.len().min(start.saturating_add(s.query.limit));
     Ok(json!({
         "schema_version":1,"query":s.query,"id":id,"page":page,
+        "counts":if s.counts.is_empty(){vec![s.total]}else{s.counts.clone()},
         "hits":&s.hits[start..end],"total":s.total,"retained":s.hits.len(),
         "capture_complete":s.total==s.hits.len(),"has_more":end<s.hits.len(),
         "complete":s.issues.is_empty(),"files_read":s.files.len(),
@@ -147,9 +150,30 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
     }))
 }
 
+// Older clients must reject unfamiliar query semantics instead of treating
+// a regular expression as a literal. The loader still accepts legacy records.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Stored {
+    Extended { extended: Snapshot },
+    Legacy(Snapshot),
+}
+
+fn load(root: &Path, id: &str) -> Result<Snapshot, String> {
+    match store::load(root, id)? {
+        Stored::Extended { extended: s } | Stored::Legacy(s) => Ok(s),
+    }
+}
+
 fn observed(root: &Path, s: &Snapshot, no_store: bool, verdict: &str) -> Result<Value, String> {
     let saved = if no_store {
         Ok(None)
+    } else if s.query.regex || !s.query.also.is_empty() {
+        #[derive(Serialize)]
+        struct Extended<'a> {
+            extended: &'a Snapshot,
+        }
+        store::save(root, &Extended { extended: s }).map(Some)
     } else {
         store::save(root, s).map(Some)
     };
@@ -170,7 +194,7 @@ pub fn find(root: &Path, query: Query, no_store: bool) -> Result<Value, String> 
 }
 
 pub fn show(root: &Path, id: &str, page: usize) -> Result<Value, String> {
-    let s: Snapshot = store::load(root, id)?;
+    let s = load(root, id)?;
     let mut data = render(&s, Some(id), page, "observed")?;
     let paths: BTreeSet<_> = data["hits"]
         .as_array()
@@ -186,8 +210,29 @@ pub fn show(root: &Path, id: &str, page: usize) -> Result<Value, String> {
     Ok(data)
 }
 
-pub fn verify(root: &Path, id: &str, expect: Expect, no_store: bool) -> Result<Value, String> {
-    let old: Snapshot = store::load(root, id)?;
+pub fn verify(
+    root: &Path,
+    id: &str,
+    expect: Expect,
+    no_store: bool,
+    pattern: Option<usize>,
+) -> Result<Value, String> {
+    let mut old = load(root, id)?;
+    if !old.query.also.is_empty() || pattern.is_some() {
+        let n = pattern.ok_or("choose_pattern_index")?;
+        if n > old.query.also.len() {
+            return Err("invalid_pattern_index".into());
+        }
+        if n > 0 {
+            old.query.query = old.query.also[n - 1].clone();
+        }
+        old.query.also.clear();
+        for file in old.files.values_mut() {
+            if !file.counts.is_empty() {
+                file.count = *file.counts.get(n).ok_or("incompatible_result")?;
+            }
+        }
+    }
     let mut now = search::scan(root, old.query.clone())?;
     let confirmed = check_current(root, &mut now, &old);
     let verdict = match (expect, confirmed > 0, now.issues.is_empty()) {
@@ -197,6 +242,7 @@ pub fn verify(root: &Path, id: &str, expect: Expect, no_store: bool) -> Result<V
     };
     let mut data = observed(root, &now, no_store, verdict)?;
     data["expect"] = json!(expect);
+    data["baseline_pattern"] = json!(pattern.unwrap_or(0));
     data["baseline_id"] = json!(id);
     data["confirmed"] = json!(confirmed);
     data["delta"] = delta(&old, &now);

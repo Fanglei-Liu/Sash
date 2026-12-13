@@ -50,4 +50,9 @@ sash verify $result.id --expect absent
 [离线对照](docs/comparison.md)覆盖 20 个合成样例，[设计决策](docs/adr/0001-evidence.md)说明复查能证明什么。
 预览版只检查字面文本，无法证明行为迁移完成。Agent 端到端效率尚待实测。
 
+## 项目与设计
+
+[Fanglei Liu](https://github.com/Fanglei-Liu) 主导 Sash。
+[Jiayue Zhao](https://github.com/Yue3335) 共同设计了[搜索范围与编码规则](docs/adr/0002-search-coverage.md)、修改后复查和只读 MCP 接口。
+
 [贡献指南](CONTRIBUTING.md) · [安全报告](SECURITY.md) · [变更记录](CHANGELOG.md) · [MIT 许可](LICENSE)

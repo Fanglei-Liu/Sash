@@ -17,6 +17,8 @@ use tokio::sync::Semaphore;
 pub enum Action {
     Find {
         query: String,
+        also: Vec<String>,
+        regex: bool,
         scope: String,
         paths: Vec<String>,
         encoding: Vec<String>,
@@ -30,6 +32,7 @@ pub enum Action {
     Verify {
         id: String,
         expect: String,
+        pattern: Option<usize>,
     },
     Read {
         paths: Vec<String>,
@@ -69,6 +72,12 @@ fn auto() -> String {
 struct Find {
     /// Case-sensitive literal on one line.
     query: String,
+    /// Additional terms in the same scan. Hit indices start at zero.
+    #[serde(default)]
+    also: Vec<String>,
+    /// Interpret all terms as line-oriented Rust regular expressions.
+    #[serde(default)]
+    regex: bool,
     /// Tracked files, tracked plus non-ignored untracked files, or a directory scan.
     #[serde(default)]
     scope: Scope,
@@ -104,6 +113,9 @@ struct Verify {
     /// Expected state of the original literal. Defaults to absent.
     #[serde(default = "absent")]
     expect: String,
+    /// Zero-based pattern index, required for a multi-pattern baseline.
+    #[serde(default)]
+    pattern: Option<usize>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -169,6 +181,8 @@ impl Sash {
     async fn sash_find(&self, Parameters(args): Parameters<Find>) -> CallToolResult {
         self.query(Action::Find {
             query: args.query,
+            also: args.also,
+            regex: args.regex,
             scope: match args.scope {
                 Scope::Tracked => "tracked",
                 Scope::Working => "working",
@@ -211,6 +225,7 @@ impl Sash {
         self.query(Action::Verify {
             id: args.id,
             expect: args.expect,
+            pattern: args.pattern,
         })
         .await
     }

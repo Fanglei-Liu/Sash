@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-13 · Multi-pattern baselines
+
+- The CLI and MCP client can count the old and new names during one pass.
+  The [verification test](../tests/verification.rs) then checks each side
+  independently and verifies that the original result remains frozen.
+- Tests cover overlaps, raw GBK offsets, invalid patterns and regex work limits.
+  Older Sash versions reject the extended records to avoid reinterpreting them.
+
 ## 2026-12-13 · 0.3.0 candidate
 
 - The Windows candidate passed both native runner and MCP smoke tests after

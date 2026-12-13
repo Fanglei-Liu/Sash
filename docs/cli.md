@@ -58,6 +58,26 @@ certify the parent shell, installed tools, aliases or a different agent session.
   verification reports `baseline_membership_unknown`. Start over with a narrower
   query. Git paths whose Windows spelling cannot be verified also leave a gap.
 
+## Track the old and new names together
+
+```powershell
+$both = sash find OLD_FLAG --also NEW_FLAG --json | ConvertFrom-Json
+$both.counts
+sash verify $both.id --pattern 0 --expect absent
+sash verify $both.id --pattern 1 --expect present
+```
+
+A scan accepts up to 16 patterns. `counts` follows input order and
+`hits[].pattern` starts at zero. A multi-pattern recheck requires an explicit
+index. The new observation and its delta refer only to that selected pattern.
+The original result ID still refers to the full set.
+
+Pass `--regex` for line-oriented Rust regular expressions. Matches within a
+pattern do not overlap. Different patterns can match the same bytes and
+count separately. Empty or zero-width matches are unsupported. A regex line
+over 256 KiB or a per-file work limit leaves a coverage gap. An older client
+rejects an extended result to avoid interpreting it as a simple literal.
+
 ## Verdicts and exits
 
 `find` and `show` report observations. `verify` repeats the original query,

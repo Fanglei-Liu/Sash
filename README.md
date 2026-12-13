@@ -57,4 +57,11 @@ the [decision record](docs/adr/0001-evidence.md) explains what a check proves.
 This preview makes no claim of faster end-to-end agent performance.
 It checks literal text and cannot prove a behavioral migration.
 
+## Project and design
+
+[Fanglei Liu](https://github.com/Fanglei-Liu) leads Sash.
+[Jiayue Zhao](https://github.com/Yue3335) co-designed the
+[search scope and decoding rules](docs/adr/0002-search-coverage.md),
+verification after edits and the read-only MCP interface.
+
 [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
