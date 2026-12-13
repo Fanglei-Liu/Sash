@@ -1,14 +1,23 @@
-//! Strict, single-line literal search. Display excerpts never determine offsets.
+//! Strict, line-oriented search. Display excerpts never determine offsets.
 
-use std::borrow::Cow;
+use std::{borrow::Cow, collections::BinaryHeap, iter::Peekable};
 
 use encoding_rs::{GBK, UTF_16BE, UTF_16LE};
+use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 
 const EXCERPT_BYTES: usize = 1024;
+const MAX_TERMS: usize = 16;
+const MAX_TERM_BYTES: usize = 4096;
+const MAX_FILE_BYTES: usize = 8 * 1024 * 1024;
+const MAX_REGEX_LINE: usize = 256 * 1024;
+const REGEX_WORK: usize = 256 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Hit {
+    /// Zero-based index in the original list of terms, including duplicates.
+    #[serde(default)]
+    pub pattern: usize,
     pub line: usize,
     pub column: usize,
     pub byte_start: usize,
@@ -23,7 +32,143 @@ pub struct Hit {
 pub struct Matches {
     pub encoding: String,
     pub total: usize,
+    pub counts: Vec<usize>,
     pub hits: Vec<Hit>,
+}
+
+#[derive(Debug)]
+enum Term {
+    Literal(String),
+    Regex(Regex),
+}
+
+/// A query compiled once and shared across the files in a scan.
+#[derive(Debug)]
+pub struct Pattern {
+    terms: Vec<Term>,
+}
+
+// Lexicographic order is start byte, input pattern index, then end byte.
+// UTF-8 and original byte order agree for all supported encodings.
+type Span = (usize, usize, usize);
+
+/// Keep the globally earliest spans, even if the last pattern matches first.
+/// Once a span is rejected, no later span from that pattern can enter.
+fn retain(spans: &mut BinaryHeap<Span>, limit: usize, span: Span) -> bool {
+    if spans.len() < limit {
+        spans.push(span);
+        return true;
+    }
+    if let Some(mut last) = spans.peek_mut() {
+        if span < *last {
+            *last = span;
+            return true;
+        }
+    }
+    false
+}
+
+impl Pattern {
+    pub fn compile(terms: &[String], regex: bool) -> Result<Self, String> {
+        if !(1..=MAX_TERMS).contains(&terms.len()) {
+            return Err("expected 1 to 16 search patterns".into());
+        }
+        let mut compiled = Vec::with_capacity(terms.len());
+        for (index, term) in terms.iter().enumerate() {
+            if term.is_empty() || term.len() > MAX_TERM_BYTES || term.contains(['\n', '\r', '\0']) {
+                return Err(format!("invalid single-line pattern at index {index}"));
+            }
+            if !regex || regex::escape(term) == *term {
+                compiled.push(Term::Literal(term.clone()));
+                continue;
+            }
+            let re = RegexBuilder::new(term)
+                .size_limit(1024 * 1024)
+                .dfa_size_limit(1024 * 1024)
+                .nest_limit(128)
+                .build()
+                .map_err(|err| format!("invalid regex at index {index}: {err}"))?;
+            if re.is_match("") {
+                return Err(format!("zero-width regex at index {index}"));
+            }
+            compiled.push(Term::Regex(re));
+        }
+        Ok(Self { terms: compiled })
+    }
+
+    pub fn scan(
+        &self,
+        raw: &[u8],
+        encoding: &str,
+        context: usize,
+        max_hits: usize,
+    ) -> Result<Matches, String> {
+        if raw.len() > MAX_FILE_BYTES || context > 5 {
+            return Err("search input out of bounds".into());
+        }
+        if let [Term::Literal(needle)] = &self.terms[..] {
+            return scan(raw, encoding, needle, context, max_hits);
+        }
+        let (codec, skip, text) = decoded(raw, encoding)?;
+        let mut spans = BinaryHeap::new();
+        let mut counts = vec![0; self.terms.len()];
+        let mut work = REGEX_WORK;
+        for (index, term) in self.terms.iter().enumerate() {
+            match term {
+                Term::Literal(needle) => {
+                    // Newline-free literals cannot cross a physical line.
+                    let mut found = text.match_indices(needle.as_str());
+                    while let Some((start, value)) = found.next() {
+                        counts[index] += 1;
+                        if !retain(&mut spans, max_hits, (start, index, start + value.len())) {
+                            counts[index] += found.count();
+                            break;
+                        }
+                    }
+                }
+                Term::Regex(re) => {
+                    let mut base = 0;
+                    let mut keep = max_hits != 0;
+                    for physical in text.split_inclusive('\n') {
+                        let line = line_body(physical);
+                        if line.len() > MAX_REGEX_LINE {
+                            return Err("regex_line_too_long".into());
+                        }
+                        // Iterating a regex may rescan the remaining suffix
+                        // after every match. Bound this even in count-only mode.
+                        let mut suffix = line.len();
+                        let mut found = re.find_iter(line);
+                        loop {
+                            work = work.checked_sub(suffix + 1).ok_or("regex_work_limit")?;
+                            let Some(m) = found.next() else { break };
+                            // Assertions such as \b may only be empty in context.
+                            if m.is_empty() {
+                                return Err(format!("zero-width regex at index {index}"));
+                            }
+                            counts[index] += 1;
+                            if keep {
+                                keep = retain(
+                                    &mut spans,
+                                    max_hits,
+                                    (base + m.start(), index, base + m.end()),
+                                );
+                            }
+                            suffix = line.len() - m.end();
+                        }
+                        base += physical.len();
+                    }
+                }
+            }
+        }
+        let mut found = spans.into_sorted_vec().into_iter().peekable();
+        let hits = render(raw, codec, skip, &text, context, max_hits, &mut found);
+        Ok(Matches {
+            encoding: codec.name().to_owned(),
+            total: counts.iter().sum(),
+            counts,
+            hits,
+        })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -147,23 +292,52 @@ pub fn scan(
         return Err("expected a nonempty single-line literal".into());
     }
     let (codec, skip, text) = decoded(raw, encoding)?;
+    // The common case needs neither a compiled regex nor a heap of offsets.
+    let mut found = text
+        .match_indices(needle)
+        .map(|(start, value)| (start, 0, start + value.len()))
+        .peekable();
+    let hits = render(raw, codec, skip, &text, context, max_hits, &mut found);
+    let total = hits.len() + found.count();
+    Ok(Matches {
+        encoding: codec.name().to_owned(),
+        total,
+        counts: vec![total],
+        hits,
+    })
+}
 
-    // Advance monotonically through both coordinate systems. No per-character
-    // index, repeated prefix transcodes or copies of every line in the file.
+fn line_body(physical: &str) -> &str {
+    physical
+        .strip_suffix("\r\n")
+        .or_else(|| physical.strip_suffix('\n'))
+        .unwrap_or(physical)
+}
+
+fn render(
+    raw: &[u8],
+    codec: Encoding,
+    skip: usize,
+    text: &str,
+    context: usize,
+    max_hits: usize,
+    found: &mut Peekable<impl Iterator<Item = Span>>,
+) -> Vec<Hit> {
+    // Starts are monotonic. Ends can move backwards for nested matches, so
+    // measure each retained span from its own start without moving the cursor.
     let (mut utf8_pos, mut raw_pos) = (0, skip);
     let mut raw_at = |end: usize| {
         raw_pos += codec.raw_len(&text[utf8_pos..end], &raw[raw_pos..]);
         utf8_pos = end;
         raw_pos
     };
-    let mut found = text.match_indices(needle).peekable();
     let mut hits = Vec::new();
     let mut line_end = 0;
     for (index, physical) in text.split_inclusive('\n').enumerate() {
         if hits.len() == max_hits {
             break;
         }
-        let Some(&(next, _)) = found.peek() else {
+        let Some(&(next, _, _)) = found.peek() else {
             break;
         };
         let line_start = line_end;
@@ -171,10 +345,7 @@ pub fn scan(
         if next >= line_end {
             continue;
         }
-        let line = physical
-            .strip_suffix("\r\n")
-            .or_else(|| physical.strip_suffix('\n'))
-            .unwrap_or(physical);
+        let line = line_body(physical);
         let mut context_clipped = false;
         let mut nearby = |s: &str| {
             let (snippet, clipped) = excerpt(s, 0, 0);
@@ -192,18 +363,19 @@ pub fn scan(
 
         let (mut previous, mut column) = (line_start, 1);
         while hits.len() < max_hits {
-            let Some((start, _)) = found.next_if(|&(pos, _)| pos < line_end) else {
+            let Some((start, pattern, end)) = found.next_if(|&(pos, _, _)| pos < line_end) else {
                 break;
             };
-            let end = start + needle.len();
             column += text[previous..start].chars().count();
             previous = start;
             let (snippet, clipped) = excerpt(line, start - line_start, end - line_start);
+            let byte_start = raw_at(start);
             hits.push(Hit {
+                pattern,
                 line: index + 1,
                 column,
-                byte_start: raw_at(start),
-                byte_end: raw_at(end),
+                byte_start,
+                byte_end: byte_start + codec.raw_len(&text[start..end], &raw[byte_start..]),
                 text: snippet,
                 before: before.clone(),
                 after: after.clone(),
@@ -211,11 +383,7 @@ pub fn scan(
             });
         }
     }
-    Ok(Matches {
-        encoding: codec.name().to_owned(),
-        total: hits.len() + found.count(),
-        hits,
-    })
+    hits
 }
 
 fn excerpt(line: &str, start: usize, end: usize) -> (String, bool) {
@@ -272,6 +440,149 @@ mod tests {
             .iter()
             .map(|h| (h.line, h.column, h.byte_start, h.byte_end))
             .collect()
+    }
+
+    fn compile(terms: &[&str], regex: bool) -> Pattern {
+        let owned = terms.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        Pattern::compile(&owned, regex).unwrap()
+    }
+
+    fn spans(result: &Matches) -> Vec<(usize, usize, usize)> {
+        result
+            .hits
+            .iter()
+            .map(|h| (h.pattern, h.byte_start, h.byte_end))
+            .collect()
+    }
+
+    #[test]
+    fn independent_occurrences_overlap_and_ties_follow_input_order() {
+        let pattern = compile(&["aba", "ba", "ab", "aba"], false);
+        let all = pattern.scan(b"ababa", "auto", 0, 10).unwrap();
+        assert_eq!(all.counts, [1, 2, 2, 1]);
+        assert_eq!(
+            spans(&all),
+            [
+                (0, 0, 3),
+                (2, 0, 2),
+                (3, 0, 3),
+                (1, 1, 3),
+                (2, 2, 4),
+                (1, 3, 5)
+            ]
+        );
+        for limit in 0..=7 {
+            let page = pattern.scan(b"ababa", "auto", 0, limit).unwrap();
+            assert_eq!(page.total, 6);
+            assert_eq!(page.counts, all.counts);
+            assert_eq!(page.hits, all.hits[..limit.min(6)]);
+        }
+        let late = compile(&["z", "a"], false)
+            .scan(b"aazz", "auto", 0, 1)
+            .unwrap();
+        assert_eq!(spans(&late), [(1, 0, 1)]);
+        assert_eq!(late.counts, [2, 2]);
+    }
+
+    #[test]
+    fn nested_regex_ranges_keep_original_utf16_offsets() {
+        let pattern = compile(&["^🙂目标!", "目.", "标!目", "^🙂", "目标$"], true);
+        for le in [true, false] {
+            let raw = utf16("\u{feff}头\r\n🙂目标!目标\r\n尾", le);
+            let m = pattern.scan(&raw, "auto", 1, 6).unwrap();
+            assert_eq!(m.counts, [1, 2, 1, 1, 1]);
+            assert_eq!(
+                spans(&m),
+                [
+                    (0, 8, 18),
+                    (3, 8, 12),
+                    (1, 12, 16),
+                    (2, 14, 20),
+                    (1, 18, 22),
+                    (4, 18, 22)
+                ]
+            );
+            for (hit, col) in m.hits.iter().zip([1, 1, 2, 3, 5, 5]) {
+                assert_eq!((hit.line, hit.column), (2, col));
+                assert_eq!(hit.text, "🙂目标!目标");
+                assert_eq!(hit.before, ["头"]);
+                assert_eq!(hit.after, ["尾"]);
+            }
+        }
+    }
+
+    #[test]
+    fn gbk_offsets_can_end_before_a_preceding_match() {
+        let pattern = compile(&["€中!", "中", "中!", "€"], false);
+        let m = pattern.scan(b"\x80\xd6\xd0!\xd6\xd0", "gbk", 0, 5).unwrap();
+        assert_eq!(m.counts, [1, 2, 1, 1]);
+        assert_eq!(
+            spans(&m),
+            [(0, 0, 4), (3, 0, 1), (1, 1, 3), (2, 1, 4), (1, 4, 6)]
+        );
+    }
+
+    #[test]
+    fn compiled_regex_is_line_local_and_reusable() {
+        let pattern = compile(&["^foo$", "foo(?s:.)+bar", r"\r|\n"], true);
+        let m = pattern.scan(b"foo\r\nbar\nfoo\n", "auto", 0, 3).unwrap();
+        assert_eq!(m.counts, [2, 0, 0]);
+        assert_eq!(positions(&m), [(1, 1, 0, 3), (3, 1, 9, 12)]);
+        let m = pattern.scan(b"fooxbar", "auto", 0, 1).unwrap();
+        assert_eq!(m.counts, [0, 1, 0]);
+        assert_eq!(spans(&m), [(1, 0, 7)]);
+        assert!(pattern.scan(b"foo\n\xff", "auto", 0, 0).is_err());
+    }
+
+    #[test]
+    fn dense_counts_are_independent_of_retention() {
+        let raw = vec![b'x'; 250_000];
+        let pattern = compile(&["xx", "x", "xxxx", "x"], false);
+        let m = pattern.scan(&raw, "auto", 0, 2).unwrap();
+        assert_eq!(m.total, 687_500);
+        assert_eq!(m.counts, [125_000, 250_000, 62_500, 250_000]);
+        assert_eq!(spans(&m), [(0, 0, 2), (1, 0, 1)]);
+        let single = compile(&["x"], false).scan(&raw, "auto", 0, 1).unwrap();
+        assert_eq!(single, scan(&raw, "auto", "x", 0, 1).unwrap());
+        assert_eq!(single.counts, [250_000]);
+    }
+
+    #[test]
+    fn zero_width_and_resource_limits_never_become_false_absence() {
+        assert!(Pattern::compile(&[], false).is_err());
+        assert!(Pattern::compile(&vec!["x".into(); 16], false).is_ok());
+        assert!(Pattern::compile(&vec!["x".into(); 17], false).is_err());
+        assert!(Pattern::compile(&["x".repeat(MAX_TERM_BYTES + 1)], true).is_err());
+        for bad in [
+            "",
+            "\0",
+            "a\nb",
+            "a\rb",
+            "(",
+            "^",
+            "a*",
+            "(?=x)",
+            "x{10000000}",
+        ] {
+            assert!(Pattern::compile(&[bad.to_string()], true).is_err(), "{bad}");
+        }
+        let boundary = compile(&["x", r"\b"], true);
+        for limit in [0, 1] {
+            let error = boundary.scan(b"x", "auto", 0, limit).unwrap_err();
+            assert!(error.contains("zero-width"));
+        }
+        let greedy = compile(&["x+"], true);
+        assert_eq!(
+            greedy
+                .scan(&vec![b'x'; MAX_REGEX_LINE + 1], "auto", 0, 0)
+                .unwrap_err(),
+            "regex_line_too_long"
+        );
+        let dense = compile(&["."], true);
+        assert_eq!(
+            dense.scan(&vec![b'x'; 32_768], "auto", 0, 0).unwrap_err(),
+            "regex_work_limit"
+        );
     }
 
     #[test]

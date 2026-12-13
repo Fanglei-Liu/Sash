@@ -15,9 +15,9 @@ from threading import Timer
 
 PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
-    "sash_find": {"query", "scope", "paths", "encoding", "context", "limit"},
+    "sash_find": {"query", "also", "regex", "scope", "paths", "encoding", "context", "limit"},
     "sash_show": {"id", "page"},
-    "sash_verify": {"id", "expect"},
+    "sash_verify": {"id", "expect", "pattern"},
     "sash_read": {"paths", "start", "lines", "encoding"},
 }
 FILE = "设置 [v2].txt"
@@ -198,6 +198,8 @@ def exercise(exe, base):
                byte_start=3, byte_end=6, text="旧 OLD")
         # Omitting scope must exclude untracked.txt, even after the migration.
         first = client.call("sash_find", query="OLD", context=1, limit=1)
+        terms = client.call("sash_find", query="OL[D]", also=["NEW"], regex=True)
+        fields("multi-pattern", terms, counts=[2, 0])
         original_page(first, 1)
         snapshot = first["id"]
         second = client.call("sash_show", id=snapshot, page=2)
@@ -212,6 +214,9 @@ def exercise(exe, base):
         source.write_bytes(b"\xff\x80\x80\n")
         result(client.call("sash_verify", id=snapshot, expect="absent"), "unknown", 0, issue=True)
         source.write_bytes(UPDATED)
+        fields("old removed", client.call("sash_verify", id=terms["id"], pattern=0), verdict="passed")
+        fields("new present", client.call("sash_verify", id=terms["id"], pattern=1,
+                                         expect="present"), verdict="passed")
         result(client.call("sash_verify", id=snapshot, expect="absent"), "passed", 0)
         now = client.call("sash_read", paths=[FILE], start=1, lines=4, encoding="auto")
         fields("live read", now["items"][0], sha256=hashlib.sha256(UPDATED).hexdigest(),

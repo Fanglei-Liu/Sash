@@ -20,8 +20,16 @@ const MAX_FILES: usize = 40_000;
 
 #[derive(Clone, Debug, Serialize, Deserialize, clap::Args)]
 pub struct Query {
-    /// Case-sensitive, single-line literal
+    /// First literal or line-oriented regex
     pub query: String,
+    /// Include another pattern in the same scan, repeatable
+    #[serde(default)]
+    #[arg(long)]
+    pub also: Vec<String>,
+    /// Treat each term as a Rust regular expression
+    #[serde(default)]
+    #[arg(long)]
+    pub regex: bool,
     /// Git-tracked, tracked plus non-ignored files, or a directory walk
     #[arg(long, value_enum, default_value = "tracked")]
     pub scope: Scope,
@@ -82,6 +90,8 @@ pub struct Entry {
 pub struct File {
     pub sha256: String,
     pub count: usize,
+    #[serde(default)]
+    pub counts: Vec<usize>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -93,6 +103,8 @@ pub struct Snapshot {
     pub issues: Vec<Issue>,
     pub hits: Vec<Entry>,
     pub total: usize,
+    #[serde(default)]
+    pub counts: Vec<usize>,
 }
 
 pub fn timestamp() -> u64 {
@@ -107,6 +119,10 @@ pub fn hash(raw: &[u8]) -> String {
 
 pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
     let rules = query.rules()?;
+    let mut terms = vec![query.query.clone()];
+    terms.extend_from_slice(&query.also);
+    let pattern = text::Pattern::compile(&terms, query.regex)?;
+    let mut counts = vec![0; terms.len()];
     let started_ms = timestamp();
     let mut listing = scope::enumerate(root, query.scope, &query.paths)?;
     let mut files = BTreeMap::new();
@@ -140,7 +156,10 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
             } else {
                 MAX_HITS - hits.len()
             };
-            let result = text::scan(&raw, codec, &query.query, query.context, capacity)?;
+            let result = pattern.scan(&raw, codec, query.context, capacity)?;
+            for (total, n) in counts.iter_mut().zip(&result.counts) {
+                *total += n;
+            }
             let sha256 = hash(&raw);
             total += result.total;
             for hit in result.hits {
@@ -161,6 +180,7 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
             Ok(File {
                 sha256,
                 count: result.total,
+                counts: result.counts,
             })
         });
         match result {
@@ -178,6 +198,7 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
         issues: listing.issues,
         hits,
         total,
+        counts,
     })
 }
 
@@ -188,6 +209,8 @@ mod tests {
     fn query() -> Query {
         Query {
             query: "Y".into(),
+            also: vec![],
+            regex: false,
             scope: Scope::Directory,
             paths: vec![],
             encoding: vec![],

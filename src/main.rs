@@ -65,7 +65,7 @@ enum Action {
     },
     /// Check native argument and stream handling in this environment
     Doctor,
-    /// Find literal occurrences and record any gaps in coverage
+    /// Find text or patterns and record any gaps in coverage
     Find {
         #[command(flatten)]
         query: Query,
@@ -84,6 +84,9 @@ enum Action {
         id: String,
         #[arg(long, value_enum, default_value = "absent")]
         expect: Expect,
+        /// Select a zero-based pattern index from a multi-pattern search
+        #[arg(long)]
+        pattern: Option<usize>,
         /// Skip persistence of the new observation
         #[arg(long)]
         no_store: bool,
@@ -108,8 +111,9 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
         Action::Verify {
             id,
             expect,
+            pattern,
             no_store,
-        } => verify::verify(root, &id, expect, no_store),
+        } => verify::verify(root, &id, expect, no_store, pattern),
         _ => unreachable!(),
     }
 }
@@ -131,6 +135,8 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
     let mut data = match action {
         mcp::Action::Find {
             query,
+            also,
+            regex,
             scope,
             paths,
             encoding,
@@ -142,6 +148,8 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
                 root,
                 Query {
                     query,
+                    also,
+                    regex,
                     scope,
                     paths,
                     encoding,
@@ -152,10 +160,14 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             )?
         }
         mcp::Action::Show { id, page } => verify::show(root, &id, page)?,
-        mcp::Action::Verify { id, expect } => {
+        mcp::Action::Verify {
+            id,
+            expect,
+            pattern,
+        } => {
             let expect =
                 serde_json::from_value(json!(expect)).map_err(|_| "invalid_expectation")?;
-            verify::verify(root, &id, expect, false)?
+            verify::verify(root, &id, expect, false, pattern)?
         }
         mcp::Action::Read {
             paths,
@@ -409,7 +421,22 @@ fn human(d: &Value, zh: bool) {
             }
         );
     }
+    let multi = d["counts"].as_array().is_some_and(|v| v.len() > 1);
+    if multi {
+        println!(
+            "{} {}",
+            if zh {
+                "各模式命中"
+            } else {
+                "Counts by pattern"
+            },
+            d["counts"]
+        );
+    }
     for h in d["hits"].as_array().into_iter().flatten() {
+        if multi {
+            print!("[{}] ", h["pattern"]);
+        }
         for line in h["before"].as_array().into_iter().flatten() {
             println!("  | {}", clean(line));
         }

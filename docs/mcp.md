@@ -33,6 +33,9 @@ for unrelated workspaces. No registration is necessary to use the Sash CLI.
 | `sash_read` | `{"paths":["a.rs","b.rs"],"start":1,"lines":80}` | Inspect every `issue`. Continue at `next_line` only after checking the full-file hash again. |
 
 Read up to 16 paths, 2,000 lines per path and 32 KiB of escaped text per batch.
+The development build accepts extra patterns in `also` and optional `regex`
+in `sash_find`. Choose a zero-based `pattern` for each `sash_verify` call
+on a multi-pattern result. See the [CLI example](cli.md).
 `read` observes current files. `show` pages through saved search evidence.
 The adapter limits structured payloads to 64 KiB before the SDK adds a text copy.
 A response with `display_limited` omits detail. Narrow the paths or page size.
