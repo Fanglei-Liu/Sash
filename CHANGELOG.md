@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 · 2026-12-14
 
 - Put the CLI exit code and decision before long JSON excerpts. A
   PowerShell wrapper may report a different status. Add [first-call

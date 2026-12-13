@@ -49,8 +49,8 @@ $both.counts
 sash verify $both.id --expect-all absent,present
 ```
 
-If the edit should **only replace one literal with another**, builds after
-0.6.0 also support [`sash verify $both.id --exact-replacement`](docs/cli.md#verify-an-exact-replacement).
+If the edit should **only replace one literal with another**, use
+[`sash verify $both.id --exact-replacement`](docs/cli.md#verify-an-exact-replacement) in 0.7.0 or later.
 This catches an accidentally deleted line even when the new name already
 existed. The check never edits project files.
 

@@ -45,7 +45,7 @@ $both.counts
 sash verify $both.id --expect-all absent,present
 ```
 
-如果要求**只替换指定字面量**，0.6.0 之后的构建还可用
+如果要求**只替换指定字面量**，从 0.7.0 起还可用
 [`sash verify $both.id --exact-replacement`](docs/cli.md#verify-an-exact-replacement)。
 即使原本就有新名称，误删了含旧名称的整行也能被发现。复查不会修改项目文件。
 

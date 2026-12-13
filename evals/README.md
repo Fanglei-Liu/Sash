@@ -23,7 +23,7 @@ They do not estimate the frequency of a problem in developer sessions.
 ## PowerShell command selection
 
 On Windows, run `python -B evals/shell_choice.py target/release/sash.exe`
-using a build after 0.6.0. This check reuses the twelve argument lists
+using 0.7.0 or later. This check reuses the twelve argument lists
 above but writes directly quoted tokens into fixed command source. The
 selection rule considers the argument values and the shell mode before
 launch. It uses the pipe for empty values, embedded double quotes and

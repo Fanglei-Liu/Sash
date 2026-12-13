@@ -49,19 +49,19 @@ explicitly and check the [directory exclusions](cli.md). Keep the returned
 `sash_verify` with `"expect_all":["absent","present"]`. This checks text
 presence. It cannot prove each replacement has the intended meaning.
 
-In builds after 0.6.0, check `boundary` early in the response. A
+In 0.7.0 or later, check `boundary` early in the response. A
 `git_subdirectory` search covers only the connected subtree. The server
 never expands its root. Ask for a separately authorized root if the task
 needs a larger scope. A failed Git listing keeps its error. Directory
 search can include ignored files and requires explicit selection.
 
-For [file globs](cli.md#file-globs) in builds after 0.6.0, use
+For [file globs](cli.md#file-globs) in 0.7.0 or later, use
 `{"query":"OLD","paths":["src"],"globs":["*.rs","*.toml"]}`.
 This matches either extension beneath the literal directory. The same
 filters apply to `sash_verify`, including files added since the search.
 An empty selection cannot confirm removal.
 
-For literal-only substitutions in builds after 0.6.0, use
+For literal-only substitutions in 0.7.0 or later, use
 `{"id":"RESULT_ID","exact_replacement":true}` on `sash_verify` after
 an OLD, NEW search. Do not supply another assertion. Inspect
 `replacement.complete`, `mismatch_count` and `unavailable_count`
@@ -106,7 +106,7 @@ Claude Code 用户可在项目目录按上例注册，使用 `claude mcp get sas
 
 改名前用 `sash_find` 一次查两个词，传入 `{"query":"OLD_FLAG","also":["NEW_FLAG"]}`。
 Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.md)。
-该范围可能包含被 Git 忽略的文件。0.6.0 之后的构建会返回 `boundary`。
+该范围可能包含被 Git 忽略的文件。从 0.7.0 起会返回 `boundary`。
 `git_subdirectory` 只覆盖接入的子目录。若需复查全仓，请在已获授权的仓库根目录
 重新查询。复查时根目录与子目录之间的变化会使结论变为 `unknown`。
 文件名通配符放入 `globs` 数组，例如 `{"query":"OLD","paths":["src"],"globs":["*.rs","*.toml"]}`。
