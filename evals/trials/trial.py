@@ -340,7 +340,9 @@ def regression_status(lock, root):
     checks = bundle["checks"]
     require(isinstance(checks, dict) and all(label(k) and isinstance(v, dict)
                                             for k, v in checks.items()), "invalid regression checks")
-    if any(item.get("status") in ("failed", "undetermined_solvable") for item in checks.values()):
+    if (bundle.get("failed") or bundle.get("undetermined_solvable") or bundle.get("violations")
+            or any(item.get("status") in ("failed", "undetermined_solvable") or item.get("violations")
+                   for item in checks.values())):
         return "failed"
     if (bundle.get("suite") != REGRESSION_SUITE or not REQUIRED_CHECKS <= checks.keys()
             or evidence.get("missing", []) != []
@@ -351,11 +353,86 @@ def regression_status(lock, root):
     return "passed"
 
 
-def report(lock, rows, root, expected=None):
+def design_limits(spec, routine, regressions):
+    """Check planned coverage before collection and surviving coverage after it."""
+    reasons = []
+    if spec["mode"] != "holdout":
+        reasons.append("not_real_holdout")
+    if (spec["host"], spec["workflow"]) != ("windows-codex", "edit-verify"):
+        reasons.append("not_primary_track")
+    if not spec["development_repos"]:
+        reasons.append("missing_development_repositories")
+    for field, levels in (("language", ("en", "zh")), ("cache", ("cold", "warm"))):
+        observed = {t[field] for t in routine}
+        reasons.extend(f"missing_{field}:{level}" for level in levels if level not in observed)
+    batches = sorted({t["batch"] for t in spec["tasks"]})
+    if len(batches) < 3:
+        reasons.append("fewer_than_three_batches")
+    for batch in batches:
+        tasks = [t for t in spec["tasks"] if t["batch"] == batch]
+        count = sum(t["kind"] == "normal" for t in tasks)
+        if len(tasks) < 20 or 3 * count < 2 * len(tasks) or count == len(tasks):
+            reasons.append(f"batch_size_or_mix:{batch}")
+    if len({t["repo"] for t in routine}) < 2:
+        reasons.append("insufficient_repository_variation")
+    if regressions in ("missing", "incomplete"):
+        reasons.append(f"{regressions}_regression_evidence")
+    return reasons
+
+
+def preflight(lock, root):
+    spec = lock["design"]
+    routine = [t for t in spec["tasks"] if t["kind"] == "normal"]
+    regressions = regression_status(lock, root)
+    return dict(regression_evidence=regressions,
+                limitations=design_limits(spec, routine, regressions),
+                failed_checks=["safety_or_regression_failure"] if regressions == "failed" else [])
+
+
+def check_reviews(lock, rows, path, published):
+    """Compare against separately collected judgments. Never run a checker."""
+    if path is None:
+        require(published is None, "no review file for digest")
+        return None
+    raw = path.read_bytes()
+    sha = hashlib.sha256(raw).hexdigest()
+    require(sha == published, "wrong or missing independent review digest")
+    items = [json.loads(line, object_pairs_hook=unique_keys)
+             for line in raw.decode("utf-8-sig").splitlines()]
+    require(len(items) == len(rows), "incomplete or extra reviews")
+    tasks = {t["id"]: t for t in lock["design"]["tasks"]}
+    for review, row in zip(items, rows):
+        task = tasks[row["task"]]
+        slot = row["slot"]
+        expected = {k: row[k] for k in (
+            "sha256", "slot", "task", "repeat", "arm", "session", "elapsed_ms",
+            "status", "first_ok", "used", "violations",
+        )}
+        expected.update(
+            observed_cache=task["cache"],
+            source_sha256=lock["files"][task["source"]],
+            checker_sha256=lock["files"][task["checker"]],
+            arm_sha256=lock["files"][lock["design"]["arms"][row["arm"]]],
+        )
+        require(isinstance(review, dict), f"invalid review at slot {slot}")
+        if "commands" in review or "commands" in row:
+            expected["commands"] = row.get("commands")
+        for key, value in expected.items():
+            require(key in review and canonical(review[key]) == canonical(value),
+                    f"review mismatch at slot {slot} for {key}")
+        evidence = review.get("evidence_sha256")
+        require(label(evidence) and len(evidence) == 64
+                and all(c in "0123456789abcdef" for c in evidence),
+                f"invalid evidence digest at slot {slot}")
+    return sha
+
+
+def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
     check_lock(lock, root, expected)
     spec, budget = lock["design"], lock["design"]["budget"]
     candidate = spec["candidate"]
     kept, interrupted = collect(lock, rows)
+    reviewed = check_reviews(lock, rows, reviews, reviews_sha256)
     missing_costs = sum(r.get("cost_microusd") is None for r in rows)
     known_spend = sum(r.get("cost_microusd") or 0 for r in rows)
     violations = Counter(v for r in rows if r["arm"] == candidate for v in r["violations"])
@@ -381,37 +458,17 @@ def report(lock, rows, root, expected=None):
     )
     fastest = ranked[0][2] if ranked else None
     required = sorted({spec["preselected"], fastest} - {None})
-    reasons = []
-    if spec["mode"] != "holdout":
-        reasons.append("not_real_holdout")
+    reasons = design_limits(spec, [r["info"] for r in primary], regressions)
     if not expected:
         reasons.append("no_independent_digest")
-    if (spec["host"], spec["workflow"]) != ("windows-codex", "edit-verify"):
-        reasons.append("not_primary_track")
-    if not spec["development_repos"]:
-        reasons.append("missing_development_repositories")
-    for field, levels in (("language", ("en", "zh")), ("cache", ("cold", "warm"))):
-        observed = {r["info"][field] for r in primary}
-        reasons.extend(f"missing_{field}:{level}" for level in levels if level not in observed)
-    if len(batches) < 3:
-        reasons.append("fewer_than_three_batches")
-    for batch in batches:
-        tasks = [t for t in spec["tasks"] if t["batch"] == batch]
-        count = sum(t["kind"] == "normal" for t in tasks)
-        if len(tasks) < 20 or 3 * count < 2 * len(tasks) or count == len(tasks):
-            reasons.append(f"batch_size_or_mix:{batch}")
-    if len({r["info"]["repo"] for r in primary}) < 2:
-        reasons.append("insufficient_repository_variation")
+    if reviewed is None:
+        reasons.append("missing_independent_reviews")
     if interrupted:
         reasons.append("interrupted_blocks")
     if known_spend > budget["max_cost_microusd"]:
         reasons.append("spend_over_budget")
     if any((r.get("tokens") or 0) > budget["max_tokens"] for r in rows):
         reasons.append("token_cap_exceeded")
-    if regressions == "missing":
-        reasons.append("missing_regression_evidence")
-    elif regressions == "incomplete":
-        reasons.append("incomplete_regression_evidence")
     if not fastest or any(not comparisons[arm]["checks"] for arm in required):
         reasons.append("undefined_comparison")
     # Identical sampled outcomes provide no estimate of rare regressions.
@@ -444,6 +501,7 @@ def report(lock, rows, root, expected=None):
         strata=[dict(kind=k, language=l, cache=c, arms=by_arm(s))
                 for (k, l, c), s in sorted(strata.items())],
         comparisons=comparisons, fastest_observed=fastest, required_controls=required,
+        reviews_sha256=reviewed,
         regression_evidence=regressions, candidate_violations=dict(violations),
         limitations=reasons, failed_checks=failed, primary_gate=decision,
     )
@@ -472,6 +530,8 @@ def main():
     score.add_argument("lock", type=Path)
     score.add_argument("results", type=Path)
     score.add_argument("--expected-sha256", help="previously recorded freeze digest")
+    score.add_argument("--reviews", type=Path, help="independent per-session reviews (JSONL)")
+    score.add_argument("--reviews-sha256", help="digest supplied by the independent reviewer")
     args = parser.parse_args()
     root = args.lock.parent
     if args.command == "freeze":
@@ -483,14 +543,17 @@ def main():
     elif args.command == "schedule":
         lock = load(args.lock)
         check_lock(lock, root)
+        checks = preflight(lock, root)
         with args.matrix.open("x", encoding="utf8") as stream:
             for slot in lock["schedule"]:
                 print(json.dumps(dict(slot, sha256=lock["sha256"])), file=stream)
-        print(json.dumps(dict(mode=lock["design"]["mode"], ceilings=lock["ceilings"])))
+        print(json.dumps(dict(mode=lock["design"]["mode"], ceilings=lock["ceilings"],
+                              preflight=checks)))
     else:
         with args.results.open(encoding="utf-8-sig") as stream:
             rows = [json.loads(line, object_pairs_hook=unique_keys) for line in stream]
-        result = report(load(args.lock), rows, root, args.expected_sha256)
+        result = report(load(args.lock), rows, root, args.expected_sha256,
+                        args.reviews, args.reviews_sha256)
         print(json.dumps(result, indent=2, allow_nan=False))
 
 

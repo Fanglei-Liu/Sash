@@ -44,6 +44,12 @@ tokens, and the separately specified total cost ceiling. Review actual prices
 and obtain separate authorization before any paid collection. The offline
 program can flag recorded overruns. It cannot enforce a provider spending cap.
 
+Read the **preflight** section of the schedule response before allocating
+sessions. It lists planned coverage gaps, regression evidence and failed
+checks. A mismatched candidate digest rejects scheduling. Empty lists
+only mean the static checks found no gap. The final report rechecks
+coverage after interrupted blocks have been removed.
+
 ### Design JSON
 
 See [the synthetic fixture](synthetic.py) for the exact object shape. Input
@@ -255,13 +261,43 @@ category. If any field cannot be established, omit the entire object.
 Continue to record safety violations independently. For a previously
 frozen study, keep the original scoring program pinned by its lock.
 
+### Collect independent session reviews
+
+For a definitive holdout result, have an independent reviewer retain
+the actual cache preparation, tool versions, session boundaries, timing
+and checker evidence for every slot, including interrupted sessions.
+The checker and the expected edit must be independent of Sash output.
+Review the final files and index against the reference. Record invocation
+mistakes separately from the eventual task outcome.
+
+Provide one JSON object per line in schedule order in `reviews.jsonl`.
+The reviewer records the following fields from the observations. Generating
+these from the results file would defeat the independent check.
+
+| Fields | Review source |
+| --- | --- |
+| sha256, slot, task, repeat, arm | Frozen study digest and assigned slot |
+| session, elapsed_ms, status, first_ok, used, violations | Independently reviewed session and grade, using the results schema |
+| commands | Same four command fields when observed. Both records must agree on coverage |
+| observed_cache | Observed cold or warm state in that session |
+| source_sha256, checker_sha256, arm_sha256 | Actual input snapshot, checker and arm file digests, checked against the lock |
+| evidence_sha256 | Lowercase SHA-256 of the retained per-session record, including checker findings |
+
+Record the digest of the exact review file bytes through a separate channel
+before scoring. Keep raw evidence local. The scorer verifies the review
+file digest and checks each entry for agreement. It only validates the
+format of the evidence reference. A human must audit that evidence and
+the independence of the reviewer. Hashes alone cannot establish either.
+
 ### Score the recorded matrix
 
 ~~~sh
-python -B trial.py report frozen.json results.jsonl --expected-sha256 PUBLISHED_DIGEST
+python -B trial.py report frozen.json results.jsonl --expected-sha256 PUBLISHED_DIGEST --reviews reviews.jsonl --reviews-sha256 REVIEW_DIGEST
 ~~~
 
-Replace PUBLISHED_DIGEST with the independently recorded hex digest. The
+Replace both digest placeholders with the independently recorded hex
+values. Omitting both review options supports exploratory analysis only.
+Submitting a partial or conflicting review file rejects the analysis. The
 command rejects altered inputs, missing or extra slots, duplicate sessions,
 reordered observations and inconsistent fields. A successful command means
 analysis completed. Inspect **primary_gate** for the outcome.

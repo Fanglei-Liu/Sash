@@ -25,6 +25,25 @@ class TrialTests(unittest.TestCase):
     def score(self):
         return trial.report(self.lock, self.rows, self.root, self.lock["sha256"])
 
+    def reviews(self, lock, rows, change=None):
+        # Fabricated fixtures only. Real judgments come from a separate observer.
+        tasks = {t["id"]: t for t in lock["design"]["tasks"]}
+        items = []
+        for row in rows:
+            task = tasks[row["task"]]
+            arm = lock["design"]["arms"][row["arm"]]
+            items.append(dict(
+                row, observed_cache=task["cache"], checker_sha256=lock["files"][task["checker"]],
+                source_sha256=lock["files"][task["source"]], arm_sha256=lock["files"][arm],
+                evidence_sha256=hashlib.sha256(row["session"].encode()).hexdigest(),
+            ))
+        if change:
+            change(items)
+        target = self.root / "synthetic-reviews.jsonl"
+        raw = "".join(json.dumps(item) + "\n" for item in items).encode()
+        target.write_bytes(raw)
+        return target, hashlib.sha256(raw).hexdigest()
+
     def test_complete_four_arm_blocks_and_repeatability(self):
         self.assertEqual(len(self.rows), 20 * 3 * 4)
         order = set()
@@ -55,10 +74,52 @@ class TrialTests(unittest.TestCase):
             cli("freeze", design, lock)
         planned = json.loads(cli("schedule", lock, matrix))
         self.assertEqual(planned["ceilings"]["sessions"], 240)
+        self.assertIn("not_real_holdout", planned["preflight"]["limitations"])
+        self.assertEqual(planned["preflight"]["regression_evidence"], "missing")
         self.assertEqual(len(matrix.read_text().splitlines()), 240)
         results.write_text("".join(json.dumps(r) + "\n" for r in self.rows))
         got = json.loads(cli("report", lock, results, "--expected-sha256", frozen))
         self.assertEqual(got["primary_gate"], "synthetic_only")
+        self.assertIsNone(got["reviews_sha256"])
+        path, sha = self.reviews(self.lock, self.rows)
+        got = json.loads(cli("report", lock, results, "--expected-sha256", frozen,
+                             "--reviews", path, "--reviews-sha256", sha))
+        self.assertEqual(got["reviews_sha256"], sha)
+        self.assertEqual(got["primary_gate"], "synthetic_only")
+
+    def test_reviews_bind_each_observation_even_when_interrupted(self):
+        row = self.rows[0]
+        row.update(status="human_wait", first_ok=False, commands=dict(
+            calls=2, first_as_intended=False, retries=1, recoveries=0,
+        ))
+        path, sha = self.reviews(self.lock, self.rows)
+        for args in ((None, sha), (path, None), (path, "f"*64)):
+            with self.assertRaises(ValueError):
+                trial.check_reviews(self.lock, self.rows, *args)
+        changes = dict(slot=True, session=self.rows[1]["session"], sha256="f"*64,
+                       arm_sha256="0"*64, checker_sha256="1"*64, source_sha256="2"*64,
+                       elapsed_ms=1, status="ok", evidence_sha256="n/a", used=False,
+                       violations=["false_pass"], commands=None)
+        for field, value in changes.items():
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "slot 1"):
+                manifest = self.reviews(self.lock, self.rows,
+                                        lambda items: items[0].update({field: value}))
+                trial.check_reviews(self.lock, self.rows, *manifest)
+        short = self.reviews(self.lock, self.rows, lambda items: items.pop())
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            trial.check_reviews(self.lock, self.rows, *short)
+
+    def test_cache_state_and_outcome_must_agree_with_grader(self):
+        row = self.rows[0]
+        row.update(status="wrong", first_ok=False)
+        path, sha = self.reviews(self.lock, self.rows)
+        row["status"] = "ok"
+        with self.assertRaisesRegex(ValueError, "status"):
+            trial.report(self.lock, self.rows, self.root, self.lock["sha256"], path, sha)
+        other = self.reviews(self.lock, self.rows, lambda items: items[0].update(
+            observed_cache="cold" if items[0]["observed_cache"] == "warm" else "warm"))
+        with self.assertRaisesRegex(ValueError, "observed_cache"):
+            trial.report(self.lock, self.rows, self.root, self.lock["sha256"], *other)
 
     def test_three_arm_budget_at_minimum_sample_size(self):
         lock, _ = synthetic.fixture(self.root, n=60)
@@ -243,7 +304,7 @@ class TrialTests(unittest.TestCase):
         receipt = dict(candidate_sha256=binary, cases=len(checks), failed=0,
                        undetermined_solvable=0, violations=[])
 
-        def rescore():
+        def rescore(review=True):
             if bundle:
                 raw = json.dumps(bundle).encode()
                 (self.root / "observations.json").write_bytes(raw)
@@ -252,7 +313,8 @@ class TrialTests(unittest.TestCase):
             (self.root / study["regressions"]).write_text(json.dumps(receipt), encoding="utf8")
             lock = trial.freeze(study, self.root)
             observations = [dict(row, sha256=lock["sha256"]) for row in rows]
-            return trial.report(lock, observations, self.root, lock["sha256"])
+            manifest = self.reviews(lock, observations) if review else ()
+            return trial.report(lock, observations, self.root, lock["sha256"], *manifest)
 
         return study, rows, receipt, bundle, rescore
 
@@ -263,7 +325,12 @@ class TrialTests(unittest.TestCase):
             if row["task"] == "synthetic-0" and row["repeat"] == 1 and row["arm"] != "example":
                 row.update(status="wrong", first_ok=False)
         self.assertEqual(rescore()["primary_gate"], "met")
+        no_review = rescore(review=False)
+        self.assertEqual(no_review["primary_gate"], "preliminary")
+        self.assertIn("missing_independent_reviews", no_review["limitations"])
         lock = trial.freeze(study, self.root)
+        self.assertEqual(trial.preflight(lock, self.root), dict(
+            regression_evidence="passed", limitations=[], failed_checks=[]))
         (self.root / receipt["evidence_file"]).write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "wrong regression evidence digest"):
             trial.check_lock(lock, self.root)
@@ -278,6 +345,11 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(rescore()["primary_gate"], "preliminary")
         checks["exit_256"]["status"] = "failed"
         self.assertEqual(rescore()["primary_gate"], "blocked")
+        checks["exit_256"].update(status="passed", observation="synthetic", violations=["false_pass"])
+        self.assertEqual(rescore()["primary_gate"], "blocked")
+        del checks["exit_256"]["violations"]
+        bundle["undetermined_solvable"] = 1
+        self.assertEqual(rescore()["primary_gate"], "blocked")
         bundle["candidate_sha256"] = "wrong"
         with self.assertRaisesRegex(ValueError, "another build"):
             rescore()
@@ -287,7 +359,9 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(result["primary_gate"], "preliminary")
         self.assertIn("incomplete_regression_evidence", result["limitations"])
         receipt["failed"] = 1
-        self.assertEqual(rescore()["primary_gate"], "blocked")
+        self.assertEqual(rescore(review=False)["primary_gate"], "blocked")
+        pre = trial.preflight(trial.freeze(study, self.root), self.root)
+        self.assertIn("safety_or_regression_failure", pre["failed_checks"])
 
     def test_inadequate_coverage_and_identical_outcomes_remain_preliminary(self):
         study, _, _, _, rescore = self.mock_holdout()
