@@ -23,3 +23,6 @@ safe. Reading a saved page and checking today's files answer different questions
 A verifier may decline to give a definitive answer. Track that rate alongside
 false successes. Tests must also cover fully readable inputs where an answer
 is required. Performance comparisons include retrievals and repeat calls.
+
+See [decision 2](0002-search-coverage.md) for the file selection and decoding
+rules that make the same query reproducible across the CLI and MCP.
