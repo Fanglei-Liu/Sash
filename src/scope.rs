@@ -310,6 +310,30 @@ fn index_entry(record: &[u8]) -> Result<(&[u8], Option<&'static str>), String> {
     Ok((&record[tab + 1..], reason))
 }
 
+fn index_path(raw: &str) -> Result<String, String> {
+    let name = relative(raw)?;
+    if name.is_empty() || name != raw {
+        return Err("ambiguous_git_path".into());
+    }
+    Ok(name)
+}
+
+#[cfg(windows)]
+fn verify_spelling(root: &Path, path: &Path, name: &str) -> Result<(), String> {
+    let resolved = path.canonicalize().map_err(io_reason)?;
+    let base = root.canonicalize().map_err(io_reason)?;
+    let relative = resolved
+        .strip_prefix(base)
+        .map_err(|_| "ambiguous_git_path")?;
+    if relative
+        .to_str()
+        .is_none_or(|p| p.replace('\\', "/") != name)
+    {
+        return Err("ambiguous_git_path".into());
+    }
+    Ok(())
+}
+
 fn git_files(
     root: &Path,
     filters: &[String],
@@ -353,9 +377,12 @@ fn git_files(
             }
             continue;
         };
-        let Ok(path) = relative(raw) else {
-            listing.issue(raw, "unsafe_path");
-            continue;
+        let path = match index_path(raw) {
+            Ok(path) => path,
+            Err(reason) => {
+                listing.issue(raw, &reason);
+                continue;
+            }
         };
         let blocked_ancestor = problem.is_some() && filters.iter().any(|p| under(p, &path));
         if !(selected(&path, filters) || blocked_ancestor) {
@@ -363,10 +390,14 @@ fn git_files(
         }
         if let Some(reason) = problem {
             listing.issue(&path, reason);
-        } else if let Err(reason) = regular_file(root, &path) {
-            listing.issue(&path, &reason);
         } else {
-            listing.files.push(path);
+            let checked = regular_file(root, &path);
+            #[cfg(windows)]
+            let checked = checked.and_then(|file| verify_spelling(root, &file, &path));
+            match checked {
+                Ok(_) => listing.files.push(path),
+                Err(reason) => listing.issue(&path, &reason),
+            }
         }
     }
     Ok(())
@@ -544,6 +575,15 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_rejects_aliases_and_streams() {
+        assert_eq!(index_path(r"a\b.ini").unwrap_err(), "ambiguous_git_path");
+        assert_eq!(index_path("a/b.ini").unwrap(), "a/b.ini");
+        let temp = tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        fs::write(root.join("MixedCase.txt"), [0xc2, 0xa9]).unwrap();
+        let alias = root.join("mixedcase.txt");
+        if alias.is_file() {
+            assert!(verify_spelling(&root, &alias, "mixedcase.txt").is_err());
+        }
         for name in [
             r"C:\outside",
             r"C:file",

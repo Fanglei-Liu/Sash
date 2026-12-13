@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-13 · Candidate review
+
+- A smaller tree could conceal a root-level gap from a prior budget stop.
+  Added a regression and carried the uncertainty through the next verification.
+- Windows Git entries must have an unambiguous spelling. Truncated MCP pages
+  retain the visible stale path, total stale count, verdict and numeric changes.
+
 ## 2026-12-13 · 0.2.0 candidate
 
 - The extracted Windows candidate passed the four-tool MCP round trip and bilingual smoke checks.

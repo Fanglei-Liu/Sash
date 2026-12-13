@@ -2,6 +2,9 @@
 
 ## 0.2.0 · 2026-12-13
 
+- Preserve unknown scope membership after an earlier scan budget stop.
+  Surface ambiguous Windows Git paths and retain stale-page warnings on large replies.
+
 - Add a [read-only MCP server](docs/mcp.md) with a fixed workspace and four tools.
 - Batch reads include per-file gaps, continuation lines and SHA-256 hashes.
 - Use `sash guide` or `sash guide --lang zh` for built-in examples.
