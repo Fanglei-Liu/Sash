@@ -4,6 +4,7 @@
 //! the Git installation, repository configuration and object store are trusted.
 
 use crate::{
+    filters::Globs,
     process,
     scope::{self, Issue},
 };
@@ -130,7 +131,12 @@ fn issue(path: &str, reason: &str) -> Issue {
     }
 }
 
-fn parse_tree(commit: String, paths: &[String], data: &[u8]) -> Result<Fixed, String> {
+fn parse_filtered_tree(
+    commit: String,
+    paths: &[String],
+    globs: &Globs,
+    data: &[u8],
+) -> Result<Fixed, String> {
     if !data.is_empty() && !data.ends_with(&[0]) {
         return Err(BAD_TREE.into());
     }
@@ -176,6 +182,11 @@ fn parse_tree(commit: String, paths: &[String], data: &[u8]) -> Result<Fixed, St
         };
         // Match the actual Git bytes. This also keeps invalid UTF-8 outside
         // the selected subtree from making a narrow search inconclusive.
+        if let Ok(path) = std::str::from_utf8(raw) {
+            if !globs.matches(path) && !(problem.is_some() && globs.can_descend(path)) {
+                continue;
+            }
+        }
         let mut wanted = paths.is_empty();
         for (prefix, seen) in &mut filters {
             if under(raw, prefix.as_bytes()) || (problem.is_some() && under(prefix.as_bytes(), raw))
@@ -226,6 +237,15 @@ fn parse_tree(commit: String, paths: &[String], data: &[u8]) -> Result<Fixed, St
 /// The input revision must already be the full storage-format commit ID.
 /// A tag or tree is rejected even when ls-tree could peel it implicitly.
 pub fn list(root: &Path, revision: &str, paths: &[String]) -> Result<Fixed, String> {
+    list_filtered(root, revision, paths, &Globs::default())
+}
+
+pub(crate) fn list_filtered(
+    root: &Path,
+    revision: &str,
+    paths: &[String],
+    globs: &Globs,
+) -> Result<Fixed, String> {
     if !valid_oid(revision) {
         return Err("full_git_commit_required".into());
     }
@@ -250,7 +270,7 @@ pub fn list(root: &Path, revision: &str, paths: &[String]) -> Result<Fixed, Stri
         vec![],
         MAX_TREE,
     )?;
-    parse_tree(commit, paths, &tree)
+    parse_filtered_tree(commit, paths, globs, &tree)
 }
 
 // The protocol is LF-delimited for ASCII headers, length-delimited for the
@@ -471,6 +491,34 @@ mod tests {
             .contains(&issue("src/link", "link_or_reparse_point")));
         assert!(tree.issues.contains(&issue("deps/code", "submodule")));
         assert!(tree.issues.contains(&issue("absent", "no_candidates")));
+    }
+
+    fn parse_tree(commit: String, paths: &[String], data: &[u8]) -> Result<Fixed, String> {
+        parse_filtered_tree(commit, paths, &Globs::default(), data)
+    }
+
+    #[test]
+    fn glob_selection_precedes_budget_and_tracks_blocked_ancestors() {
+        let id = "a".repeat(40);
+        let filter = Globs::compile(&["src/**/*.rs".into()]).unwrap();
+        let mut rows = format!("100644 blob {id}\tsrc/unselected.txt\0").repeat(MAX_FILES);
+        rows.push_str(&format!(
+            "100644 blob {id}\tsrc/a.rs\0\
+                               120000 blob {id}\tsrc/link\0\
+                               160000 commit {id}\tdeps/other\0"
+        ));
+        let fixed =
+            parse_filtered_tree(id, &["src".into(), "deps".into()], &filter, rows.as_bytes())
+                .unwrap();
+        assert_eq!(fixed.blobs.len(), 1);
+        assert!(fixed.blobs.contains_key("src/a.rs"));
+        assert_eq!(
+            fixed.issues,
+            [
+                issue("src/link", "link_or_reparse_point"),
+                issue("deps", "no_candidates")
+            ]
+        );
     }
 
     #[test]

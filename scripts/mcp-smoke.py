@@ -15,7 +15,7 @@ from threading import Timer
 
 PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
-    "sash_find": {"query", "also", "regex", "scope", "paths", "encoding", "context", "limit"},
+    "sash_find": {"query", "also", "regex", "scope", "paths", "globs", "encoding", "context", "limit"},
     "sash_show": {"id", "page"},
     "sash_verify": {"id", "expect", "expect_all", "pattern"},
     "sash_read": {"paths", "start", "lines", "encoding"},
@@ -154,6 +154,52 @@ def repository(root, env, raw):
         subprocess.run(["git", *args], cwd=root, env=env, check=True, timeout=20)
 
 
+def glob_queries(exe, root, env, cli):
+    src = root / "src"
+    (src / "sub").mkdir(parents=True)
+    (src / "a.rs").write_bytes(b"OLD\n")
+    (src / "sub/b.ini").write_bytes(LEGACY)
+    (src / "skip.txt").write_bytes(b"\xff")
+    (root / "elsewhere.rs").write_bytes(b"OLD\n")
+    globs = ["*.rs", "src/sub/*.ini", "src/*.rs"]
+    rule = "src/sub/*.ini=gbk"
+    first = cli(root, "find", "OLD", "--scope", "directory", "--path", "src",
+                "--glob", globs[0], "-g", globs[1], "-g", globs[2], "--encoding", rule)
+    with session(exe, root, env) as client:
+        def find(patterns, **extra):
+            return client.call("sash_find", query="OLD", scope="directory", globs=patterns, **extra)
+
+        second = find(globs, paths=["src"], encoding=[rule])
+        for data in (first, second):
+            fields("glob union", data, complete=True, files_read=2, total=2)
+            fields("saved filters", data["query"], paths=["src"], globs=globs)
+            check({h["path"] for h in data["hits"]} == {"src/a.rs", "src/sub/b.ini"},
+                  "glob escaped a literal path or lost a nested match")
+        fields("basename", find(["*.rs"]), files_read=2, total=2)
+        fields("root only", find(["./*.rs"]), files_read=1, total=1)
+        for empty in (find(["sub/*.ini"]), find(["./*.rs"], paths=["src"])):
+            fields("empty intersection", empty, complete=False, total=0, files_read=0)
+            check(any(i["reason"] in ("empty_scope", "no_candidates") for i in empty["issues"]),
+                  "empty glob selection missed its coverage gap")
+        for bad in ("../*.rs", r"src\*.rs", "/src/*.rs", "C:/src/*.rs"):
+            args = {"query": "OLD", "scope": "directory", "globs": ["*.rs", bad]}
+            error = client.request("tools/call", {"name": "sash_find", "arguments": args})
+            fields("invalid glob", error, isError=True)
+            fields("MCP", error["structuredContent"], error="invalid_glob")
+            fields("CLI", cli(root, "find", "OLD", "--scope", "directory", "-g", bad, code=3),
+                   error="invalid_glob")
+
+        (src / "a.rs").write_bytes(b"NEW\n")
+        (src / "sub/b.ini").write_bytes(LEGACY.replace(b"OLD", b"NEW"))
+        fields("saved glob", client.call("sash_show", id=first["id"]), hits=first["hits"])
+        fields("filtered recheck", cli(root, "verify", second["id"]), verdict="passed", confirmed=0)
+        (src / "sub/new.rs").write_bytes(b"OLD\n")
+        fields("new match", client.call("sash_verify", id=first["id"]), verdict="failed", confirmed=1)
+        (src / "sub/new.rs").write_bytes(b"NEW\n")
+        (src / "a.rs").rename(src / "a.txt")
+        fields("lost path", client.call("sash_verify", id=first["id"]), verdict="unknown", complete=False)
+
+
 def boundaries(exe, base, env):
     def git(root, *args):
         return subprocess.check_output(["git", *args], cwd=root, env=env, timeout=20).decode().strip()
@@ -183,6 +229,17 @@ def boundaries(exe, base, env):
     for data in (pinned, cli(parent, "show", pinned["id"]),
                  cli(parent, "verify", pinned["id"], "--expect", "present")):
         fields("fixed", data, boundary="fixed_commit", complete=True, total=1)
+    filtered = cli(parent, "find", "OLD", "--commit", oid, "-g", "./*.txt")
+    fields("filtered commit", filtered, boundary="fixed_commit", files_read=1, total=1)
+    fields("fixed recheck", cli(parent, "verify", filtered["id"], "--expect", "present"),
+           files_read=1, confirmed=1)
+    with session(exe, parent, env) as client:
+        fields("tracked subtree", client.call("sash_find", query="OLD", globs=["src/*.txt"]),
+               boundary="git_root", files_read=1, complete=True, total=0)
+        for name in ("sash_show", "sash_verify"):
+            error = client.request("tools/call", {"name": name, "arguments": {"id": filtered["id"]}})
+            fields(name, error, isError=True)
+            fields(name, error["structuredContent"], error="commit_history_requires_cli")
 
     def local(data, boundary, verdict):
         fields("subtree", data, boundary=boundary, verdict=verdict, total=0,
@@ -226,6 +283,7 @@ def boundaries(exe, base, env):
         for found in (cli(plain, "find", "OLD", "--scope", "directory"),
                       client.call("sash_find", query="OLD", scope="directory")):
             fields("explicit directory", found, boundary="directory", complete=True, total=1)
+    glob_queries(exe, plain, env, cli)
 
     # The parent cannot be encoded as a single Git discovery ceiling.
     special = base / ("with" + os.pathsep + "separator") / "checkout"
@@ -296,6 +354,7 @@ def exercise(exe, base):
         }, reject=True)
         read_pages(client, outside)
         legacy = client.call("sash_find", query="OLD", scope="working", paths=["untracked.txt"],
+                             globs=["*.txt"],
                              encoding=["untracked.txt=gbk"], context=0, limit=1)
         result(legacy, "observed", 1)
         fields("legacy", legacy["hits"][0], path="untracked.txt", line=1, column=3,

@@ -1,6 +1,7 @@
 //! Shared search primitives for the Sash CLI and its read-only client.
 pub mod changes;
 mod diagnose;
+mod filters;
 mod ordered;
 pub mod process;
 pub mod read;

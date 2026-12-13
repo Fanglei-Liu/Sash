@@ -2,6 +2,7 @@
 //! Directory checks assume cooperative writers. Callers must keep the host's
 //! filesystem sandbox in force to protect against concurrent link substitution.
 
+use crate::filters::Globs;
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::fs::{self, Metadata, OpenOptions};
@@ -199,7 +200,7 @@ fn excluded(name: &str, names: &[&str]) -> bool {
     }
 }
 
-fn directory(root: &Path, filters: &[String], listing: &mut Listing) {
+fn directory(root: &Path, filters: &[String], globs: &Globs, listing: &mut Listing) {
     let mut stack = vec![String::new()];
     while let Some(dir) = stack.pop() {
         let folder = root.join(&dir);
@@ -242,6 +243,11 @@ fn directory(root: &Path, filters: &[String], listing: &mut Listing) {
             if !wanted && !filters.iter().any(|p| under(p, &path)) {
                 continue;
             }
+            let file = wanted && globs.matches(&path);
+            let descend = globs.can_descend(&path);
+            if !file && !descend {
+                continue;
+            }
             if excluded(&name, &[".git"]) {
                 continue;
             }
@@ -252,12 +258,12 @@ fn directory(root: &Path, filters: &[String], listing: &mut Listing) {
             match metadata(&entry.path()) {
                 Err(reason) => listing.issue(&path, &reason),
                 Ok(meta) if meta.is_dir() => {
-                    if !excluded(&name, &[".sash", ".local", "target", "node_modules"]) {
+                    if descend && !excluded(&name, &[".sash", ".local", "target", "node_modules"]) {
                         stack.push(path);
                     }
                 }
-                Ok(meta) if !meta.is_file() => listing.issue(&path, "not_regular_file"),
-                Ok(_) if wanted => listing.files.push(path),
+                Ok(meta) if file && !meta.is_file() => listing.issue(&path, "not_regular_file"),
+                Ok(_) if file => listing.files.push(path),
                 Ok(_) => {}
             }
         }
@@ -348,6 +354,7 @@ fn verify_spelling(canonical_root: &Path, path: &Path, name: &str) -> Result<(),
 fn git_files(
     root: &Path,
     filters: &[String],
+    globs: &Globs,
     listing: &mut Listing,
     tracked: bool,
 ) -> Result<(), String> {
@@ -410,6 +417,9 @@ fn git_files(
             }
             continue;
         };
+        if !globs.matches(raw) && !(problem.is_some() && globs.can_descend(raw)) {
+            continue;
+        }
         let path = match index_path(raw) {
             Ok(path) => path,
             Err(reason) => {
@@ -453,6 +463,15 @@ fn git_files(
 }
 
 pub fn enumerate(root: &Path, scope: Scope, paths: &[String]) -> Result<Listing, String> {
+    enumerate_filtered(root, scope, paths, &Globs::default())
+}
+
+pub(crate) fn enumerate_filtered(
+    root: &Path,
+    scope: Scope,
+    paths: &[String],
+    globs: &Globs,
+) -> Result<Listing, String> {
     if !metadata(root)?.is_dir() {
         return Err("not_directory".into());
     }
@@ -471,7 +490,7 @@ pub fn enumerate(root: &Path, scope: Scope, paths: &[String]) -> Result<Listing,
         match scope {
             Scope::Directory => {
                 listing.boundary = Some(Boundary::Directory);
-                directory(root, &filters, &mut listing);
+                directory(root, &filters, globs, &mut listing);
             }
             Scope::Tracked | Scope::Working => {
                 // A linked worktree can have a .git file. With no local
@@ -485,9 +504,9 @@ pub fn enumerate(root: &Path, scope: Scope, paths: &[String]) -> Result<Listing,
                     Err(e) if e.kind() == io::ErrorKind::NotFound => Boundary::GitSubdirectory,
                     Err(e) => return Err(io_reason(e)),
                 });
-                git_files(root, &filters, &mut listing, true)?;
+                git_files(root, &filters, globs, &mut listing, true)?;
                 if scope == Scope::Working {
-                    if let Err(reason) = git_files(root, &filters, &mut listing, false) {
+                    if let Err(reason) = git_files(root, &filters, globs, &mut listing, false) {
                         listing.issue(".", &reason);
                     }
                 }
