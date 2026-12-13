@@ -86,6 +86,7 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
     std::fs::write(root.join("a"), "new").unwrap();
     let query = Query {
         query: "old".into(),
+        commit: None,
         also: vec![],
         regex: false,
         scope: scope::Scope::Directory,
@@ -155,12 +156,15 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Stored {
+    Fixed { pinned: Snapshot },
     Extended { extended: Snapshot },
     Legacy(Snapshot),
 }
 
-fn load(root: &Path, id: &str) -> Result<Snapshot, String> {
+fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
     match store::load(root, id)? {
+        Stored::Fixed { pinned } if history => Ok(pinned),
+        Stored::Fixed { .. } => Err("commit_history_requires_cli".into()),
         Stored::Extended { extended: s } | Stored::Legacy(s) => Ok(s),
     }
 }
@@ -168,6 +172,12 @@ fn load(root: &Path, id: &str) -> Result<Snapshot, String> {
 fn observed(root: &Path, s: &Snapshot, no_store: bool, verdict: &str) -> Result<Value, String> {
     let saved = if no_store {
         Ok(None)
+    } else if s.query.commit.is_some() {
+        #[derive(Serialize)]
+        struct Fixed<'a> {
+            pinned: &'a Snapshot,
+        }
+        store::save(root, &Fixed { pinned: s }).map(Some)
     } else if s.query.regex || !s.query.also.is_empty() {
         #[derive(Serialize)]
         struct Extended<'a> {
@@ -193,8 +203,8 @@ pub fn find(root: &Path, query: Query, no_store: bool) -> Result<Value, String> 
     observed(root, &search::scan(root, query)?, no_store, "observed")
 }
 
-pub fn show(root: &Path, id: &str, page: usize) -> Result<Value, String> {
-    let s = load(root, id)?;
+pub fn show(root: &Path, id: &str, page: usize, history: bool) -> Result<Value, String> {
+    let s = load(root, id, history)?;
     let mut data = render(&s, Some(id), page, "observed")?;
     let paths: BTreeSet<_> = data["hits"]
         .as_array()
@@ -216,8 +226,9 @@ pub fn verify(
     expect: Expect,
     no_store: bool,
     pattern: Option<usize>,
+    history: bool,
 ) -> Result<Value, String> {
-    let mut old = load(root, id)?;
+    let mut old = load(root, id, history)?;
     if !old.query.also.is_empty() || pattern.is_some() {
         let n = pattern.ok_or("choose_pattern_index")?;
         if n > old.query.also.len() {
@@ -234,7 +245,11 @@ pub fn verify(
         }
     }
     let mut now = search::scan(root, old.query.clone())?;
-    let confirmed = check_current(root, &mut now, &old);
+    let confirmed = if now.query.commit.is_some() {
+        now.total
+    } else {
+        check_current(root, &mut now, &old)
+    };
     let verdict = match (expect, confirmed > 0, now.issues.is_empty()) {
         (Expect::Absent, true, _) | (Expect::Present, false, true) => "failed",
         (Expect::Present, true, _) | (Expect::Absent, false, true) => "passed",

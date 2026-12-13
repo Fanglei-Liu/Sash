@@ -69,6 +69,21 @@ tree, keep the default search scope.
   verification reports `baseline_membership_unknown`. Start over with a narrower
   query. Git paths whose Windows spelling cannot be verified also leave a gap.
 
+## Inspect the exact bytes of an existing Git commit
+
+```powershell
+$rev = git rev-parse HEAD
+sash find OLD_FLAG --commit $rev --json
+```
+
+Use a complete local commit ID at the checkout root with Git 2.45 or newer.
+The CLI reads regular blobs in bounded batches, without checkout filters,
+replacement objects or lazy fetching. A file on disk can have different line
+endings or a new name. `show` flags differences from the current checkout.
+`verify` on a fixed ID reads the same commit again. To check a new edit, start
+a working-tree query. The read-only MCP server cannot request historical
+content or load the resulting historical IDs.
+
 ## Track the old and new names together
 
 ```powershell

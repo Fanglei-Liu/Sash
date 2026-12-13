@@ -110,13 +110,13 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             encoding,
         } => batch(root, &paths, start, lines, &encoding),
         Action::Find { query, no_store } => verify::find(root, query, no_store),
-        Action::Show { id, page } => verify::show(root, &id, page),
+        Action::Show { id, page } => verify::show(root, &id, page, true),
         Action::Verify {
             id,
             expect,
             pattern,
             no_store,
-        } => verify::verify(root, &id, expect, no_store, pattern),
+        } => verify::verify(root, &id, expect, no_store, pattern, true),
         _ => unreachable!(),
     }
 }
@@ -150,6 +150,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             verify::find(
                 root,
                 Query {
+                    commit: None,
                     query,
                     also,
                     regex,
@@ -162,7 +163,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
                 false,
             )?
         }
-        mcp::Action::Show { id, page } => verify::show(root, &id, page)?,
+        mcp::Action::Show { id, page } => verify::show(root, &id, page, false)?,
         mcp::Action::Verify {
             id,
             expect,
@@ -170,7 +171,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
         } => {
             let expect =
                 serde_json::from_value(json!(expect)).map_err(|_| "invalid_expectation")?;
-            verify::verify(root, &id, expect, false, pattern)?
+            verify::verify(root, &id, expect, false, pattern, false)?
         }
         mcp::Action::Read {
             paths,
@@ -393,6 +394,9 @@ fn human(d: &Value, zh: bool) {
             }
         }
         return;
+    }
+    if let Some(commit) = d["query"]["commit"].as_str() {
+        println!("{} {commit}", if zh { "固定提交" } else { "Fixed commit" });
     }
     let verdict = clean(&d["verdict"]);
     let label = if zh {
