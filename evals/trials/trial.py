@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import random
+import re
 import sys
 
 
@@ -54,6 +55,28 @@ def label(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+def sha256_hex(value):
+    return label(value) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def repository_id(value):
+    """Compare common clone spellings locally. No fork or redirect lookup."""
+    key = value.strip().casefold().rstrip("/")
+    remote = re.fullmatch(
+        r"(?:https://github\.com(?::443)?/|http://github\.com(?::80)?/|"
+        r"ssh://git@github\.com(?::22)?/|git@github\.com:/*|github\.com/)"
+        r"([a-z0-9_.-]+/[a-z0-9_.-]+)", key)
+    if remote:
+        key = remote.group(1)
+    else:
+        require(not key.startswith(
+            ("github.com", "git@github.com", "https://github.com", "http://github.com",
+             "ssh://git@github.com")), "unsupported GitHub repository ID")
+    key = key.removesuffix(".git").strip()
+    require(key and not key.endswith("/"), "invalid repository ID")
+    return key
+
+
 def unique_keys(pairs):
     result = dict(pairs)
     require(len(result) == len(pairs), "duplicate JSON field")
@@ -82,6 +105,26 @@ def schedule(spec):
     return slots
 
 
+def development_inputs(spec):
+    known = {}
+    sources = [spec]
+    if spec["mode"] == "holdout":
+        known = load(Path(__file__).with_name("development.json"))
+        require(isinstance(known, dict) and known.get("development_repos")
+                and known.get("development_source_sha256"), "missing known development inputs")
+        sources.append(known)
+    development, excluded = set(), set()
+    for inputs in sources:
+        repos = inputs["development_repos"]
+        hashes = inputs.get("development_source_sha256", [])
+        require(isinstance(repos, list) and all(map(label, repos)), "invalid development repositories")
+        require(isinstance(hashes, list) and all(map(sha256_hex, hashes)),
+                "invalid development source SHA-256")
+        development.update(map(repository_id, repos))
+        excluded.update(hashes)
+    return known, development, excluded
+
+
 def freeze(spec, root):
     require(spec["mode"] in ("synthetic", "pilot", "holdout"), "invalid mode")
     require(integer(spec["seed"]), "invalid seed")
@@ -93,8 +136,7 @@ def freeze(spec, root):
     roles = {spec["candidate"], spec["native"], spec["preselected"]}
     require(isinstance(arms, dict) and all(map(label, arms)) and len(roles) == 3
             and roles <= arms.keys(), "need a candidate, native and distinct preselected arm")
-    require(isinstance(spec["development_repos"], list)
-            and all(map(label, spec["development_repos"])), "invalid development repositories")
+    known, development, excluded = development_inputs(spec)
     require(isinstance(spec["tasks"], list) and spec["tasks"], "empty task list")
     files = {}
 
@@ -117,6 +159,7 @@ def freeze(spec, root):
                     "wrong regression evidence digest")
     ids, inputs = set(), set()
     host_inputs, repositories = set(), {}
+    spellings, batches = {}, {}
     for task in spec["tasks"]:
         require(all(label(task[k]) for k in ("id", "repo", "batch", "language")), "bad task")
         require(task["id"] not in ids, f"duplicate task {task['id']}")
@@ -129,11 +172,19 @@ def freeze(spec, root):
         inputs.add(pair)
         pin(task["checker"])
         if spec["mode"] == "holdout":
-            require(task["repo"] not in spec["development_repos"], "development repo in holdout")
+            key = repository_id(task["repo"])
+            require(key not in development, "development repo in holdout")
+            require(source not in excluded, "development source in holdout")
+            # The scorer groups by the original label. Reject aliases before
+            # they can inflate the number of repositories or bootstrap units.
+            require(spellings.setdefault(key, task["repo"]) == task["repo"],
+                    "multiple spellings of one repository ID")
             require((source, prompt) not in host_inputs, "duplicate source and host prompt")
             host_inputs.add((source, prompt))
             require(repositories.setdefault(source, task["repo"]) == task["repo"],
                     "one source snapshot has multiple repository IDs")
+            require(batches.setdefault(source, task["batch"]) == task["batch"],
+                    "one source snapshot in multiple batches")
     program = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     matrix = schedule(spec)
     ceilings = dict(
@@ -144,6 +195,8 @@ def freeze(spec, root):
     )
     payload = dict(schema=1, program=program, design=spec, files=files,
                    schedule=matrix, ceilings=ceilings, draws=DRAWS)
+    if spec["mode"] == "holdout":
+        payload["known_development"] = known
     return dict(payload, sha256=digest(payload))
 
 
@@ -421,9 +474,7 @@ def check_reviews(lock, rows, path, published):
             require(key in review and canonical(review[key]) == canonical(value),
                     f"review mismatch at slot {slot} for {key}")
         evidence = review.get("evidence_sha256")
-        require(label(evidence) and len(evidence) == 64
-                and all(c in "0123456789abcdef" for c in evidence),
-                f"invalid evidence digest at slot {slot}")
+        require(sha256_hex(evidence), f"invalid evidence digest at slot {slot}")
     return sha
 
 

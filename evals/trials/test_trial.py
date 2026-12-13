@@ -177,10 +177,10 @@ class TrialTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             trial.freeze(self.spec, self.root)
 
-    def test_holdout_checks_input_bytes_across_batches_and_repository_labels(self):
+    def test_holdout_checks_input_bytes_within_batch_and_repository_labels(self):
         first, second = self.spec["tasks"][:2]
         spec = dict(self.spec, mode="holdout", tasks=[first, second])
-        second.update(repo=first["repo"], prompt="renamed-prompt")
+        second.update(batch=first["batch"], repo=first["repo"], prompt="renamed-prompt")
         prompt = self.root / second["prompt"]
         prompt.write_bytes((self.root / first["prompt"]).read_bytes())
         with self.assertRaisesRegex(ValueError, "duplicate source and host prompt"):
@@ -193,6 +193,93 @@ class TrialTests(unittest.TestCase):
         second.update(source="another-source", prompt=first["prompt"])
         (self.root / second["source"]).write_bytes(b"different snapshot")
         trial.freeze(spec, self.root)
+
+    def test_holdout_rejects_development_repository_aliases_in_either_direction(self):
+        task = self.spec["tasks"][0]
+        repo = "Example/Widget"
+        for alias in (
+            "  eXample/WIDGET.GIT/  ", "https://github.com/example/widget.git",
+            "git@github.com:Example/Widget.git", "ssh://git@github.com/EXAMPLE/widget.git",
+            "https://github.com:443/Example/Widget.git", "git@github.com:/Example/Widget.git",
+            "ssh://git@github.com:22/Example/Widget.git",
+        ):
+            for development, held in ((repo, alias), (alias, repo)):
+                spec = dict(self.spec, mode="holdout", development_repos=["unrelated", development],
+                            tasks=[dict(task, repo=held)])
+                with self.subTest(development=development, held=held), \
+                        self.assertRaisesRegex(ValueError, "development repo"):
+                    trial.freeze(spec, self.root)
+        for distinct in ("another/widget", "example/widget-extra", "example/widget.git-tools",
+                         "https://code.example.org/example/widget.git"):
+            trial.freeze(dict(self.spec, mode="holdout", development_repos=[repo],
+                              tasks=[dict(task, repo=distinct)]), self.root)
+
+    def test_holdout_pins_known_development_inputs_even_without_custom_digests(self):
+        task = self.spec["tasks"][0]
+        spec = dict(self.spec, mode="holdout", tasks=[task], development_repos=["another"])
+        lock = trial.freeze(spec, self.root)
+        known = lock["known_development"]
+        self.assertIn("rust-lang/futures-rs", known["development_repos"])
+        self.assertTrue(known["development_source_sha256"])
+        with self.assertRaisesRegex(ValueError, "development repo"):
+            trial.freeze(dict(spec, tasks=[dict(task, repo="Fanglei-Liu/Sash.git")]), self.root)
+        with patch.object(trial, "load", return_value=dict(known, development_source_sha256=[
+                lock["files"][task["source"]]])):
+            with self.assertRaisesRegex(ValueError, "development source in holdout"):
+                trial.check_lock(lock, self.root)
+        with patch.object(trial, "load", return_value=dict(known, development_repos=["new"])):
+            with self.assertRaisesRegex(ValueError, "frozen inputs changed"):
+                trial.check_lock(lock, self.root)
+
+    def test_holdout_repository_aliases_cannot_inflate_replication(self):
+        first, second = self.spec["tasks"][:2]
+        first.update(repo="Example/Widget")
+        second.update(repo="git@github.com:example/widget.git", source="new-snapshot")
+        (self.root / second["source"]).write_bytes(b"new synthetic snapshot")
+        spec = dict(self.spec, mode="holdout", tasks=[first, second])
+        with self.assertRaisesRegex(ValueError, "multiple spellings"):
+            trial.freeze(spec, self.root)
+        second.update(repo=first["repo"])
+        trial.freeze(spec, self.root)
+
+    def test_holdout_compares_source_bytes_across_batches_even_after_renaming(self):
+        first, second = self.spec["tasks"][:2]
+        second.update(repo=first["repo"], source="copy-of-source", prompt=second["brief"])
+        copied = self.root / second["source"]
+        copied.write_bytes((self.root / first["source"]).read_bytes())
+        study = dict(self.spec, mode="holdout", tasks=[first, second])
+        self.assertNotEqual(first["batch"], second["batch"])
+        with self.assertRaisesRegex(ValueError, "multiple batches"):
+            trial.freeze(study, self.root)
+        # Different briefs and prompts on a shared snapshot within one batch are valid.
+        second["batch"] = first["batch"]
+        trial.freeze(study, self.root)
+        second["batch"] = "other"
+        copied.write_bytes(b"new synthetic snapshot")
+        trial.freeze(study, self.root)
+
+    def test_holdout_excludes_development_snapshot_even_under_an_unrelated_name(self):
+        task = self.spec["tasks"][0]
+        source = hashlib.sha256((self.root / task["source"]).read_bytes()).hexdigest()
+        other = hashlib.sha256(b"another synthetic snapshot").hexdigest()
+        study = dict(self.spec, mode="holdout", development_repos=["another-repo"],
+                     tasks=[task], development_source_sha256=[other])
+        lock = trial.freeze(study, self.root)
+        self.assertEqual(lock["design"]["development_source_sha256"], [other])
+        contaminated = dict(study, development_source_sha256=[other, source])
+        with self.assertRaisesRegex(ValueError, "development source in holdout"):
+            trial.freeze(contaminated, self.root)
+        trial.freeze(dict(contaminated, mode="pilot"), self.root)
+
+    def test_development_source_digest_list_shape(self):
+        task = self.spec["tasks"][0]
+        spec = dict(self.spec, mode="holdout", tasks=[task])
+        trial.freeze(spec, self.root)
+        trial.freeze(dict(spec, development_source_sha256=[]), self.root)
+        for invalid in (None, False, {}, "f" * 64, [0], [None], ["A" * 64], ["g" * 64],
+                        ["f" * 63], ["0" * 64, "f" * 65], ["f" * 64 + "\n"]):
+            with self.subTest(digests=invalid), self.assertRaises(ValueError):
+                trial.freeze(dict(spec, development_source_sha256=invalid), self.root)
 
     def test_incomplete_extra_reordered_or_reused(self):
         for bad in (self.rows[:-1], self.rows + self.rows[:1], self.rows[::-1]):
@@ -295,8 +382,10 @@ class TrialTests(unittest.TestCase):
         study.update(mode="holdout", host="windows-codex", workflow="edit-verify",
                      regressions="receipt.json")
         for i, task in enumerate(study["tasks"]):
-            task.update(kind="normal" if i < 42 else "edge", source=task["repo"], prompt=task["brief"])
-            (self.root / task["source"]).write_text(task["repo"], encoding="utf8")
+            # Share a synthetic snapshot only among tasks in the same batch.
+            source = f'{task["repo"]}-batch-{task["batch"]}'
+            task.update(kind="normal" if i < 42 else "edge", source=source, prompt=task["brief"])
+            (self.root / source).write_text(source, encoding="utf8")
         binary = frozen["files"]["example"]
         checks = {key: dict(status="passed", observation=f"synthetic {key}")
                   for key in sorted(trial.REQUIRED_CHECKS)}
