@@ -276,6 +276,14 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
         .any(|i| i.reason == "no_candidates" && i.path.contains(['*', '?']))
     {
         data["hint"] = json!("Paths are literal. To match file names use --glob 'src/*.rs' in the CLI or globs=[\"src/*.rs\"] in sash_find.");
+    } else if let [glob] = s.query.globs.as_slice() {
+        // An exact dotfile can exist alongside many suffix matches. Even
+        // a successful verification applies only to the name requested.
+        let name = glob.rsplit('/').next().unwrap_or_default();
+        if name.starts_with('.') && !name.contains(['*', '?', '[', '{']) {
+            data["hint_code"] = json!("literal_dotfile");
+            data["hint"] = json!("This glob selects an exact dotfile name. For a suffix, keep the same directory and add * before the name, e.g. **/.env selects only .env while **/*.env also selects app.env.");
+        }
     }
     Ok(data)
 }

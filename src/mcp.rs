@@ -88,7 +88,7 @@ struct Find {
     /// Optional literal file or directory names relative to the workspace.
     #[serde(default)]
     paths: Vec<String>,
-    /// Include files matching any of these globs within paths. Examples: "*.rs" at any depth, "src/*.rs" at the root.
+    /// Match within paths. "*.env" at any depth includes app.env and .env. ".env" selects only that name.
     #[serde(default)]
     globs: Vec<String>,
     /// Optional GLOB=ENCODING overrides such as "src/*.txt=gbk".

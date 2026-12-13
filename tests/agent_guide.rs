@@ -34,6 +34,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                 "boundary",
                 "git_subdirectory",
                 "compact",
+                "*.env",
             ] {
                 assert!(guide.contains(term));
             }
@@ -42,7 +43,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "Get-Command",
                     "Legacy",
                     "cli_exit",
-                    "-g 'src/*.rs'",
+                    "--path src -g '*.env'",
                     "--args-stdin",
                     "UTF8Encoding",
                     "absent,present",

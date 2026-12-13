@@ -83,7 +83,15 @@ sash verify RESULT_ID --expect-all absent,present --json
 | `-g 'src/*.rs'` | Direct children of `src` |
 | `-g 'src/**/*.rs'` | Direct and nested matches under `src` |
 | `--path src -g '*.rs' -g '*.toml'` | Either file type within the literal `src` subtree |
+| `--path src -g '*.env'` | `src/.env`, `src/app.env` and nested suffix matches |
+| `-g 'src/**/.env'` | Only files named exactly `.env` under `src` |
 | `--path 'docs/[v2].md'` | One literal name, including both brackets |
+
+Check that the selection matches the task. A single glob ending with a
+literal dotfile name returns `hint_code: literal_dotfile` in builds after
+0.7.0. It can match real files and still miss the suffix you meant.
+The hint never expands the search. If a different set is needed, capture
+a new baseline before editing. The same rule applies to MCP `globs`.
 
 Globs are case-sensitive, use forward slashes and match files in the
 selected scope. Repeated globs form a union. A file matching twice is read
