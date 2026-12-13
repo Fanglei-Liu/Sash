@@ -1,7 +1,7 @@
 # First call on Windows · 让 Agent 选对第一次调用
 
 Choose the interface that the agent actually has. These commands print
-short Markdown snippets in the 0.6 development build. They do not change
+short Markdown snippets in Sash 0.6 or later. They do not change
 the project, register a server or grant permission.
 
 | Available interface | Preview | When to use it |

@@ -28,7 +28,7 @@ Use positional arguments for simple, already quoted values. If a PowerShell
 step needs to preserve empty strings, embedded quotes, JSON or a trailing
 backslash, pass the entire argument array through a pipe in one call.
 Keep the authorized executable path explicit. The following example
-requires the 0.6 development build.
+requires Sash 0.6 or later.
 
 ```powershell
 $python = (Get-Command -CommandType Application python.exe | Select-Object -First 1).Source
@@ -78,8 +78,9 @@ Chinese text and a compiler switch. Ratios count received arguments.
 | --- | ---: | ---: | ---: | ---: |
 | Windows PowerShell 5.1 | 2/12 | 2/12 | 12/12 | 12/12 |
 | PowerShell 7.7, Windows mode | 12/12 | 12/12 | 12/12 | 12/12 |
+| PowerShell 7.7, Legacy mode | 11/12 | 11/12 | 12/12 | 12/12 |
 
-Every 12/12 result also matched the original values in order. The two
+Every 12/12 result also matched the original values in order. The
 short arrays had corrupted contents. This one argument set illustrates
 a transport difference. It does not measure retry frequency or speed.
 
@@ -160,7 +161,7 @@ pytest fixture disables external plugin autoload in its own process.
 
 `run` 仅限本地命令行，继承调用方权限。先核对程序和全部参数，保留宿主审批和隔离。
 传入绝对程序路径，复杂参数可用 UTF-8 JSON 数组文件。`--stdin` 显式转发输入。
-0.6 开发版可用上面的 PowerShell 代码块和 `--args-stdin` 直接传参数数组。
+从 0.6 版起，可用上面的 PowerShell 代码块和 `--args-stdin` 直接传参数数组。
 在 Windows 下须用带 BOM 的 UTF-8，避免默认 ASCII 管道把中文变成问号。
 整条管道及参数都要经过宿主审批。参数占用标准输入，不能与 `--stdin`、
 `--args-file` 或额外的位置参数混用。子程序也需要输入时请用参数文件。

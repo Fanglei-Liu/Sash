@@ -1,17 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 · 2026-12-13
 
 - Print a short, reviewable [project instruction](docs/agents.md) in English
   or Chinese with `sash guide --agent cli` or `sash guide --agent mcp`.
-
 - Send a reviewed JSON argument array to `run --args-stdin` without an
   intermediate file. The Windows pipe requires a UTF-8 BOM. See the
   [PowerShell example](docs/run.md#choose-the-argument-source).
-
 - Explain scope and tool selection in the read-only MCP catalog. Exercise
   all four tools through a disposable Codex app server session.
-
 - Overlap working-tree file reads and verification on larger path sets.
   Keep the original page order and repeat content and membership checks.
   See the [Windows measurements](evals/recheck.md#strict-working-tree-reads-across-two-builds)

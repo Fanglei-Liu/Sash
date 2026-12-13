@@ -61,6 +61,15 @@ function Test-SashArchive {
     if (-not $doctor.ok -or $doctor.os -cne 'windows' -or $doctor.arch -cne 'x86_64') {
         throw 'Expected a working Windows x86_64 executable.'
     }
+    foreach ($lang in @('en', 'zh')) {
+        foreach ($mode in @('cli', 'mcp')) {
+            $guide = Invoke-SashExample @example -Arguments @('guide', '--agent', $mode, '--lang', $lang)
+            $expected = if ($mode -eq 'cli') { '--args-stdin' } else { 'sash_verify' }
+            if (!$guide.Contains($expected) -or (($lang -eq 'zh') -ne ($guide -match '[\u4e00-\u9fff]'))) {
+                throw "Wrong packaged project instruction ($mode, $lang)"
+            }
+        }
+    }
 
     $sample = Join-Path $example.Workspace '设置 file.txt'
     [IO.File]::WriteAllText($sample, 'OLD_FLAG 中文 OLD_FLAG')
@@ -125,13 +134,25 @@ try {
     $payload = Join-Path $scratch 'payload'
     & python (Join-Path $PSScriptRoot 'notices.py') --output $payload
     if ($LASTEXITCODE -ne 0) { throw 'Dependency notice generation failed.' }
-    foreach ($name in @('LICENSE', 'README.md', 'README.zh-CN.md', 'THIRD_PARTY_NOTICES.md')) {
+    foreach ($name in @('LICENSE', 'THIRD_PARTY_NOTICES.md')) {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $payload
+    }
+    # Keep the archive small. Documentation outside the ZIP lives at the
+    # corresponding source tag, so links still open after extraction.
+    foreach ($name in @('README.md', 'README.zh-CN.md')) {
+        $document = [IO.File]::ReadAllText((Join-Path $root $name))
+        $sourceUrl = "https://github.com/Fanglei-Liu/Sash/blob/v$version/"
+        $document = $document -creplace '\]\((?=docs/|evals/|CONTRIBUTING\.md|SECURITY\.md|CHANGELOG\.md)', "]($sourceUrl"
+        [IO.File]::WriteAllText((Join-Path $payload $name), $document, [Text.UTF8Encoding]::new($false))
     }
     Copy-Item -LiteralPath $binary -Destination $payload
     $archive = Join-Path $scratch $zipName
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive)
     Test-SashArchive $archive $scratch $version
+    & {
+        $PSNativeCommandArgumentPassing = 'Legacy'
+        & (Join-Path $PSScriptRoot 'shell-smoke.ps1') -Sash (Join-Path $scratch 'unpacked/sash.exe')
+    }
     & python (Join-Path $PSScriptRoot 'changes-smoke.py') (Join-Path $scratch 'unpacked/sash.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Packaged Git scope smoke test failed.' }
     & python (Join-Path $PSScriptRoot 'mcp-smoke.py') (Join-Path $scratch 'unpacked/sash.exe')
