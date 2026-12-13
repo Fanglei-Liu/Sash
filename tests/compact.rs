@@ -122,7 +122,16 @@ fn unsafe_override_keeps_the_hits_and_warns_before_any_edit() {
     let bad = root.join("..").join("private-marker");
     let run = |format: &[&str]| {
         let output = Command::new(env!("CARGO_BIN_EXE_sash"))
-            .args(["find", "version", "--scope", "directory", "--context", "1"])
+            .args([
+                "find",
+                "version",
+                "--also",
+                "release",
+                "--scope",
+                "directory",
+                "--context",
+                "1",
+            ])
             .args(format)
             .current_dir(&root)
             .env("SASH_STATE_DIR", &bad)
@@ -136,6 +145,9 @@ fn unsafe_override_keeps_the_hits_and_warns_before_any_edit() {
     let text = run(&["--compact"]);
     let data: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(data["storage_error"], "unsafe_state_dir");
+    assert_eq!(data["baseline"]["reason"], "not_saved");
+    assert_eq!(data["baseline"]["index_ready"], false);
+    assert!(text.find("\"baseline\"").unwrap() < text.find("\"hits\"").unwrap());
     assert!(data["id"].is_null());
     assert_eq!(data["hits"][0]["before"], json!(["name = example"]));
     assert!(text.find("storage_hint").unwrap() < text.find("\"hits\"").unwrap());

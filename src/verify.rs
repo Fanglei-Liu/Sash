@@ -416,13 +416,60 @@ fn observed(root: &Path, s: &Snapshot, no_store: bool, verdict: &str) -> Result<
     Ok(data)
 }
 
+fn expected_digest(file: &search::File) -> Result<&str, &str> {
+    if file.counts[0] == 0 {
+        return Ok(&file.sha256);
+    }
+    match &file.replacement {
+        Some(Ok(hash)) => Ok(hash),
+        Some(Err(reason)) => Err(reason),
+        None => Err("replacement_digest_unavailable"),
+    }
+}
+
+// Only a fresh two-literal find has this shape. Check the saved evidence
+// before an edit, independently of whether the search itself was complete.
+fn replacement_baseline(s: &Snapshot, saved: bool) -> Value {
+    let gap = if !saved {
+        Some((".", "not_saved"))
+    } else if let Some(issue) = s.issues.first() {
+        Some((issue.path.as_str(), "baseline_gap"))
+    } else if s.counts[0] == 0 {
+        Some((".", "no_original_matches"))
+    } else {
+        s.files.iter().find_map(|(path, file)| {
+            expected_digest(file)
+                .err()
+                .map(|reason| (path.as_str(), reason))
+        })
+    };
+    let index = if !saved {
+        Some("not_saved")
+    } else if s.boundary != Some(scope::Boundary::GitRoot) {
+        Some("git_root_required")
+    } else {
+        s.index_sha256
+            .is_none()
+            .then_some("baseline_index_unavailable")
+    };
+    let mut data = json!({"exact_ready":gap.is_none(),"index_ready":index.is_none()});
+    if let Some((path, reason)) = gap {
+        data["path"] = json!(path);
+        data["reason"] = json!(reason);
+    }
+    if let Some(reason) = index {
+        data["index_reason"] = json!(reason);
+    }
+    data
+}
+
 pub fn find(root: &Path, query: Query, no_store: bool) -> Result<Value, String> {
-    observed(
-        root,
-        &search::scan_for_storage(root, query, !no_store)?,
-        no_store,
-        "observed",
-    )
+    let s = search::scan_for_storage(root, query, !no_store)?;
+    let mut data = observed(root, &s, no_store, "observed")?;
+    if s.query.replacement().is_some() {
+        data["baseline"] = replacement_baseline(&s, data["id"].is_string());
+    }
+    Ok(data)
 }
 
 pub fn show(root: &Path, id: &str, page: usize, history: bool) -> Result<Value, String> {
@@ -532,23 +579,15 @@ pub fn exact_replacement(
             }
             continue;
         };
-        let expected = if before.counts[0] == 0 {
-            &before.sha256
-        } else {
-            match &before.replacement {
-                Some(Ok(hash)) => hash,
-                Some(Err(reason)) => {
-                    unavailable.push((path, reason.as_str()));
-                    continue;
-                }
-                None => {
-                    unavailable.push((path, "replacement_digest_unavailable"));
-                    continue;
-                }
+        let expected = match expected_digest(before) {
+            Ok(hash) => hash,
+            Err(reason) => {
+                unavailable.push((path, reason));
+                continue;
             }
         };
         checked_files += 1;
-        if now.files[path].sha256 == *expected {
+        if now.files[path].sha256 == expected {
             verified_replacements += before.counts[0];
         } else {
             mismatches.push((path, "unexpected_bytes"));

@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-14 · Check the replacement before editing
+
+With `legacy.ini=gbk`, a search for OLD and an emoji can read every file
+yet have no way to verify the intended substitution. New two-literal
+searches report [baseline readiness](cli.md#verify-an-exact-replacement)
+before the first hit in both CLI and MCP text. This uses the in-memory
+search result and adds no file reads. Search coverage and exit codes stay
+independent of that optional check.
+
 ## 2026-12-14 · 0.9.1 Windows candidate
 
 Used the revised first-call guidance to update both Cargo files and

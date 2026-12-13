@@ -1,6 +1,6 @@
 ## Sash 只读工具
 
-查版本时加 `"context":1` 核对包名。编辑前确认有 id。Git 根目录精确替换复查时可加 `"same_index":true` 核对暂存条目。直接读取复查返回的 counts [旧,新]，无需再次查询。
+查版本时加 `"context":1` 核对包名。编辑前查 id，纯替换查 baseline.exact_ready，验暂存查 baseline.index_ready。Git 根目录精确替换复查时可加 `"same_index":true` 核对暂存条目。直接读取复查返回的 counts [旧,新]，无需再次查询。
 
 查询和复查可传 `"compact":true` 精简回复。需要完整命中时用返回的 id 调用 `sash_show`。递归查后缀用 `"paths":["src"],"globs":["*.env"]`，`.env` 只匹配同名文件。
 

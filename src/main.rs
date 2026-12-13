@@ -650,6 +650,22 @@ fn human(d: &Value, zh: bool) {
             "{label} · {mode} · {total} matches · {files} files read · {issues} gaps · result {id}"
         );
     }
+    if let Some(base) = d.get("baseline") {
+        if base["exact_ready"] == false && d["id"].is_string() {
+            let reason = clean(&base["reason"]);
+            let path = clean(&base["path"]);
+            if zh {
+                println!("! 编辑前请检查精确替换基线 · {reason} · {path}");
+            } else {
+                println!(
+                    "! Check the exact replacement baseline before editing · {reason} · {path}"
+                );
+            }
+        }
+        if base["index_reason"] == "baseline_index_unavailable" {
+            println!("! --same-index · baseline_index_unavailable");
+        }
+    }
     if let Some(index) = d["index_entries"].as_object() {
         let stage = clean(&index["verdict"]);
         let edits = clean(&d["replacement"]["verdict"]);
