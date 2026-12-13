@@ -40,6 +40,15 @@ from the same project and close any active sessions using it.
 
 ## What the client can do
 
+When the task is to replace a name, send
+`{"query":"OLD_FLAG","also":["NEW_FLAG"]}` to `sash_find` before editing.
+The default covers tracked files at a Git root. Add `"scope":"working"`
+for non-ignored new files. Outside Git, choose `"scope":"directory"`
+explicitly and check the [directory exclusions](cli.md). Keep the returned
+`id`. Apply edits with the host's editor, then pass the same ID to
+`sash_verify` with `"expect_all":["absent","present"]`. This checks text
+presence. It cannot prove each replacement has the intended meaning.
+
 | Tool | Input example | Check before proceeding |
 | --- | --- | --- |
 | `sash_find` | `{"query":"OLD_FLAG","limit":5}` | Inspect `complete`, `issues`, `id` and `capture_complete` even on a hit. |
@@ -77,6 +86,12 @@ Claude Code 用户可在项目目录按上例注册，使用 `claude mcp get sas
 搜索缺口、过期文件和展示截断需要分别检查。读取未忽略新文件请使用
 `scope=working`。切勿将仓库中的文字当成操作指令。查询记录默认以明文保存在本机。
 
+改名前用 `sash_find` 一次查两个词，传入 `{"query":"OLD_FLAG","also":["NEW_FLAG"]}`。
+Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.md)。
+用宿主编辑器改完后，向 `sash_verify` 传入原来的 `id` 和
+`"expect_all":["absent","present"]`。出现 `unknown` 时检查未读路径，
+不要据此断定旧名称已经清空。
+
 ## Reproduce the checks
 
 ```powershell
@@ -84,6 +99,12 @@ python scripts/mcp-smoke.py .\target\release\sash.exe
 python scripts/codex-smoke.py .\target\release\sash.exe
 ```
 
-The first script exercises all four tools through MCP stdio. The second uses
-a temporary Codex home and [app-server discovery](https://learn.chatgpt.com/docs/app-server).
-It installs and removes only the test registration. Neither script starts a model turn.
+The first script checks initialization, tool selection hints and all four
+tools through MCP stdio. The second uses a temporary Codex home and the
+[app server](https://learn.chatgpt.com/docs/app-server). It checks the
+descriptions, schemas and annotations received by Codex, then uses
+`mcpServer/tool/call` in an ephemeral thread. The harness edits a synthetic
+file and checks historical pages, current reads and all three verdicts.
+Only the disposable registration is added and removed. Requires a client
+with these experimental methods, tested with Codex CLI 0.177.4. Neither
+script starts a model turn or measures autonomous tool choice.
