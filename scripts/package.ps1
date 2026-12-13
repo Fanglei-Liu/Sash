@@ -188,6 +188,9 @@ try {
     }
     & python (Join-Path $PSScriptRoot 'changes-smoke.py') (Join-Path $scratch 'unpacked/sash.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Packaged Git scope smoke test failed.' }
+    & python -B (Join-Path $root 'evals/compact_replies.py') (Join-Path $scratch 'unpacked/sash.exe') |
+        Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged compact replies or saved page recovery failed.' }
     & python (Join-Path $PSScriptRoot 'mcp-smoke.py') (Join-Path $scratch 'unpacked/sash.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Packaged MCP smoke test failed.' }
     & python (Join-Path $PSScriptRoot 'run-smoke.py') (Join-Path $scratch 'unpacked/sash.exe')

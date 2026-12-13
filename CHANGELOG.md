@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 · 2026-12-14
+
+- Flag [ambiguous encoding rules](docs/encoding.md) on nested paths.
+  A saved check cannot confirm a rename across undecided files.
+
+- Retain readable [test failure details](docs/run.md#inspect-failing-tests)
+  around broken lines. Report a conflict when a pytest usage error
+  accompanies a later pass summary.
 
 - Show how to select one application path when PowerShell discovers
   several installations of the same program.

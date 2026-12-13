@@ -35,7 +35,7 @@ certify the parent shell, installed tools, aliases or a different agent session.
 
 ## Compact replies
 
-In builds after 0.7.0, `--compact` on `find` or `verify` requests JSON.
+In 0.8.0 or later, `--compact` on `find` or `verify` requests JSON.
 Use it when you want to read and edit the matching lines first.
 
 ```powershell
@@ -88,8 +88,8 @@ sash verify RESULT_ID --expect-all absent,present --json
 | `--path 'docs/[v2].md'` | One literal name, including both brackets |
 
 Check that the selection matches the task. A single glob ending with a
-literal dotfile name returns `hint_code: literal_dotfile` in builds after
-0.7.0. It can match real files and still miss the suffix you meant.
+literal dotfile name returns `hint_code: literal_dotfile` in 0.8.0 or
+later. It can match real files and still miss the suffix you meant.
 The hint never expands the search. If a different set is needed, capture
 a new baseline before editing. The same rule applies to MCP `globs`.
 
@@ -153,10 +153,14 @@ tree, keep the default search scope.
   legacy text. Explicit UTF-16LE and UTF-16BE also work. Use forward slashes.
   A star stays within a path component. Last matching rule wins. Binary-looking
   control characters, invalid sequences and conflicting BOMs cause gaps.
+  Use [recursive encoding rules](encoding.md) for nested files.
+  In 0.8.0 a bare wildcard override such as `*.ini=gbk` can cause
+  `encoding_scope_ambiguous` when a nested filename matches but its
+  path has no explicit rule. Use `**/*.ini=gbk` for all levels.
 - When auto-detected UTF-16 loses its BOM, the remaining bytes can look like
   unrelated UTF-8. Verification reports `encoding_changed` for ambiguous
   nonempty content. Confirm the intended encoding, then start a new search
-  with an explicit rule such as `--encoding '*.ini=utf-16le'`. Start from a
+  with an explicit rule such as `--encoding '**/*.ini=utf-16le'`. Start from a
   new baseline after upgrading. Older results lack per-file encoding evidence
   for files without retained matches.
 - Use `--context 0` through `5`, `--limit 1` through `100` and a literal up to
@@ -249,7 +253,7 @@ permissions, working files outside the selection or application behavior.
 
 ### Preserve staged entries
 
-In builds after 0.7.0, start at the Git root. Keep the editor's changes
+In 0.8.0 or later, start at the Git root. Keep the editor's changes
 unstaged and include `--same-index` with `--exact-replacement` to check
 both requirements in one call.
 

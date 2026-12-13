@@ -6,12 +6,15 @@ root. Sash reads files and writes a private result cache outside that root.
 Keep the host's process and filesystem isolation enabled. Never point a
 server at a drive root, a home directory or a tree with unrelated secrets.
 
-In builds after 0.7.0, add `"compact":true` to `sash_find` and
+In 0.8.0 or later, add `"compact":true` to `sash_find` and
 `sash_verify` for [compact replies](cli.md#compact-replies).
 Call `sash_show` with the returned ID and page 1 for full retained hits.
 MCP response limits still apply to every call.
 
-从 0.7.0 之后的构建起，查询和复查可用 `"compact":true`。完整且已保存的复查
+For GBK files at every depth, use `"encoding":["**/*.ini=gbk"]`.
+See [encoding scope](encoding.md) before relying on a zero count.
+
+从 0.8.0 起，查询和复查可用 `"compact":true`。完整且已保存的复查
 通过后不重复展示命中，`omitted_hits` 表示本页省略的条数。用新结果的 ID 调
 `sash_show` 从第一页取回。失败、存在缺口或未保存时保留原有详情，仍受响应大小限制。
 
@@ -76,7 +79,7 @@ an OLD, NEW search. Omit the presence checks. Inspect
 `replacement.complete`, `mismatch_count` and `unavailable_count`
 alongside the verdict. See [exact replacement](cli.md#verify-an-exact-replacement).
 
-At a Git root, builds after 0.7.0 also accept `"same_index":true` with
+At a Git root, 0.8.0 and later also accept `"same_index":true` with
 `"exact_replacement":true`. This checks [staged entries](cli.md#preserve-staged-entries)
 across the whole root, even for a filtered search. Read `counts` in OLD,
 NEW order and check coverage before concluding that the old name is gone.
@@ -127,7 +130,7 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 在 `src` 内匹配任一类型。字面路径仍放在 `paths`。复查会重新筛选，空范围无法证明清零。
 仅替换两个字面量时，按旧名、新名的顺序查询，再向 `sash_verify` 传
 `{"id":"RESULT_ID","exact_replacement":true}`，核对 `verdict` 和 `replacement` 中的缺口及不符项。
-从 0.7.0 之后的构建起，在 Git 根目录还可同时加 `"same_index":true`，比较整个仓库的
+从 0.8.0 起，在 Git 根目录还可同时加 `"same_index":true`，比较整个仓库的
 暂存条目，包含搜索范围之外的条目。查看 `index_entries.verdict` 和 `replacement.verdict`。
 复查的 `counts` 已按旧名、新名顺序给出数量，确认覆盖完整后即可判断是否有残留。
 用宿主编辑器改完后，向 `sash_verify` 传入原来的 `id` 和

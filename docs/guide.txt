@@ -6,6 +6,7 @@ Sash · check a change in the current directory
   sash find OLD --also NEW --json        Count both names in one pass
   sash verify ID --pattern 0             Check absence of the first pattern
   sash verify ID --expect-all absent,present   Recheck both names together
+  sash verify ID --exact-replacement --same-index --compact   Check a literal edit and staged entries
   sash show ID --page 2                 Display an original page and flag changes
   sash read a.txt b.txt --lines 40      Read current contents with SHA-256 hashes
   sash verify ID --expect absent        Repeat the original query after editing
@@ -17,7 +18,8 @@ Sash · check a change in the current directory
 
 Exit 0 means complete observation or assertion satisfied. Exit 1 refutes the
 assertion. Exit 2 marks a gap or unknown result. Exit 3 means an operation error.
-Use --scope working for new non-ignored files, --encoding '*.ini=gbk' for GBK.
+Use --scope working for new non-ignored files. For GBK at every depth,
+use --encoding '**/*.ini=gbk'. Adapt the extension to your files.
 Use --commit with a full local Git commit ID to check the same fixed tree again.
 Search excerpts are saved locally as plaintext. Use --no-store to skip saving.
 For long logs, add --tail-bytes 65536 to run and check each tail_offset.
