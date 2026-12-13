@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-13 · Probe and offline baselines
+
+- The native probe passed Windows, macOS and Linux CI in [PR 1](https://github.com/Fanglei-Liu/Sash/pull/1).
+- On Windows x64 with Git 2.55.0 and ripgrep 15.2.0, the [baseline adapters](../evals/README.md)
+  passed 12 routine and 8 edge cases. One empty candidate set used no search process.
+- Next, check the same coordinates and compare coverage after edits using Sash.
+
 ## 2026-12-13 · Design
 
 - Defined the first release around a working-tree search and a check after edits.
