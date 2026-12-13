@@ -6,7 +6,7 @@ use crate::{
 use clap::{Args, ValueEnum};
 use serde_json::{json, Value};
 use std::{
-    io::{self, Read, Write},
+    io::{self, IsTerminal, Read, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -40,6 +40,9 @@ pub struct Launch {
     /// Read only the child argument array from UTF-8 JSON to avoid shell quoting
     #[arg(long)]
     args_file: Option<PathBuf>,
+    /// Pipe a JSON string array instead of positional arguments. Windows requires a UTF-8 BOM.
+    #[arg(long, conflicts_with_all = ["stdin", "args_file"])]
+    args_stdin: bool,
     /// Absolute program path followed by literal arguments after --
     #[arg(last=true,required=true,num_args=1..)]
     command: Vec<String>,
@@ -151,6 +154,50 @@ fn preview(s: &Stream) -> Value {
     result
 }
 
+const ARGS_LIMIT: u64 = 1024 * 1024;
+const UTF8_BOM: &[u8] = &[0xef, 0xbb, 0xbf];
+
+fn argument_array(source: impl Read, piped: bool) -> Result<Vec<String>, String> {
+    let mut bytes = Vec::new();
+    source
+        .take(ARGS_LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > ARGS_LIMIT {
+        return Err(if piped {
+            "argument_pipe_too_large"
+        } else {
+            "argument_file_too_large"
+        }
+        .into());
+    }
+    // Windows PowerShell 5.1's ASCII pipe can replace a character with
+    // '?' while leaving perfectly valid JSON. Require the UTF-8 preamble
+    // produced by the scoped OutputEncoding setting before starting a child.
+    let mut payload = match bytes.strip_prefix(UTF8_BOM) {
+        Some(raw) => raw,
+        None if cfg!(windows) && piped => {
+            return Err("argument_pipe_requires_utf8_bom: use $OutputEncoding = [Text.UTF8Encoding]::new($true) in a local PowerShell block".into());
+        }
+        None => &bytes,
+    };
+    // Windows PowerShell 5.1 on hosted runners can write more than one
+    // preamble. Only unquote the contiguous transport prefix. Never touch
+    // bytes inside a JSON value or change the argument-file format.
+    if piped {
+        while let Some(rest) = payload.strip_prefix(UTF8_BOM) {
+            payload = rest;
+        }
+    }
+    serde_json::from_slice(payload).map_err(|e| {
+        format!(
+            "expected a JSON array of strings at line {} column {}",
+            e.line(),
+            e.column()
+        )
+    })
+}
+
 pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
     if options.keep_bytes.saturating_add(options.tail_bytes) > 1024 * 1024
         || !(1..=86_400_000).contains(&options.timeout_ms)
@@ -160,35 +207,25 @@ pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
     let Some((program, args)) = options.command.split_first() else {
         return Err("missing_program".into());
     };
-    let from_file: Vec<String>;
-    let args = if let Some(path) = &options.args_file {
-        if !args.is_empty() {
-            return Err("ambiguous_argument_sources".into());
-        }
-        let mut bytes = Vec::new();
+    if !args.is_empty() && (options.args_file.is_some() || options.args_stdin) {
+        return Err("ambiguous_argument_sources".into());
+    }
+    let array = if let Some(path) = &options.args_file {
         let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
         if !file.metadata().map_err(|e| e.to_string())?.is_file() {
             return Err("invalid_arguments_file".into());
         }
-        file.take(1048577)
-            .read_to_end(&mut bytes)
-            .map_err(|e| e.to_string())?;
-        if bytes.len() > 1048576 {
-            return Err("argument_file_too_large".into());
+        Some(argument_array(file, false)?)
+    } else if options.args_stdin {
+        let input = io::stdin();
+        if input.is_terminal() {
+            return Err("pipe_a_json_argument_array".into());
         }
-        from_file =
-            serde_json::from_slice(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes))
-                .map_err(|e| {
-                    format!(
-                        "expected a JSON array of strings at line {} column {}",
-                        e.line(),
-                        e.column()
-                    )
-                })?;
-        from_file.as_slice()
+        Some(argument_array(input.lock(), true)?)
     } else {
-        args
+        None
     };
+    let args = array.as_deref().unwrap_or(args);
     let cwd = options
         .cwd
         .as_deref()

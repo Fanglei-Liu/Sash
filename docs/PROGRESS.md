@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-13 · First-call argument fidelity
+
+- A [12-argument check](run.md#choose-the-argument-source) reproduced
+  argument loss in Windows PowerShell 5.1. A scoped UTF-8 pipe preserved
+  every value on 5.1 and 7.7. In 7.7 Windows mode the direct control
+  preserved the same array too.
+- The CLI rejects malformed arrays and conflicting sources before launch.
+  Only the existing CLI process path can start the child. The read-only
+  MCP interface has no execution capability.
+- Next, supply a short opt-in instruction for selecting these paths at
+  the beginning of a session.
+
 ## 2026-12-13 · Tool selection before the first request
 
 - MCP initialization and each tool description now explain when to
