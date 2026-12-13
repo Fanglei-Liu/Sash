@@ -1,0 +1,88 @@
+# CLI reference
+
+Run Sash in the directory you want to check. Its canonical path binds each
+saved observation. Use an absolute executable path or an explicit relative path
+if your machine already has a command named `sash`. Do not replace a system tool.
+
+## Reading an observation
+
+```powershell
+sash doctor --json
+sash find OLD_FLAG --scope tracked --encoding 'legacy/*.ini=gbk' --context 1 --limit 10 --json
+sash show RESULT_ID --page 2 --json
+sash verify RESULT_ID --expect absent --json
+```
+
+Replace `RESULT_ID` with the first result's `id`. Ask for a later page only
+when `has_more` is true. `show` displays the original text. A file on the
+requested page that differs or cannot be checked appears in `stale_paths`.
+An unchanged page says nothing about paths outside that page.
+
+| Field | Meaning |
+| --- | --- |
+| `complete`, `issues` | Search coverage. The first 100 gaps are shown with their paths and reasons. |
+| `total`, `retained`, `capture_complete` | Observed count, retained occurrences and whether all occurrences fit. |
+| `page`, `has_more` | Current one-based page and whether another retained page exists. |
+| `hits` | One-based line and Unicode scalar column. Zero-based half-open original byte ranges include BOM bytes in the offset. |
+| `confirmed` | During verification, observations confirmed by a second content read and a final listing. |
+| `delta` | Per-file count differences on comparable paths. Up to 50 changed files are shown. Moving text within a file can leave its count unchanged. |
+| `started_ms`, `ended_ms` | Observation interval in Unix milliseconds. A working tree can change between any two reads. |
+
+`doctor` checks a Sash child and reports filenames found on PATH. It cannot
+certify the parent shell, installed tools, aliases or a different agent session.
+
+## Scope and text
+
+- `tracked` uses Git's index to select names, including dot paths. The bytes come
+  from disk, including unstaged edits. Run at the Git root for the whole tree.
+- `working` adds non-ignored, untracked files. Both modes require a trusted Git
+  installation on PATH. An unavailable Git command is an operation error.
+- `directory` walks the current tree, including ignored text. It skips `.git` and
+  directories named `.sash`, `.local`, `target` or `node_modules`. Use in trusted
+  directories. Results can include secrets.
+- Repeat `--path` for literal file or directory filters. Matching is case-sensitive.
+  Use relative names. Symlinks, reparse points, submodules, unmerged stages,
+  missing tracked files and unreadable content can leave gaps.
+- Search is case-sensitive, single-line and non-overlapping. UTF-8 is strict.
+  UTF-8 and UTF-16 BOMs are recognized. Repeat `--encoding 'GLOB=gbk'` for known
+  legacy text. Explicit UTF-16LE and UTF-16BE also work. Use forward slashes.
+  A star stays within a path component. Last matching rule wins. Binary-looking
+  control characters, invalid sequences and conflicting BOMs cause gaps.
+- Use `--context 0` through `5`, `--limit 1` through `100` and a literal up to
+  4,096 UTF-8 bytes. Lines longer than 1,024 bytes can be clipped.
+  Search stops accepting files at 40,000 paths or after reaching a 512 MiB
+  content budget, with an explicit gap. The limit per file is 8 MiB.
+  Up to 2,048 hits or 6 MiB of detail are retained.
+
+## Verdicts and exits
+
+`find` and `show` report observations. `verify` repeats the original query,
+re-reads file contents with SHA-256 and lists candidates again. A smaller
+scope, an empty scope or an unread file blocks a clean absence claim. A
+confirmed hit immediately disproves absence, even where another file was
+unreadable. The inverse applies to `--expect present`. A fresh result has its
+own ID. Observations do not prove behavioral equivalence or atomicity.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Complete observation or satisfied assertion |
+| 1 | Refuted assertion |
+| 2 | Incomplete observation, unknown assertion or failed probe |
+| 3 | Argument, lookup or operation error |
+
+Use `--json` for versioned data and `--lang zh` for Chinese human output.
+A saved query includes literal text, paths, hashes and matching excerpts in
+**plaintext**. `--no-store` skips saving a new observation. Failed persistence
+sets `storage_error` and leaves `id` null. A successful search can therefore
+have no reusable ID. Use an absolute, trusted `SASH_STATE_DIR` outside the
+workspace to override the default state directory.
+
+| System | Default result directory |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\sash\results-v1` |
+| Unix | `$XDG_STATE_HOME/sash/results-v1` or `~/.local/state/sash/results-v1` |
+
+Entries expire after 24 hours. Reads check expiry. Writes prune old results
+to 128 entries and 128 MiB with a 16 MiB maximum per record. No background
+process removes files. Remove the dedicated results directory manually if
+you need to discard all stored data sooner.

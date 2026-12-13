@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-13 · 0.1.0 candidate
+
+- A local Windows x64 build passed the [demo](demo.md) and [20 fixtures](comparison.md).
+  An extracted archive passed the native probe, bilingual search and verification.
+- The package includes checked notices from 61 locked dependencies.
+- Next, exercise the same evidence model through a read-only MCP client.
+  End-to-end performance and client selection remain unmeasured.
+
 ## 2026-12-13 · Working-tree verification
 
 - [Search primitives](https://github.com/Fanglei-Liu/Sash/pull/3) passed on all three platforms.

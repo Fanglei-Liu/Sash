@@ -1,0 +1,158 @@
+#Requires -Version 7.0
+<#
+.SYNOPSIS
+Build, stage, and smoke-test the Windows x86_64 release archive.
+.PARAMETER SkipBuild
+Use the existing release executable. Cargo and Python 3.9+ are still required.
+#>
+[CmdletBinding()]
+param([switch] $SkipBuild)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+if (-not $IsWindows) { throw 'Run package.ps1 on Windows to test the packaged executable.' }
+
+function Invoke-SashExample {
+    param([string] $Executable, [string] $Workspace, [string] $State, [string[]] $Arguments)
+
+    # Isolate state and cwd in the child, independent of the caller's settings.
+    $start = [Diagnostics.ProcessStartInfo]::new($Executable)
+    $start.WorkingDirectory = $Workspace
+    $start.Environment['SASH_STATE_DIR'] = $State
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $start.StandardOutputEncoding = [Text.UTF8Encoding]::new($false, $true)
+    foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        if (-not $process.WaitForExit(30000)) {
+            $process.Kill($true)
+            throw "Timed out running sash $Arguments"
+        }
+        $text = $stdout.GetAwaiter().GetResult().Trim()
+        if ($process.ExitCode -ne 0) {
+            throw "sash $Arguments exited with $($process.ExitCode). $text"
+        }
+        return $text
+    } finally {
+        $process.Dispose()
+    }
+}
+
+function Test-SashArchive {
+    param([string] $Archive, [string] $Scratch, [string] $Version)
+
+    $unpacked = Join-Path $Scratch 'unpacked'
+    [IO.Compression.ZipFile]::ExtractToDirectory($Archive, $unpacked)
+    $example = @{
+        Executable = Join-Path $unpacked 'sash.exe'
+        Workspace = Join-Path $Scratch '示例 workspace'
+        State = Join-Path $Scratch 'state'
+    }
+    [void][IO.Directory]::CreateDirectory($example.Workspace)
+    $reported = Invoke-SashExample @example -Arguments @('--version')
+    if ($reported -cne "sash $Version") {
+        throw "Cargo.toml version $Version disagrees with '$reported'."
+    }
+    $doctor = Invoke-SashExample @example -Arguments @('doctor', '--json') | ConvertFrom-Json
+    if (-not $doctor.ok -or $doctor.os -cne 'windows' -or $doctor.arch -cne 'x86_64') {
+        throw 'Expected a working Windows x86_64 executable.'
+    }
+
+    $sample = Join-Path $example.Workspace '设置 file.txt'
+    [IO.File]::WriteAllText($sample, 'OLD_FLAG 中文 OLD_FLAG')
+    $query = @('find', 'OLD_FLAG', '--scope', 'directory')
+    $search = Invoke-SashExample @example -Arguments ($query + '--json') | ConvertFrom-Json
+    if (-not $search.id) { throw 'find returned no snapshot ID.' }
+    $languages = @{ en = 'matches'; zh = '命中' }
+    foreach ($lang in $languages.Keys) {
+        $text = Invoke-SashExample @example -Arguments ($query + @('--lang', $lang))
+        if ($text -notmatch $languages[$lang]) { throw "Unexpected find output ($lang). $text" }
+    }
+    [IO.File]::WriteAllText($sample, 'NEW_FLAG 中文 NEW_FLAG')
+    $check = @('verify', $search.id, '--expect', 'absent')
+    $verified = Invoke-SashExample @example -Arguments ($check + '--json') | ConvertFrom-Json
+    if ($verified.verdict -cne 'passed') { throw 'verify did not confirm removal.' }
+    $english = Invoke-SashExample @example -Arguments ($check + @('--lang', 'en'))
+    $chinese = Invoke-SashExample @example -Arguments ($check + @('--lang', 'zh'))
+    if (-not $english -or $chinese -cnotmatch '[\u4e00-\u9fff]' -or $english -ceq $chinese) {
+        throw 'Expected distinct English and Chinese verify output.'
+    }
+}
+
+function Assert-SashDestination {
+    param([string] $Path, [bool] $Directory)
+
+    if (Test-Path -LiteralPath $Path) {
+        $item = Get-Item -LiteralPath $Path -Force
+        if ($item.PSIsContainer -ne $Directory -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Refusing to replace or follow $Path"
+        }
+    }
+}
+
+$root = Split-Path -Parent $PSScriptRoot
+$tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+$scratch = Join-Path $tempRoot ('sash-package-' + [guid]::NewGuid().ToString('N'))
+$created = $null
+Push-Location -LiteralPath $root
+try {
+    if (-not $SkipBuild) {
+        & cargo build --release --locked
+        if ($LASTEXITCODE -ne 0) { throw 'cargo build failed.' }
+    }
+    # Let Cargo parse the manifest and honor its configured target directory.
+    $metadata = & cargo metadata --manifest-path Cargo.toml --locked --no-deps --format-version 1
+    if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed.' }
+    $manifest = $metadata | ConvertFrom-Json
+    $version = ($manifest.packages | Where-Object { $_.name -ceq 'sash-agent' }).version
+    $target = $manifest.target_directory
+    if ($env:CARGO_BUILD_TARGET) { $target = Join-Path $target $env:CARGO_BUILD_TARGET }
+    $binary = Join-Path $target 'release\sash.exe'
+    if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Missing $binary" }
+
+    $zipName = "sash-$version-windows-x86_64.zip"
+    $dist = Join-Path $root 'dist'
+    $outputs = @($zipName, 'DEPENDENCIES.json', 'SHA256SUMS')
+    Assert-SashDestination $dist $true
+    foreach ($name in $outputs) { Assert-SashDestination (Join-Path $dist $name) $false }
+
+    # A fresh directory for every run. Only publish named outputs after testing.
+    $created = New-Item -ItemType Directory -Path $scratch
+    $payload = Join-Path $scratch 'payload'
+    & python (Join-Path $PSScriptRoot 'notices.py') --output $payload
+    if ($LASTEXITCODE -ne 0) { throw 'Dependency notice generation failed.' }
+    foreach ($name in @('LICENSE', 'README.md', 'README.zh-CN.md', 'THIRD_PARTY_NOTICES.md')) {
+        Copy-Item -LiteralPath (Join-Path $root $name) -Destination $payload
+    }
+    Copy-Item -LiteralPath $binary -Destination $payload
+    $archive = Join-Path $scratch $zipName
+    [IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive)
+    Test-SashArchive $archive $scratch $version
+
+    Copy-Item -LiteralPath (Join-Path $payload 'DEPENDENCIES.json') -Destination $scratch
+    $lines = foreach ($name in @($zipName, 'DEPENDENCIES.json')) {
+        $hash = Get-FileHash -LiteralPath (Join-Path $scratch $name) -Algorithm SHA256
+        $hash.Hash.ToLowerInvariant() + '  ' + $name
+    }
+    [IO.File]::WriteAllText((Join-Path $scratch 'SHA256SUMS'), ($lines -join [char]10) + [char]10)
+    [void][IO.Directory]::CreateDirectory($dist)
+    foreach ($name in $outputs) {
+        [IO.File]::Move((Join-Path $scratch $name), (Join-Path $dist $name), $true)
+    }
+    Write-Host "Verified and published dist/$zipName, dist/DEPENDENCIES.json and dist/SHA256SUMS"
+} finally {
+    Pop-Location
+    if ($created) {
+        $actual = Get-Item -LiteralPath $created.FullName -Force
+        if ($actual.FullName -ne $scratch -or
+            $actual.Parent.FullName -ne [IO.Path]::TrimEndingDirectorySeparator($tempRoot) -or
+            ($actual.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Refusing to remove unexpected path $($actual.FullName)"
+        }
+        Remove-Item -LiteralPath $actual.FullName -Recurse -Force
+    }
+}

@@ -1,0 +1,47 @@
+# Windows x64 preview · 安装与卸载
+
+Download the ZIP and `SHA256SUMS` from the same [release](https://github.com/Fanglei-Liu/Sash/releases).
+The executable is unsigned. From a clean download directory, verify the hash
+before extracting. If the GitHub CLI is available, also verify the build origin
+using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
+
+从[同一版本](https://github.com/Fanglei-Liu/Sash/releases)下载 ZIP 和 `SHA256SUMS`。
+程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
+
+```powershell
+$zip = 'sash-0.1.0-windows-x86_64.zip'
+$line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
+if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.1.0
+$env:Path = "$(Resolve-Path .\Sash-0.1.0);$env:Path"
+sash doctor --lang zh
+```
+
+This changes PATH in the current shell only. In Windows PowerShell 5.1,
+use `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)` for
+UTF-8 native output if needed. Check `Get-Command sash` if an alias wins.
+Git scopes need Git on PATH. Directory scans need no Git installation.
+
+上述 PATH 只在当前会话生效。若 PowerShell 5.1 显示乱码，可在当前会话将
+`[Console]::OutputEncoding` 设置为无 BOM 的 UTF-8。Git 范围要求 PATH 中有 Git。
+
+## Upgrade, rollback and removal · 升级、回退与清理
+
+Keep versioned directories side by side and point a new terminal at the
+preferred version. Close that terminal to undo PATH changes. Delete the
+extracted directory to uninstall. Stored plaintext excerpts live separately.
+Review the [state paths](cli.md) before discarding them. No service is installed.
+
+将新旧版本解压到不同目录，按需选择可执行文件。关闭终端即可撤销会话 PATH 变动。
+删除解压目录可卸载。保存的查询和原文片段位于独立的[状态目录](cli.md)，请按需清理。
+
+## From source · 源码构建
+
+Use a stable Rust toolchain with a working native linker. Windows CI uses
+x86_64 MSVC. Linux and macOS run the shared checks from source.
+Use an explicit path to avoid a collision with a pre-existing `sash` utility.
+
+```sh
+cargo build --release --locked
+cargo test --locked
+```

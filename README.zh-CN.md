@@ -1,15 +1,42 @@
 # Sash
 
-[English](README.md) · [设计决策](docs/adr/0001-evidence.md) · [开发进度](docs/PROGRESS.md)
+[English](README.md) · [命令参考](docs/cli.md) · [运行演示](docs/demo.md) · [开发进度](docs/PROGRESS.md)
 
-面向编程 Agent 的 Windows 原生工具。
+**改完名字，查清还剩哪些引用。** Sash 是面向编程 Agent 的 Windows 优先命令行工具。
+每次搜索会同时列出命中位置和没能检查的文件。编辑后可以按相同条件复查，分辨还有遗漏、证据不足和已查完三种情况。
 
-重命名一个配置项后，怎样确认没有遗漏？搜索可能既找到匹配，又漏读文件。Sash 要让 Agent 同时看见这两件事，并在修改后按相同范围复查。
+## 快速试用
 
-首个里程碑是 Rust 命令行工具，提供工作区文本搜索、覆盖范围、原始字节位置和重复检查。后续计划加入只读 MCP 服务与可取回的命令输出。
+下载 Windows x64 预览版，按[安装说明](docs/install.md)核验文件，在 Git 仓库根目录运行以下命令。
 
-**当前阶段** · 项目启动，尚无稳定版。检查能证明什么，见[设计决策](docs/adr/0001-evidence.md)。
+```powershell
+sash doctor
+$result = sash find OLD_FLAG --encoding 'legacy.ini=gbk' --context 1 --json | ConvertFrom-Json
+$result.hits
+$result.issues
+```
 
-## 许可
+用习惯的编辑器完成修改，然后按原条件复查。
 
-[MIT](LICENSE)
+```powershell
+sash verify $result.id --expect absent
+```
+
+| 复查结果 | 结论 | 退出码 |
+| --- | --- | --- |
+| 仍有一处确定命中，同时有文件未读 | 未通过 | 1 |
+| 没有命中，仍有文件未读 | 无法确认 | 2 |
+| 没有命中，已完整检查 | 通过 | 0 |
+
+用 `sash show ID --page 2` 取回原结果的第二页。文件已变时会提示。
+默认检查 Git 跟踪文件的工作区内容。`--scope working` 会加入未被忽略的新文件，
+`--scope directory` 可用于 Git 仓库外的目录。
+
+**隐私** · 查询和匹配片段以明文保存在本机。使用 `--no-store` 跳过保存。详见[范围与存储限制](docs/cli.md)。
+
+## 验证范围
+
+[离线对照](docs/comparison.md)覆盖 20 个合成样例，[设计决策](docs/adr/0001-evidence.md)说明复查能证明什么。
+预览版只检查字面文本，无法证明行为迁移完成。Agent 端到端效率尚待实测。
+
+[贡献指南](CONTRIBUTING.md) · [安全报告](SECURITY.md) · [变更记录](CHANGELOG.md) · [MIT 许可](LICENSE)
