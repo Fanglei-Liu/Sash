@@ -54,6 +54,11 @@ def check(exe, temp):
     run([pwsh, "-NoProfile", "-NonInteractive", "-Command",
          "New-Item -ItemType Junction -Path src -Target (Resolve-Path -LiteralPath ../outside).Path "
          "-ErrorAction Stop | Out-Null"], settings=None)
+    batch = json.loads(run([exe, "read", "src", "src/item.ini", "file00.ini", "--json"], 2))
+    require(not batch["complete"] and [i["issue"] for i in batch["items"]]
+            == ["link_or_reparse_point", "link_or_reparse_point", None]
+            and all(i["sha256"] is None and not i["text"] for i in batch["items"][:2])
+            and batch["items"][2]["text"] == "ordinary\n", "direct junction read")
     for scope, baseline in baselines.items():
         for request in (["find", "OLD", "--scope", scope], ["verify", baseline]):
             data = json.loads(run([exe, *request, "--json"], 2))
