@@ -1,20 +1,48 @@
 # Sash
 
-[简体中文](README.zh-CN.md) · [Design](docs/adr/0001-evidence.md) · [Progress](docs/PROGRESS.md)
+[简体中文](README.zh-CN.md) · [CLI reference](docs/cli.md) · [Run the demo](docs/demo.md) · [Development log](docs/PROGRESS.md)
 
-A Windows-first toolkit for coding agents.
+**Check what a rename left behind.** Sash is a Windows-first search and
+verification CLI for coding agents. A search returns the matches it found
+and the files it could not check. After an edit, repeat that exact query
+and distinguish a surviving occurrence from an inconclusive zero.
 
-When you rename a setting, did you get every reference? A search can find a
-match, skip a file and still produce a plausible answer. Sash aims to keep
-these facts separate and check the same scope again after an edit.
+## Try it
 
-The first milestone is a native Rust CLI for working-tree searches with
-explicit coverage, original byte positions and repeatable checks. Planned
-follow-ups include a read-only MCP server and recoverable command output.
+Download the Windows x64 preview and verify it using the
+[installation guide](docs/install.md). Run from your Git root.
 
-**Project status** · Initial development. No stable release yet.
-See the [decision record](docs/adr/0001-evidence.md) for what a check can prove.
+```powershell
+sash doctor
+$result = sash find OLD_FLAG --encoding 'legacy.ini=gbk' --context 1 --json | ConvertFrom-Json
+$result.hits
+$result.issues
+```
 
-## License
+Edit the files with your normal editor. Check the original scope again.
 
-[MIT](LICENSE)
+```powershell
+sash verify $result.id --expect absent
+```
+
+| What the new scan found | Verdict | Exit |
+| --- | --- | --- |
+| One confirmed match and an unread file | Failed | 1 |
+| No matches and an unread file | Unknown | 2 |
+| No matches and complete coverage | Passed | 0 |
+
+Use `sash show ID --page 2` to retrieve a saved page. A changed file is flagged.
+Use `--scope working` to include non-ignored new files, or `--scope directory`
+outside Git. Searches default to tracked working-tree content.
+
+**Privacy** · Matching excerpts and queries are stored locally as plaintext.
+Use `--no-store` to skip saving. See [limits and storage](docs/cli.md).
+
+## Evidence and scope
+
+The [offline comparison](docs/comparison.md) covers 20 synthetic cases and
+the [decision record](docs/adr/0001-evidence.md) explains what a check proves.
+This preview makes no claim of faster end-to-end agent performance.
+It checks literal text and cannot prove a behavioral migration.
+
+[Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)

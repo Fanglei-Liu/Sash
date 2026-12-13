@@ -1,0 +1,466 @@
+{
+  "tools": [
+    "git",
+    "rg",
+    "sash"
+  ],
+  "cases": [
+    {
+      "group": "normal",
+      "case": "literal",
+      "exits": {
+        "git": [
+          [
+            0
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ]
+        ],
+        "sash": {
+          "find": 0
+        }
+      }
+    },
+    {
+      "group": "normal",
+      "case": "tracked-dot-path",
+      "exits": {
+        "git": [
+          [
+            0
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ]
+        ],
+        "sash": {
+          "find": 0
+        }
+      }
+    },
+    {
+      "group": "normal",
+      "case": "tracked-only",
+      "exits": {
+        "git": [
+          [
+            1
+          ]
+        ],
+        "rg": [
+          [
+            1
+          ]
+        ],
+        "sash": {
+          "find": 0
+        }
+      }
+    },
+    {
+      "group": "normal",
+      "case": "working-with-ignore",
+      "exits": {
+        "git": [
+          [
+            0
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ]
+        ],
+        "sash": {
+          "find": 0
+        }
+      }
+    },
+    {
+      "group": "normal",
+      "case": "unicode",
+      "exits": {
+        "git": [
+          [
+            0
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ]
+        ],
+        "sash": {
+          "find": 0
+        }
+      }
+    },
+    {
+      "group": "normal",
+      "case": "occurrences",
+      "exits": {
+        "git": [
+          [
+            0
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ]
+        ],
+        "sash": {
+          "find": 0
+        }
+      }
+    },
+    {
+      "group": "normal",
+      "case": "crlf",
+      "exits": {
+        "git": [
+          [
+            0
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ]
+        ],
+        "sash": {
+          "find": 0
+        }
+      }
+    },
+    {
+      "group": "normal",
+      "case": "case-sensitive",
+      "exits": {
+        "git": [
+          [
+            1
+          ],
+          [
+            1
+          ]
+        ],
+        "rg": [
+          [
+            1
+          ],
+          [
+            1
+          ]
+        ],
+        "sash": {
+          "find": 0,
+          "verify": 0
+        }
+      }
+    },
+    {
+      "group": "normal",
+      "case": "exact-page",
+      "exits": {
+        "git": [
+          [
+            0
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ]
+        ],
+        "sash": {
+          "find": 0
+        }
+      }
+    },
+    {
+      "group": "normal",
+      "case": "working-tree-content",
+      "exits": {
+        "git": [
+          [
+            0
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ]
+        ],
+        "sash": {
+          "find": 0
+        }
+      }
+    },
+    {
+      "group": "normal",
+      "case": "clean-migration",
+      "exits": {
+        "git": [
+          [
+            0
+          ],
+          [
+            1
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ],
+          [
+            1
+          ]
+        ],
+        "sash": {
+          "find": 0,
+          "verify": 0
+        }
+      }
+    },
+    {
+      "group": "normal",
+      "case": "residual",
+      "exits": {
+        "git": [
+          [
+            0
+          ],
+          [
+            0
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ],
+          [
+            0
+          ]
+        ],
+        "sash": {
+          "find": 0,
+          "verify": 1
+        }
+      }
+    },
+    {
+      "group": "edge",
+      "case": "mixed-encoding",
+      "exits": {
+        "git": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "rg": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ],
+        "sash": {
+          "find": 0,
+          "verify": 1
+        }
+      }
+    },
+    {
+      "group": "edge",
+      "case": "unread-with-hit",
+      "exits": {
+        "git": [
+          [
+            0
+          ],
+          [
+            0
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ],
+          [
+            2
+          ]
+        ],
+        "sash": {
+          "find": 2,
+          "verify": 1
+        }
+      }
+    },
+    {
+      "group": "edge",
+      "case": "unread-without-hit",
+      "exits": {
+        "git": [
+          [
+            1
+          ],
+          [
+            1
+          ]
+        ],
+        "rg": [
+          [
+            1
+          ],
+          [
+            1
+          ]
+        ],
+        "sash": {
+          "find": 2,
+          "verify": 2
+        }
+      }
+    },
+    {
+      "group": "edge",
+      "case": "deleted",
+      "exits": {
+        "git": [
+          [
+            0
+          ],
+          [
+            1
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ],
+          [
+            2
+          ]
+        ],
+        "sash": {
+          "find": 0,
+          "verify": 2
+        }
+      }
+    },
+    {
+      "group": "edge",
+      "case": "same-size-and-mtime",
+      "exits": {
+        "git": [
+          [
+            1
+          ],
+          [
+            0
+          ]
+        ],
+        "rg": [
+          [
+            1
+          ],
+          [
+            0
+          ]
+        ],
+        "sash": {
+          "find": 0,
+          "verify": 1
+        }
+      }
+    },
+    {
+      "group": "edge",
+      "case": "old-page-after-edit",
+      "exits": {
+        "git": [
+          [
+            0
+          ],
+          [
+            1
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ],
+          [
+            1
+          ]
+        ],
+        "sash": {
+          "find": 0,
+          "verify": 0,
+          "show": [
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "group": "edge",
+      "case": "new-tracked-file",
+      "exits": {
+        "git": [
+          [
+            0
+          ],
+          [
+            0
+          ]
+        ],
+        "rg": [
+          [
+            0
+          ],
+          [
+            0
+          ]
+        ],
+        "sash": {
+          "find": 0,
+          "verify": 1
+        }
+      }
+    },
+    {
+      "group": "edge",
+      "case": "empty-tracked-set",
+      "exits": {
+        "git": [
+          [],
+          []
+        ],
+        "rg": [
+          [],
+          []
+        ],
+        "sash": {
+          "find": 2,
+          "verify": 2
+        }
+      }
+    }
+  ]
+}

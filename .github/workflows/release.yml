@@ -1,0 +1,121 @@
+name: Windows release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Build and test the Windows x86_64 candidate
+    if: github.event_name == 'workflow_dispatch' || github.event.deleted == false
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-msvc
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      archive: ${{ steps.version.outputs.archive }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+      - run: rustc --version --verbose
+      - name: Check the package version and release notes
+        id: version
+        shell: pwsh
+        run: |
+          $raw = cargo metadata --locked --no-deps --format-version 1
+          if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed' }
+          $packages = ($raw | ConvertFrom-Json).packages
+          $version = ($packages | Where-Object { $_.name -ceq 'sash-agent' }).version
+          if (-not $version) { throw 'Missing sash-agent version' }
+          if ($env:GITHUB_EVENT_NAME -ceq 'push') {
+            if ($env:GITHUB_REF_NAME -cne "v$version") {
+              throw "Expected tag v$version, got $env:GITHUB_REF_NAME"
+            }
+            $notes = Get-Item -LiteralPath "docs/releases/v$version.md" -ErrorAction Stop
+            if ($notes.PSIsContainer -or !$notes.Length) { throw 'Missing release notes' }
+          }
+          "archive=sash-$version-windows-x86_64.zip" >> $env:GITHUB_OUTPUT
+      - run: cargo test --locked
+      - name: Build with Cargo.lock and smoke-test the packaged executable
+        shell: pwsh
+        run: ./scripts/package.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: sash-windows-x86_64-${{ github.run_attempt }}
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            dist/${{ steps.version.outputs.archive }}
+            dist/DEPENDENCIES.json
+            dist/SHA256SUMS
+
+  publish:
+    name: Attest and publish the tested files
+    needs: package
+    # A manual candidate never publishes, even when run against an existing tag.
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.deleted == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+    env:
+      ARCHIVE: ${{ needs.package.outputs.archive }}
+    steps:
+      - name: Validate the handoff
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ needs.package.outputs.artifact_id }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$ARCHIVE" == "sash-${GITHUB_REF_NAME#v}-windows-x86_64.zip" ]]
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact_id }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: dist
+      - name: Recompute both checksums and compare the entire manifest
+        shell: bash
+        working-directory: dist
+        run: sha256sum -- "$ARCHIVE" DEPENDENCIES.json | cmp - SHA256SUMS
+      - name: Read release notes from the build commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p docs/releases
+          notes="docs/releases/$GITHUB_REF_NAME.md"
+          gh api --header 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/$notes?ref=$GITHUB_SHA" > "$notes"
+          test -s "$notes"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          create-storage-record: false
+          subject-path: |
+            dist/${{ needs.package.outputs.archive }}
+            dist/DEPENDENCIES.json
+            dist/SHA256SUMS
+      - name: Create the prerelease from these exact files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --prerelease --title "Sash $GITHUB_REF_NAME" \
+            --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
+            "dist/$ARCHIVE" dist/DEPENDENCIES.json dist/SHA256SUMS
