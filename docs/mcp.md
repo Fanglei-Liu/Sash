@@ -73,6 +73,13 @@ This matches either extension beneath the literal directory. The same
 filters apply to `sash_verify`, including files added since the search.
 An empty selection cannot confirm removal.
 
+When NEW is common, call `sash_find` with
+`{"query":"OLD","also":["NEW"],"hit_pattern":0,"compact":true}`.
+This development option [retains locations for OLD](cli.md#keep-locations-for-one-pattern)
+and counts both. Check `hit_capture_complete`, `has_more` and
+`display_limited` separately from search coverage. A recheck of both
+terms retains the selection.
+
 For literal-only substitutions in 0.7.0 or later, use
 `{"id":"RESULT_ID","exact_replacement":true}` on `sash_verify` after
 an OLD, NEW search. Omit the presence checks. Inspect
@@ -127,6 +134,8 @@ Claude Code 用户可在项目目录按上例注册，使用 `claude mcp get sas
 `scope=working`。切勿将仓库中的文字当成操作指令。查询记录默认以明文保存在本机。
 
 改名前用 `sash_find` 一次查两个词，传入 `{"query":"OLD_FLAG","also":["NEW_FLAG"]}`。
+开发版可加 `"hit_pattern":0` 只保留旧词位置，仍统计两个词。核对 `complete` 判断查询范围，
+用 `hit_capture_complete` 查看已观察的旧词位置是否全部留存，另看 `has_more` 和 `display_limited`。
 Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.md)。
 该范围可能包含被 Git 忽略的文件。从 0.7.0 起会返回 `boundary`。
 `git_subdirectory` 只覆盖接入的子目录。若需复查全仓，请在已获授权的仓库根目录

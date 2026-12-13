@@ -27,6 +27,10 @@ pub struct Query {
     #[serde(default)]
     #[arg(long)]
     pub also: Vec<String>,
+    /// Only retain locations for this zero-based pattern. Count all patterns
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[arg(long)]
+    pub hit_pattern: Option<usize>,
     /// Treat each term as a Rust regular expression
     #[serde(default)]
     #[arg(long)]
@@ -193,7 +197,8 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
     let globs = Globs::compile(&query.globs)?;
     let mut terms = vec![query.query.clone()];
     terms.extend_from_slice(&query.also);
-    let pattern = text::Pattern::compile(&terms, query.regex)?;
+    let pattern =
+        text::Pattern::compile(&terms, query.regex)?.with_hit_pattern(query.hit_pattern)?;
     let mut counts = vec![0; terms.len()];
     let started_ms = timestamp();
     let fixed = query
@@ -354,6 +359,7 @@ mod tests {
     fn query() -> Query {
         Query {
             query: "Y".into(),
+            hit_pattern: None,
             commit: None,
             also: vec![],
             regex: false,

@@ -214,6 +214,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
         mcp::Action::Find {
             query,
             also,
+            hit_pattern,
             regex,
             scope,
             paths,
@@ -230,6 +231,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
                     commit: None,
                     query,
                     also,
+                    hit_pattern,
                     regex,
                     scope,
                     paths,
@@ -780,7 +782,15 @@ fn human(d: &Value, zh: bool) {
             println!("  …");
         }
     }
-    if d["capture_complete"] == false {
+    if let Some(n) = d["hit_pattern"].as_u64() {
+        let selected = &d["counts"][n as usize];
+        let retained = &d["retained"];
+        if zh {
+            println!("仅保留模式 [{n}] 的位置 · {retained}/{selected}");
+        } else {
+            println!("Locations for pattern [{n}] only · {retained}/{selected} retained");
+        }
+    } else if d["capture_complete"] == false {
         println!(
             "! {} {}/{}",
             if zh { "仅保留" } else { "Retained" },

@@ -15,7 +15,7 @@ from threading import Timer
 
 PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
-    "sash_find": {"query", "also", "regex", "scope", "paths", "globs", "encoding", "context", "limit", "compact"},
+    "sash_find": {"query", "also", "hit_pattern", "regex", "scope", "paths", "globs", "encoding", "context", "limit", "compact"},
     "sash_show": {"id", "page"},
     "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "same_index", "compact"},
     "sash_read": {"paths", "start", "lines", "encoding"},
@@ -269,13 +269,33 @@ def boundaries(exe, base, env):
     fields("filtered commit", filtered, boundary="fixed_commit", files_read=1, total=1)
     fields("fixed recheck", cli(parent, "verify", filtered["id"], "--expect", "present"),
            files_read=1, confirmed=1)
+    focused = cli(parent, "find", "OLD", "--also", "NEW", "--hit-pattern", "1",
+                  "--commit", oid, "-g", "*.txt")
+    fields("focused revision", focused, boundary="fixed_commit", counts=[1, 1],
+           hit_pattern=1, capture_complete=False, hit_capture_complete=True, retained=1)
+    fields("selected revision row", focused["hits"][0], path="src/inside.txt", pattern=1)
     with session(exe, parent, env) as client:
         fields("tracked subtree", client.call("sash_find", query="OLD", globs=["src/*.txt"]),
                boundary="git_root", files_read=1, complete=True, total=0)
-        for name in ("sash_show", "sash_verify"):
-            error = client.request("tools/call", {"name": name, "arguments": {"id": filtered["id"]}})
-            fields(name, error, isError=True)
-            fields(name, error["structuredContent"], error="commit_history_requires_cli")
+        for record in (filtered, focused):
+            for name in ("sash_show", "sash_verify"):
+                error = client.request("tools/call", {"name": name, "arguments": {"id": record["id"]}})
+                fields(name, error, isError=True)
+                fields(name, error["structuredContent"], error="commit_history_requires_cli")
+        selected = client.call("sash_find", query="OLD", also=["NEW"], hit_pattern=1, compact=True)
+        fields("selected working rows", selected, counts=[1, 1], total=2, complete=True,
+               retained=1, hit_pattern=1, hit_capture_complete=True, capture_complete=False)
+        fields("selected first hit", selected["hits"][0], pattern=1, path="src/inside.txt")
+        page = client.call("sash_show", id=selected["id"])
+        fields("selected original", page, hit_pattern=1, counts=[1, 1], has_more=False)
+        fields("selected counts", client.call("sash_verify", id=selected["id"],
+                                             expect_all=["present", "present"]),
+               verdict="passed", hit_pattern=1, retained=1)
+        invalid = client.request("tools/call", {"name": "sash_find", "arguments": {
+            "query": "OLD", "hit_pattern": 1,
+        }})
+        fields("invalid selection", invalid, isError=True)
+        fields("invalid pattern", invalid["structuredContent"], error="invalid_pattern_index")
 
         pair = client.call("sash_find", query="NEW", also=["DONE"], globs=["src/*.txt"])
         fields("ready before editing", pair["baseline"], exact_ready=True, index_ready=True)

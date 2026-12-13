@@ -159,6 +159,7 @@ fn second_pass_detects_equal_size_and_timestamp_edits_and_new_paths() {
         query: "old".into(),
         commit: None,
         also: vec!["new".into()],
+        hit_pattern: None,
         regex: false,
         scope: scope::Scope::Directory,
         paths: vec![],
@@ -197,6 +198,7 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
         query: "old".into(),
         commit: None,
         also: vec![],
+        hit_pattern: None,
         regex: false,
         scope: scope::Scope::Directory,
         paths: vec![],
@@ -323,6 +325,11 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
         "issues_truncated":s.issues.len()>100,"verdict":verdict,
         "started_ms":s.started_ms,"ended_ms":s.ended_ms
     });
+    if let Some(n) = s.query.hit_pattern {
+        let count = s.counts.get(n).ok_or("incompatible_result")?;
+        data["hit_pattern"] = json!(n);
+        data["hit_capture_complete"] = json!(*count == s.hits.len());
+    }
     if s.issues
         .iter()
         .any(|i| i.reason == "encoding_scope_ambiguous")
@@ -352,6 +359,7 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Stored {
+    Focused { focused: Snapshot },
     Guarded { scoped_encoding: Snapshot },
     Filtered { filtered: Snapshot },
     Fixed { pinned: Snapshot },
@@ -361,6 +369,8 @@ enum Stored {
 
 fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
     match store::load(root, id)? {
+        Stored::Focused { focused: s } if history || s.query.commit.is_none() => Ok(s),
+        Stored::Focused { .. } => Err("commit_history_requires_cli".into()),
         Stored::Guarded { scoped_encoding: s } if history || s.query.commit.is_none() => Ok(s),
         Stored::Guarded { .. } => Err("commit_history_requires_cli".into()),
         Stored::Filtered { filtered } if history || filtered.query.commit.is_none() => Ok(filtered),
@@ -374,6 +384,13 @@ fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
 fn observed(root: &Path, s: &Snapshot, no_store: bool, verdict: &str) -> Result<Value, String> {
     let saved = if no_store {
         Ok(None)
+    } else if s.query.hit_pattern.is_some() {
+        // Older versions would retain unrelated excerpts on recheck.
+        #[derive(Serialize)]
+        struct Focused<'a> {
+            focused: &'a Snapshot,
+        }
+        store::save(root, &Focused { focused: s }).map(Some)
     } else if s.query.guarded_encoding() {
         // Older versions would decode new nested candidates implicitly.
         #[derive(Serialize)]
@@ -684,6 +701,8 @@ pub fn verify(
             old.query.query = old.query.also[n - 1].clone();
         }
         old.query.also.clear();
+        // A single-condition recheck searches only the requested term.
+        old.query.hit_pattern = None;
         for file in old.files.values_mut() {
             if !file.counts.is_empty() {
                 file.count = *file.counts.get(n).ok_or("incompatible_result")?;

@@ -67,6 +67,8 @@ impl Serialize for DecisionFirst<'_> {
             "total",
             "issue_count",
             "capture_complete",
+            "hit_pattern",
+            "hit_capture_complete",
             "display_limited",
             "stale_count",
             "id",

@@ -20,6 +20,7 @@ pub enum Action {
     Find {
         query: String,
         also: Vec<String>,
+        hit_pattern: Option<usize>,
         regex: bool,
         scope: String,
         paths: Vec<String>,
@@ -80,6 +81,8 @@ struct Find {
     /// Additional terms in the same scan. Hit indices start at zero.
     #[serde(default)]
     also: Vec<String>,
+    /// Only retain locations for this zero-based pattern. Use 0 for OLD when NEW is common. All terms still count.
+    hit_pattern: Option<usize>,
     /// Interpret all terms as line-oriented Rust regular expressions.
     #[serde(default)]
     regex: bool,
@@ -220,6 +223,7 @@ impl Sash {
         self.query(Action::Find {
             query: args.query,
             also: args.also,
+            hit_pattern: args.hit_pattern,
             regex: args.regex,
             scope: match args.scope {
                 Scope::Tracked => "tracked",
