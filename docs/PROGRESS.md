@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-14 · Untracked Git directories and recursive searches
+
+With a clean `src/visible.txt` and an untracked nested checkout containing
+`other/hidden.txt`, Git listed only `other/` for the latter. In 0.9.1 a
+working search for `*.txt` could incorrectly confirm absence. Selecting
+only `--path src` could instead report an unrelated path error. The reader
+now treats this record as a blocked directory and applies path and glob
+selection before reporting the gap. The [regression suite](../evals/trials/README.md)
+checks both selections and a directory appearing after the initial search.
+
 ## 2026-12-14 · Check the replacement before editing
 
 With `legacy.ini=gbk`, a search for OLD and an emoji can read every file

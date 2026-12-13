@@ -137,6 +137,15 @@ def exercise(exe, folder):
                  "--encoding", "text/a.ini=gbk", "--encoding", "text/c.ini=utf-16le")
     require(found["counts"] == [3, 0] and [h["path"] for h in found["hits"]] == list(codecs),
             "mixed encodings")
+    require(found["baseline"] == dict(exact_ready=True, index_ready=True), "ready baseline")
+    blocked = sash("find", "旧", "--also", "🙂", "--path", "text",
+                   "--encoding", "text/a.ini=gbk", "--encoding", "text/c.ini=utf-16le")
+    require(blocked["baseline"] == dict(exact_ready=False, index_ready=True,
+                                        reason="replacement_unencodable", path="text/a.ini"),
+            "GBK substitution would not round-trip")
+    checks["replacement_readiness"] = (
+        "Two complete searches had different substitution readiness. Only the GBK emoji "
+        "projection failed. Both captured root stage entries.")
     for h in found["hits"]:
         p = h["path"]
         codec, body = codecs[p], originals[p]
@@ -213,6 +222,32 @@ def exercise(exe, folder):
             and child["issues"] == [dict(path="child", reason="submodule")], "submodule")
     checks["submodule"] = ("A synthetic 160000 gitlink blocked nested hits. "
                            "No external repository was initialized or downloaded.")
+
+    repo = folder / "outer"
+    repo.mkdir()
+    git("init", "--quiet", "--template=")
+    put("src/visible.txt", b"clean")
+    git("add", "--", "src")
+    args = ("find", "TOKEN", "--scope", "working")
+    initial = sash(*args, "-g", "*.txt")
+    git("init", "--quiet", "--template=", "other")
+    put("other/hidden.txt", b"TOKEN")
+    require(git("ls-files", "-z", "--others", "--exclude-standard") == b"other/\0",
+            "expected Git to collapse the nested checkout")
+    gap = [dict(path="other", reason="untracked_directory")]
+    observed = sash(*args, "-g", "*.txt", code=2, complete=False)
+    recheck = sash("verify", initial["id"], "--expect", "absent", code=2, complete=False)
+    for item in (observed, recheck):
+        require(item["issues"] == gap and item["total"] == 0 and item["files_read"] == 1,
+                "hidden descendant cannot prove absence")
+    for selection in (("--path", "src"), ("-g", "src/**/*.txt")):
+        selected = sash(*args, *selection)
+        require(selected["files_read"] == 1 and selected["total"] == 0,
+                "unrelated nested checkout")
+        sash("verify", selected["id"], "--expect", "absent")
+    checks["untracked_directory"] = (
+        "An untracked nested checkout blocked a recursive suffix search and a previous "
+        "absence check, while an unrelated selected path and rooted glob remained complete.")
     return checks
 
 

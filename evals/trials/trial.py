@@ -21,6 +21,7 @@ VIOLATIONS = {
 REGRESSION_SUITE = "sash-1.0"
 REQUIRED_CHECKS = frozenset("""
     tracked_dotfile new_file ignore_rules deletion rename sparse_checkout submodule
+    untracked_directory replacement_readiness
     symlink junction concurrent_change same_size_mtime saved_page_recheck
     empty_argument nested_quotes trailing_backslash unicode_path spaces_brackets api_path
     mixed_gbk_utf8 bomless_utf16le ambiguous_bytes crlf long_line_hit rg_invalid_utf8 raw_offsets

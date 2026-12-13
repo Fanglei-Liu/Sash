@@ -93,7 +93,10 @@ shows the shape of a single entry.
 }
 ~~~
 
-List the 52 required IDs from the pinned [scoring program](trial.py).
+List the 54 required IDs from the pinned [scoring program](trial.py).
+Two checks added after 0.9.1 cover Git directory markers in working scope
+and readiness for exact replacements in mixed encodings. Earlier receipts
+cover the original 52 checks and are incomplete under the expanded suite.
 
 ~~~sh
 python -B -c "import trial; print(*sorted(trial.REQUIRED_CHECKS))"
@@ -132,7 +135,9 @@ refer to the same SHA-256 of the extracted executable.
 This receipt applies to one binary. Recheck a new build independently.
 The 52 results count as zero sessions toward the paired study.
 
-To reproduce the merge, change to the directory containing the
+To reproduce the historical merge, use the scripts and receipts at
+[`04719e1`](https://github.com/Fanglei-Liu/Sash/tree/04719e161ae278b630e59b60ad4804199c608dcd/evals).
+Change to the directory containing the
 [original receipt](../results/windows-0.9.0-regressions/receipt.json) and use the
 extracted executable as the first argument. The offline merger hashes
 the executable without starting it.

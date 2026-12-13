@@ -168,6 +168,10 @@ tree, keep the default search scope.
 - `working` adds non-ignored, untracked files. Both modes require a trusted Git
   installation on PATH. A Git listing failure keeps its error and includes
   a recovery hint. Review directory scope before switching.
+  Git may report an untracked nested repository as a single directory.
+  A selection that could include its contents reports `untracked_directory`
+  without opening that checkout. A disjoint literal path or rooted glob
+  can still be complete. Search the nested checkout separately if authorized.
 - `directory` walks the current tree, including ignored text. It skips `.git` and
   directories named `.sash`, `.local`, `target` or `node_modules`. Use in trusted
   directories. Results can include secrets.
