@@ -4,6 +4,7 @@
 
 use crate::filters::Globs;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::env;
 use std::fs::{self, Metadata, OpenOptions};
 use std::io::{self, Read};
@@ -32,6 +33,7 @@ pub enum Boundary {
 #[derive(Debug, Default)]
 pub struct Listing {
     pub boundary: Option<Boundary>,
+    pub index_sha256: Option<String>,
     pub files: Vec<String>,
     pub issues: Vec<Issue>,
 }
@@ -405,6 +407,13 @@ fn git_files(
     if !output.stderr.is_empty() {
         listing.issue(".", "git_warning");
     }
+    // Compare only Git's stage records, never the raw index file. Ignore
+    // refresh metadata, status tags and untracked rows. Hash before search
+    // filters, since a staging change elsewhere in the checkout matters too.
+    let mut index = (listing.boundary == Some(Boundary::GitRoot)
+        && output.stderr.is_empty()
+        && (output.stdout.is_empty() || output.stdout.ends_with(&[0])))
+    .then(Sha256::new);
     let mut candidates = Vec::new();
     for record in output.stdout.split(|&b| b == 0).filter(|r| !r.is_empty()) {
         let (raw, problem) = if working {
@@ -412,6 +421,15 @@ fn git_files(
         } else {
             index_entry(record)?
         };
+        if problem == Some("invalid_git_index_record") {
+            index = None;
+        }
+        if let Some(digest) = &mut index {
+            if !working || !record.starts_with(b"? ") {
+                digest.update(if working { &record[2..] } else { record });
+                digest.update([0]);
+            }
+        }
         let Ok(raw) = std::str::from_utf8(raw) else {
             if filters.iter().any(|f| {
                 f.is_empty()
@@ -446,6 +464,7 @@ fn git_files(
             candidates.push(path);
         }
     }
+    listing.index_sha256 = index.map(|digest| format!("{:x}", digest.finalize()));
     drop(output);
     #[cfg(windows)]
     let base = root.canonicalize().map_err(io_reason);

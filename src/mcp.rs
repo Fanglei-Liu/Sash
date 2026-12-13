@@ -38,6 +38,7 @@ pub enum Action {
         expect: Option<Expect>,
         expect_all: Option<Vec<Expect>>,
         exact_replacement: bool,
+        same_index: bool,
         pattern: Option<usize>,
         compact: bool,
     },
@@ -126,9 +127,12 @@ struct Verify {
     /// One condition per term, e.g. ["absent", "present"]. Omit expect and pattern.
     #[serde(default)]
     expect_all: Option<Vec<Expect>>,
-    /// Check raw bytes after replacing every literal OLD with NEW. Use alone with id.
+    /// Check raw bytes after replacing every literal OLD with NEW. Omit expect, expect_all and pattern.
     #[serde(default)]
     exact_replacement: bool,
+    /// With exact_replacement, also require unchanged staged entries across the Git root.
+    #[serde(default)]
+    same_index: bool,
     /// Zero-based index when choosing one of several patterns.
     #[serde(default)]
     pattern: Option<usize>,
@@ -263,6 +267,7 @@ impl Sash {
             expect: args.expect,
             expect_all: args.expect_all,
             exact_replacement: args.exact_replacement,
+            same_index: args.same_index,
             pattern: args.pattern,
             compact: args.compact,
         })

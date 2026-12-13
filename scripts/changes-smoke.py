@@ -72,6 +72,52 @@ def main(exe, root):
             raise ValueError("current search ignored the worktree")
         print("PASS fixed tree and working tree diverge after a staged rename")
 
+        # Compare staged entries across the whole checkout, even for a
+        # filtered rename. The existing "both" path is outside the glob.
+        hidden, fresh = root / ".config.env", root / "fresh.env"
+        hidden.write_bytes(b"staged value\n")
+        git("add", "--", hidden.name)
+        hidden.write_bytes(b"OLD NEW\r\n")
+        fresh.write_bytes(b"OLD\n")
+        query = ("find", "OLD", "--also", "NEW", "-g", "*.env", "--scope")
+        tracked = check(*query, "tracked")
+        working = check(*query, "working")
+        if tracked["counts"] != [1, 1] or working["counts"] != [2, 1]:
+            raise ValueError("wrong filtered baseline for the index check")
+
+        def verify_index(base, replacement, index, verdict):
+            before = (root / ".git/index").read_bytes()
+            proc = subprocess.run([exe, "verify", base["id"], "--exact-replacement",
+                                   "--same-index", "--json"], cwd=root, env=env,
+                                  capture_output=True, timeout=35)
+            data = json.loads(proc.stdout)
+            code = ("passed", "failed", "unknown").index(verdict)
+            if (proc.returncode != code or data["cli_exit"] != code or data["verdict"] != verdict
+                    or data["replacement"]["verdict"] != replacement
+                    or data["index_entries"]["verdict"] != index
+                    or before != (root / ".git/index").read_bytes()):
+                raise ValueError(data)
+
+        hidden.write_bytes(b"NEW NEW\r\n")
+        fresh.write_bytes(b"NEW\n")
+        # A metadata-only index change leaves the staged paths and blobs intact.
+        git("update-index", "--assume-unchanged", ".gitignore")
+        verify_index(working, "passed", "passed", "passed")
+        extra = root / "later.env"
+        extra.write_bytes(b"unrelated\n")
+        verify_index(tracked, "passed", "passed", "passed")
+        verify_index(working, "failed", "passed", "failed")
+        extra.unlink()
+        fresh.write_bytes(b"\xff")
+        verify_index(working, "unknown", "passed", "unknown")
+        git("add", "--", "both")
+        path.write_bytes(b"still unstaged\n")  # Keep the same MM status with a different blob.
+        verify_index(tracked, "passed", "failed", "failed")
+        verify_index(working, "unknown", "failed", "failed")
+        fresh.write_bytes(b"NEW\n")
+        verify_index(working, "passed", "failed", "failed")
+        print("PASS independent replacement and repository-wide staged entry checks")
+
         # Both Git inventories exceed the reader threshold. Two missing
         # tracked paths must remain visible alongside the surviving hits.
         batch = root / "batch"

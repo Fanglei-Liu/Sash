@@ -240,10 +240,41 @@ expected file. A GBK replacement must round-trip. A missing expected hash
 leaves ordinary presence checks available. Start a new baseline before
 editing if using an older saved ID.
 
-Use this option alone. NEW may contain OLD, so a correct substitution can
-leave the old text present. If other edits are intentional, choose the
-presence checks below. Neither operation checks permissions, index state,
-file contents outside the selection or application behavior.
+Read `counts` in OLD, NEW order from this same observation. With complete
+coverage, `[0,9]` means no old occurrences remain and nine new ones exist.
+This includes names that were already present. NEW may contain OLD, so a
+correct substitution can leave the old text present. If other edits are
+intentional, choose the presence checks below. Neither operation checks
+permissions, working files outside the selection or application behavior.
+
+### Preserve staged entries
+
+In builds after 0.7.0, start at the Git root. Keep the editor's changes
+unstaged and include `--same-index` with `--exact-replacement` to check
+both requirements in one call.
+
+```powershell
+$base = sash find QUEUE_DEPTH --also QUEUE_LIMIT --scope working --path modules -g '*.env' --compact | ConvertFrom-Json
+if (!$base.id -or !$base.complete) { throw 'Check the baseline first.' }
+# Edit the selected files.
+$check = sash verify $base.id --exact-replacement --same-index --compact | ConvertFrom-Json
+$check | Select-Object cli_exit, verdict, complete, counts, replacement, index_entries, issues
+```
+
+The comparison covers all staged paths, modes, object IDs and stages
+printed by `git ls-files --stage` at the root, including entries outside
+the search filters. Sash hashes the records from the existing listings.
+It never stores the extra paths or reads their working files for this
+check. Index timestamps, refresh metadata and flags such as assume-unchanged
+are outside this comparison. A stage change later undone between observations
+can escape detection. This does not check the branch or HEAD.
+
+Inspect `index_entries.verdict` and `replacement.verdict` separately.
+Either failure fails the combined check. Both must pass for overall
+success. A subtree or directory search, missing older digest, Git warning
+or unstable listing can leave the staged result unknown. Worktree coverage
+has its own `complete` flag. Without `--same-index`, verification applies
+only the requested text or byte checks.
 
 ### Check several conditions together
 

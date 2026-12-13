@@ -109,6 +109,9 @@ enum Action {
         /// Check that only literal OLD to NEW substitutions changed the selected file bytes
         #[arg(long, conflicts_with_all = ["expect", "pattern", "expect_all"])]
         exact_replacement: bool,
+        /// Also require unchanged staged entries across the Git root
+        #[arg(long, requires = "exact_replacement")]
+        same_index: bool,
         /// Emit compact JSON without repeating matches on a complete, saved pass
         #[arg(long)]
         compact: bool,
@@ -141,12 +144,13 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             expect,
             expect_all,
             exact_replacement,
+            same_index,
             pattern,
             no_store,
             ..
         } => {
             if exact_replacement {
-                verify::exact_replacement(root, &id, no_store, true)
+                verify::exact_replacement(root, &id, no_store, true, same_index)
             } else if expect_all.is_empty() {
                 verify::verify(root, &id, expect, no_store, pattern, true)
             } else {
@@ -236,14 +240,18 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             expect,
             expect_all,
             exact_replacement,
+            same_index,
             pattern,
             ..
         } => {
+            if same_index && !exact_replacement {
+                return Err("conflicting_expectations".into());
+            }
             if exact_replacement {
                 if expect.is_some() || expect_all.is_some() || pattern.is_some() {
                     return Err("conflicting_expectations".into());
                 }
-                verify::exact_replacement(root, &id, false, false)?
+                verify::exact_replacement(root, &id, false, false, same_index)?
             } else if let Some(all) = expect_all {
                 if expect.is_some() || pattern.is_some() {
                     return Err("conflicting_expectations".into());
@@ -599,6 +607,16 @@ fn human(d: &Value, zh: bool) {
         println!(
             "{label} · {mode} · {total} matches · {files} files read · {issues} gaps · result {id}"
         );
+    }
+    if let Some(index) = d["index_entries"].as_object() {
+        let stage = clean(&index["verdict"]);
+        let edits = clean(&d["replacement"]["verdict"]);
+        let reason = clean(&index["reason"]);
+        if zh {
+            println!("暂存条目 {stage} · 字节替换 {edits} · 暂存检查原因 {reason}");
+        } else {
+            println!("Staged entries {stage} · replacement {edits} · index reason {reason}");
+        }
     }
     if let Some(replacement) = d["replacement"].as_object() {
         let verified = &replacement["verified_replacements"];

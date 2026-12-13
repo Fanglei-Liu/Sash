@@ -75,6 +75,10 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Confirmed {
     {
         Ok(listing) => {
             boundary_changed |= listing.boundary != s.boundary;
+            if s.index_sha256 != listing.index_sha256 {
+                // Never reuse an unstable stage observation as a new baseline.
+                s.index_sha256 = None;
+            }
             for i in listing.issues {
                 report(&i.path, &i.reason);
             }
@@ -92,6 +96,7 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Confirmed {
             last
         }
         Err(reason) => {
+            s.index_sha256 = None;
             report(".", &reason);
             BTreeSet::new()
         }
@@ -117,6 +122,7 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Confirmed {
     s.observation = Some(search::Observation::Rechecked);
     let mut confirmed = vec![0; s.counts.len()];
     if boundary_changed {
+        s.index_sha256 = None;
         // Keep this visible even when "." already has another gap or the
         // page of per-file issues is full. Counts remain observable only.
         s.issues.insert(
@@ -217,6 +223,52 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
     let mut replacement = search::scan(&root, old.query.clone()).unwrap();
     check_current(&root, &mut replacement, &old);
     assert_eq!(replacement.issues[0].reason, "baseline_membership_unknown");
+}
+
+#[test]
+fn stage_changes_between_verify_passes_do_not_become_a_fresh_baseline() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let git = |args: &[&str]| {
+        let output = scope::git_command(&root)
+            .unwrap()
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    git(&["init", "--quiet", "--template="]);
+    std::fs::write(root.join("file"), b"OLD").unwrap();
+    git(&["add", "-f", "--", "file"]);
+    let query: Query = serde_json::from_value(json!({
+        "query":"OLD","also":["NEW"],"scope":"working","paths":[],
+        "encoding":[],"context":0,"limit":10
+    }))
+    .unwrap();
+    let mut old = search::scan(&root, query.clone()).unwrap();
+    std::fs::write(root.join("file"), b"NEW").unwrap();
+    let mut now = search::scan(&root, query.clone()).unwrap();
+    assert_eq!(compare_index(&old, &now), ("passed", None));
+    git(&["add", "-f", "--", "file"]);
+    let confirmed = check_current(&root, &mut now, &old);
+    assert_eq!(confirmed.counts, [0, 1]);
+    assert_eq!(
+        compare_index(&old, &now),
+        ("unknown", Some("index_unverified"))
+    );
+    assert!(now.index_sha256.is_none());
+    let stable = search::scan(&root, query).unwrap();
+    assert_eq!(compare_index(&old, &stable).0, "failed");
+    old.index_sha256 = None;
+    assert_eq!(
+        compare_index(&old, &stable),
+        ("unknown", Some("baseline_index_unavailable"))
+    );
 }
 
 fn delta(old: &Snapshot, new: &Snapshot, pattern: Option<usize>) -> Value {
@@ -405,6 +457,19 @@ fn decide(expect: Expect, confirmed: usize, complete: bool) -> &'static str {
     }
 }
 
+fn compare_index(old: &Snapshot, now: &Snapshot) -> (&'static str, Option<&'static str>) {
+    use scope::Boundary::GitRoot;
+    if old.boundary != Some(GitRoot) || now.boundary != Some(GitRoot) {
+        return ("unknown", Some("git_root_required"));
+    }
+    match (&old.index_sha256, &now.index_sha256) {
+        (None, _) => ("unknown", Some("baseline_index_unavailable")),
+        (_, None) => ("unknown", Some("index_unverified")),
+        (Some(a), Some(b)) if a != b => ("failed", Some("staged_entries_changed")),
+        _ => ("passed", None),
+    }
+}
+
 /// Compare the raw-byte outcome for every selected file, even those without
 /// an OLD hit. A confirmed mismatch is decisive alongside a separate gap.
 pub fn exact_replacement(
@@ -412,6 +477,7 @@ pub fn exact_replacement(
     id: &str,
     no_store: bool,
     history: bool,
+    same_index: bool,
 ) -> Result<Value, String> {
     let old = baseline(root, id, history)?;
     if old.query.replacement().is_none() {
@@ -495,7 +561,21 @@ pub fn exact_replacement(
         "mismatch_count":mismatches.len(), "mismatches":examples(&mismatches),
         "unavailable_count":unavailable.len(), "unavailable":examples(&unavailable),
     });
+    if same_index {
+        let (index, reason) = compare_index(&old, &now);
+        data["index_entries"] = json!({"verdict":index, "reason":reason});
+        data["replacement"]["verdict"] = json!(verdict);
+        data["verdict"] = json!(combine(verdict, index));
+    }
     Ok(data)
+}
+
+fn combine(a: &str, b: &str) -> &'static str {
+    match (a, b) {
+        ("failed", _) | (_, "failed") => "failed",
+        ("passed", "passed") => "passed",
+        _ => "unknown",
+    }
 }
 
 /// Check all conditions against one observation interval. Even a failed
@@ -520,11 +600,7 @@ pub fn verify_all(
     let mut checks = Vec::with_capacity(size);
     for (n, &expect) in expectations.iter().enumerate() {
         let verdict = decide(expect, confirmed[n], now.issues.is_empty());
-        overall = match (overall, verdict) {
-            ("failed", _) | (_, "failed") => "failed",
-            ("unknown", _) | (_, "unknown") => "unknown",
-            _ => "passed",
-        };
+        overall = combine(overall, verdict);
         checks.push(json!({"pattern":n,"expect":expect,"confirmed":confirmed[n],
             "verdict":verdict,"delta":delta(&old,&now,Some(n))}));
     }
