@@ -210,3 +210,31 @@ evidence as the 0.9.0 release check.
 The 48-file results were mixed. In the first run the tail got slower
 and total time increased despite a lower median. At 768 files both runs
 saved time. These measurements cover the local CLI on a warm filesystem.
+
+### Checking the leaf before reading
+
+We compared 0.11.0 and a development build on 2026-12-14, both built
+locally with the Windows GNU release profile. For verbatim drive paths
+the reader now checks the last component on the open handle. It opens
+the leaf with `FILE_FLAG_OPEN_REPARSE_POINT` and checks for reparse
+points before reading. Each path still gets its own ancestor checks.
+The verification step reopens the files and checks Git membership and
+spelling again. This does not protect against hostile concurrent changes.
+
+Each working-scope run used two warmups and 20 pairs per size. Ordered
+hits, file hashes, counts and the two assertions agreed across both builds.
+The median and p95 columns cover the two fresh CLI calls together. The
+percentage compares sums across all timed attempts.
+
+| Seed | Files | Before median ms | After median ms | Before p95 ms | After p95 ms | Total time saved | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [417](results/windows-0.11.0-dev-leaf-417.json) | 48 | 143.0 | 139.0 | 149.7 | 153.0 | −1.0% | 16/20 |
+| 417 | 768 | 447.2 | 385.3 | 483.4 | 403.2 | 14.4% | 20/20 |
+| [651](results/windows-0.11.0-dev-leaf-651.json) | 48 | 142.4 | 138.9 | 150.1 | 144.4 | 1.2% | 17/20 |
+| 651 | 768 | 448.6 | 388.9 | 509.6 | 449.6 | 13.4% | 19/20 |
+
+The candidate won 39 of the 40 large pairs. The small fixture had a
+lower median in both runs but a higher total and p95 with seed 417.
+These are two orderings of the same fixtures. Editing time, model
+decisions, cold filesystem performance and independent agent tasks
+remain outside this measurement.

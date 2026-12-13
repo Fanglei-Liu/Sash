@@ -129,25 +129,52 @@ fn metadata(path: &Path) -> Result<Metadata, String> {
     Ok(meta)
 }
 
-// Check ancestors before touching their children. The root is canonicalized by
-// the caller, and name has already passed relative().
-fn regular_file(root: &Path, name: &str) -> Result<PathBuf, String> {
-    metadata(root)?;
+// The caller has already validated the relative name. Check each ancestor
+// immediately before descending. Do not cache parents across file opens.
+fn checked_parent(root: &Path, name: &str) -> Result<PathBuf, String> {
     let mut path = root.to_owned();
-    let mut parts = name.split('/').peekable();
-    while let Some(part) = parts.next() {
+    for part in name.split('/') {
+        metadata(&path)?;
         path.push(part);
-        let meta = metadata(&path)?;
-        if parts.peek().is_none() && !meta.is_file() {
-            return Err("not_regular_file".into());
-        }
     }
     Ok(path)
 }
 
+fn check_regular(meta: &Metadata) -> Result<(), String> {
+    check_link(meta)?;
+    if !meta.is_file() {
+        return Err("not_regular_file".into());
+    }
+    Ok(())
+}
+
+fn regular_file(root: &Path, name: &str) -> Result<PathBuf, String> {
+    let path = checked_parent(root, name)?;
+    check_regular(&fs::symlink_metadata(&path).map_err(io_reason)?)?;
+    Ok(path)
+}
+
+#[cfg(windows)]
+fn verbatim_drive(root: &Path) -> bool {
+    matches!(root.components().next(), Some(Component::Prefix(p))
+        if matches!(p.kind(), std::path::Prefix::VerbatimDisk(_)))
+}
+
 pub fn read_file(root: &Path, path: &str, max: u64) -> Result<Vec<u8>, String> {
-    let path = regular_file(root, &relative(path)?)?;
-    read_checked(path, max)
+    let name = relative(path)?;
+    #[cfg(windows)]
+    if verbatim_drive(root) {
+        // OPEN_REPARSE_POINT opens the leaf itself. Inspect the handle
+        // before reading. If opening failed, retain the path diagnostic.
+        return match open_leaf(&checked_parent(root, &name)?) {
+            Ok(file) => CheckedFile::new(file)?.read(max),
+            Err(reason) => {
+                regular_file(root, &name)?;
+                Err(reason)
+            }
+        };
+    }
+    read_checked(regular_file(root, &name)?, max)
 }
 
 fn open_leaf(path: &Path) -> Result<fs::File, String> {
@@ -163,59 +190,72 @@ fn open_leaf(path: &Path) -> Result<fs::File, String> {
 }
 
 fn read_checked(path: PathBuf, max: u64) -> Result<Vec<u8>, String> {
-    read_handle(open_leaf(&path)?, max)
+    CheckedFile::new(open_leaf(&path)?)?.read(max)
 }
 
-fn read_handle(mut file: fs::File, max: u64) -> Result<Vec<u8>, String> {
-    let before = file.metadata().map_err(io_reason)?;
-    check_link(&before)?;
-    if !before.is_file() {
-        return Err("not_regular_file".into());
-    }
-    if before.len() > max {
-        return Err("too_large".into());
-    }
-    let mut data = Vec::with_capacity(before.len().min(8 * 1024 * 1024) as usize + 1);
-    (&mut file)
-        .take(max.saturating_add(1))
-        .read_to_end(&mut data)
-        .map_err(io_reason)?;
-    if data.len() as u64 > max {
-        return Err("too_large".into());
-    }
-    let after = file.metadata().map_err(io_reason)?;
-    if data.len() as u64 != before.len()
-        || after.len() != before.len()
-        || before.modified().ok() != after.modified().ok()
-    {
-        return Err("changed_during_read".into());
-    }
-    Ok(data)
+#[derive(Debug)]
+struct CheckedFile {
+    file: fs::File,
+    before: Metadata,
 }
 
-// A Git path passed index_path and regular_file, including every reparse
-// check. Confirm its normalized spelling on the open file before reading.
+impl CheckedFile {
+    fn new(file: fs::File) -> Result<Self, String> {
+        let before = file.metadata().map_err(io_reason)?;
+        check_regular(&before)?;
+        Ok(Self { file, before })
+    }
+
+    fn read(self, max: u64) -> Result<Vec<u8>, String> {
+        let Self { mut file, before } = self;
+        if before.len() > max {
+            return Err("too_large".into());
+        }
+        let mut data = Vec::with_capacity(before.len().min(8 * 1024 * 1024) as usize + 1);
+        (&mut file)
+            .take(max.saturating_add(1))
+            .read_to_end(&mut data)
+            .map_err(io_reason)?;
+        if data.len() as u64 > max {
+            return Err("too_large".into());
+        }
+        let after = file.metadata().map_err(io_reason)?;
+        if data.len() as u64 != before.len()
+            || after.len() != before.len()
+            || before.modified().ok() != after.modified().ok()
+        {
+            return Err("changed_during_read".into());
+        }
+        Ok(data)
+    }
+}
+
+// Ancestors passed checked_parent. The same handle supplies the leaf
+// attributes, normalized Git spelling and bytes, in that order.
 // Keep the path-based fallback for non-drive roots and unavailable handles.
 #[cfg(windows)]
-fn named_file(root: &Path, path: &Path) -> Result<Option<fs::File>, String> {
+fn named_file(root: &Path, path: &Path) -> Result<Option<CheckedFile>, String> {
     use std::os::windows::{ffi::OsStrExt, io::AsRawHandle};
     use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
 
-    if !matches!(root.components().next(), Some(Component::Prefix(p))
-        if matches!(p.kind(), std::path::Prefix::VerbatimDisk(_)))
-    {
+    if !verbatim_drive(root) {
         return Ok(None);
     }
     let Ok(file) = open_leaf(path) else {
         return Ok(None);
     };
+    let Ok(before) = file.metadata() else {
+        return Ok(None);
+    };
+    check_regular(&before)?;
+    let checked = CheckedFile { file, before };
     let expected = path.as_os_str().encode_wide();
     let mut buffer = vec![0u16; expected.clone().count() + 1];
     // SAFETY: file stays open and the buffer has space for the requested
     // number of UTF-16 code units, including the terminating zero.
     let len = unsafe {
         GetFinalPathNameByHandleW(
-            file.as_raw_handle(),
+            checked.file.as_raw_handle(),
             buffer.as_mut_ptr(),
             buffer.len() as u32,
             0,
@@ -227,7 +267,7 @@ fn named_file(root: &Path, path: &Path) -> Result<Option<fs::File>, String> {
     if len >= buffer.len() || !expected.eq(buffer[..len].iter().copied()) {
         return Err("ambiguous_git_path".into());
     }
-    Ok(Some(file))
+    Ok(Some(checked))
 }
 
 fn under(path: &str, prefix: &str) -> bool {
@@ -548,17 +588,16 @@ fn git_files(
             &candidates,
             allowance,
             |path| -> Result<_, String> {
+                #[cfg(windows)]
+                if base.as_deref().is_ok_and(|base| base == root) {
+                    let file = checked_parent(root, path)?;
+                    if let Some(checked) = named_file(root, &file)? {
+                        return Ok(checked.read(read.max_file));
+                    }
+                }
                 let file = regular_file(root, path)?;
                 #[cfg(windows)]
-                {
-                    let base = base.as_deref().map_err(Clone::clone)?;
-                    if base == root {
-                        if let Some(handle) = named_file(root, &file)? {
-                            return Ok(read_handle(handle, read.max_file));
-                        }
-                    }
-                    verify_spelling(base, &file, path)?;
-                }
+                verify_spelling(base.as_deref().map_err(Clone::clone)?, &file, path)?;
                 Ok(read_checked(file, read.max_file))
             },
             |path, checked| {
@@ -891,13 +930,67 @@ mod tests {
         let file = named_file(&root, &path).unwrap().unwrap();
         fs::rename(&path, folder.join("moved.txt")).unwrap();
         fs::write(&path, b"second").unwrap();
-        assert_eq!(read_handle(file, 5).unwrap(), b"first");
+        assert_eq!(file.read(5).unwrap(), b"first");
         let fresh = named_file(&root, &path).unwrap().unwrap();
-        assert_eq!(read_handle(fresh, 5).unwrap_err(), "too_large");
+        assert_eq!(fresh.read(5).unwrap_err(), "too_large");
         let alias = folder.join("example.txt");
         if alias.is_file() {
             assert_eq!(named_file(&root, &alias).unwrap_err(), "ambiguous_git_path");
         }
+    }
+
+    #[test]
+    fn read_keeps_the_original_size_check_and_leaf_errors() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let item = root.join("item");
+        fs::write(&item, "one").unwrap();
+        let checked = CheckedFile::new(open_leaf(&item).unwrap()).unwrap();
+        fs::write(&item, "longer").unwrap();
+        assert_eq!(checked.read(16).unwrap_err(), "changed_during_read");
+        assert_eq!(read_file(&root, "item", 6).unwrap(), b"longer");
+        assert_eq!(read_file(&root, "item", 5).unwrap_err(), "too_large");
+        assert_eq!(read_file(&root, ".", 16).unwrap_err(), "not_regular_file");
+        fs::remove_file(&item).unwrap();
+        assert_eq!(read_file(&root, "item", 16).unwrap_err(), "not_found");
+        fs::create_dir(&item).unwrap();
+        assert_eq!(
+            read_file(&root, "item", 16).unwrap_err(),
+            "not_regular_file"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn fast_leaf_check_is_limited_to_verbatim_drive_roots() {
+        assert!(verbatim_drive(Path::new(r"\\?\D:\repo")));
+        for root in [
+            r"D:\repo",
+            r"\\server\share",
+            r"\\?\UNC\server\share",
+            "repo",
+        ] {
+            assert!(!verbatim_drive(Path::new(root)), "{root}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn exclusive_writer_prevents_reads_until_it_closes() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let path = root.join("locked");
+        fs::write(&path, "locked").unwrap();
+        let locked = OpenOptions::new()
+            .write(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        assert!(read_file(&root, "locked", 12).is_err());
+        assert!(named_file(&root, &path).unwrap().is_none());
+        drop(locked);
+        assert_eq!(read_file(&root, "locked", 12).unwrap(), b"locked");
     }
 
     #[cfg(windows)]

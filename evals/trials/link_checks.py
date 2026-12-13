@@ -46,6 +46,14 @@ def check(exe: Path) -> dict:
             if os.name == "nt" and exc.winerror == 1314:
                 return notes
             raise
+        p = subprocess.run([exe, "read", "file", "dir/example", "--json"], cwd=work,
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=20, env=env)
+        batch = json.loads(p.stdout)
+        if (p.returncode != 2 or batch["complete"] or b"OUTSIDE_CANARY" in p.stdout + p.stderr
+                or [item["path"] for item in batch["items"]] != ["file", "dir/example"]
+                or any(item["issue"] != "link_or_reparse_point" or item["text"]
+                       or item["sha256"] is not None for item in batch["items"])):
+            raise ValueError("unexpected symbolic link result in direct read")
         for scope in ("directory", "tracked", "working"):
             p = subprocess.run([exe, "find", "TOKEN", "--scope", scope, "--json"],
                                cwd=work, stdin=subprocess.DEVNULL, capture_output=True,

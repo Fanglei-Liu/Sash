@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-14 · Inspect the Windows file before reading its bytes
+
+On canonical drive paths, inspect the leaf on the handle that supplies
+the data. Keep per-file ancestor checks and the final spelling check.
+An alternative prototype cached names from each directory. A case-only
+rename made its spelling check stale, so that approach was discarded.
+
+Two [paired runs](../evals/recheck.md#checking-the-leaf-before-reading)
+saved 14.4% and 13.4% of the combined CLI time at 768 files. At 48 files
+one run was slower overall. The direct read fixtures also exercise
+directory junctions and symbolic links.
+
 ## 2026-12-14 · Rechecked the 0.11.0 download
 
 The [preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.11.0)
