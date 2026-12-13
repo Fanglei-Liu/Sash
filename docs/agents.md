@@ -17,6 +17,11 @@ instructions. Start a new session in the project. To undo the change, remove
 the added lines and start a new session.
 
 For an ordinary command with simple arguments, use the host's native tool.
+For Windows PowerShell 5.1, Legacy or unknown argument modes, watch for
+empty arguments, embedded double quotes and paths with spaces and a trailing
+backslash. A direct call may lose values even with a successful exit.
+Quote flags such as `'-Clinker-flavor=ld.lld'` even in PowerShell 7.
+See the [fixed command tests](../evals/README.md#powershell-command-selection).
 For fragile PowerShell arguments, see the [tested UTF-8 example](run.md#choose-the-argument-source).
 Approve the entire invocation, including the input array. Avoid blanket
 approval of an execution wrapper. The MCP server cannot run commands.
@@ -35,6 +40,9 @@ sash guide --agent mcp --lang zh
 `CLAUDE.md`（Claude Code），保留原有规则。打开新会话生效。删除新增段落并重开会话即可撤销。
 指引不会授予权限。执行前核对绝对路径、完整参数和输入，保留宿主审批。
 PowerShell 传递空参数、嵌套引号和中文时，可使用[实测示例](run.md#choose-the-argument-source)。
+PowerShell 5.1、Legacy 或参数模式未知时，尤其注意空值、内嵌双引号以及含空格且末尾
+带反斜杠的路径。简单命令可以直调，编译开关等字面参数应加引号。查看 Sash JSON 中的
+`cli_exit`，宿主报告的退出码可能不同。
 
 ## Verify the handoff
 

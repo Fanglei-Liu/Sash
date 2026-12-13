@@ -20,6 +20,29 @@ reports direct changes even on exit zero and fails on a pipe mismatch
 or an unsuccessful invocation. These are deliberately selected examples.
 They do not estimate the frequency of a problem in developer sessions.
 
+## PowerShell command selection
+
+On Windows, run `python -B evals/shell_choice.py target/release/sash.exe`
+using a build after 0.6.0. This check reuses the twelve argument lists
+above but writes directly quoted tokens into fixed command source. The
+selection rule considers the argument values and the shell mode before
+launch. It uses the pipe for empty values, embedded double quotes and
+paths with whitespace and a trailing backslash in older or unknown modes.
+Each Python child appends a unique byte. The driver requires exactly one
+invocation for each list before running independent controls.
+
+| Local shell mode | Direct calls | Piped calls | Intact lists | Altered lists in four direct controls |
+| --- | ---: | ---: | ---: | ---: |
+| Windows PowerShell 5.1 | 8 | 4 | 12/12 | 4 |
+| PowerShell 7.7 Windows | 12 | 0 | 12/12 | 0 |
+| PowerShell 7.7 Legacy | 8 | 4 | 12/12 | 3 |
+
+The Windows x64 run used Python 3.9.7. A fifth control sent the compiler
+flag without quotes. All three split it into two values. The script also
+checks file globs and the JSON exit for a missing path. These are fixed
+invocations through PowerShell. The rule is guidance for a caller, and
+Sash does not automatically intercept native commands or retry them.
+
 ## Literal searches
 
 To include discovery before and after a clean rename, run

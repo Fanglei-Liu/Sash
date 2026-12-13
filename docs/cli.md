@@ -234,6 +234,25 @@ rejects an extended result to avoid interpreting it as a simple literal.
 
 ## Verdicts and exits
 
+In builds after 0.6.0, CLI JSON replies include `cli_exit`. Read it
+alongside `verdict`, `complete` and any issues. The command can finish
+with exit 2 while a PowerShell host returns 1, or even 0 after a successful
+pipeline step. If a script needs to propagate the exit, capture
+`$LASTEXITCODE` immediately. Keep the host's approval and error handling.
+For `run`, `code` is the child's exit. MCP replies have no CLI exit.
+
+```powershell
+$raw = sash find OLD_FLAG --json
+$nativeExit = $LASTEXITCODE
+$report = $raw | ConvertFrom-Json
+$report | Select-Object cli_exit, verdict, complete, issue_count
+# In a standalone script that should propagate the exit, end with exit $nativeExit.
+```
+
+The status fields precede long text in the serialized CLI reply. If the
+host truncates the JSON, use a saved ID to read retained matches where
+available. An incomplete JSON fragment cannot prove complete coverage.
+
 `find` and `show` report observations. `verify` repeats the original query,
 re-reads file contents with SHA-256 and lists candidates again. A smaller
 scope, an empty scope or an unread file blocks a clean absence claim. A

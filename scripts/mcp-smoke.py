@@ -113,6 +113,7 @@ class Client:
         text = result["content"][0]["text"]
         check(text.startswith('{"verdict":'), "decision not visible at the start of the text")
         check(json.loads(text) == data, "text and structured content disagree")
+        check("cli_exit" not in data, "MCP has no CLI process exit")
         if "hits" in data:
             for key in ("complete", "issue_count", "capture_complete", "id", "observation", "boundary"):
                 check(f'"{key}":' in text[:512], f"missing early field {key}")

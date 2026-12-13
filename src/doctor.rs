@@ -82,14 +82,15 @@ pub fn report(json: bool, zh: bool) -> ExitCode {
     let ok = result
         .as_ref()
         .is_ok_and(|r| r.argv && r.stdin && r.stdout && r.exit_code == Some(23));
+    let exit = if ok { 0 } else { 2 };
     if json {
-        println!(
-            "{}",
+        crate::reply::print_cli(
             serde_json::json!({
                 "schema_version": 1, "ok":ok, "os":env::consts::OS, "arch":env::consts::ARCH,
                 "found_on_path":found, "native_probe":result.as_ref().ok(),
                 "error":result.as_ref().err().map(ToString::to_string), "parent_shell":null
-            })
+            }),
+            exit,
         );
     } else {
         let mark = if ok { "OK" } else { "FAIL" };
@@ -111,5 +112,5 @@ pub fn report(json: bool, zh: bool) -> ExitCode {
             );
         }
     }
-    ExitCode::from(if ok { 0 } else { 2 })
+    ExitCode::from(exit)
 }

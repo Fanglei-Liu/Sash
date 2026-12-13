@@ -42,6 +42,11 @@ impl Workspace {
         assert_eq!(output.status.code(), Some(code), "{args:?}: {output:?}");
         let data: Value = serde_json::from_slice(&output.stdout)
             .unwrap_or_else(|e| panic!("{args:?}: {e}: {output:?}"));
+        assert_eq!(data["cli_exit"], code, "{args:?}");
+        if args.contains(&"--exact-replacement") && code != 3 {
+            let prefix = String::from_utf8_lossy(&output.stdout[..output.stdout.len().min(512)]);
+            assert!(prefix.contains("\"verdict\":") && prefix.contains("\"replacement\":"));
+        }
         if code == 3 {
             assert!(data["error"].is_string(), "{data}");
         }

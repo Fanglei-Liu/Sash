@@ -1,5 +1,6 @@
 //! The host binds one workspace at startup. Only the transport writes stdout.
 
+use crate::reply::DecisionFirst;
 use rmcp::{
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
     model::{CallToolResult, ContentBlock},
@@ -9,7 +10,7 @@ use rmcp::{
 };
 use sash_agent::verify::Expect;
 use schemars::JsonSchema;
-use serde::{ser::SerializeMap, Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
@@ -159,55 +160,6 @@ fn failure(reason: &str) -> CallToolResult {
         data["hint"] = json!("Use relative globs with forward slashes, e.g. globs=[\"src/*.rs\"]. Negated globs are unsupported.");
     }
     CallToolResult::structured_error(data)
-}
-
-// A text-only host may cut off long messages. Put the decision and coverage
-// before any untrusted file excerpts. Both representations stay equivalent.
-struct DecisionFirst<'a>(&'a serde_json::Value);
-
-impl Serialize for DecisionFirst<'_> {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let Some(object) = self.0.as_object() else {
-            return self.0.serialize(serializer);
-        };
-        let first = [
-            "verdict",
-            "observation",
-            "boundary",
-            "complete",
-            "confirmed",
-            "total",
-            "issue_count",
-            "capture_complete",
-            "display_limited",
-            "stale_count",
-            "id",
-            "page",
-            "has_more",
-            "expect",
-            "baseline_pattern",
-            "storage_error",
-            "hint",
-            "replacement",
-            "counts",
-            "checks",
-            "issues_truncated",
-            "issues",
-            "stale_paths",
-        ];
-        let mut map = serializer.serialize_map(Some(object.len()))?;
-        for key in first {
-            if let Some(value) = object.get(key) {
-                map.serialize_entry(key, value)?;
-            }
-        }
-        for (key, value) in object {
-            if !first.contains(&key.as_str()) {
-                map.serialize_entry(key, value)?;
-            }
-        }
-        map.end()
-    }
 }
 
 fn response(value: serde_json::Value) -> CallToolResult {

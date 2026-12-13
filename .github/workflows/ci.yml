@@ -50,6 +50,8 @@ jobs:
         if: runner.os != 'Windows'
       - run: python -B evals/shell_handoff.py target/debug/sash.exe
         if: runner.os == 'Windows'
+      - run: python -B evals/shell_choice.py target/debug/sash.exe
+        if: runner.os == 'Windows'
       - run: python3 -B evals/shell_handoff.py target/debug/sash
         if: runner.os != 'Windows'
       - run: python scripts/tail-smoke.py target/debug/sash.exe

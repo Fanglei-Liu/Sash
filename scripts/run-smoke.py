@@ -84,7 +84,7 @@ class Fixture:
         source = b"not forwarded" if data is None else data
         expected = 2 if code is None else int(code != 0)
         result = json.loads(self.invoke(*cmd, data=source, expected=expected))
-        fields("run", result, code=code, timed_out=code is None, stdin_complete=True)
+        fields("run", result, cli_exit=expected, code=code, timed_out=code is None, stdin_complete=True)
         elapsed = result["elapsed_ms"]
         check(type(elapsed) is int and elapsed >= 0, "invalid elapsed_ms")
         if code is None:
