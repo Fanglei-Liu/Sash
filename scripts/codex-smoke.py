@@ -115,10 +115,13 @@ def main(executable):
                     raise ValueError(f"expected {verdict} with {counts}")
 
             verify(7, "passed", [0, 2])
+            exact = call(8, "sash_verify", id=first["id"], exact_replacement=True)
+            if exact["verdict"] != "passed" or exact["replacement"]["verified_replacements"] != 2:
+                raise ValueError("exact replacement failed through Codex")
             (root / "gap.txt").write_bytes(b"\xff")
-            verify(8, "unknown", [0, 2])
+            verify(9, "unknown", [0, 2])
             sample.write_bytes(b"NEW_FLAG\nOLD_FLAG\n")
-            verify(9, "failed", [1, 1])
+            verify(10, "failed", [1, 1])
             print("PASS Codex RPC, stale page, current read and three recheck verdicts. No model turn.")
         finally:
             proc.stdin.close()

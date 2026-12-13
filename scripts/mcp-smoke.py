@@ -17,7 +17,7 @@ PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
     "sash_find": {"query", "also", "regex", "scope", "paths", "globs", "encoding", "context", "limit"},
     "sash_show": {"id", "page"},
-    "sash_verify": {"id", "expect", "expect_all", "pattern"},
+    "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement"},
     "sash_read": {"paths", "start", "lines", "encoding"},
 }
 FILE = "设置 [v2].txt"
@@ -91,7 +91,7 @@ class Client:
         terms = {
             "sash_find": ("also", "tracked", "working", "directory", "sash_verify"),
             "sash_show": ("original", "stale_paths", "sash_read"),
-            "sash_verify": ('expect_all=["absent","present"]', "unknown"),
+            "sash_verify": ('expect_all=["absent","present"]', "exact_replacement", "unknown"),
             "sash_read": ("16", "relative", "sha256"),
         }
         for tool in tools:
@@ -361,6 +361,7 @@ def exercise(exe, base):
                byte_start=3, byte_end=6, text="旧 OLD")
         # Omitting scope must exclude untracked.txt, even after the migration.
         first = client.call("sash_find", query="OLD", context=1, limit=1)
+        literal = client.call("sash_find", query="OLD", also=["NEW"], globs=["*.txt"], limit=1)
         fields("one-pass query", first, observation="single_pass")
         terms = client.call("sash_find", query="OL[D]", also=["NEW"], regex=True)
         fields("multi-pattern", terms, counts=[2, 0])
@@ -372,6 +373,14 @@ def exercise(exe, base):
         check(source.read_bytes() == ORIGINAL, "tool modified the tracked file")
 
         source.write_bytes(ORIGINAL.replace(b"OLD", b"NEW", 1))
+        def exact():
+            return client.call("sash_verify", id=literal["id"], exact_replacement=True)
+
+        for extra in (dict(expect_all=["absent", "present"]), dict(pattern=0), dict(expect="absent")):
+            client.request("tools/call", {"name": "sash_verify", "arguments": {
+                "id": literal["id"], "exact_replacement": True, **extra,
+            }}, reject=True)
+        fields("partial replacement", exact(), verdict="failed")
         residual = client.call("sash_verify", id=snapshot, expect="absent")
         fields("checked observation", residual, observation="rechecked")
         fields("saved recheck", client.call("sash_show", id=residual["id"]),
@@ -379,7 +388,18 @@ def exercise(exe, base):
         result(residual, "failed", 1)
         fields("residual", residual["hits"][0], path=FILE, line=3, before=["🙂 NEW"])
         source.write_bytes(b"\xff\x80\x80\n")
+        fields("unverified replacement", exact(), verdict="unknown")
         result(client.call("sash_verify", id=snapshot, expect="absent"), "unknown", 0, issue=True)
+        source.write_bytes(UPDATED)
+        checked = exact()
+        fields("exact replacement", checked, verdict="passed", baseline_id=literal["id"])
+        fields("raw bytes", checked["replacement"], complete=True, verified_replacements=2,
+               checked_files=1, mismatch_count=0)
+        source.write_bytes(UPDATED.replace(b"\r\n", b"\n"))
+        changed = exact()
+        fields("line endings", changed, verdict="failed", counts=[0, 2])
+        fields("unexpected change", changed["replacement"]["mismatches"][0],
+               path=FILE, reason="unexpected_bytes")
         source.write_bytes(UPDATED)
         both = client.call("sash_verify", id=terms["id"], expect_all=["absent", "present"])
         fields("combined", both, verdict="passed", counts=[0, 2])

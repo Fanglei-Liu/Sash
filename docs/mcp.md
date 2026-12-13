@@ -61,6 +61,12 @@ This matches either extension beneath the literal directory. The same
 filters apply to `sash_verify`, including files added since the search.
 An empty selection cannot confirm removal.
 
+For literal-only substitutions in builds after 0.6.0, use
+`{"id":"RESULT_ID","exact_replacement":true}` on `sash_verify` after
+an OLD, NEW search. Do not supply another assertion. Inspect
+`replacement.complete`, `mismatch_count` and `unavailable_count`
+alongside the verdict. See [exact replacement](cli.md#verify-an-exact-replacement).
+
 | Tool | Input example | Check before proceeding |
 | --- | --- | --- |
 | `sash_find` | `{"query":"OLD_FLAG","limit":5}` | Inspect `complete`, `issues`, `id` and `capture_complete` even on a hit. |
@@ -105,6 +111,8 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 重新查询。复查时根目录与子目录之间的变化会使结论变为 `unknown`。
 文件名通配符放入 `globs` 数组，例如 `{"query":"OLD","paths":["src"],"globs":["*.rs","*.toml"]}`。
 在 `src` 内匹配任一类型。字面路径仍放在 `paths`。复查会重新筛选，空范围无法证明清零。
+仅替换两个字面量时，按旧名、新名的顺序查询，再向 `sash_verify` 传
+`{"id":"RESULT_ID","exact_replacement":true}`，核对 `verdict` 和 `replacement` 中的缺口及不符项。
 用宿主编辑器改完后，向 `sash_verify` 传入原来的 `id` 和
 `"expect_all":["absent","present"]`。出现 `unknown` 时检查未读路径，
 不要据此断定旧名称已经清空。

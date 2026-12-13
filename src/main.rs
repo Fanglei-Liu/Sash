@@ -102,6 +102,9 @@ enum Action {
         /// Select a zero-based pattern index from a multi-pattern search
         #[arg(long)]
         pattern: Option<usize>,
+        /// Check that only literal OLD to NEW substitutions changed the selected file bytes
+        #[arg(long, conflicts_with_all = ["expect", "pattern", "expect_all"])]
+        exact_replacement: bool,
         /// Skip persistence of the new observation
         #[arg(long)]
         no_store: bool,
@@ -128,10 +131,13 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             id,
             expect,
             expect_all,
+            exact_replacement,
             pattern,
             no_store,
         } => {
-            if expect_all.is_empty() {
+            if exact_replacement {
+                verify::exact_replacement(root, &id, no_store, true)
+            } else if expect_all.is_empty() {
                 verify::verify(root, &id, expect, no_store, pattern, true)
             } else {
                 verify::verify_all(root, &id, &expect_all, no_store, true)
@@ -214,9 +220,15 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             id,
             expect,
             expect_all,
+            exact_replacement,
             pattern,
         } => {
-            if let Some(all) = expect_all {
+            if exact_replacement {
+                if expect.is_some() || expect_all.is_some() || pattern.is_some() {
+                    return Err("conflicting_expectations".into());
+                }
+                verify::exact_replacement(root, &id, false, false)?
+            } else if let Some(all) = expect_all {
                 if expect.is_some() || pattern.is_some() {
                     return Err("conflicting_expectations".into());
                 }
@@ -273,6 +285,14 @@ fn limit_response(data: &mut Value) -> Result<(), String> {
         data["stale_count"] = json!(stale.len());
     }
     for keep in [1, 0] {
+        for key in ["mismatches", "unavailable"] {
+            if let Some(rows) = data
+                .get_mut("replacement")
+                .and_then(|r| r[key].as_array_mut())
+            {
+                rows.truncate(keep);
+            }
+        }
         for key in ["hits", "issues", "items"] {
             if let Some(a) = data.get_mut(key).and_then(Value::as_array_mut) {
                 let extra = a.len().saturating_sub(keep);
@@ -556,6 +576,23 @@ fn human(d: &Value, zh: bool) {
         println!(
             "{label} · {mode} · {total} matches · {files} files read · {issues} gaps · result {id}"
         );
+    }
+    if let Some(replacement) = d["replacement"].as_object() {
+        let verified = &replacement["verified_replacements"];
+        let original = &replacement["original_occurrences"];
+        let checked = &replacement["checked_files"];
+        let mismatches = &replacement["mismatch_count"];
+        let gaps = &replacement["unavailable_count"];
+        if zh {
+            println!("精确替换 · 已核对 {checked} 个文件 · 确认 {verified}/{original} 处 · 不符 {mismatches} 项 · 基线缺口 {gaps} 项");
+        } else {
+            println!("Exact replacement · {checked} files compared · {verified}/{original} replacements verified · {mismatches} mismatches · {gaps} baseline gaps");
+        }
+        for key in ["mismatches", "unavailable"] {
+            for item in replacement[key].as_array().into_iter().flatten() {
+                println!("! {}  {}", clean(&item["path"]), clean(&item["reason"]));
+            }
+        }
     }
     for check in d["checks"].as_array().into_iter().flatten() {
         let pattern = &check["pattern"];

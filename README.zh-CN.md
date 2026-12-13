@@ -45,6 +45,10 @@ $both.counts
 sash verify $both.id --expect-all absent,present
 ```
 
+如果要求**只替换指定字面量**，0.6.0 之后的构建还可用
+[`sash verify $both.id --exact-replacement`](docs/cli.md#verify-an-exact-replacement)。
+即使原本就有新名称，误删了含旧名称的整行也能被发现。复查不会修改项目文件。
+
 用 `sash changes --json` 查看已暂存和未暂存的变动。
 用 `--commit` 加完整哈希可检查[指定 Git 提交](docs/cli.md#inspect-the-exact-bytes-of-an-existing-git-commit)。
 复查该结果时仍读取原提交，工作区的新编辑不会改变结论。

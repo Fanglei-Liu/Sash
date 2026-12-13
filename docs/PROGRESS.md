@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-14 · Check for unintended edits
+
+- A clean presence check can miss deletion of a line when the destination
+  name already existed. [Exact replacement](cli.md#verify-an-exact-replacement)
+  compares expected file hashes with a new, rechecked observation.
+- [CLI tests](../tests/exact_replacement.rs) cover line endings, extra
+  edits, incomplete baselines and 2,050 changes with 2,048 retained hits.
+  A local replay confirmed five substitutions in five readable files
+  while leaving the overall verdict unknown for one missing tracked file.
+  Changing CRLF to LF produced a failure alongside that gap.
+
 ## 2026-12-14 · Match file names across shells
 
 - PowerShell 7.7 passed `docs/agent*.txt` unchanged to a native program.

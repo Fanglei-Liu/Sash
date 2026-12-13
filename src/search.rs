@@ -57,6 +57,13 @@ pub struct Query {
 }
 
 impl Query {
+    pub(crate) fn replacement(&self) -> Option<&str> {
+        match self.also.as_slice() {
+            [new] if self.commit.is_none() && !self.regex && *new != self.query => Some(new),
+            _ => None,
+        }
+    }
+
     fn rules(&self) -> Result<Vec<(GlobMatcher, String)>, String> {
         if !(1..=100).contains(&self.limit)
             || self.context > 5
@@ -101,6 +108,9 @@ pub struct File {
     pub count: usize,
     #[serde(default)]
     pub counts: Vec<usize>,
+    // For a file with no OLD matches, the original hash already suffices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replacement: Option<Result<String, String>>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -142,6 +152,10 @@ pub fn hash(raw: &[u8]) -> String {
 }
 
 pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
+    scan_for_storage(root, query, false)
+}
+
+pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<Snapshot, String> {
     let rules = query.rules()?;
     let globs = Globs::compile(&query.globs)?;
     let mut terms = vec![query.query.clone()];
@@ -173,6 +187,10 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
     let mut total = 0;
     let mut remaining = MAX_DETAIL;
     let mut scanned = 0;
+    // Bound additional work independently of search coverage. The original
+    // bytes plus twice the UTF-8 replacement size bound all supported codecs.
+    let mut projection_bytes = MAX_SCAN;
+    let mut projection_count = 4_000_000usize;
     if fixed.is_none() && listing.files.is_empty() && listing.issues.is_empty() {
         listing.issues.push(Issue {
             path: ".".into(),
@@ -215,7 +233,22 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
                 remaining -= bytes;
                 hits.push(entry);
             }
+            let replacement = query
+                .replacement()
+                .filter(|_| save && result.counts[0] > 0)
+                .map(|new| {
+                    let n = result.counts[0];
+                    let bytes = raw.len().saturating_add(n.saturating_mul(2 * new.len()));
+                    if bytes > projection_bytes || n > projection_count {
+                        return Err("replacement_budget".to_owned());
+                    }
+                    projection_bytes -= bytes;
+                    projection_count -= n;
+                    text::replacement_sha256(raw, codec, &query.query, new, n)
+                        .map_err(str::to_owned)
+                });
             Ok(File {
+                replacement,
                 sha256,
                 count: result.total,
                 counts: result.counts,
