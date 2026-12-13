@@ -238,3 +238,23 @@ lower median in both runs but a higher total and p95 with seed 417.
 These are two orderings of the same fixtures. Editing time, model
 decisions, cold filesystem performance and independent agent tasks
 remain outside this measurement.
+
+### 0.11.1 release binaries
+
+We repeated the working-scope procedure with the two Windows x64
+downloads on 2026-12-14. Each size had two warmup pairs and 20 measured
+pairs with seed 417. The [raw data](results/windows-0.11.1-working.json)
+include both executable hashes. The normalized evidence agreed with
+the development measurements at each size.
+
+| Files | 0.11.0 median ms | 0.11.1 median ms | 0.11.0 p95 ms | 0.11.1 p95 ms | Total time saved | Faster pairs |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 | 144.28 | 140.44 | 157.60 | 143.17 | 4.01% | 19/20 |
+| 768 | 451.67 | 389.11 | 526.59 | 410.28 | 15.67% | 20/20 |
+
+These timings cover search and two presence conditions in fresh CLI
+processes. The comparison includes all changes between the releases.
+In the [separate exact replacement check](../docs/comparison.md#exact-replacement-and-staged-entries)
+the faster option depended on tree size. See the
+[55 fixed checks](trials/README.md#windows-0111-receipt) for the scope
+and encoding cases outside this timing fixture.

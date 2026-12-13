@@ -140,6 +140,37 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.11.1 receipt
+
+The [download](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.11.1)
+from commit `74a4821e408e4ad07a4577f7b1f90387115e3dd0` passed
+[55 fixed checks](../results/windows-0.11.1-regressions/reviewed.json).
+We verified the archive checksum and GitHub provenance for the workflow,
+tag and source commit. All inputs identify the same extracted executable.
+
+The [local run](../results/windows-0.11.1-regressions/receipt.json)
+with `--with-pytest --with-rg` supplied 52 checks. These include a nested
+checkout that blocks an absence claim, a GBK replacement that cannot
+be encoded and a recheck that detects an unrelated edit even when
+only the two old locations were retained after 2,050 destination hits.
+The [Windows build job](https://github.com/Fanglei-Liu/Sash/actions/runs/49169635409/job/151257182255)
+supplied real junction and symbolic link checks. In the
+[host check](../results/windows-0.11.1-regressions/host.json), a limited
+Codex tool response lost a middle marker. A ten-byte read recovered it.
+The invocation counter stayed at one.
+
+To reproduce the merge, run the following from the repository root
+with `$exe` set to the extracted executable and a fresh output path.
+
+~~~powershell
+$dir = 'evals/results/windows-0.11.1-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+Compare both files with the [published observations](../results/windows-0.11.1-regressions/observations.json)
+and receipt. Supplement files use LF line endings before hashing.
+Fixed checks contribute zero model sessions to a paired study.
+
 ### Windows 0.9.0 receipt
 
 We verified the provenance of the [downloaded archive](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.9.0)
