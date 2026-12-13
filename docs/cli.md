@@ -54,6 +54,10 @@ certify the parent shell, installed tools, aliases or a different agent session.
   content budget, with an explicit gap. The limit per file is 8 MiB.
   Up to 2,048 hits or 6 MiB of detail are retained.
 
+- If the original scan stopped early or could not establish root membership,
+  verification reports `baseline_membership_unknown`. Start over with a narrower
+  query. Git paths whose Windows spelling cannot be verified also leave a gap.
+
 ## Verdicts and exits
 
 `find` and `show` report observations. `verify` repeats the original query,

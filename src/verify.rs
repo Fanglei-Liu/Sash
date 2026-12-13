@@ -15,68 +15,91 @@ pub enum Expect {
     Present,
 }
 
-fn issue(s: &mut Snapshot, path: &str, reason: &str) {
-    if !s.issues.iter().any(|i| i.path == path) {
-        s.issues.push(Issue {
-            path: path.into(),
-            reason: reason.into(),
-        });
-    }
-}
-
 fn same(root: &Path, path: &str, digest: &str) -> bool {
     scope::read_file(root, path, MAX_FILE).is_ok_and(|bytes| search::hash(&bytes) == digest)
 }
 
 fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> usize {
-    for (path, file) in &s.files {
-        if !same(root, path, &file.sha256) {
+    let mut gaps: BTreeSet<_> = s.issues.iter().map(|i| i.path.clone()).collect();
+    let mut report = |path: &str, reason: &str| {
+        if gaps.insert(path.into()) {
             s.issues.push(Issue {
-                path: path.clone(),
-                reason: "changed_during_verify".into(),
+                path: path.into(),
+                reason: reason.into(),
             });
         }
+    };
+    for (path, file) in &s.files {
+        if !same(root, path, &file.sha256) {
+            report(path, "changed_during_verify");
+        }
     }
-    let confirmed = match scope::enumerate(root, s.query.scope, &s.query.paths) {
+    let last = match scope::enumerate(root, s.query.scope, &s.query.paths) {
         Ok(listing) => {
             for i in listing.issues {
-                issue(s, &i.path, &i.reason)
+                report(&i.path, &i.reason);
             }
             let last: BTreeSet<_> = listing.files.into_iter().collect();
             for path in &last {
                 if !s.files.contains_key(path) {
-                    issue(s, path, "scope_changed_during_verify");
+                    report(path, "scope_changed_during_verify");
                 }
             }
-            let lost: Vec<_> = s
-                .files
-                .keys()
-                .filter(|p| !last.contains(*p))
-                .cloned()
-                .collect();
-            for path in lost {
-                issue(s, &path, "scope_changed_during_verify");
+            for path in s.files.keys() {
+                if !last.contains(path) {
+                    report(path, "scope_changed_during_verify");
+                }
             }
-            // Only content still in the final listing is a confirmed witness.
-            let gaps: BTreeSet<_> = s.issues.iter().map(|i| &i.path).collect();
-            s.files
-                .iter()
-                .filter(|(p, _)| last.contains(*p) && !gaps.contains(*p))
-                .map(|(_, f)| f.count)
-                .sum()
+            last
         }
         Err(reason) => {
-            issue(s, ".", &reason);
-            0
+            report(".", &reason);
+            BTreeSet::new()
         }
     };
+    // A budget stop or root listing failure leaves the previous membership
+    // unknowable, even if the current (possibly smaller) tree fits.
+    if old
+        .issues
+        .iter()
+        .any(|i| i.path == "." && i.reason != "empty_scope")
+    {
+        report(".", "baseline_membership_unknown");
+    }
     for path in old.files.keys().chain(old.issues.iter().map(|i| &i.path)) {
         if path != "." && !s.files.contains_key(path) {
-            issue(s, path, "scope_shrank");
+            report(path, "scope_shrank");
         }
     }
     s.ended_ms = search::timestamp();
-    confirmed
+    s.files
+        .iter()
+        .filter(|(p, _)| last.contains(*p) && !gaps.contains(*p))
+        .map(|(_, file)| file.count)
+        .sum()
+}
+
+#[test]
+fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    std::fs::write(root.join("a"), "new").unwrap();
+    let query = Query {
+        query: "old".into(),
+        scope: scope::Scope::Directory,
+        paths: vec![],
+        encoding: vec![],
+        context: 0,
+        limit: 10,
+    };
+    let mut old = search::scan(&root, query.clone()).unwrap();
+    old.issues.push(Issue {
+        path: ".".into(),
+        reason: "scan_budget".into(),
+    });
+    let mut now = search::scan(&root, query).unwrap();
+    assert_eq!(check_current(&root, &mut now, &old), 0);
+    assert_eq!(now.issues[0].reason, "baseline_membership_unknown");
 }
 
 fn delta(old: &Snapshot, new: &Snapshot) -> Value {

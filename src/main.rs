@@ -151,24 +151,77 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             encoding,
         } => batch(root, &paths, start, lines, &encoding)?,
     };
-    // The SDK serializes structured content twice. Preserve the verdict and a
-    // bounded summary when a page would overflow the transport budget.
-    if serde_json::to_vec(&data).map_err(|e| e.to_string())?.len() > 65536 {
-        data["display_limited"] = json!(true);
-        data["hint"] = json!("Narrow the paths, context or page size and repeat the query.");
-        for key in ["query", "delta", "stale_paths"] {
-            data.as_object_mut().unwrap().remove(key);
-        }
-        for key in ["hits", "issues", "items"] {
-            if let Some(a) = data[key].as_array_mut() {
-                a.truncate(1);
-            }
-        }
-        if serde_json::to_vec(&data).map_err(|e| e.to_string())?.len() > 65536 {
-            return Err("response_too_large".into());
+    limit_response(&mut data)?;
+    Ok(data)
+}
+
+// Preserve the aggregate evidence even when the SDK's duplicated text and
+// structured payload require a smaller first page.
+fn limit_response(data: &mut Value) -> Result<(), String> {
+    let size = |d: &Value| {
+        serde_json::to_vec(d)
+            .map(|v| v.len())
+            .map_err(|e| e.to_string())
+    };
+    if size(data)? <= 65536 {
+        return Ok(());
+    }
+    data["display_limited"] = json!(true);
+    data["hint"] = json!("Narrow the paths, context or page size and repeat the query.");
+    data.as_object_mut().unwrap().remove("query");
+    if let Some(changes) = data
+        .pointer_mut("/delta/changes")
+        .and_then(Value::as_array_mut)
+    {
+        if !changes.is_empty() {
+            changes.clear();
+            data["delta"]["changes_truncated"] = json!(true);
         }
     }
-    Ok(data)
+    if let Some(stale) = data["stale_paths"].as_array() {
+        data["stale_count"] = json!(stale.len());
+    }
+    for keep in [1, 0] {
+        for key in ["hits", "issues", "items"] {
+            if let Some(a) = data.get_mut(key).and_then(Value::as_array_mut) {
+                let extra = a.len().saturating_sub(keep);
+                if extra > 0 {
+                    a.truncate(keep);
+                    let count = format!("omitted_{key}");
+                    data[&count] = json!(data[&count].as_u64().unwrap_or(0) + extra as u64);
+                    if key == "issues" {
+                        data["issues_truncated"] = json!(true);
+                    }
+                }
+            }
+        }
+        let visible = data["hits"].get(0).map(|h| h["path"].clone());
+        if let Some(paths) = data.get_mut("stale_paths").and_then(Value::as_array_mut) {
+            paths.retain(|p| Some(p) == visible.as_ref());
+            if paths.len() as u64 != data["stale_count"].as_u64().unwrap_or(0) {
+                data["stale_paths_truncated"] = json!(true);
+            }
+        }
+        if size(data)? <= 65536 {
+            return Ok(());
+        }
+    }
+    Err("response_too_large".into())
+}
+
+#[test]
+fn large_pages_keep_verdict_and_freshness() {
+    let hit = json!({"path":"x","text":"a".repeat(1024)});
+    let mut data = json!({"hits":vec![hit;100],"stale_paths":["x","y"],"issues":[{"path":"a"},{"path":"b"}],
+        "delta":{"removed":2,"remaining":1,"changes":[{"path":"x"}]},"verdict":"failed"});
+    limit_response(&mut data).unwrap();
+    assert_eq!(data["stale_paths"], json!(["x"]));
+    assert_eq!(data["stale_count"], 2);
+    assert_eq!(data["issues_truncated"], true);
+    assert_eq!(data["omitted_hits"], 99);
+    assert_eq!(data["delta"]["remaining"], 1);
+    assert_eq!(data["verdict"], "failed");
+    assert!(serde_json::to_vec(&data).unwrap().len() <= 65536);
 }
 
 fn clean(value: &Value) -> String {
