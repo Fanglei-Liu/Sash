@@ -154,6 +154,57 @@ fn encoding_guard_also_covers_a_file_without_baseline_hits() {
 }
 
 #[test]
+fn a_nested_encoding_gap_blocks_an_incorrect_replacement_pass() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap().join("work");
+    fs::create_dir_all(root.join("nested")).unwrap();
+    let raw = [0xc2, 0xa9]; // GBK 漏, UTF-8 ©
+    fs::write(root.join("root.ini"), raw).unwrap();
+    fs::write(root.join("nested/child.ini"), raw).unwrap();
+    let find = |rules: &[&str], code| {
+        let mut args = vec![
+            "find",
+            "漏",
+            "--also",
+            "NEW",
+            "--scope",
+            "directory",
+            "-g",
+            "*.ini",
+        ];
+        for rule in rules {
+            args.extend(["--encoding", rule]);
+        }
+        call(&root, &args, code)
+    };
+    let ambiguous = find(&["*.ini=gbk"], 2);
+    assert_eq!(ambiguous["hint_code"], "encoding_scope_ambiguous");
+    assert_eq!(ambiguous["total"], 1);
+    assert_eq!(ambiguous["files_read"], 1);
+    assert_eq!(ambiguous["issues"][0]["path"], "nested/child.ini");
+    let recursive = find(&["**/*.ini=gbk"], 0);
+    assert_eq!(recursive["total"], 2);
+    let explicit = find(&["**/*.ini=auto", "*.ini=gbk"], 0);
+    assert_eq!(explicit["total"], 1);
+    assert_eq!(explicit["files_read"], 2);
+    fs::write(root.join("root.ini"), b"NEW").unwrap();
+    for (base, code, verdict) in [
+        (&ambiguous, 2, "unknown"),
+        (&recursive, 1, "failed"),
+        (&explicit, 0, "passed"),
+    ] {
+        let id = base["id"].as_str().unwrap();
+        let check = call(&root, &["verify", id, "--exact-replacement"], code);
+        assert_eq!(check["verdict"], verdict);
+        call(
+            &root,
+            &["verify", id, "--expect-all", "absent,present"],
+            code,
+        );
+    }
+}
+
+#[test]
 fn a_literal_dotfile_hint_never_changes_the_selected_set() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap().join("tree");

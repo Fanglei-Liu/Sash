@@ -218,6 +218,23 @@ def glob_queries(exe, root, env, cli):
         (src / "a.rs").rename(src / "a.txt")
         fields("lost path", client.call("sash_verify", id=first["id"]), verdict="unknown", complete=False)
 
+        # C2 A9 is valid UTF-8 and valid GBK, with different meanings.
+        both = b"\xc2\xa9"
+        (root / "root.cfg").write_bytes(both)
+        (src / "nested.cfg").write_bytes(both)
+        options = dict(query=both.decode("gbk"), also=["NEW"], scope="directory",
+                       globs=["*.cfg"], compact=True)
+        gap = client.call("sash_find", **options, encoding=["*.cfg=gbk"])
+        fields("implicit decoding blocked", gap, complete=False, total=1, compact=False,
+               hint_code="encoding_scope_ambiguous")
+        fields("nested gap", gap["issues"][0], path="src/nested.cfg", reason="encoding_scope_ambiguous")
+        explicit = client.call("sash_find", **options, encoding=["**/*.cfg=gbk"])
+        fields("recursive override", explicit, complete=True, total=2)
+        (root / "root.cfg").write_bytes(b"NEW")
+        for base, expected in [(gap, "unknown"), (explicit, "failed")]:
+            checked = client.call("sash_verify", id=base["id"], exact_replacement=True)
+            fields("encoding recheck", checked, verdict=expected)
+
 
 def boundaries(exe, base, env):
     def git(root, *args):

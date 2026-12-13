@@ -92,7 +92,7 @@ struct Find {
     /// Match within paths. "*.env" at any depth includes app.env and .env. ".env" selects only that name.
     #[serde(default)]
     globs: Vec<String>,
-    /// Optional GLOB=ENCODING overrides such as "src/*.txt=gbk".
+    /// Root-relative overrides. Use "**/*.ini=gbk" at every depth.
     #[serde(default)]
     encoding: Vec<String>,
     /// Lines of context on either side of each hit.

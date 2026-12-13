@@ -45,7 +45,7 @@ pub struct Query {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[arg(short = 'g', long = "glob")]
     pub globs: Vec<String>,
-    /// Override decoding with GLOB=ENCODING. Last match wins
+    /// Root-relative GLOB=ENCODING, e.g. '**/*.ini=gbk' at any depth. Last match wins
     #[arg(long = "encoding")]
     pub encoding: Vec<String>,
     /// Adjacent lines to retain, from 0 through 5
@@ -57,6 +57,13 @@ pub struct Query {
 }
 
 impl Query {
+    pub(crate) fn guarded_encoding(&self) -> bool {
+        self.encoding.iter().any(|rule| {
+            rule.rsplit_once('=')
+                .is_some_and(|(pat, codec)| bare_override(pat, codec))
+        })
+    }
+
     pub(crate) fn replacement(&self) -> Option<&str> {
         match self.also.as_slice() {
             [new] if self.commit.is_none() && !self.regex && *new != self.query => Some(new),
@@ -91,6 +98,30 @@ impl Query {
             })
             .collect()
     }
+}
+
+fn bare_override(pattern: &str, codec: &str) -> bool {
+    !pattern.contains('/')
+        && pattern.contains(['*', '?', '[', '{'])
+        && !codec.eq_ignore_ascii_case("auto")
+}
+
+fn codec_for<'a>(rules: &'a [(GlobMatcher, String)], path: &str) -> Result<&'a str, String> {
+    if let Some((_, codec)) = rules.iter().rev().find(|(glob, _)| glob.is_match(path)) {
+        return Ok(codec);
+    }
+    // A bare file glob is recursive, but decoding overrides are rooted.
+    // An implicit auto fallback can silently reinterpret valid GBK as UTF-8.
+    // Require an explicit choice rather than guessing either interpretation.
+    if let Some((_, name)) = path.rsplit_once('/') {
+        if rules
+            .iter()
+            .any(|(glob, codec)| bare_override(glob.glob().glob(), codec) && glob.is_match(name))
+        {
+            return Err("encoding_scope_ambiguous".into());
+        }
+    }
+    Ok("auto")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -201,12 +232,8 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
         });
     }
     let mut consume = |path: &str, raw: Result<&[u8], String>| {
-        let codec = rules
-            .iter()
-            .rev()
-            .find(|(glob, _)| glob.is_match(path))
-            .map_or("auto", |(_, name)| name.as_str());
         let result = raw.and_then(|raw| {
+            let codec = codec_for(&rules, path)?;
             let capacity = if remaining == 0 {
                 0
             } else {
