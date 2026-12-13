@@ -1,4 +1,6 @@
 //! Shared search primitives for the Sash CLI and its read-only client.
 pub mod scope;
 pub mod search;
+mod store;
 pub mod text;
+pub mod verify;
