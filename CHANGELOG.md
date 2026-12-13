@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0 · 2026-12-14
+
+- Fix a possible false absence result for recursive working searches
+  when Git lists a nested checkout as one directory. Disjoint path
+  selections no longer report an unrelated ambiguous name. Rerun
+  affected searches and checks from earlier versions.
+- Show whether the initial search has enough evidence for an exact
+  replacement and staged entry comparison before editing. Applies to
+  CLI and read-only MCP. Existing search and exit semantics are unchanged.
+- Expand the [executable regression suite](evals/trials/README.md)
+  from 52 to 54 checks and report [0.9.1 timings](docs/comparison.md#091-release-check).
+
 ## 0.9.1 · 2026-12-14
 
 - Validate Git path spelling on the open Windows file before its first

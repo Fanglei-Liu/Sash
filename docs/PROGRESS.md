@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-14 · 0.10.0 Windows candidate
+
+The first version search found five occurrences but rejected a state
+directory inside the workspace. Both readiness flags were false and
+the release script stopped before writing. We reran the search with
+a private state directory outside the checkout. All five replacements
+across three files passed the exact byte and staged entry checks.
+Independent comparisons with the original files and stage records agreed.
+This development run needed a retry. It is excluded from the agent study.
+
 ## 2026-12-14 · Untracked Git directories and recursive searches
 
 With a clean `src/visible.txt` and an untracked nested checkout containing
