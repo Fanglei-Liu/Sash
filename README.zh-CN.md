@@ -33,14 +33,13 @@ sash verify $result.id --expect absent
 `--scope directory` 可用于 Git 仓库外的目录。
 
 要同时检查旧名称已删除、新名称已出现，可以先用一次搜索记录两项计数，
-编辑后按编号分别复查。编号从 0 开始。
+编辑后在同一次复查中按顺序验证两个条件。即使有文件未读，只要确认旧名称仍存在，复查就会失败。
 
 ```powershell
 $both = sash find OLD_FLAG --also NEW_FLAG --json | ConvertFrom-Json
 $both.counts
 # Edit the files here.
-sash verify $both.id --pattern 0 --expect absent
-sash verify $both.id --pattern 1 --expect present
+sash verify $both.id --expect-all absent,present
 ```
 
 用 `sash changes --json` 查看已暂存和未暂存的变动。
@@ -53,7 +52,8 @@ sash verify $both.id --pattern 1 --expect present
 
 用[本地执行命令](docs/run.md)启动已授权的程序，分别保留标准输出和错误输出。
 `sash output` 按字节位置读取，`sash diagnose` 定位 pytest 和 Rust 测试中的失败。
-读取旧记录不会再次启动程序。
+读取旧记录不会再次启动程序。长日志可在 `run` 时加入 `--tail-bytes 65536`，
+从 `tail_evidence` 查看末尾线索。首尾间未保留的字节会明确标出。
 
 ## 只读接入
 
@@ -63,6 +63,7 @@ sash verify $both.id --pattern 1 --expect present
 ## 验证范围
 
 [离线对照](docs/comparison.md)覆盖 20 个合成样例，[设计决策](docs/adr/0001-evidence.md)说明复查能证明什么。
+[配对实验](evals/recheck.md)比较了对同一批 48 个文件分别复查两次和合并复查一次的命令行耗时。
 预览版支持字面文本和逐行正则表达式。文本检查无法证明行为迁移完成。Agent 端到端效率尚待实测。
 
 ## 项目与设计

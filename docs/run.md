@@ -63,7 +63,7 @@ line differently. Sash cannot repair an argument changed before startup.
   plaintext store](cli.md) with search results. Use `--no-store` to avoid
   saving and check `storage_error` before attempting retrieval.
 
-## Preserve the end of a long log · 0.5 development build
+## Preserve the end of a long log
 
 ```powershell
 $r = sash run --json --keep-bytes 4096 --tail-bytes 65536 --framework pytest -- $python -m pytest -q | ConvertFrom-Json
