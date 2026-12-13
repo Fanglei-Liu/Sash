@@ -162,6 +162,19 @@ incomplete logs or incompatible evidence can produce `unknown`. Even
 not certify test selection, run completeness or root cause. It loads no
 test plugins and does not inspect old result files.
 
+If a line contains invalid UTF-8, `unconfirmed` includes `invalid_utf8`
+and the outcome stays `unknown`. Sash skips the whole damaged line.
+It can still show a readable failure name or summary from the same
+stream. It never connects a traceback to a name across that gap.
+For example, a GBK print from a test can leave the English pytest
+summary intact. Read the saved bytes with `output` to inspect the gap.
+
+A wrapper can exit zero after an earlier command failed. For recognized
+pytest usage or target errors followed by a pass summary, look for
+`stage=invocation`, `diagnostic` and `conflicting_evidence`. The native
+exit code is preserved. Other wrapper failures can be invisible, so
+capture separate commands individually when their statuses matter.
+
 Run `python scripts/test-diagnosis.py PATH_TO_SASH --with-pytest` with
 Rust and pytest installed to reproduce the failing fixtures. The controlled
 pytest fixture disables external plugin autoload in its own process.
@@ -179,6 +192,10 @@ pytest fixture disables external plugin autoload in its own process.
 处理敏感输出时使用 `--no-store`。
 使用 `--framework pytest` 或 `--framework rust` 查看此次测试输出中的失败阶段和位置。
 `diagnose` 只读旧记录。日志可能被截断或包含误导信息，不能仅凭摘要认定整套测试通过。
+遇到无法按 UTF-8 解码的行时，结果为 `unknown`，并标记 `invalid_utf8`。
+仍可查看完整行中的失败名称和摘要。Sash 不会跨过坏行推断失败位置。
+当 pytest 参数或目标错误与通过摘要同时出现时，查看 `diagnostic` 和
+`conflicting_evidence`。外层脚本的退出码可能只代表最后一条命令。
 可用 `--tail-bytes` 额外保留日志末尾，每路首尾预算合计最多 1 MiB。
 `missing_range` 表示未保留的半开字节区间。使用 `tail_offset` 读取末尾，
 读取操作不会越过缺口。末尾的失败线索单列在 `diagnosis.tail_evidence` 中。
