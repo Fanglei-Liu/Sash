@@ -12,8 +12,10 @@ Sash · 在当前目录复查改动
   sash mcp --root PATH                  通过标准输入输出提供四个只读工具
   sash run -- PROGRAM ARGS              按绝对路径运行已授权的原生程序
   sash output ID --stream stderr        取回已保留的错误输出，避免重跑
+  sash diagnose ID --framework pytest   从原日志定位失败用例
 
 退出码 0 代表观察完整或断言通过，1 代表断言未通过，2 代表有缺口或无法确认，3 代表操作失败。
 --scope working 加入未被忽略的新文件，--encoding '*.ini=gbk' 指定文件编码。
 --commit 接受完整的本地 Git 提交哈希，复查时仍读取同一份固定文件树。
 搜索结果以明文保存在本机，可用 --no-store 跳过保存。
+长日志可在 run 时加入 --tail-bytes 65536，按各路的 tail_offset 获取末尾内容。

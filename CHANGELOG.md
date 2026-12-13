@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 · 2026-12-13
+
+- Run one recheck for every condition of a multi-pattern baseline. Use
+  `--expect-all absent,present` or `expect_all` on the read-only MCP tool.
+- Preserve an optional tail of each output stream. `output` uses the original
+  byte offsets and stops at gaps. `diagnose` separates tail evidence.
+- Add a [paired CLI experiment](evals/recheck.md) and verify the packaged
+  executable with over 16 MiB per stream.
+
 ## 0.4.0 · 2026-12-13
 
 - Count up to 16 literals or line regexes per search. Verify each condition

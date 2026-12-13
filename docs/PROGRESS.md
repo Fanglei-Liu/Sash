@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-13 · 0.5.0 candidate
+
+- A live PowerShell 7.7 check caught a split compiler flag. The shell
+  smoke test now exercises the documented JSON file creation command
+  with nine arguments, including `-Clinker-flavor=ld.lld`.
+- The Windows build passed 81 tests with one subprocess helper ignored.
+  The extracted candidate passed bilingual CLI, Git, MCP, process and
+  long log checks. Both failing test fixtures still ran exactly once.
+- The 20 CLI cases and 15 offline evaluation tests passed. No real model
+  sessions were run. The primary efficiency target remains unmeasured.
+
 ## 2026-12-13 · Keep the last failure in a long log
 
 - The [long log test](../scripts/tail-smoke.py) sends over 16 MiB on each

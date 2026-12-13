@@ -105,7 +105,7 @@ A scan accepts up to 16 patterns. `counts` follows input order and
 a new observation and a delta for that selected pattern.
 The original result ID still refers to the full set.
 
-### Check several conditions together · 0.5 development build
+### Check several conditions together
 
 ```powershell
 sash verify $both.id --expect-all absent,present --json

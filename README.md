@@ -36,14 +36,14 @@ Use `--scope working` to include non-ignored new files, or `--scope directory`
 outside Git. Searches default to tracked working-tree content.
 
 To check both sides of a rename, capture a baseline, edit the files and
-verify each name independently. Pattern numbers start at zero.
+check both conditions in one observation. A confirmed old reference fails
+the check even when some files could not be read.
 
 ```powershell
 $both = sash find OLD_FLAG --also NEW_FLAG --json | ConvertFrom-Json
 $both.counts
 # Edit the files here.
-sash verify $both.id --pattern 0 --expect absent
-sash verify $both.id --pattern 1 --expect present
+sash verify $both.id --expect-all absent,present
 ```
 
 Run `sash changes --json` to inspect staged and unstaged paths. For a
@@ -59,6 +59,8 @@ Use `--no-store` to skip saving. See [limits and storage](docs/cli.md).
 Use [native runs](docs/run.md) for an authorized local process. The CLI captures stdout
 and stderr separately. Ask for a byte range with `sash output` or use `sash diagnose`
 for pytest and Rust test logs. Reading stored output never starts the program again.
+For a long log, add `--tail-bytes 65536` to `run` and inspect `tail_evidence`.
+The first and last bytes are separated by an explicit gap.
 
 ## Read-only client
 
@@ -70,6 +72,8 @@ range across files. Compare content hashes before joining successive ranges.
 
 The [offline comparison](docs/comparison.md) covers 20 synthetic cases and
 the [decision record](docs/adr/0001-evidence.md) explains what a check proves.
+The [paired recheck experiment](evals/recheck.md) compares two separate CLI
+calls with a combined check on the same 48 files.
 This preview makes no claim of faster end-to-end agent performance.
 It checks literals or line-oriented regular expressions. A text check
 cannot establish that a behavior has been migrated.
