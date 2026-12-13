@@ -3,6 +3,25 @@
 For full agent sessions, see the [offline paired trial protocol](trials/README.md).
 The checks below cover CLI results and cannot establish agent throughput.
 
+## Native argument handoff
+
+Run `python -B evals/shell_handoff.py target/release/sash.exe` on Windows
+with Windows PowerShell 5.1 and PowerShell 7 available. Elsewhere use
+`python3 -B evals/shell_handoff.py target/release/sash`. CI uses zsh on
+macOS and Bash on Linux. The test makes 12 separate direct calls and
+12 separate calls through the Sash JSON argument pipe per shell, in a
+temporary directory. Python echoes the arguments as ASCII JSON. Samples
+that look like flags, paths or code are only data.
+
+The PowerShell calls start from the same string arrays. The Unix
+controls use shell-quoted arguments and the pipe receives pre-serialized
+JSON. Each route has to preserve the entire array in order. The test
+reports direct changes even on exit zero and fails on a pipe mismatch
+or an unsuccessful invocation. These are deliberately selected examples.
+They do not estimate the frequency of a problem in developer sessions.
+
+## Literal searches
+
 Run from the repository root with Python 3.9+, Git and optionally ripgrep on
 `PATH`. The runner uses the standard library, temporary Git indexes and synthetic
 files. Each case has its own worktree and a sibling `SASH_STATE_DIR`. No network,
