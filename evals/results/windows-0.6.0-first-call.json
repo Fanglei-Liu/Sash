@@ -1,0 +1,245 @@
+{
+  "schema": 1,
+  "os": "Windows",
+  "machine": "AMD64",
+  "python": "3.9.7",
+  "versions": {
+    "git": "git version 2.55.0.windows.3",
+    "rg": "ripgrep 15.2.0",
+    "sash": "sash 0.6.0"
+  },
+  "sash_sha256": "c9ef575fab20b0fd6a12bfbca51ea36e872d2a43a6e5945c88ed8452d28a926e",
+  "harness_sha256": {
+    "cases.py": "0b231710a1146fc82d141b5bf13c3cb32c79b2a37c9ac69f010999639d0cb01d",
+    "run.py": "f5be477f81ab4fb4c0b0e21bcf735073eb6e56740557fa0ee98b9085f0c02d4b",
+    "first_call.py": "86a76e451c80df8581d90c83b982bf6039cd56f823c90e047ef9dfbdb060604f"
+  },
+  "timing": "One warmup then four timed rounds per case. Warm files, fresh processes. Includes capture and parsing. Excludes setup, shared path list and grading.",
+  "scope": "Synthetic supplied paths. Exact means both hit and gap path sets. Equal raw outputs with distinct truth demonstrate ambiguity. Different bytes alone do not establish sufficiency.",
+  "summary": {
+    "normal": {
+      "git": {
+        "cases": 12,
+        "first_exact": 12,
+        "final_exact": 12,
+        "first": {
+          "median_ms": 30.8654,
+          "p95_ms": 33.6643
+        },
+        "final": {
+          "median_ms": 30.8654,
+          "p95_ms": 33.6643
+        },
+        "median_response_bytes": 12.0,
+        "extra_reads_per_case": 0,
+        "raw_conflict_cases": null,
+        "raw_conflicts": []
+      },
+      "rg": {
+        "cases": 12,
+        "first_exact": 12,
+        "final_exact": 12,
+        "first": {
+          "median_ms": 12.593,
+          "p95_ms": 19.7431
+        },
+        "final": {
+          "median_ms": 12.593,
+          "p95_ms": 19.7431
+        },
+        "median_response_bytes": 12.0,
+        "extra_reads_per_case": 0,
+        "raw_conflict_cases": null,
+        "raw_conflicts": []
+      },
+      "sash": {
+        "cases": 12,
+        "first_exact": 12,
+        "final_exact": 12,
+        "first": {
+          "median_ms": 10.4114,
+          "p95_ms": 12.8803
+        },
+        "final": {
+          "median_ms": 10.4114,
+          "p95_ms": 12.8803
+        },
+        "median_response_bytes": 697.0,
+        "extra_reads_per_case": 0,
+        "raw_conflict_cases": null,
+        "raw_conflicts": []
+      },
+      "python": {
+        "cases": 12,
+        "first_exact": 12,
+        "final_exact": 12,
+        "first": {
+          "median_ms": 33.5534,
+          "p95_ms": 36.2791
+        },
+        "final": {
+          "median_ms": 33.5534,
+          "p95_ms": 36.2791
+        },
+        "median_response_bytes": 39.0,
+        "extra_reads_per_case": 0,
+        "raw_conflict_cases": null,
+        "raw_conflicts": []
+      }
+    },
+    "post": {
+      "git": {
+        "cases": 8,
+        "first_exact": 3,
+        "final_exact": 8,
+        "first": {
+          "median_ms": 31.3348,
+          "p95_ms": 35.1042
+        },
+        "final": {
+          "median_ms": 31.8428,
+          "p95_ms": 35.3502
+        },
+        "median_response_bytes": 12.0,
+        "extra_reads_per_case": 2,
+        "raw_conflict_cases": 8,
+        "raw_conflicts": [
+          {
+            "cases": [
+              "clean",
+              "invalid",
+              "missing"
+            ],
+            "exit": 1,
+            "stdout_hex": "",
+            "stderr_hex": ""
+          },
+          {
+            "cases": [
+              "invalid-with-bytes",
+              "residual-b"
+            ],
+            "exit": 0,
+            "stdout_hex": "7372632f6f746865722e74787400",
+            "stderr_hex": ""
+          },
+          {
+            "cases": [
+              "residual-a",
+              "residual-and-invalid",
+              "residual-and-missing"
+            ],
+            "exit": 0,
+            "stdout_hex": "7372632f6170702e74787400",
+            "stderr_hex": ""
+          }
+        ]
+      },
+      "rg": {
+        "cases": 8,
+        "first_exact": 5,
+        "final_exact": 8,
+        "first": {
+          "median_ms": 16.2212,
+          "p95_ms": 20.6127
+        },
+        "final": {
+          "median_ms": 16.5054,
+          "p95_ms": 21.0296
+        },
+        "median_response_bytes": 13.0,
+        "extra_reads_per_case": 2,
+        "raw_conflict_cases": 6,
+        "raw_conflicts": [
+          {
+            "cases": [
+              "clean",
+              "invalid"
+            ],
+            "exit": 1,
+            "stdout_hex": "",
+            "stderr_hex": ""
+          },
+          {
+            "cases": [
+              "invalid-with-bytes",
+              "residual-b"
+            ],
+            "exit": 0,
+            "stdout_hex": "7372632f6f746865722e74787400",
+            "stderr_hex": ""
+          },
+          {
+            "cases": [
+              "residual-a",
+              "residual-and-invalid"
+            ],
+            "exit": 0,
+            "stdout_hex": "7372632f6170702e74787400",
+            "stderr_hex": ""
+          }
+        ]
+      },
+      "sash": {
+        "cases": 8,
+        "first_exact": 8,
+        "final_exact": 8,
+        "first": {
+          "median_ms": 10.5541,
+          "p95_ms": 13.3298
+        },
+        "final": {
+          "median_ms": 10.5541,
+          "p95_ms": 13.3298
+        },
+        "median_response_bytes": 625.0,
+        "extra_reads_per_case": 0,
+        "raw_conflict_cases": 0,
+        "raw_conflicts": []
+      },
+      "python": {
+        "cases": 8,
+        "first_exact": 8,
+        "final_exact": 8,
+        "first": {
+          "median_ms": 33.5115,
+          "p95_ms": 36.7307
+        },
+        "final": {
+          "median_ms": 33.5115,
+          "p95_ms": 36.7307
+        },
+        "median_response_bytes": 41.0,
+        "extra_reads_per_case": 0,
+        "raw_conflict_cases": 0,
+        "raw_conflicts": []
+      }
+    }
+  },
+  "groups": {
+    "normal": [
+      {"case": "literal", "query": "a.b[0]", "paths": ["src/app.txt"], "truth": {"hits": ["src/app.txt"], "gaps": []}, "warmup_order": ["python", "git", "sash", "rg"], "orders": [["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"]], "tools": {"git": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [30281500, 30272400, 29805500, 33664300], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [12055000, 12090100, 12590500, 13222100], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [33629600, 33590100, 33806400, 35543000], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [39, 39, 39, 39], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [10022000, 12274600, 9939000, 10176600], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [691, 691, 691, 691], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "tracked-dot-path", "query": "OLD", "paths": [".github/workflows/ci.yml"], "truth": {"hits": [".github/workflows/ci.yml"], "gaps": []}, "warmup_order": ["git", "rg", "python", "sash"], "orders": [["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"]], "tools": {"rg": {"exit": 0, "first": {"hits": [".github/workflows/ci.yml"], "gaps": []}, "final": {"hits": [".github/workflows/ci.yml"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [13020800, 12043800, 12595400, 13172000], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [25, 25, 25, 25], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 0, "first": {"hits": [".github/workflows/ci.yml"], "gaps": []}, "final": {"hits": [".github/workflows/ci.yml"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [11140200, 10333800, 11477000, 10700200], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [719, 719, 719, 719], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 0, "first": {"hits": [".github/workflows/ci.yml"], "gaps": []}, "final": {"hits": [".github/workflows/ci.yml"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [32225800, 32578400, 32839500, 31665100], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [25, 25, 25, 25], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": [".github/workflows/ci.yml"], "gaps": []}, "final": {"hits": [".github/workflows/ci.yml"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [36279100, 34788500, 35923400, 39098200], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [52, 52, 52, 52], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "tracked-only", "query": "OLD", "paths": ["src/app.txt"], "truth": {"hits": [], "gaps": []}, "warmup_order": ["rg", "sash", "git", "python"], "orders": [["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"]], "tools": {"sash": {"exit": 0, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [9999300, 9930800, 11097000, 10655100], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [456, 456, 456, 456], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [33205600, 32302600, 33892300, 34536900], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [26, 26, 26, 26], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 1, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [12272900, 11495400, 12136600, 12745500], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [0, 0, 0, 0], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 1, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [29998900, 30343900, 30509500, 32416200], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [0, 0, 0, 0], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "working-with-ignore", "query": "OLD", "paths": [".gitignore", "src/app.txt", "src/other.txt"], "truth": {"hits": ["src/other.txt"], "gaps": []}, "warmup_order": ["sash", "python", "rg", "git"], "orders": [["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"]], "tools": {"python": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": ["src/other.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [33844100, 33004800, 32845100, 34217300], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [41, 41, 41, 41], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": ["src/other.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [30368700, 30992400, 30949800, 31367200], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [14, 14, 14, 14], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": ["src/other.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [10297100, 10654800, 12880300, 11300700], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [716, 716, 716, 716], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": ["src/other.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [15428000, 15998300, 15546900, 19743100], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [14, 14, 14, 14], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "unicode", "query": "\u65e7\u503c", "paths": ["docs/\u4e2d\u6587 [v2].md"], "truth": {"hits": ["docs/\u4e2d\u6587 [v2].md"], "gaps": []}, "warmup_order": ["python", "git", "sash", "rg"], "orders": [["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"]], "tools": {"git": {"exit": 0, "first": {"hits": ["docs/\u4e2d\u6587 [v2].md"], "gaps": []}, "final": {"hits": ["docs/\u4e2d\u6587 [v2].md"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [29908100, 29923000, 28894200, 32000400], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [20, 20, 20, 20], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 0, "first": {"hits": ["docs/\u4e2d\u6587 [v2].md"], "gaps": []}, "final": {"hits": ["docs/\u4e2d\u6587 [v2].md"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [11890900, 11659500, 12442300, 11623400], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [20, 20, 20, 20], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": ["docs/\u4e2d\u6587 [v2].md"], "gaps": []}, "final": {"hits": ["docs/\u4e2d\u6587 [v2].md"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [33014500, 34336000, 31532300, 33771500], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [53, 53, 53, 53], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 0, "first": {"hits": ["docs/\u4e2d\u6587 [v2].md"], "gaps": []}, "final": {"hits": ["docs/\u4e2d\u6587 [v2].md"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [9671300, 9610400, 10362700, 9847600], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [713, 713, 713, 713], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "occurrences", "query": "OLD", "paths": ["src/app.txt"], "truth": {"hits": ["src/app.txt"], "gaps": []}, "warmup_order": ["git", "rg", "python", "sash"], "orders": [["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"]], "tools": {"rg": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [12356100, 12795700, 12221200, 14125500], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [11072800, 10146700, 10691900, 11012500], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [1154, 1154, 1154, 1154], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [34004900, 33162200, 33109900, 32844000], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [32260700, 33438700, 32607900, 32098200], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [39, 39, 39, 39], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "crlf", "query": "OLD", "paths": ["src/app.txt"], "truth": {"hits": ["src/app.txt"], "gaps": []}, "warmup_order": ["rg", "sash", "git", "python"], "orders": [["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"]], "tools": {"sash": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [12638000, 10851200, 12804000, 11348900], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [688, 688, 688, 688], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [35557200, 32974300, 33429500, 32427300], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [39, 39, 39, 39], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [12849000, 12729900, 12548200, 11946600], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [30271100, 30833500, 32986900, 32349300], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "case-sensitive", "query": "OLD", "paths": ["src/app.txt"], "truth": {"hits": [], "gaps": []}, "warmup_order": ["sash", "python", "rg", "git"], "orders": [["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"]], "tools": {"python": {"exit": 0, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [31647500, 33653200, 33402000, 31783700], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [26, 26, 26, 26], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 1, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [32343800, 29781100, 29889800, 32772900], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [0, 0, 0, 0], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 0, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [9635500, 10460100, 12148300, 12300600], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [456, 456, 456, 456], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 1, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [12452800, 14223700, 12039400, 11557400], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [0, 0, 0, 0], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "exact-page", "query": "OLD", "paths": ["src/app.txt"], "truth": {"hits": ["src/app.txt"], "gaps": []}, "warmup_order": ["python", "git", "sash", "rg"], "orders": [["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"]], "tools": {"git": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [30898500, 29669300, 29587500, 29089900], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [12501700, 11895900, 12731300, 11803700], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [34133900, 33568100, 32498400, 33538700], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [39, 39, 39, 39], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [9850500, 9606500, 10076500, 9978400], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [915, 915, 915, 915], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "working-tree-content", "query": "OLD", "paths": ["src/app.txt"], "truth": {"hits": ["src/app.txt"], "gaps": []}, "warmup_order": ["git", "rg", "python", "sash"], "orders": [["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"]], "tools": {"rg": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [11949900, 12315800, 17562800, 12584200], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [9709600, 10077200, 10094700, 9928800], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [685, 685, 685, 685], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [29952700, 34201800, 30885700, 30759100], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [33308600, 31977400, 33441100, 34104300], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [39, 39, 39, 39], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "clean-migration", "query": "OLD", "paths": ["src/app.txt", "src/other.txt"], "truth": {"hits": [], "gaps": []}, "warmup_order": ["rg", "sash", "git", "python"], "orders": [["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"]], "tools": {"sash": {"exit": 0, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [10620300, 10052100, 13706800, 10778700], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [472, 472, 472, 472], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [35826900, 34731300, 34653800, 34523600], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [26, 26, 26, 26], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 1, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [21540200, 17626700, 15413200, 16372200], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [0, 0, 0, 0], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 1, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [31018700, 32517500, 31519100, 30845100], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [0, 0, 0, 0], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "residual", "query": "OLD", "paths": ["src/app.txt", "src/other.txt"], "truth": {"hits": ["src/other.txt"], "gaps": []}, "warmup_order": ["sash", "python", "rg", "git"], "orders": [["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"]], "tools": {"python": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": ["src/other.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [36792800, 32443100, 32551500, 31930400], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [41, 41, 41, 41], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": ["src/other.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [30653800, 29623100, 29704800, 30198300], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [14, 14, 14, 14], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": ["src/other.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [11276800, 10208400, 10357900, 12891500], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [703, 703, 703, 703], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": ["src/other.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [17719300, 20731000, 16084500, 17021900], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [14, 14, 14, 14], "stderr_bytes": [0, 0, 0, 0]}}}
+    ],
+    "post": [
+      {"case": "clean", "query": "OLD", "paths": ["src/app.txt", "src/other.txt"], "truth": {"hits": [], "gaps": []}, "warmup_order": ["python", "git", "sash", "rg"], "orders": [["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"]], "tools": {"git": {"exit": 1, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 2, "extra_bytes": 8, "first_ns": [33784000, 30278400, 30578600, 30834000], "validation_ns": [273500, 473000, 278100, 307600], "stdout_bytes": [0, 0, 0, 0], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 1, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 2, "extra_bytes": 8, "first_ns": [16099000, 13749400, 15761100, 16595300], "validation_ns": [269800, 275300, 284400, 365000], "stdout_bytes": [0, 0, 0, 0], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [32204700, 32484300, 32484900, 36315500], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [26, 26, 26, 26], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 0, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [10035900, 10210800, 10358800, 10201100], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [472, 472, 472, 472], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "missing", "query": "OLD", "paths": ["src/app.txt", "src/other.txt"], "truth": {"hits": [], "gaps": ["src/other.txt"]}, "warmup_order": ["git", "rg", "python", "sash"], "orders": [["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"]], "tools": {"rg": {"exit": 2, "first": {"hits": [], "gaps": ["src/other.txt"]}, "final": {"hits": [], "gaps": ["src/other.txt"]}, "extra_reads": 2, "extra_bytes": 4, "first_ns": [16363500, 15004700, 15889600, 14848700], "validation_ns": [278600, 261900, 268400, 229400], "stdout_bytes": [0, 0, 0, 0], "stderr_bytes": [66, 66, 66, 66]}, "sash": {"exit": 2, "first": {"hits": [], "gaps": ["src/other.txt"]}, "final": {"hits": [], "gaps": ["src/other.txt"]}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [10286700, 10401800, 9977700, 10102700], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [522, 522, 522, 522], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 1, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": ["src/other.txt"]}, "extra_reads": 2, "extra_bytes": 4, "first_ns": [30153400, 31997600, 35104200, 30714700], "validation_ns": [315600, 362800, 246000, 259100], "stdout_bytes": [0, 0, 0, 0], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": [], "gaps": ["src/other.txt"]}, "final": {"hits": [], "gaps": ["src/other.txt"]}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [34915200, 33432600, 35054200, 33521600], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [41, 41, 41, 41], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "invalid", "query": "OLD", "paths": ["src/app.txt", "src/other.txt"], "truth": {"hits": [], "gaps": ["src/other.txt"]}, "warmup_order": ["rg", "sash", "git", "python"], "orders": [["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"]], "tools": {"sash": {"exit": 2, "first": {"hits": [], "gaps": ["src/other.txt"]}, "final": {"hits": [], "gaps": ["src/other.txt"]}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [13211700, 10621600, 13329800, 9950800], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [549, 549, 549, 549], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": [], "gaps": ["src/other.txt"]}, "final": {"hits": [], "gaps": ["src/other.txt"]}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [33977400, 33091800, 36730700, 32585400], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [41, 41, 41, 41], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 1, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": ["src/other.txt"]}, "extra_reads": 2, "extra_bytes": 8, "first_ns": [17269200, 17705800, 15545900, 14667500], "validation_ns": [375800, 542700, 268800, 264300], "stdout_bytes": [0, 0, 0, 0], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 1, "first": {"hits": [], "gaps": []}, "final": {"hits": [], "gaps": ["src/other.txt"]}, "extra_reads": 2, "extra_bytes": 8, "first_ns": [30190300, 32459000, 31064300, 30038000], "validation_ns": [276400, 261400, 265700, 296200], "stdout_bytes": [0, 0, 0, 0], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "residual-b", "query": "OLD", "paths": ["src/app.txt", "src/other.txt"], "truth": {"hits": ["src/other.txt"], "gaps": []}, "warmup_order": ["sash", "python", "rg", "git"], "orders": [["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"]], "tools": {"python": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": ["src/other.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [33501500, 31674800, 32269400, 31878000], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [41, 41, 41, 41], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": ["src/other.txt"], "gaps": []}, "extra_reads": 2, "extra_bytes": 8, "first_ns": [31283000, 32051100, 32605700, 29681200], "validation_ns": [420300, 252500, 288200, 286400], "stdout_bytes": [14, 14, 14, 14], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": ["src/other.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [13602800, 10225800, 9915900, 10296800], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [703, 703, 703, 703], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": ["src/other.txt"], "gaps": []}, "extra_reads": 2, "extra_bytes": 8, "first_ns": [20612700, 15051700, 17285300, 17082100], "validation_ns": [416900, 267600, 248900, 250700], "stdout_bytes": [14, 14, 14, 14], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "invalid-with-bytes", "query": "OLD", "paths": ["src/app.txt", "src/other.txt"], "truth": {"hits": [], "gaps": ["src/other.txt"]}, "warmup_order": ["python", "git", "sash", "rg"], "orders": [["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"]], "tools": {"git": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": [], "gaps": ["src/other.txt"]}, "extra_reads": 2, "extra_bytes": 12, "first_ns": [33319700, 34831000, 31991300, 31648700], "validation_ns": [308500, 293500, 299800, 426600], "stdout_bytes": [14, 14, 14, 14], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 0, "first": {"hits": ["src/other.txt"], "gaps": []}, "final": {"hits": [], "gaps": ["src/other.txt"]}, "extra_reads": 2, "extra_bytes": 12, "first_ns": [18143000, 17068200, 15330800, 16343400], "validation_ns": [264600, 311800, 268300, 400700], "stdout_bytes": [14, 14, 14, 14], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": [], "gaps": ["src/other.txt"]}, "final": {"hits": [], "gaps": ["src/other.txt"]}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [36181500, 33257200, 34687600, 34579700], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [41, 41, 41, 41], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 2, "first": {"hits": [], "gaps": ["src/other.txt"]}, "final": {"hits": [], "gaps": ["src/other.txt"]}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [13156800, 12768200, 10638200, 10642400], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [549, 549, 549, 549], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "residual-a", "query": "OLD", "paths": ["src/app.txt", "src/other.txt"], "truth": {"hits": ["src/app.txt"], "gaps": []}, "warmup_order": ["git", "rg", "python", "sash"], "orders": [["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"]], "tools": {"rg": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 2, "extra_bytes": 8, "first_ns": [15241500, 15051800, 15918600, 20594600], "validation_ns": [301800, 252300, 289900, 311300], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [11398500, 10535000, 10878900, 10573100], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [701, 701, 701, 701], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 2, "extra_bytes": 8, "first_ns": [33653800, 30685000, 32176900, 31386600], "validation_ns": [258400, 273900, 273500, 595800], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": []}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [34456700, 33439300, 35283800, 32526400], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [39, 39, 39, 39], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "residual-and-missing", "query": "OLD", "paths": ["src/app.txt", "src/other.txt"], "truth": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "warmup_order": ["rg", "sash", "git", "python"], "orders": [["sash", "python", "rg", "git"], ["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"]], "tools": {"sash": {"exit": 2, "first": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "final": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [9699200, 10826000, 11137100, 10746100], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [751, 751, 751, 751], "stderr_bytes": [0, 0, 0, 0]}, "python": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "final": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [33242400, 39820300, 35394900, 35452700], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [54, 54, 54, 54], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 2, "first": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "final": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "extra_reads": 2, "extra_bytes": 4, "first_ns": [16762300, 23325900, 15850400, 17798500], "validation_ns": [259700, 368500, 266200, 298800], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [66, 66, 66, 66]}, "git": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "extra_reads": 2, "extra_bytes": 4, "first_ns": [29304100, 30793300, 35237800, 33161000], "validation_ns": [241000, 292000, 392200, 331200], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}}},
+      {"case": "residual-and-invalid", "query": "OLD", "paths": ["src/app.txt", "src/other.txt"], "truth": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "warmup_order": ["sash", "python", "rg", "git"], "orders": [["python", "git", "sash", "rg"], ["git", "rg", "python", "sash"], ["rg", "sash", "git", "python"], ["sash", "python", "rg", "git"]], "tools": {"python": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "final": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [33740300, 32780700, 33102700, 34850200], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [54, 54, 54, 54], "stderr_bytes": [0, 0, 0, 0]}, "git": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "extra_reads": 2, "extra_bytes": 8, "first_ns": [32762400, 30574900, 30652200, 31168400], "validation_ns": [264800, 256900, 295000, 267000], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}, "sash": {"exit": 2, "first": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "final": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "extra_reads": 0, "extra_bytes": 0, "first_ns": [10912800, 10283400, 10170400, 11049400], "validation_ns": [0, 0, 0, 0], "stdout_bytes": [778, 778, 778, 778], "stderr_bytes": [0, 0, 0, 0]}, "rg": {"exit": 0, "first": {"hits": ["src/app.txt"], "gaps": []}, "final": {"hits": ["src/app.txt"], "gaps": ["src/other.txt"]}, "extra_reads": 2, "extra_bytes": 8, "first_ns": [17848300, 15042100, 17115400, 15917000], "validation_ns": [334600, 274400, 268400, 420800], "stdout_bytes": [12, 12, 12, 12], "stderr_bytes": [0, 0, 0, 0]}}}
+    ]
+  }
+}

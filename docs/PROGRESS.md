@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-14 · Evidence on the first search
+
+- [On supplied Windows paths](comparison.md#first-call-evidence), all
+  four methods found the expected matching files in 12 routine cases.
+  The eight additional checks required valid UTF-8 and a list of gaps.
+  Sash and a strict Python script returned both sets in one call. Git
+  and ripgrep also reached 8/8 with an in-process validation pass.
+- The [hosted shell test](https://github.com/Fanglei-Liu/Sash/actions/runs/49131975192)
+  reproduced the four PowerShell 5.1 losses. Direct calls on PowerShell
+  7.6.10, zsh 5.9 and Bash 5.3.9 all preserved 12/12. All pipes passed.
+- Next, check the starting directory. Supplying the file list in advance
+  leaves open whether an agent selected the intended scope.
+
 ## 2026-12-14 · Independent shell invocations
 
 - [Twelve separate calls](../evals/README.md#native-argument-handoff)

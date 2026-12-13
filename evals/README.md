@@ -22,6 +22,12 @@ They do not estimate the frequency of a problem in developer sessions.
 
 ## Literal searches
 
+To check what one command reveals before any supplemental validation, run
+`python -B evals/first_call.py target/release/sash.exe` with Git and ripgrep
+on PATH. See the [Windows results and method](../docs/comparison.md#first-call-evidence).
+The command writes JSON to stdout. It checks current text in named files.
+The earlier location and saved-observation checks below have different goals.
+
 Run from the repository root with Python 3.9+, Git and optionally ripgrep on
 `PATH`. The runner uses the standard library, temporary Git indexes and synthetic
 files. Each case has its own worktree and a sibling `SASH_STATE_DIR`. No network,
