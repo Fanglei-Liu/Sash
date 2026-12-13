@@ -306,8 +306,6 @@ pub fn execute(
     timeout: Duration,
     limit: usize,
 ) -> Result<Run, String> {
-    let start = Instant::now();
-    let mut deadline = start.checked_add(timeout).ok_or("invalid_timeout")?;
     if timeout.is_zero() {
         return Err("invalid_timeout".into());
     }
@@ -342,6 +340,21 @@ pub fn execute(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    run_command(command, stdin, timeout, limit)
+}
+
+pub(crate) fn run_command(
+    mut command: Command,
+    stdin: Vec<u8>,
+    timeout: Duration,
+    limit: usize,
+) -> Result<Run, String> {
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let start = Instant::now();
+    let mut deadline = start.checked_add(timeout).ok_or("invalid_timeout")?;
     let mut running = Running::start(command)?;
     let mut run = Run {
         code: None,
