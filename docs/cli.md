@@ -20,7 +20,7 @@ An unchanged page says nothing about paths outside that page.
 
 | Field | Meaning |
 | --- | --- |
-| `boundary` | Search starting point in builds after 0.6.0. Values are `git_root`, `git_subdirectory`, `directory` or `fixed_commit`. Null for older records or a rejected selection. |
+| `boundary` | Search starting point in 0.7.0 or later. Values are `git_root`, `git_subdirectory`, `directory` or `fixed_commit`. Null for older records or a rejected selection. |
 | `observation` | `single_pass` for a quick working-tree scan, `rechecked` for the second read and listing, `fixed_commit` for Git objects. Older records can report null. |
 | `complete`, `issues` | Search coverage. The first 100 gaps are shown with their paths and reasons. |
 | `total`, `retained`, `capture_complete` | Observed count, retained occurrences and whether all occurrences fit. |
@@ -35,7 +35,7 @@ certify the parent shell, installed tools, aliases or a different agent session.
 
 ## File globs
 
-In builds after 0.6.0, quote file patterns and give them to Sash with
+In 0.7.0 or later, quote file patterns and give them to Sash with
 `-g` or `--glob`. This works in Windows PowerShell and PowerShell 7
 without relying on shell expansion. The [MCP equivalent](mcp.md) is
 `"globs":["src/**/*.rs"]`.
@@ -166,7 +166,7 @@ The original result ID still refers to the full set.
 
 ### Verify an exact replacement
 
-In builds after 0.6.0, start with two distinct literals in OLD, NEW order.
+In 0.7.0 or later, start with two distinct literals in OLD, NEW order.
 Choose a working-tree scope. Keep the result ID and edit with the host.
 
 ```powershell
@@ -234,7 +234,7 @@ rejects an extended result to avoid interpreting it as a simple literal.
 
 ## Verdicts and exits
 
-In builds after 0.6.0, CLI JSON replies include `cli_exit`. Read it
+In 0.7.0 or later, CLI JSON replies include `cli_exit`. Read it
 alongside `verdict`, `complete` and any issues. The command can finish
 with exit 2 while a PowerShell host returns 1, or even 0 after a successful
 pipeline step. If a script needs to propagate the exit, capture

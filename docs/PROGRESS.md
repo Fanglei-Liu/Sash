@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-14 · 0.7.0 Windows candidate
+
+- The local Windows build passed 105 Rust tests with one ignored
+  subprocess helper. The 20 CLI cases and 15 offline trial tests passed.
+- The [archive check](../scripts/package.ps1) verified two replacements
+  in a Chinese filename, excluded another file and detected a CRLF change.
+  The JSON exit matched the process exit for success, a failed comparison
+  and an empty selection. The extracted read-only MCP tools also passed
+  the scope and replacement checks.
+- The scripted argument checks cover fixed inputs. Measure whether agents
+  choose the right command unaided and how much time they spend on retries.
+
 ## 2026-12-14 · Keep native status visible in the first reply
 
 - An incomplete local search returned 2. Three PowerShell invocations

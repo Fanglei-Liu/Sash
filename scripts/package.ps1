@@ -14,7 +14,10 @@ $PSNativeCommandUseErrorActionPreference = $false
 if (-not $IsWindows) { throw 'Run package.ps1 on Windows to test the packaged executable.' }
 
 function Invoke-SashExample {
-    param([string] $Executable, [string] $Workspace, [string] $State, [string[]] $Arguments)
+    param(
+        [string] $Executable, [string] $Workspace, [string] $State,
+        [string[]] $Arguments, [int] $ExpectedExit = 0
+    )
 
     # Isolate state and cwd in the child, independent of the caller's settings.
     $start = [Diagnostics.ProcessStartInfo]::new($Executable)
@@ -33,7 +36,7 @@ function Invoke-SashExample {
             throw "Timed out running sash $Arguments"
         }
         $text = $stdout.GetAwaiter().GetResult().Trim()
-        if ($process.ExitCode -ne 0) {
+        if ($process.ExitCode -ne $ExpectedExit) {
             throw "sash $Arguments exited with $($process.ExitCode). $text"
         }
         return $text
@@ -89,6 +92,36 @@ function Test-SashArchive {
     $chinese = Invoke-SashExample @example -Arguments ($check + @('--lang', 'zh'))
     if (-not $english -or $chinese -cnotmatch '[\u4e00-\u9fff]' -or $english -ceq $chinese) {
         throw 'Expected distinct English and Chinese verify output.'
+    }
+
+    # Confirm the selected bytes, including newlines, even when the new
+    # name already exists and an excluded file still contains the old one.
+    [IO.File]::WriteAllText((Join-Path $example.Workspace 'excluded.md'), 'OLD_FLAG')
+    [IO.File]::WriteAllText($sample, "OLD_FLAG 中文 OLD_FLAG`r`nNEW_FLAG")
+    $pair = Invoke-SashExample @example -Arguments (
+        $query + @('--also', 'NEW_FLAG', '-g', '*.txt', '--json')
+    ) | ConvertFrom-Json
+    if (-not $pair.id -or $pair.boundary -cne 'directory' -or
+        $pair.files_read -ne 1 -or ($pair.counts -join ',') -cne '2,1') {
+        throw 'Unexpected filtered replacement baseline.'
+    }
+    $exact = @('verify', $pair.id, '--exact-replacement', '--json')
+    [IO.File]::WriteAllText($sample, "NEW_FLAG 中文 NEW_FLAG`r`nNEW_FLAG")
+    $good = Invoke-SashExample @example -Arguments $exact | ConvertFrom-Json
+    if ($good.cli_exit -ne 0 -or $good.verdict -cne 'passed' -or
+        $good.replacement.verified_replacements -ne 2) {
+        throw 'Packaged verification did not confirm both substitutions.'
+    }
+    [IO.File]::WriteAllText($sample, "NEW_FLAG 中文 NEW_FLAG`nNEW_FLAG")
+    $bad = Invoke-SashExample @example -Arguments $exact -ExpectedExit 1 | ConvertFrom-Json
+    if ($bad.cli_exit -ne 1 -or $bad.verdict -cne 'failed' -or $bad.replacement.mismatch_count -ne 1) {
+        throw 'Verification missed a line-ending change or reported the wrong native exit.'
+    }
+    $empty = Invoke-SashExample @example -Arguments (
+        $query + @('-g', '*.env', '--json')
+    ) -ExpectedExit 2 | ConvertFrom-Json
+    if ($empty.cli_exit -ne 2 -or $empty.complete) {
+        throw 'A glob selecting no files must report incomplete coverage.'
     }
 }
 
