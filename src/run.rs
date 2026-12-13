@@ -19,9 +19,12 @@ pub struct Launch {
     /// Time limit in milliseconds, including child execution
     #[arg(long, default_value_t = 120_000)]
     timeout_ms: u64,
-    /// Maximum retained bytes per stream, from 0 to 1048576
+    /// Prefix budget per stream. Prefix plus tail may not exceed 1048576
     #[arg(long, default_value_t = 262_144)]
     keep_bytes: usize,
+    /// Extra bytes to retain at the end of each long stream
+    #[arg(long, default_value_t = 0)]
+    tail_bytes: usize,
     /// Read up to 8 MiB of binary input from stdin before launching
     #[arg(long)]
     stdin: bool,
@@ -55,18 +58,51 @@ pub enum Framework {
     Rust,
 }
 
+// Do not join noncontiguous data into a synthetic traceback. A split may
+// bisect both a UTF-8 character and a test name. Parse intact lines only.
+fn complete_lines(bytes: &[u8]) -> &[u8] {
+    bytes
+        .iter()
+        .rposition(|&b| b == b'\n')
+        .map_or(&[], |end| &bytes[..=end])
+}
+
+fn tail_lines(stream: &Stream) -> &[u8] {
+    stream
+        .tail
+        .iter()
+        .position(|&b| b == b'\n')
+        .map_or(&[], |first| complete_lines(&stream.tail[first + 1..]))
+}
+
 fn diagnosis(run: &Run, framework: Framework) -> Result<Value, String> {
     let name = match framework {
         Framework::Pytest => "pytest",
         Framework::Rust => "rust",
     };
+    fn prefix(stream: &Stream) -> &[u8] {
+        if stream.complete {
+            &stream.data
+        } else {
+            complete_lines(&stream.data)
+        }
+    }
     let mut info = crate::diagnose::diagnose(
         name,
-        &run.stdout.data,
-        &run.stderr.data,
+        prefix(&run.stdout),
+        prefix(&run.stderr),
         run.code,
         !run.timed_out && run.stdout.complete && run.stderr.complete,
     )?;
+    if !run.stdout.tail.is_empty() || !run.stderr.tail.is_empty() {
+        info["tail_evidence"] = crate::diagnose::diagnose(
+            name,
+            tail_lines(&run.stdout),
+            tail_lines(&run.stderr),
+            run.code,
+            false,
+        )?;
+    }
     info["timed_out"] = json!(run.timed_out);
     Ok(info)
 }
@@ -93,7 +129,11 @@ pub struct Page {
 }
 
 fn stats(s: &Stream) -> Value {
-    json!({"total":s.total,"retained":s.data.len(),"complete":s.complete})
+    let tail_offset = (!s.tail.is_empty()).then(|| s.total.saturating_sub(s.tail.len() as u64));
+    let gap_end = tail_offset.unwrap_or(s.total);
+    json!({"total":s.total,"retained":s.data.len()+s.tail.len(),"complete":s.complete,
+        "prefix_bytes":s.data.len(),"tail_bytes":s.tail.len(),"tail_offset":tail_offset,
+        "missing_range": (gap_end > s.data.len() as u64).then_some([s.data.len() as u64,gap_end])})
 }
 
 fn preview(s: &Stream) -> Value {
@@ -102,11 +142,19 @@ fn preview(s: &Stream) -> Value {
     result["preview"] = json!(String::from_utf8_lossy(bytes));
     result["preview_bytes"] = json!(bytes.len());
     result["preview_lossy"] = json!(std::str::from_utf8(bytes).is_err());
+    if !s.tail.is_empty() {
+        let suffix = &s.tail[s.tail.len().saturating_sub(2048)..];
+        result["tail_preview"] = json!(String::from_utf8_lossy(suffix));
+        result["tail_preview_bytes"] = json!(suffix.len());
+        result["tail_preview_lossy"] = json!(std::str::from_utf8(suffix).is_err());
+    }
     result
 }
 
 pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
-    if options.keep_bytes > 1024 * 1024 || !(1..=86_400_000).contains(&options.timeout_ms) {
+    if options.keep_bytes.saturating_add(options.tail_bytes) > 1024 * 1024
+        || !(1..=86_400_000).contains(&options.timeout_ms)
+    {
         return Err("invalid_run_limits".into());
     }
     let Some((program, args)) = options.command.split_first() else {
@@ -168,14 +216,14 @@ pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
             return Err("stdin_too_large".into());
         }
     }
-    let run = process::execute(
+    let run = process::execute_with_tail(
         Path::new(program),
         args,
         &cwd,
         &vars,
         input,
         Duration::from_millis(options.timeout_ms),
-        options.keep_bytes,
+        (options.keep_bytes, options.tail_bytes),
     )?;
     let status = if run.timed_out {
         "timed_out"
@@ -214,12 +262,23 @@ pub fn output(root: &Path, page: Page) -> Result<Value, String> {
         Channel::Stdout => run.stdout,
         Channel::Stderr => run.stderr,
     };
-    let n = stream.data.len();
-    if page.offset > n {
+    let offset = page.offset as u64;
+    let tail_at = stream
+        .total
+        .checked_sub(stream.tail.len() as u64)
+        .ok_or("invalid_stream")?;
+    let (window, base) = if !stream.tail.is_empty() && offset >= tail_at && offset <= stream.total {
+        (stream.tail.as_slice(), tail_at)
+    } else if page.offset < stream.data.len()
+        || (offset == stream.total && page.offset == stream.data.len())
+    {
+        (stream.data.as_slice(), 0)
+    } else {
         return Err("offset_not_retained".into());
-    }
-    let end = n.min(page.offset + page.length);
-    let bytes = &stream.data[page.offset..end];
+    };
+    let index = (offset - base) as usize;
+    let end = window.len().min(index.saturating_add(page.length));
+    let bytes = &window[index..end];
     if page.raw {
         let mut out = io::stdout().lock();
         out.write_all(bytes)
@@ -233,7 +292,7 @@ pub fn output(root: &Path, page: Page) -> Result<Value, String> {
     data["kind"] = json!("output");
     data["stream"] = json!(page.stream);
     data["offset"] = json!(page.offset);
-    data["next_offset"] = json!((end < n).then_some(end));
+    data["next_offset"] = json!((end < window.len()).then_some(base + end as u64));
     data["text"] = json!(String::from_utf8_lossy(bytes));
     data["lossy"] = json!(std::str::from_utf8(bytes).is_err());
     let mut hex = String::with_capacity(bytes.len() * 2);

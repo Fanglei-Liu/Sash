@@ -55,13 +55,36 @@ line differently. Sash cannot repair an argument changed before startup.
 - `--stdin` reads up to 8 MiB of bytes. Otherwise the child sees EOF.
   `stdin_complete` means the pipe accepted the bytes. `--cwd` changes the
   child's directory and repeatable `--env NAME=VALUE` overlays its environment.
-- Each output retains its first 256 KiB by default, adjustable from 0 to
-  1 MiB. Later bytes are drained and counted. The first preview shows at most
+- Each output retains its first 256 KiB by default. Adjust the prefix with
+  `--keep-bytes`. Later bytes are drained and counted. The first preview shows at most
   2,048 bytes per stream. Pages return 1 to 65,536 bytes. `--raw` writes
   exact bytes to a binary pipe or file. Use a binary-safe receiving program.
 - Saved stdout and stderr can contain secrets. Records share the [local
   plaintext store](cli.md) with search results. Use `--no-store` to avoid
   saving and check `storage_error` before attempting retrieval.
+
+## Preserve the end of a long log · 0.5 development build
+
+```powershell
+$r = sash run --json --keep-bytes 4096 --tail-bytes 65536 --framework pytest -- $python -m pytest -q | ConvertFrom-Json
+$r.diagnosis.tail_evidence
+if ($null -ne $r.stdout.tail_offset) {
+    sash output $r.id --stream stdout --offset $r.stdout.tail_offset --length 65536
+}
+```
+
+Each stream has its own prefix and optional tail. Their budgets must add up
+to at most 1 MiB per stream. The tail defaults to zero. If the output fits,
+the record contains a single continuous byte range. Otherwise inspect
+`missing_range` as a half-open interval of missing bytes. `tail_offset`
+is the original zero-based position of the first retained tail byte.
+It is null when no separate tail exists. `retained` counts both ranges.
+
+Reads stop at a gap. `next_offset` is null there, even with a separate tail.
+Request the tail directly using its offset. A read inside a gap fails with
+exit 3. An incomplete stream can end before the process finished writing.
+Diagnostic parsing skips cut lines at the edges and keeps `tail_evidence`
+separate. Never treat a tail summary as proof that the entire suite passed.
 
 ## Inspect failing tests
 
@@ -97,3 +120,6 @@ pytest fixture disables external plugin autoload in its own process.
 处理敏感输出时使用 `--no-store`。
 使用 `--framework pytest` 或 `--framework rust` 查看此次测试输出中的失败阶段和位置。
 `diagnose` 只读旧记录。日志可能被截断或包含误导信息，不能仅凭摘要认定整套测试通过。
+可用 `--tail-bytes` 额外保留日志末尾，每路首尾预算合计最多 1 MiB。
+`missing_range` 表示未保留的半开字节区间。使用 `tail_offset` 读取末尾，
+读取操作不会越过缺口。末尾的失败线索单列在 `diagnosis.tail_evidence` 中。
