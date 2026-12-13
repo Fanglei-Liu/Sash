@@ -1,0 +1,173 @@
+"""Exercise Sash run/output with an isolated Python child. Python 3.9+, no shell."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+PYTHON = Path(sys.executable).resolve()
+ARGV = [
+    "", "中文 café 🙂", "a\tb\nc", 'before"after', 'a\\"b', "space at end ",
+    "folder with spaces\\", "two slashes \\\\", '{"key":"a b"}', "/api/v2",
+    "%USERNAME%", "$env:PATH", "&|<>^*?", "--", "--json", "--timeout-ms", "-1",
+]
+VALUE = "新值 = a b & c=🙂"
+INPUT = bytes(range(256)) * 3 + b"\x00\xff\r\n"
+PROBE = """
+import json, os, sys
+with open("invocations.bin", "ab") as counter:
+    counter.write(b"x")
+data = [sys.argv[1:], os.environ["SASH_RUN_FIXTURE"]]
+sys.stdout.buffer.write(json.dumps(data, ensure_ascii=False).encode())
+sys.stderr.buffer.write(sys.stdin.buffer.read())
+"""
+FLOOD = """
+import hashlib, sys
+block = bytes(range(256))
+sys.stdout.buffer.write(block * 1025 + b'out')
+sys.stderr.buffer.write(block[::-1] * 1031 + b'error')
+sys.exit(0 if hashlib.sha256(sys.stdin.buffer.read()).hexdigest() == sys.argv[1] else 17)
+"""
+
+
+def check(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def fields(label, data, **expected):
+    for key, wanted in expected.items():
+        actual = data[key]
+        check(type(actual) is type(wanted) and actual == wanted,
+              f"{label}.{key}: got {actual!r}, expected {wanted!r}")
+
+
+class Fixture:
+    def __init__(self, exe, base):
+        self.exe = exe
+        self.root = base / "工作区 repo"
+        self.cwd = self.root / "child cwd"
+        self.other = base / "other"
+        self.cwd.mkdir(parents=True)
+        self.other.mkdir()
+        self.env = dict(os.environ, SASH_STATE_DIR=str(base / "state"))
+        self.ids = set()
+
+    def invoke(self, *args, data=b"", expected=0, root=None):
+        result = subprocess.run(
+            [self.exe, *args], cwd=root or self.root, env=self.env,
+            input=data, capture_output=True, timeout=30,
+        )
+        if expected is None:
+            check(result.returncode > 0, f"{args[0]}: unexpected success outside workspace")
+        else:
+            check(result.returncode == expected,
+                  f"{args[0]} exited {result.returncode}, expected {expected}. "
+                  f"stdout={result.stdout[:240]!r} stderr={result.stderr[:240]!r}")
+        return result.stdout
+
+    def run(self, script, *args, code=0, timeout=15000, keep=4096, data=None,
+            options=(), store=True):
+        cmd = ["run", "--json", "--timeout-ms", str(timeout), "--keep-bytes", str(keep)]
+        if data is not None:
+            cmd.append("--stdin")
+        if not store:
+            cmd.append("--no-store")
+        cmd.extend([*options, "--", PYTHON, "-I", "-S", "-c", script, *args])
+        # Without --stdin the child should see EOF, even when Sash has input.
+        source = b"not forwarded" if data is None else data
+        expected = 2 if code is None else int(code != 0)
+        result = json.loads(self.invoke(*cmd, data=source, expected=expected))
+        fields("run", result, code=code, timed_out=code is None, stdin_complete=True)
+        elapsed = result["elapsed_ms"]
+        check(type(elapsed) is int and elapsed >= 0, "invalid elapsed_ms")
+        if code is None:
+            check(elapsed >= timeout, "timeout reported before its deadline")
+        if store:
+            key = result["id"]
+            check(isinstance(key, str) and key and key not in self.ids, "missing or reused run ID")
+            self.ids.add(key)
+        else:
+            check(result.get("id") is None, "--no-store returned a saved ID")
+        return result
+
+    def stream(self, run, name, source, keep, page_size):
+        saved = source[:keep]
+        info = dict(total=len(source), retained=len(saved), complete=len(saved) == len(source))
+        fields(name, run[name], **info)
+        # Read by byte, including boundaries inside UTF-8 and the retained tail.
+        for offset in range(0, len(saved), page_size):
+            wanted = saved[offset:offset + page_size]
+            end = offset + len(wanted)
+            args = ["output", run["id"], "--stream", name, "--offset", str(offset),
+                    "--length", str(page_size)]
+            page = json.loads(self.invoke(*args, "--json"))
+            fields(name, page, **info, offset=offset, next_offset=end if end < len(saved) else None)
+            check(bytes.fromhex(page["hex"]) == wanted, f"{name}: bad hex page at {offset}")
+            check(self.invoke(*args, "--raw") == wanted, f"{name}: bad raw page at {offset}")
+
+
+def exercise(f):
+    old = f.run(PROBE, *ARGV, data=INPUT, options=("--env", "SASH_RUN_FIXTURE=" + VALUE,
+                                                 "--cwd", f.cwd))
+    counter = f.cwd / "invocations.bin"
+    check(counter.read_bytes() == b"x", "probe ran in the wrong directory or ran twice")
+    encoded = json.dumps([ARGV, VALUE], ensure_ascii=False).encode()
+    # Force the first page to end one byte into a multi-byte character.
+    page_size = encoded.rindex("🙂".encode()) + 1
+    f.stream(old, "stdout", encoded, 4096, page_size)
+    f.stream(old, "stderr", INPUT, 4096, 251)
+
+    # Both output pipes exceed their capacity before the child reads stdin.
+    block = bytes(range(256))
+    stdin = block * 1024 + b"\x00\r\n"
+    limit = 4097
+    bulk = f.run(FLOOD, hashlib.sha256(stdin).hexdigest(), data=stdin, keep=limit)
+    f.stream(bulk, "stdout", block * 1025 + b"out", limit, 2048)
+    f.stream(bulk, "stderr", block[::-1] * 1031 + b"error", limit, 2048)
+
+    active = f.run("import sys; sys.stdout.buffer.write(sys.stdin.buffer.read()); sys.exit(124)",
+                   code=124)
+    fields("omitted stdin", active["stdout"], total=0, retained=0, complete=True)
+    if os.name == "nt":
+        f.run("import sys; sys.exit(3010)", code=3010)
+    f.run("import time; time.sleep(20)", code=None, timeout=300)
+    f.invoke("run", "--json", "--", f.root / "missing-program.exe", expected=3)
+
+    discarded = f.run("import sys; sys.stdout.buffer.write(b'out'); sys.stderr.buffer.write(b'err')",
+                      keep=0)
+    for stream in ("stdout", "stderr"):
+        fields(stream, discarded[stream], total=3, retained=0, complete=False)
+    f.run("pass", store=False)
+
+    # Fetching old data must use its original ID and never launch the child.
+    args = ["output", old["id"], "--stream", "stdout", "--offset", "0",
+            "--length", str(len(encoded)), "--raw"]
+    for _ in range(2):
+        check(f.invoke(*args) == encoded, "older retained output changed")
+    denied = f.invoke(*args, expected=None, root=f.other)
+    check(not denied, "cross-workspace raw request returned data")
+    check(counter.read_bytes() == b"x", "retrieving output re-executed the child")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("exe", type=Path, help="path to the Sash executable")
+    exe = parser.parse_args().exe.resolve()
+    if not exe.is_file():
+        parser.error(f"missing executable: {exe}")
+    with tempfile.TemporaryDirectory(prefix="sash-run-") as folder:
+        exercise(Fixture(exe, Path(folder).resolve()))
+    print("PASS native argv, stdin, dual-stream limits, exit codes, timeout and saved output")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, subprocess.SubprocessError, LookupError, TypeError, ValueError) as exc:
+        sys.exit(f"FAIL run/output: {exc}")

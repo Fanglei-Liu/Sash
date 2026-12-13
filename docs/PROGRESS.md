@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-13 · Native execution
+
+- The Windows Job Object tests covered an exited parent with a live descendant,
+  blocked input and noisy pipes. A retrieval counter stayed at one after repeated reads.
+- Eight fixture arguments survived the UTF-8 JSON path in PowerShell 7.7.0 and
+  Windows PowerShell 5.1.26100.9818. The local 5.1 policy blocked script files.
+  That check invoked the binary directly without a policy change.
+- See [execution limits](run.md) for differences on Unix and for raw stream handling.
+
 ## 2026-12-13 · Candidate review
 
 - A smaller tree could conceal a root-level gap from a prior budget stop.

@@ -1,8 +1,8 @@
 [package]
 name = "sash-agent"
-version = "0.2.0"
+version = "0.3.0-dev"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.100"
 description = "Working-tree searches and change verification for coding agents"
 license = "MIT"
 repository = "https://github.com/Fanglei-Liu/Sash"
@@ -24,6 +24,9 @@ tempfile = "3"
 rmcp = { version = "=3.13.0", default-features = false, features = ["server", "macros", "transport-io"] }
 schemars = "1"
 tokio = { version = "1", features = ["rt", "sync", "time"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [profile.release]
 strip = true
