@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Report the [search boundary](docs/cli.md#scope-and-text) in the CLI
+  and read-only MCP results. Preserve it on saved pages. Rechecking a
+  subtree that became a Git root now reports an unknown verdict.
+- Include a recovery hint when Git cannot list files. Directory scope
+  remains explicit because it may expose ignored files.
+
 ## 0.6.0 · 2026-12-13
 
 - Print a short, reviewable [project instruction](docs/agents.md) in English

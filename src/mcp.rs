@@ -144,7 +144,11 @@ struct Sash {
 }
 
 fn failure(reason: &str) -> CallToolResult {
-    CallToolResult::structured_error(json!({ "error": reason }))
+    let mut data = json!({ "error": reason });
+    if crate::git_listing_failed(reason) {
+        data["hint"] = json!("Check Git on PATH and the workspace. A separate sash_find with scope=directory can include ignored files.");
+    }
+    CallToolResult::structured_error(data)
 }
 
 // A text-only host may cut off long messages. Put the decision and coverage
@@ -159,6 +163,7 @@ impl Serialize for DecisionFirst<'_> {
         let first = [
             "verdict",
             "observation",
+            "boundary",
             "complete",
             "confirmed",
             "total",
@@ -229,7 +234,7 @@ impl Sash {
 #[tool_router]
 impl Sash {
     #[tool(
-        description = "Search literals or line regexes. For a rename use query=OLD and also=[\"NEW\"], then keep id for sash_verify. Default tracked needs a Git root. working adds non-ignored new files. Use directory outside Git. Inspect issues.",
+        description = "Search literals or line regexes. For a rename use query=OLD and also=[\"NEW\"], keep id for sash_verify. Default tracked starts here. working adds non-ignored files. Use directory outside Git. Inspect issues and boundary. git_subdirectory is local only.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
