@@ -44,6 +44,10 @@ jobs:
         if: runner.os == 'Windows'
       - run: python3 scripts/run-smoke.py target/debug/sash
         if: runner.os != 'Windows'
+      - run: python scripts/test-diagnosis.py target/debug/sash.exe
+        if: runner.os == 'Windows'
+      - run: python3 scripts/test-diagnosis.py target/debug/sash
+        if: runner.os != 'Windows'
       - run: python -B evals/run.py --sash target/debug/sash.exe
         if: runner.os == 'Windows'
       - run: python3 -B evals/run.py --sash target/debug/sash

@@ -34,6 +34,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Inspect earlier pytest or Rust test output without starting a process
+    Diagnose {
+        id: String,
+        #[arg(long, value_enum)]
+        framework: sash_agent::run::Framework,
+    },
     /// Execute one authorized native program and capture both streams
     Run(sash_agent::run::Launch),
     /// Read retained bytes from an earlier run without executing it again
@@ -88,6 +94,7 @@ enum Action {
 
 fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
     match command {
+        Action::Diagnose { id, framework } => sash_agent::run::inspect(root, &id, framework),
         Action::Run(options) => sash_agent::run::launch(root, options),
         Action::Output(page) => sash_agent::run::output(root, page),
         Action::Read {
@@ -243,6 +250,29 @@ fn clean(value: &Value) -> String {
 }
 
 fn human(d: &Value, zh: bool) {
+    if let Some(diag) = d.get("diagnosis") {
+        println!(
+            "{} · {} · {} · {}",
+            clean(&diag["framework"]),
+            clean(&diag["stage"]),
+            clean(&diag["outcome"]),
+            clean(&diag["summary"])
+        );
+        for failure in diag["failures"].as_array().into_iter().flatten() {
+            println!(
+                "  {}  {}  {}",
+                clean(&failure["name"]),
+                clean(&failure["file"]),
+                failure["line"]
+            );
+        }
+        for gap in diag["unconfirmed"].as_array().into_iter().flatten() {
+            println!("! {}", clean(gap));
+        }
+        if d["kind"] == "diagnosis" {
+            return;
+        }
+    }
     if d["kind"] == "output" {
         println!("{}", clean(&d["text"]));
         if d["complete"] == false {
@@ -475,7 +505,7 @@ fn main() -> ExitCode {
                 human(&data, zh);
             }
             let exit = match data["kind"].as_str() {
-                Some("output") => 0,
+                Some("output" | "diagnosis") => 0,
                 Some("run") if data["status"] != "exited" => 2,
                 Some("run") => u8::from(data["code"] != 0),
                 _ => verify::exit(&data),

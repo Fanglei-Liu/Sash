@@ -1,0 +1,517 @@
+//! Inspect one retained run, without running commands or opening project files.
+//! Only English, uncoloured, UTF-8 pytest and libtest formats are recognized.
+//! The output is untrusted evidence. No branch asserts a suite-wide pass.
+
+use serde::Serialize;
+use serde_json::{json, Value};
+
+const MAX_DETAILS: usize = 24;
+const MAX_FIELD: usize = 512;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Report {
+    Failed,
+    Error,
+    NoneRan,
+    Skipped,
+    Positive,
+    Mixed,
+}
+
+fn number(s: &str) -> Option<u32> {
+    if !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    s.parse().ok()
+}
+
+fn duration(s: &str) -> bool {
+    let Some((seconds, fraction)) = s.strip_suffix('s').and_then(|s| s.split_once('.')) else {
+        return false;
+    };
+    number(seconds).is_some() && number(fraction).is_some()
+}
+
+// Accept only a complete summary, never a substring such as "xfailed".
+fn pytest_summary(line: &str) -> Option<Report> {
+    let body = line.trim_matches('=').trim();
+    if body == "no tests ran" {
+        return Some(Report::NoneRan);
+    }
+    let (counts, time) = body.rsplit_once(" in ")?;
+    if !duration(time) {
+        return None;
+    }
+    if counts == "no tests ran" {
+        return Some(Report::NoneRan);
+    }
+    let mut result = None;
+    for field in counts.split(", ") {
+        let (count, label) = field.split_once(' ')?;
+        if number(count)? == 0 {
+            return None;
+        }
+        let item = match label {
+            "failed" => Report::Failed,
+            "error" | "errors" => Report::Error,
+            "passed" => Report::Positive,
+            "skipped" => Report::Skipped,
+            "xfailed" | "xpassed" | "deselected" | "warning" | "warnings" => Report::Mixed,
+            _ => return None,
+        };
+        result = Some(match (result, item) {
+            (None, item) => item,
+            (Some(Report::Failed), _) | (_, Report::Failed) => Report::Failed,
+            (Some(Report::Error), _) | (_, Report::Error) => Report::Error,
+            _ => Report::Mixed,
+        });
+    }
+    result
+}
+
+fn rust_summary(line: &str) -> Option<Report> {
+    let (status, counts) = line.strip_prefix("test result: ")?.split_once(". ")?;
+    let mut fields = counts.split("; ");
+    let mut count = |label: &str| number(fields.next()?.strip_suffix(label)?);
+    let passed = count(" passed")?;
+    let failed = count(" failed")?;
+    let ignored = count(" ignored")?;
+    let measured = count(" measured")?;
+    let filtered = count(" filtered out")?;
+    if !duration(fields.next()?.strip_prefix("finished in ")?)
+        || fields.next().is_some()
+        || !matches!((status, failed), ("ok", 0) | ("FAILED", 1..))
+    {
+        return None;
+    }
+    Some(match (failed, passed, ignored, measured, filtered) {
+        (1.., _, _, _, _) => Report::Failed,
+        (0, 0, 0, 0, _) => Report::NoneRan,
+        (0, 0, 1.., 0, _) => Report::Skipped,
+        (0, 1.., 0, 0, 0) => Report::Positive,
+        _ => Report::Mixed,
+    })
+}
+
+#[derive(Serialize)]
+struct Failure<'a> {
+    name: Option<&'a str>,
+    file: Option<&'a str>,
+    line: Option<u32>,
+}
+
+#[derive(Default)]
+struct Evidence<'a> {
+    stage: Option<&'static str>,
+    failures: Vec<Failure<'a>>,
+    summary: Option<(&'a str, Report)>,
+    diagnostic: Option<&'a str>,
+    reasons: Vec<&'static str>,
+    negative: bool,
+}
+
+impl<'a> Evidence<'a> {
+    fn note(&mut self, reason: &'static str) {
+        if !self.reasons.contains(&reason) {
+            self.reasons.push(reason);
+        }
+    }
+
+    fn failed(&mut self, stage: &'static str) {
+        self.negative = true;
+        if stage != "unknown" {
+            self.stage = Some(match self.stage {
+                Some(other) if other != stage => "mixed",
+                _ => stage,
+            });
+        }
+    }
+
+    fn detail(&mut self, name: Option<&'a str>, file: Option<&'a str>, line: Option<u32>) {
+        if self.failures.len() >= MAX_DETAILS
+            || [name, file]
+                .into_iter()
+                .flatten()
+                .any(|s| s.len() > MAX_FIELD)
+        {
+            self.note("detail_limit");
+        } else {
+            self.failures.push(Failure { name, file, line });
+        }
+    }
+
+    fn report(&mut self, line: &'a str, report: Report) {
+        if report == Report::Failed {
+            self.failed("test");
+        } else if report == Report::Error {
+            self.failed("unknown");
+        }
+        if self.summary.is_some() {
+            // Cargo can print a separate result for each binary and doc tests.
+            // Do not convert the last binary's counts to a run-wide verdict.
+            self.note("multiple_summaries");
+            if !matches!(report, Report::Failed | Report::Error) {
+                return;
+            }
+        }
+        self.summary = Some((line, report));
+    }
+
+    fn pytest(&mut self, line: &'a str) {
+        let heading = line.trim_matches('_').trim();
+        for (prefix, stage) in [
+            ("ERROR collecting ", "collection"),
+            ("ERROR at setup of ", "setup"),
+            ("ERROR at teardown of ", "teardown"),
+        ] {
+            if heading.starts_with(prefix) {
+                self.failed(stage);
+                return;
+            }
+        }
+        let (stage, tail) = if let Some(tail) = line.strip_prefix("FAILED ") {
+            ("test", tail)
+        } else if let Some(tail) = line.strip_prefix("ERROR ") {
+            ("unknown", tail)
+        } else {
+            return;
+        };
+        let name = tail.split(" - ").next().unwrap_or_default();
+        let file = name.split("::").next().unwrap_or_default();
+        if file.ends_with(".py") && (stage != "test" || name.contains("::")) {
+            self.failed(stage);
+            self.detail(Some(name), Some(file), None);
+        }
+    }
+
+    fn rust(&mut self, line: &'a str, previous: &str) {
+        if let Some(name) = line
+            .strip_prefix("test ")
+            .and_then(|s| s.strip_suffix(" ... FAILED"))
+        {
+            if !name.is_empty() {
+                self.failed("test");
+                self.detail(Some(name), None, None);
+            }
+        } else if line.starts_with("error: could not compile ") {
+            self.failed("build");
+            self.diagnostic = (line.len() <= MAX_FIELD).then_some(line);
+        } else if line.starts_with("error: test failed, to rerun pass ") {
+            self.failed("test");
+        } else if previous.starts_with("error[") || previous.starts_with("error: ") {
+            if let Some((file, row)) = line.strip_prefix("--> ").and_then(rust_location) {
+                self.failed("build");
+                self.detail(None, Some(file), Some(row));
+            }
+        }
+    }
+
+    fn stream(&mut self, pytest: bool, bytes: &'a [u8], stdout: bool) {
+        let Ok(text) = std::str::from_utf8(bytes) else {
+            self.note("invalid_utf8");
+            return;
+        };
+        let start = self.failures.len();
+        let mut previous = "";
+        let mut empty = false;
+        for raw in text.lines() {
+            let line = raw.trim();
+            if raw.len() > 8192 || raw.chars().any(|c| c.is_control() && c != '\t') {
+                self.note("unsupported_output");
+                previous = "";
+                continue;
+            }
+            if line.is_empty() {
+                continue;
+            }
+            empty |= matches!(line, "running 0 tests" | "collected 0 items");
+            let summary = if pytest {
+                pytest_summary(line)
+            } else {
+                rust_summary(line)
+            };
+            if let Some(report) = summary {
+                if report == Report::Positive
+                    && (empty || !stdout || !text.trim_end().ends_with(line))
+                {
+                    self.note("ambiguous_positive_summary");
+                }
+                if line.len() <= MAX_FIELD {
+                    self.report(line, report);
+                } else {
+                    self.note("summary_too_long");
+                }
+            } else if pytest {
+                self.pytest(line);
+            } else {
+                self.rust(line, previous);
+            }
+            previous = line;
+        }
+        // Match within one stream only. Never assign the last traceback to
+        // every failed test or infer an ordering between stdout and stderr.
+        let details = &mut self.failures[start..];
+        if !self.reasons.contains(&"detail_limit") {
+            attach_locations(details, text, pytest);
+        }
+    }
+}
+
+fn rust_location(s: &str) -> Option<(&str, u32)> {
+    // Split from the right to retain a drive prefix and spaces.
+    let (prefix, column) = s.trim_end_matches(':').rsplit_once(':')?;
+    let (file, row) = prefix.rsplit_once(':')?;
+    let row = number(row)?;
+    (file.ends_with(".rs") && file.len() <= MAX_FIELD && row > 0 && number(column)? > 0)
+        .then_some((file, row))
+}
+
+fn attach_locations<'a>(details: &mut [Failure<'a>], text: &'a str, pytest: bool) {
+    for i in 0..details.len() {
+        let Some(name) = details[i].name else {
+            continue;
+        };
+        let file = details[i].file;
+        let same = details.iter().filter(|d| {
+            if pytest {
+                d.file == file
+            } else {
+                d.name == Some(name)
+            }
+        });
+        if same.count() != 1 {
+            continue;
+        }
+        let mut positions = text.lines().filter_map(|line| {
+            if pytest {
+                let rest = line.trim().strip_prefix(file?)?.strip_prefix(':')?;
+                let row = number(rest.split_once(':')?.0)?;
+                (row > 0).then_some((file?, row))
+            } else {
+                let rest = line
+                    .trim()
+                    .strip_prefix("thread '")?
+                    .strip_prefix(name)?
+                    .strip_prefix('\'')?;
+                let (pid, source) = rest.split_once(" panicked at ")?;
+                if !pid.is_empty() {
+                    number(pid.strip_prefix(" (")?.strip_suffix(')')?)?;
+                }
+                rust_location(source)
+            }
+        });
+        if let (Some((path, row)), None) = (positions.next(), positions.next()) {
+            details[i].file = Some(path);
+            details[i].line = Some(row);
+        }
+    }
+}
+
+pub fn diagnose(
+    framework: &str,
+    stdout: &[u8],
+    stderr: &[u8],
+    code: Option<i32>,
+    complete: bool,
+) -> Result<Value, String> {
+    let pytest = match framework {
+        "pytest" => true,
+        "rust" => false,
+        _ => return Err("unsupported_framework".into()),
+    };
+    let mut evidence = Evidence::default();
+    if !complete {
+        evidence.note("incomplete_output");
+    }
+    if code.is_none() {
+        evidence.note("missing_exit_code");
+    }
+    evidence.stream(pytest, stdout, true);
+    evidence.stream(pytest, stderr, false);
+    let report = evidence.summary.map(|(_, kind)| kind);
+    let outcome = if evidence.negative {
+        if code == Some(0) || matches!(report, Some(Report::Positive | Report::NoneRan)) {
+            evidence.note("conflicting_evidence");
+        }
+        "reported_failures"
+    } else {
+        match (report, code) {
+            (Some(Report::NoneRan), Some(0)) => "no_tests",
+            (Some(Report::NoneRan), Some(5)) if pytest => "no_tests",
+            (Some(Report::Skipped), Some(0)) => "skipped",
+            (Some(Report::Positive), Some(0)) => "reported_passes",
+            (Some(Report::Mixed), _) => {
+                evidence.note("mixed_or_filtered_summary");
+                "unknown"
+            }
+            (None, _) => {
+                evidence.note("no_recognized_summary");
+                "unknown"
+            }
+            _ => {
+                if code.is_some() {
+                    evidence.note("conflicting_evidence");
+                }
+                "unknown"
+            }
+        }
+    };
+    let outcome = if evidence.reasons.is_empty() {
+        outcome
+    } else {
+        "unknown"
+    };
+    let stage = evidence.stage.unwrap_or(match report {
+        Some(Report::NoneRan) if pytest => "collection",
+        Some(Report::Skipped | Report::Positive | Report::NoneRan) => "test",
+        _ => "unknown",
+    });
+    Ok(json!({
+        "framework": framework,
+        "code": code,
+        "complete": complete,
+        "stage": stage,
+        "outcome": outcome,
+        "failures": evidence.failures,
+        "summary": evidence.summary.map(|(line, _)| line).or(evidence.diagnostic),
+        "unconfirmed": evidence.reasons,
+        "limitations": ["untrusted_text_only", "test_set_not_verified", "failure_details_may_be_partial"]
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OK: &str = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s";
+    const ZERO: &str = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s";
+
+    fn run(kind: &str, out: &str, code: i32) -> Value {
+        diagnose(kind, out.as_bytes(), b"", Some(code), true).unwrap()
+    }
+
+    #[test]
+    fn pytest_preserves_windows_paths_and_unicode() {
+        let out = "C:\\my dir\\测试.py:19: AssertionError\r\n\
+                   FAILED C:\\my dir\\测试.py::test_a[1] - assert 1 == 2\r\n\
+                   ==== 1 failed, 2 passed in 0.14s ====\r\n";
+        let result = run("pytest", out, 1);
+        assert_eq!(result["stage"], "test");
+        assert_eq!(result["outcome"], "reported_failures");
+        assert_eq!(
+            result["failures"],
+            json!([{
+                "name": "C:\\my dir\\测试.py::test_a[1]", "file": "C:\\my dir\\测试.py", "line": 19
+            }])
+        );
+    }
+
+    #[test]
+    fn pytest_does_not_mix_fixture_and_test_failures() {
+        for (heading, stage) in [
+            ("ERROR collecting test_a.py", "collection"),
+            ("ERROR at setup of test_a", "setup"),
+            ("ERROR at teardown of test_a", "teardown"),
+        ] {
+            let out = format!("___ {heading} ___\nERROR test_a.py - error\n1 error in 0.01s");
+            assert_eq!(run("pytest", &out, 1)["stage"], stage);
+        }
+        let out = "___ ERROR at teardown of test_b ___\nFAILED x.py::test_a\n\
+                   ERROR x.py::test_b\n1 failed, 1 error in 0.14s";
+        assert_eq!(run("pytest", out, 1)["stage"], "mixed");
+    }
+
+    #[test]
+    fn never_assigns_an_ambiguous_traceback() {
+        let out = "a.py:1: AssertionError\nFAILED a.py::a\nFAILED a.py::b\n2 failed in 0.01s";
+        let result = run("pytest", out, 1);
+        assert!(result["failures"][0]["line"].is_null());
+        assert!(result["failures"][1]["line"].is_null());
+        let out = b"FAILED a.py::a\n1 failed in 0.01s";
+        let result = diagnose("pytest", out, b"a.py:42: AssertionError", Some(1), true).unwrap();
+        assert!(result["failures"][0]["line"].is_null());
+    }
+
+    #[test]
+    fn rust_test_and_compiler_failures_are_distinct() {
+        let out = b"test tests::a ... FAILED\n\
+                    thread 'tests::a' (123) panicked at C:\\src\\lib.rs:28:9:\n\
+                    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s";
+        let err = b"error: test failed, to rerun pass --lib";
+        let result = diagnose("rust", out, err, Some(101), true).unwrap();
+        assert_eq!(result["stage"], "test");
+        assert_eq!(result["outcome"], "reported_failures");
+        assert_eq!(
+            result["failures"][0],
+            json!({
+                "name": "tests::a", "file": "C:\\src\\lib.rs", "line": 28
+            })
+        );
+        let err =
+            b"error[E0308]: mismatched types\n --> src/main.rs:3:4\nerror: could not compile demo";
+        let result = diagnose("rust", b"", err, Some(101), true).unwrap();
+        assert_eq!(result["stage"], "build");
+        assert_eq!(
+            result["failures"][0],
+            json!({
+                "name": null, "file": "src/main.rs", "line": 3
+            })
+        );
+        assert_eq!(result["summary"], "error: could not compile demo");
+    }
+
+    #[test]
+    fn zero_exit_and_empty_suites_do_not_prove_success() {
+        for kind in ["pytest", "rust"] {
+            assert_eq!(run(kind, "", 0)["outcome"], "unknown");
+        }
+        for code in [0, 5] {
+            assert_eq!(
+                run("pytest", "no tests ran in 0.01s", code)["outcome"],
+                "no_tests"
+            );
+        }
+        assert_eq!(run("pytest", "2 skipped in 0.15s", 0)["outcome"], "skipped");
+        assert_eq!(run("rust", ZERO, 0)["outcome"], "no_tests");
+        assert_eq!(
+            run("rust", &ZERO.replace("0 ignored", "1 ignored"), 0)["outcome"],
+            "skipped"
+        );
+        assert_eq!(
+            run("rust", &format!("{OK}\n{ZERO}"), 0)["outcome"],
+            "unknown"
+        );
+        assert_eq!(run("rust", OK, 0)["outcome"], "reported_passes");
+        assert_eq!(
+            run("pytest", "2 passed in 0.15s", 0)["outcome"],
+            "reported_passes"
+        );
+    }
+
+    #[test]
+    fn incomplete_or_conflicting_evidence_is_not_positive() {
+        for out in [
+            "1 xfailed in 0.01s",
+            "FAILED a.py::a\n1 passed in 0.01s",
+            "collected 0 items\n1 passed in 0.01s",
+            "1 passed, 1 skipped in 0.01s",
+            "prefix: 1 passed in 0.01s",
+            "1 passed in 0.01s\nlater output",
+            "\x1b[31m1 passed in 0.01s\x1b[0m",
+        ] {
+            assert_eq!(run("pytest", out, 0)["outcome"], "unknown");
+        }
+        for (err, code, complete) in [
+            (&b""[..], Some(0), false),
+            (b"", None, true),
+            (b"", Some(1), true),
+            (b"\xff", Some(0), true),
+            (b"error: could not compile demo", Some(0), true),
+        ] {
+            let result = diagnose("rust", OK.as_bytes(), err, code, complete).unwrap();
+            assert_eq!(result["outcome"], "unknown");
+            assert!(!result["unconfirmed"].as_array().unwrap().is_empty());
+        }
+        assert!(diagnose("cargo", b"", b"", Some(0), true).is_err());
+    }
+}
