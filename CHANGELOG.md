@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 · 2026-12-13
+
+- Add local-only native execution, explicit JSON argument arrays, byte-range
+  output retrieval and Windows process-tree cancellation on timeout.
+- Inspect retained pytest and Rust logs without repeating the test command.
+- Require Rust 1.100 or newer for the Windows process API.
+
 ## 0.2.0 · 2026-12-13
 
 - Preserve unknown scope membership after an earlier scan budget stop.
