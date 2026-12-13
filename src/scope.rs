@@ -382,7 +382,16 @@ fn index_entry(record: &[u8]) -> Result<(&[u8], Option<&'static str>), String> {
 // untracked path can itself look exactly like a stage record (including a tab).
 fn working_entry(record: &[u8]) -> Result<(&[u8], Option<&'static str>), String> {
     match record {
-        [b'?', b' ', path @ ..] if !path.is_empty() => Ok((path, None)),
+        [b'?', b' ', path @ ..] if !path.is_empty() => {
+            // Git can collapse an untracked nested checkout to "name/".
+            // Filter it as a blocked ancestor. A file glob that misses
+            // the marker can still match a hidden descendant.
+            match path.strip_suffix(b"/") {
+                Some([]) => Err("invalid_git_working_record".into()),
+                Some(dir) => Ok((dir, Some("untracked_directory"))),
+                None => Ok((path, None)),
+            }
+        }
         [b'H' | b'S' | b'M', b' ', entry @ ..] => {
             index_entry(entry).map_err(|_| "invalid_git_working_record".into())
         }
@@ -858,7 +867,11 @@ mod tests {
             working_entry(b"M 100644 abc 2\tconflict").unwrap().1,
             Some("unmerged_index")
         );
-        for record in ["? ", "R unknown", "H missing_stage", "unlabeled"] {
+        assert_eq!(
+            working_entry(b"? outside/nested/").unwrap(),
+            (&b"outside/nested"[..], Some("untracked_directory"))
+        );
+        for record in ["? ", "? /", "R unknown", "H missing_stage", "unlabeled"] {
             assert_eq!(
                 working_entry(record.as_bytes()).unwrap_err(),
                 "invalid_git_working_record"
