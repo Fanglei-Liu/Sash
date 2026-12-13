@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-13 · Keep the last failure in a long log
+
+- The [long log test](../scripts/tail-smoke.py) sends over 16 MiB on each
+  stream, keeps 128 bytes at the start and 1,024 at the end, and checks
+  original offsets, gaps, binary pages and a synthetic pytest failure.
+  The execution counter stayed at one across repeated reads.
+- Re-downloaded 0.4.0 and verified its checksums and build provenance.
+  The archive passed its versioned MCP test, Git checks, native process
+  fixture and all 20 development cases.
+
 ## 2026-12-13 · One recheck for both migration conditions
 
 - A multi-pattern query can recheck all its conditions in one CLI or MCP call.

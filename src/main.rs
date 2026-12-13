@@ -356,6 +356,25 @@ fn human(d: &Value, zh: bool) {
         for gap in diag["unconfirmed"].as_array().into_iter().flatten() {
             println!("! {}", clean(gap));
         }
+        if let Some(tail) = diag.get("tail_evidence") {
+            println!(
+                "{} · {}",
+                if zh {
+                    "末尾线索，日志不完整"
+                } else {
+                    "Tail evidence, incomplete log"
+                },
+                clean(&tail["summary"])
+            );
+            for failure in tail["failures"].as_array().into_iter().flatten() {
+                println!(
+                    "  {}  {}  {}",
+                    clean(&failure["name"]),
+                    clean(&failure["file"]),
+                    failure["line"]
+                );
+            }
+        }
         if d["kind"] == "diagnosis" {
             return;
         }
@@ -391,6 +410,21 @@ fn human(d: &Value, zh: bool) {
             );
             for line in stream["preview"].as_str().unwrap_or("").lines() {
                 println!("  {}", clean(&json!(line)));
+            }
+            if let Some(suffix) = stream["tail_preview"].as_str() {
+                println!(
+                    "  {} {} · --stream {key} --offset {}",
+                    if zh {
+                        "未保留字节区间"
+                    } else {
+                        "Missing byte range"
+                    },
+                    stream["missing_range"],
+                    stream["tail_offset"]
+                );
+                for line in suffix.lines() {
+                    println!("  {}", clean(&json!(line)));
+                }
             }
         }
         if d["stdin_complete"] == false {

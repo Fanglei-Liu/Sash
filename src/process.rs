@@ -2,6 +2,7 @@
 //! Windows requires Rust 1.100 for ChildExt::main_thread_handle.
 
 use std::{
+    collections::VecDeque,
     io::{self, Read, Write},
     path::Path,
     process::{Child, Command, Stdio},
@@ -22,29 +23,66 @@ pub struct Run {
     pub stderr: Stream,
 }
 
-impl Run {
-    fn stream(&mut self, pipe: Pipe) -> &mut Stream {
-        match pipe {
-            Pipe::Out => &mut self.stdout,
-            Pipe::Err => &mut self.stderr,
-        }
-    }
-}
-
 #[derive(Default, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Stream {
+    /// All observed bytes if they fit, otherwise the retained prefix.
     pub data: Vec<u8>,
+    /// Last observed bytes, separate only when bytes in between were omitted.
+    #[serde(default)]
+    pub tail: Vec<u8>,
     /// Bytes observed even after the retention limit. A lower bound on I/O error.
     pub total: u64,
     /// Reached EOF and retained all observed bytes.
     pub complete: bool,
 }
 
-impl Stream {
-    fn record(&mut self, chunk: &[u8], limit: usize) {
+#[derive(Default)]
+struct Capture {
+    data: Vec<u8>,
+    tail: VecDeque<u8>,
+    total: u64,
+    eof: bool,
+}
+
+impl Capture {
+    fn record(&mut self, chunk: &[u8], (prefix, suffix): (usize, usize)) {
         self.total = self.total.saturating_add(chunk.len() as u64);
-        let keep = (limit - self.data.len()).min(chunk.len());
-        self.data.extend_from_slice(&chunk[..keep]);
+        let keep = (prefix - self.data.len()).min(chunk.len());
+        let (head, rest) = chunk.split_at(keep);
+        self.data.extend_from_slice(head);
+        if suffix == 0 || rest.is_empty() {
+            return;
+        }
+        // Only bytes beyond the prefix can enter the ring. Evict before
+        // appending, so a single huge chunk never grows it past its budget.
+        if rest.len() >= suffix {
+            self.tail.clear();
+            self.tail.extend(&rest[rest.len() - suffix..]);
+        } else {
+            let evict = self.tail.len().saturating_sub(suffix - rest.len());
+            self.tail.drain(..evict);
+            self.tail.extend(rest);
+        }
+    }
+
+    fn finish(mut self) -> Stream {
+        let fits = self.total == self.data.len() as u64 + self.tail.len() as u64;
+        let tail = if fits {
+            if self.data.is_empty() {
+                self.data = self.tail.into();
+            } else {
+                self.data.extend(self.tail);
+            }
+            Vec::new()
+        } else {
+            self.tail.into()
+        };
+        Stream {
+            data: self.data,
+            tail,
+            total: self.total,
+            complete: self.eof && fits,
+        }
     }
 }
 
@@ -213,8 +251,8 @@ impl Drop for Running {
 
 #[derive(Clone, Copy)]
 enum Pipe {
-    Out,
-    Err,
+    Out = 0,
+    Err = 1,
 }
 
 enum Event {
@@ -306,6 +344,19 @@ pub fn execute(
     timeout: Duration,
     limit: usize,
 ) -> Result<Run, String> {
+    execute_with_tail(program, args, cwd, env, stdin, timeout, (limit, 0))
+}
+
+/// Retain separate prefix and additional suffix byte budgets on each pipe.
+pub fn execute_with_tail(
+    program: &Path,
+    args: &[String],
+    cwd: &Path,
+    env: &[(String, String)],
+    stdin: Vec<u8>,
+    timeout: Duration,
+    limits: (usize, usize),
+) -> Result<Run, String> {
     if timeout.is_zero() {
         return Err("invalid_timeout".into());
     }
@@ -336,18 +387,24 @@ pub fn execute(
     command
         .args(args)
         .current_dir(cwd)
-        .envs(env.iter().map(|(key, value)| (key, value)))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    run_command(command, stdin, timeout, limit)
+        .envs(env.iter().map(|(key, value)| (key, value)));
+    run_command_with_tail(command, stdin, timeout, limits)
 }
 
 pub(crate) fn run_command(
-    mut command: Command,
+    command: Command,
     stdin: Vec<u8>,
     timeout: Duration,
     limit: usize,
+) -> Result<Run, String> {
+    run_command_with_tail(command, stdin, timeout, (limit, 0))
+}
+
+fn run_command_with_tail(
+    mut command: Command,
+    stdin: Vec<u8>,
+    timeout: Duration,
+    limits: (usize, usize),
 ) -> Result<Run, String> {
     command
         .stdin(Stdio::piped())
@@ -356,20 +413,16 @@ pub(crate) fn run_command(
     let start = Instant::now();
     let mut deadline = start.checked_add(timeout).ok_or("invalid_timeout")?;
     let mut running = Running::start(command)?;
-    let mut run = Run {
-        code: None,
-        timed_out: false,
-        elapsed_ms: 0,
-        stdin_complete: stdin.is_empty(),
-        stdout: Stream::default(),
-        stderr: Stream::default(),
-    };
+    let mut captures: [Capture; 2] = Default::default();
+    let mut code = None;
+    let mut timed_out = false;
+    let mut stdin_complete = stdin.is_empty();
     let rx = pump(&mut running.child, stdin).map_err(|e| format!("pipe_setup: {e}"))?;
     let mut drained = false;
     loop {
         if let Some(status) = running.child.try_wait().map_err(|e| format!("wait: {e}"))? {
-            if !run.timed_out {
-                run.code = status.code();
+            if !timed_out {
+                code = status.code();
             }
             if drained
                 && !running
@@ -381,10 +434,10 @@ pub(crate) fn run_command(
         }
         let now = Instant::now();
         if now >= deadline {
-            if run.timed_out {
+            if timed_out {
                 break;
             }
-            run.timed_out = true;
+            timed_out = true;
             running.cancel().map_err(|e| format!("cancel: {e}"))?;
             // Give readers a bounded opportunity to observe buffered output
             // after termination, even if a pipe handle escaped the process tree.
@@ -398,18 +451,22 @@ pub(crate) fn run_command(
             continue;
         }
         match rx.recv_timeout(tick) {
-            Ok(Event::Data(pipe, chunk)) => run.stream(pipe).record(&chunk, limit),
-            Ok(Event::Eof(pipe)) => {
-                let capture = run.stream(pipe);
-                capture.complete = capture.data.len() as u64 == capture.total;
-            }
-            Ok(Event::InputWritten) => run.stdin_complete = true,
+            Ok(Event::Data(pipe, chunk)) => captures[pipe as usize].record(&chunk, limits),
+            Ok(Event::Eof(pipe)) => captures[pipe as usize].eof = true,
+            Ok(Event::InputWritten) => stdin_complete = true,
             Err(RecvTimeoutError::Disconnected) => drained = true,
             Err(RecvTimeoutError::Timeout) => {}
         }
     }
-    run.elapsed_ms = start.elapsed().as_millis().min(u64::MAX as u128) as u64;
-    Ok(run)
+    let [stdout, stderr] = captures;
+    Ok(Run {
+        code,
+        timed_out,
+        elapsed_ms: start.elapsed().as_millis().min(u64::MAX as u128) as u64,
+        stdin_complete,
+        stdout: stdout.finish(),
+        stderr: stderr.finish(),
+    })
 }
 
 #[cfg(test)]
@@ -418,6 +475,87 @@ mod tests {
     use std::{env, process};
 
     const MODE: &str = "SASH_PROCESS_TEST_MODE";
+
+    fn capture(bytes: &[u8], chunk_size: usize, limits: (usize, usize), eof: bool) -> Stream {
+        let mut capture = Capture::default();
+        for chunk in bytes.chunks(chunk_size) {
+            capture.record(chunk, limits);
+            assert!(capture.data.len() <= limits.0);
+            assert!(capture.tail.len() <= limits.1);
+        }
+        capture.eof = eof;
+        capture.finish()
+    }
+
+    #[test]
+    fn zero_budgets_and_legacy_results() {
+        let empty = capture(b"", 1, (0, 0), true);
+        assert!(empty.complete && empty.data.is_empty() && empty.tail.is_empty());
+        let omitted = capture(b"ABC", 1, (0, 0), true);
+        assert_eq!(omitted.total, 3);
+        assert!(!omitted.complete && omitted.data.is_empty() && omitted.tail.is_empty());
+        let head = capture(b"ABC", 2, (2, 0), true);
+        assert_eq!(head.data, b"AB");
+        assert!(!head.complete && head.tail.is_empty());
+        let end = capture(b"ABC", 2, (0, 2), true);
+        assert_eq!(end.tail, b"BC");
+        assert!(!end.complete && end.data.is_empty());
+        let old: Stream =
+            serde_json::from_str(r#"{"data":[65],"total":1,"complete":true}"#).unwrap();
+        assert!(old.tail.is_empty());
+    }
+
+    #[test]
+    fn exactly_fitting_bytes_are_contiguous_but_still_require_eof() {
+        for limits in [(0, 6), (2, 4), (6, 0), (4, 9)] {
+            for eof in [false, true] {
+                let stream = capture(b"abcdef", 3, limits, eof);
+                assert_eq!(stream.total, 6);
+                assert_eq!(stream.complete, eof);
+                assert_eq!(stream.data, b"abcdef");
+                assert!(stream.tail.is_empty());
+            }
+        }
+        let gap = capture(b"abcdefg", 3, (2, 4), true);
+        assert_eq!(gap.data, b"ab");
+        assert_eq!(gap.tail, b"defg");
+        assert!(!gap.complete);
+    }
+
+    #[test]
+    fn ring_wrap_and_oversized_chunks_keep_the_same_binary_suffix() {
+        let raw: Vec<_> = (0u8..=255).cycle().take(130_001).collect();
+        for chunk_size in [1, 17, 511, 512, 513, 32 * 1024, raw.len()] {
+            let stream = capture(&raw, chunk_size, (33, 512), true);
+            assert_eq!(stream.data, raw[..33]);
+            assert_eq!(stream.tail, raw[raw.len() - 512..]);
+            assert_eq!(stream.total, raw.len() as u64);
+            assert!(!stream.complete);
+        }
+    }
+
+    #[test]
+    fn pipe_read_errors_never_imply_eof() {
+        struct Failed;
+        impl Read for Failed {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("synthetic pipe failure"))
+            }
+        }
+        let (tx, rx) = mpsc::sync_channel(8);
+        drain(io::Cursor::new(b"abc").chain(Failed), Pipe::Out, tx).unwrap();
+        let mut capture = Capture::default();
+        for event in rx {
+            match event {
+                Event::Data(_, chunk) => capture.record(&chunk, (1, 2)),
+                Event::Eof(_) => capture.eof = true,
+                Event::InputWritten => unreachable!(),
+            }
+        }
+        let stream = capture.finish();
+        assert_eq!(stream.data, b"abc");
+        assert!(stream.tail.is_empty() && !stream.complete);
+    }
 
     fn fixture_args() -> Vec<String> {
         let (_, tests) = module_path!().split_once("::").unwrap();
@@ -437,6 +575,12 @@ mod tests {
     fn worker() {
         let Ok(mode) = env::var(MODE) else { return };
         match mode.as_str() {
+            "two_tails" => {
+                io::stdout().write_all(b"ordinary output.OUT").unwrap();
+                io::stdout().flush().unwrap();
+                io::stderr().write_all(b"failure details.ERR").unwrap();
+                process::exit(7);
+            }
             "copy" => {
                 io::copy(&mut io::stdin().lock(), &mut io::stderr().lock()).unwrap();
                 process::exit(124);
@@ -498,6 +642,26 @@ mod tests {
     }
 
     #[test]
+    fn native_execution_retains_each_tail_independently() {
+        let run = execute_with_tail(
+            &env::current_exe().unwrap(),
+            &fixture_args(),
+            &env::current_dir().unwrap(),
+            &[(MODE.into(), "two_tails".into())],
+            vec![],
+            Duration::from_secs(10),
+            (3, 4),
+        )
+        .unwrap();
+        assert_eq!(run.code, Some(7));
+        assert_eq!(run.stdout.data.len(), 3);
+        assert_eq!(run.stderr.data, b"fai");
+        assert_eq!(run.stdout.tail, b".OUT");
+        assert_eq!(run.stderr.tail, b".ERR");
+        assert!(!run.stdout.complete && !run.stderr.complete);
+    }
+
+    #[test]
     fn drains_beyond_independent_limits_even_while_stdin_blocks() {
         let run = invoke("flood", vec![42; 512 * 1024], Duration::from_secs(20), 97);
         assert_eq!(run.code, Some(0));
@@ -508,6 +672,7 @@ mod tests {
         assert_eq!(run.stderr.total, 1025 * 16 * 1024);
         assert_eq!(run.stdout.data.len(), 97);
         assert_eq!(run.stderr.data, [b'y'; 97]);
+        assert!(run.stdout.tail.is_empty() && run.stderr.tail.is_empty());
     }
 
     #[test]
