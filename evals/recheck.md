@@ -124,3 +124,22 @@ It cannot establish an agent's time per correct task.
 An [earlier run](results/windows-0.7.0-dev-working-initial.json) before
 the fallback for malformed tagged records showed similar total savings
 of 36.6% and 15.1%. Absolute timings varied across the two runs.
+
+### Windows release builds
+
+On 2026-12-14 we repeated the working-scope run with the downloaded
+Windows x64 [0.7.0](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.7.0)
+and [0.8.0](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.8.0)
+executables. Both used the MSVC target. We verified their provenance
+and used the same flags, sizes, warmups, pair count and seed as above.
+
+| Files | 0.7.0 median ms | 0.8.0 median ms | 0.7.0 p95 ms | 0.8.0 p95 ms | Total time saved |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 | 250.6 | 157.3 | 271.4 | 160.4 | 37.7% |
+| 768 | 703.9 | 611.5 | 743.3 | 645.0 | 13.1% |
+
+The new executable was faster in all 20 measured pairs at both sizes.
+The [records](results/windows-0.8.0-working.json) contain the executable
+hashes and evidence digests. This check asserts absence and presence.
+See the [separate experiment](../docs/comparison.md#exact-replacement-and-staged-entries)
+for byte-for-byte edits and staged entries.

@@ -123,3 +123,34 @@ launch, output capture, parsing and any indicated validation. The larger
 Sash reply also returns counts, coordinates and coverage details. Tiny files
 favor low startup costs. These results cannot establish repository-scale
 throughput, model retries or a Windows versus macOS task-time difference.
+
+## Exact replacement and staged entries
+
+**The faster option changed with the number of files.** For a fixed
+UTF-8 rename, Sash 0.8.0 took 9.5% less total time than a ready-made
+Python helper at 48 files. At 768 files the helper finished in less than
+half the time. Both found the eight edit sites and rejected three types
+of mistakes that leave literal counts unchanged.
+
+| Files | Python median ms | Sash median ms | Python p95 ms | Sash p95 ms | Faster Sash pairs |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 | 172.5 | 156.4 | 182.0 | 161.9 | 20/20 |
+| 768 | 275.9 | 621.1 | 298.3 | 693.5 | 0/20 |
+
+On 2026-12-14 we ran the [published Windows x64 executable](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.8.0)
+with Git 2.55.0.windows.3 and Python 3.9.7. The same Git directory came
+first on PATH. Both workflows started two processes in a temporary
+checkout. The helper used `python -I -S -B` with the task literals built
+in. Sash used `--scope working --compact`, then `--exact-replacement
+--same-index --compact`. The timer covers both calls, excluding edits,
+grading and the cost of writing the helper. The two replies together
+used 584 and 586 bytes for Python, and 2,441 and 2,445 bytes for Sash,
+respectively. These are raw stdout bytes.
+
+The helper assumes a static checkout with readable regular files.
+Sash does extra work to check for changes during verification, detect
+path and encoding problems and keep results for later. The experiment
+cannot isolate the cost of any one safeguard. It also leaves open
+whether an agent would choose either workflow or need fewer attempts.
+See the [procedure](../evals/README.md#exact-replacement-control) and
+[all timed pairs and warmups](../evals/results/windows-0.8.0-exact.json).

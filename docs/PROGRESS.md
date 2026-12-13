@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-14 · Test the published executable against a specialized helper
+
+- Verified the [0.8.0 build](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.8.0)
+  against the release workflow, tag and source commit `607ceb2`.
+  Checked the four read-only tools through a disposable Codex home.
+- On a working-scope presence and absence check, 0.8.0 saved
+  [37.7% and 13.1%](../evals/recheck.md#windows-release-builds) of
+  the total CLI time compared with 0.7.0 at 48 and 768 files.
+- For the [exact edit and staged check](comparison.md#exact-replacement-and-staged-entries),
+  the Python control won all 20 large pairs. Preserve that result and
+  investigate duplicate filesystem work. Both workflows caught a line
+  ending change, a moved reference and an unintended staged edit.
+
 ## 2026-12-14 · 0.8.0 Windows candidate
 
 - The local archive check now compares compact output with ordinary

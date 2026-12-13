@@ -106,6 +106,36 @@ It reads the original second page twice after a fresh verification. Malformed
 UTF-8 and missing tracked files simulate gaps without depending on local ACLs.
 One surviving match refutes absence even when another file is missing.
 
+## Exact replacement control
+
+Run this on a trusted machine with Git and Python 3.9+.
+
+```powershell
+python -B evals/exact_control.py PATH_TO_SASH --pairs 20 --warmups 2 --sizes 48 768 --seed 417
+```
+
+Both arms get a warm, static UTF-8 tree, eight replacements, four
+untracked edit targets and an ignored decoy. Each starts two fresh
+processes with a private baseline. The timer includes startup, Git,
+reading, state writes and stdout capture. It excludes the common edit,
+independent grading and fault injection. The schedule balances the
+first arm at each size for even pair counts.
+
+The specialized [Python control](python_exact.py) assumes regular
+readable files and no concurrent writers. It uses one Git listing
+and one read per path per call. It saves the expected byte digests
+and the staged entries digest. Sash also rereads the current files,
+repeats the listing and saves a retrievable verification. The test
+compares the time to answer this fixed question on static inputs.
+It does not establish equivalent safeguards on other inputs.
+
+The [driver](exact_control.py) checks locations, counts, staged entries
+and both verdicts. After timing, it changes an unrelated line ending,
+moves one untracked reference and stages an intended edit, one at a time.
+Each operation preserves the literal counts. Both arms must reject the
+affected assertion and still confirm the other one. The report includes
+all runs, SHA-256 hashes, medians, nearest-rank p95 and paired wins.
+
 ## Interpreting results
 
 Each baseline exit list contains one entry per observation, first the initial
