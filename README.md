@@ -69,15 +69,19 @@ In 0.10.0 or later, check both [baseline flags](docs/cli.md#verify-an-exact-repl
 before editing. Even a complete search may lack the expected bytes if
 the new text cannot be encoded. Start at the Git root. The edit below
 selects Rust files under `src`. The [staged entry check](docs/cli.md#preserve-staged-entries)
-covers the whole checkout.
+covers the whole checkout. Since 0.11.0, [`--hit-pattern 0`](docs/cli.md#keep-locations-for-one-pattern)
+reserves the available locations for OLD, even when NEW already occurs
+thousands of times. Both terms still count.
 
 ```powershell
-$base = sash find OLD_FLAG --also NEW_FLAG --scope working --path src -g '*.rs' --compact | ConvertFrom-Json
+$base = sash find OLD_FLAG --also NEW_FLAG --hit-pattern 0 --scope working --path src -g '*.rs' --compact | ConvertFrom-Json
 if (!$base.baseline.exact_ready -or !$base.baseline.index_ready) { throw 'Review the baseline.' }
+$base | Select-Object id, counts, hit_capture_complete, has_more, hits | ConvertTo-Json -Depth 6
 # Edit the files here.
 sash verify $base.id --exact-replacement --same-index --compact
 ```
 
+Before editing, check `hit_capture_complete` and read any remaining pages.
 Read `counts` in old, new order. [Compact replies](docs/cli.md#compact-replies)
 avoid repeating matches on a clean pass. Use the returned ID with `show`
 for the full retained page.

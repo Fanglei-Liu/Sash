@@ -61,14 +61,18 @@ sash verify $both.id --expect-all absent,present
 从 0.10.0 起，编辑前可先看[两项检查](docs/cli.md#verify-an-exact-replacement)。
 即使搜索完整，新文本也可能无法用原编码表示。下例从 Git 根目录出发，
 在 `src` 内递归选择 Rust 文件。[暂存条目检查](docs/cli.md#preserve-staged-entries)覆盖整个仓库。
+从 0.11.0 起，加 [`--hit-pattern 0`](docs/cli.md#keep-locations-for-one-pattern)
+可以只保留旧词位置。即使已有数千处新词，也不会挤掉待改行。两个词仍会分别统计。
 
 ```powershell
-$base = sash find OLD_FLAG --also NEW_FLAG --scope working --path src -g '*.rs' --compact | ConvertFrom-Json
+$base = sash find OLD_FLAG --also NEW_FLAG --hit-pattern 0 --scope working --path src -g '*.rs' --compact | ConvertFrom-Json
 if (!$base.baseline.exact_ready -or !$base.baseline.index_ready) { throw 'Review the baseline.' }
+$base | Select-Object id, counts, hit_capture_complete, has_more, hits | ConvertTo-Json -Depth 6
 # Edit the files here.
 sash verify $base.id --exact-replacement --same-index --compact
 ```
 
+编辑前看 `hit_capture_complete` 确认旧词位置是否留全，按 `has_more` 取回后续页。
 `counts` 按旧名、新名的顺序给出计数。[精简回复](docs/cli.md#compact-replies)在完整复查
 通过时省略重复的命中行。用新结果 ID 调用 `show` 可取回保留的完整页面。
 

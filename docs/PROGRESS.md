@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-14 · 0.11.0 Windows candidate
+
+Used the new selection on the two Cargo files and the installation
+guide. The first page contained all five source locations. Both the
+exact substitution and the staged entry checks passed, corroborated by
+independent file and index comparisons. The new version had no existing
+matches in these files. This rehearsal tests compatibility only.
+
 ## 2026-12-14 · Keep the old name visible during a migration
 
 A common destination can fill the first page and even the entire

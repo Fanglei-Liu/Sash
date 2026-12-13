@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0 · 2026-12-14
+
+- Use [`--hit-pattern 0`](docs/cli.md#keep-locations-for-one-pattern)
+  or `"hit_pattern":0` with a two-term search to keep locations for the
+  old name and counts for both names. Selection precedes the retention
+  limits. Existing commands keep their original behavior.
+- Show whether the selected locations fit. Preserve the selection on
+  saved pages, combined checks and exact byte comparisons. Older builds
+  reject IDs created with this option.
+
 ## 0.10.0 · 2026-12-14
 
 - Fix a possible false absence result for recursive working searches
