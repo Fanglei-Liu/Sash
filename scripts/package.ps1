@@ -132,6 +132,8 @@ try {
     $archive = Join-Path $scratch $zipName
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive)
     Test-SashArchive $archive $scratch $version
+    & python (Join-Path $PSScriptRoot 'mcp-smoke.py') (Join-Path $scratch 'unpacked/sash.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged MCP smoke test failed.' }
 
     Copy-Item -LiteralPath (Join-Path $payload 'DEPENDENCIES.json') -Destination $scratch
     $lines = foreach ($name in @($zipName, 'DEPENDENCIES.json')) {

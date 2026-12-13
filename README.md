@@ -38,6 +38,12 @@ outside Git. Searches default to tracked working-tree content.
 **Privacy** · Matching excerpts and queries are stored locally as plaintext.
 Use `--no-store` to skip saving. See [limits and storage](docs/cli.md).
 
+## Read-only client
+
+On the development branch, use `sash guide` or follow the [MCP setup](docs/mcp.md)
+for a workspace-bound server. Use `sash read a.txt b.txt --lines 40` to read a
+range across files. Compare content hashes before joining successive ranges.
+
 ## Evidence and scope
 
 The [offline comparison](docs/comparison.md) covers 20 synthetic cases and

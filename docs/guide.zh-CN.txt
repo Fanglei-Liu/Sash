@@ -1,0 +1,12 @@
+Sash · 在当前目录复查改动
+
+  sash doctor                           检查原生参数、管道和退出码
+  sash find OLD --context 1 --json       搜索跟踪文件并保存结果编号
+  sash show ID --page 2                 查看原结果第二页并提示文件变动
+  sash read a.txt b.txt --lines 40      批量读取当前内容及 SHA-256
+  sash verify ID --expect absent        修改后按原范围确认旧名称是否清零
+  sash mcp --root PATH                  通过标准输入输出提供四个只读工具
+
+退出码 0 代表观察完整或断言通过，1 代表断言未通过，2 代表有缺口或无法确认，3 代表操作失败。
+--scope working 加入未被忽略的新文件，--encoding '*.ini=gbk' 指定文件编码。
+搜索结果以明文保存在本机，可用 --no-store 跳过保存。

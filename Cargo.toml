@@ -1,8 +1,8 @@
 [package]
 name = "sash-agent"
-version = "0.1.0"
+version = "0.2.0-dev"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Working-tree searches and change verification for coding agents"
 license = "MIT"
 repository = "https://github.com/Fanglei-Liu/Sash"
@@ -21,6 +21,9 @@ globset = "0.4"
 sha2 = "0.10"
 
 tempfile = "3"
+rmcp = { version = "=3.13.0", default-features = false, features = ["server", "macros", "transport-io"] }
+schemars = "1"
+tokio = { version = "1", features = ["rt", "sync", "time"] }
 
 [profile.release]
 strip = true
