@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-13 · 0.2.0 candidate
+
+- The extracted Windows candidate passed the four-tool MCP round trip and bilingual smoke checks.
+  The source build passed 33 Windows tests and the 20-case CLI development set.
+- The previous 0.1.0 archive was downloaded, verified against the GitHub workflow
+  attestation and checksums, and exercised again with the mixed-encoding demo.
+- Next, keep native process execution on a separate CLI path with explicit authorization.
+
 ## 2026-12-13 · Read-only MCP
 
 - [0.1.0](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.1.0) shipped with checksums and build provenance.

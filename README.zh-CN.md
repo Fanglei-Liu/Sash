@@ -36,7 +36,7 @@ sash verify $result.id --expect absent
 
 ## 只读接入
 
-开发分支支持 `sash guide --lang zh` 和[只读 MCP](docs/mcp.md)。
+0.2.0 支持 `sash guide --lang zh` 和[只读 MCP](docs/mcp.md)。
 用 `sash read a.txt b.txt --lines 40` 同时读取多个文件，拼接多次读取结果前请核对内容哈希。
 
 ## 验证范围

@@ -40,7 +40,7 @@ Use `--no-store` to skip saving. See [limits and storage](docs/cli.md).
 
 ## Read-only client
 
-On the development branch, use `sash guide` or follow the [MCP setup](docs/mcp.md)
+In 0.2.0, use `sash guide` or follow the [MCP setup](docs/mcp.md)
 for a workspace-bound server. Use `sash read a.txt b.txt --lines 40` to read a
 range across files. Compare content hashes before joining successive ranges.
 

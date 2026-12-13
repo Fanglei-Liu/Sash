@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 · 2026-12-13
+
+- Add a [read-only MCP server](docs/mcp.md) with a fixed workspace and four tools.
+- Batch reads include per-file gaps, continuation lines and SHA-256 hashes.
+- Use `sash guide` or `sash guide --lang zh` for built-in examples.
+- Verify stdio behavior against the extracted release archive. Rust 1.88 or newer
+  is required to build the MCP adapter from source.
+
 ## 0.1.0 · 2026-12-13
 
 - Check native argument, pipe and exit status handling with `doctor`.
