@@ -34,6 +34,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    /// Separate staged, unstaged, conflicted and new paths at a Git root
+    Changes,
     /// Inspect earlier pytest or Rust test output without starting a process
     Diagnose {
         id: String,
@@ -97,6 +99,7 @@ enum Action {
 
 fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
     match command {
+        Action::Changes => sash_agent::changes::changes(root),
         Action::Diagnose { id, framework } => sash_agent::run::inspect(root, &id, framework),
         Action::Run(options) => sash_agent::run::launch(root, options),
         Action::Output(page) => sash_agent::run::output(root, page),
@@ -262,6 +265,41 @@ fn clean(value: &Value) -> String {
 }
 
 fn human(d: &Value, zh: bool) {
+    if let Some(changes) = d["changes"].as_array() {
+        println!(
+            "{} {}  {}  complete={}",
+            if zh { "变动" } else { "Changes" },
+            d["total"],
+            d["counts"],
+            d["complete"]
+        );
+        for issue in d["issues"].as_array().into_iter().flatten() {
+            println!("! {}  {}", clean(&issue["path"]), clean(&issue["reason"]));
+        }
+        for change in changes {
+            let source = if change["source"].is_string() {
+                format!("{} -> ", clean(&change["source"]))
+            } else {
+                String::new()
+            };
+            println!(
+                "{}  {source}{}",
+                clean(&change["xy"]),
+                clean(&change["path"])
+            );
+        }
+        if d["changes_truncated"] == true {
+            println!(
+                "! {}",
+                if zh {
+                    "变动清单已截短"
+                } else {
+                    "Change list truncated"
+                }
+            );
+        }
+        return;
+    }
     if let Some(diag) = d.get("diagnosis") {
         println!(
             "{} · {} · {} · {}",

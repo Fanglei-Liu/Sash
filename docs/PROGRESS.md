@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-13 · Choose a scope from Git changes
+
+- Added a bounded, read-only Git change inventory to the CLI. A disposable
+  worktree confirmed that an edited staged file contributes to both columns,
+  a rename preserves its original path and the index bytes stay unchanged.
+- Rechecked the public 0.3.0 checksums and build provenance. Native execution
+  and read-only MCP remain separate entry points.
+
 ## 2026-12-13 · Multi-pattern baselines
 
 - The CLI and MCP client can count the old and new names during one pass.

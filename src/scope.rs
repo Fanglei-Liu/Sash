@@ -71,7 +71,7 @@ fn valid_name(name: &str) -> bool {
 
 // "." selects the whole root. Parent components are rejected even if the final
 // path would land under the root. No globbing, case folding or Git pathspecs.
-fn relative(name: &str) -> Result<String, String> {
+pub(crate) fn relative(name: &str) -> Result<String, String> {
     if name.is_empty() || name.contains('\0') {
         return Err("unsafe_path".into());
     }
@@ -252,7 +252,7 @@ fn directory(root: &Path, filters: &[String], listing: &mut Listing) {
     }
 }
 
-fn git_command(root: &Path) -> Result<Command, String> {
+pub(crate) fn git_command(root: &Path) -> Result<Command, String> {
     // Never use the Windows current-directory lookup or a repository-local Git.
     let search = env::var_os("PATH").unwrap_or_default();
     let executable = env::split_paths(&search)
@@ -310,7 +310,7 @@ fn index_entry(record: &[u8]) -> Result<(&[u8], Option<&'static str>), String> {
     Ok((&record[tab + 1..], reason))
 }
 
-fn index_path(raw: &str) -> Result<String, String> {
+pub(crate) fn index_path(raw: &str) -> Result<String, String> {
     let name = relative(raw)?;
     if name.is_empty() || name != raw {
         return Err("ambiguous_git_path".into());

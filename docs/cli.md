@@ -33,6 +33,17 @@ certify the parent shell, installed tools, aliases or a different agent session.
 
 ## Scope and text
 
+Run `sash changes --json` at the root of a trusted Git checkout to inspect
+what changed before choosing a verification scope. The report distinguishes
+staged and unstaged changes, rename sources, conflicts and new non-ignored
+paths. An MM entry counts in both categories. A gap makes an otherwise
+empty inventory inconclusive. Limitations include hidden index flags,
+submodule contents and mandatory conversion filters. Git configuration must
+remain trusted and stable. External conversion commands are disabled for
+the inventory. A displayed list can be truncated even when counting finished.
+The inventory contains names and statuses. To verify the entire tracked
+tree, keep the default search scope.
+
 - `tracked` uses Git's index to select names, including dot paths. The bytes come
   from disk, including unstaged edits. Run at the Git root for the whole tree.
 - `working` adds non-ignored, untracked files. Both modes require a trusted Git
