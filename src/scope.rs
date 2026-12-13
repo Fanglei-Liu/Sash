@@ -149,7 +149,7 @@ pub fn read_file(root: &Path, path: &str, max: u64) -> Result<Vec<u8>, String> {
     if before.len() > max {
         return Err("too_large".into());
     }
-    let mut data = Vec::new();
+    let mut data = Vec::with_capacity(before.len().min(8 * 1024 * 1024) as usize + 1);
     (&mut file)
         .take(max.saturating_add(1))
         .read_to_end(&mut data)
@@ -319,11 +319,10 @@ pub(crate) fn index_path(raw: &str) -> Result<String, String> {
 }
 
 #[cfg(windows)]
-fn verify_spelling(root: &Path, path: &Path, name: &str) -> Result<(), String> {
+fn verify_spelling(canonical_root: &Path, path: &Path, name: &str) -> Result<(), String> {
     let resolved = path.canonicalize().map_err(io_reason)?;
-    let base = root.canonicalize().map_err(io_reason)?;
     let relative = resolved
-        .strip_prefix(base)
+        .strip_prefix(canonical_root)
         .map_err(|_| "ambiguous_git_path")?;
     if relative
         .to_str()
@@ -357,6 +356,7 @@ fn git_files(
     if !output.stderr.is_empty() {
         listing.issue(".", "git_warning");
     }
+    let mut candidates = Vec::new();
     for record in output.stdout.split(|&b| b == 0).filter(|r| !r.is_empty()) {
         let (raw, problem) = if tracked {
             index_entry(record)?
@@ -391,15 +391,31 @@ fn git_files(
         if let Some(reason) = problem {
             listing.issue(&path, reason);
         } else {
-            let checked = regular_file(root, &path);
-            #[cfg(windows)]
-            let checked = checked.and_then(|file| verify_spelling(root, &file, &path));
-            match checked {
-                Ok(_) => listing.files.push(path),
-                Err(reason) => listing.issue(&path, &reason),
-            }
+            candidates.push(path);
         }
     }
+    drop(output);
+    #[cfg(windows)]
+    let base = root.canonicalize().map_err(io_reason);
+    crate::ordered::visit(
+        &candidates,
+        usize::MAX,
+        |path| {
+            let checked = regular_file(root, path);
+            #[cfg(windows)]
+            let checked = checked.and_then(|file| {
+                verify_spelling(base.as_deref().map_err(Clone::clone)?, &file, path)
+            });
+            checked.map(|_| ())
+        },
+        |path, checked| {
+            match checked {
+                Ok(()) => listing.files.push(path.clone()),
+                Err(reason) => listing.issue(path, &reason),
+            }
+            usize::MAX
+        },
+    );
     Ok(())
 }
 

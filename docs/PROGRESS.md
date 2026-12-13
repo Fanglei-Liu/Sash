@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-13 · Strict working-tree reads
+
+- Bounded readers preserve path order and reserve the maximum file size
+  for each pending read. Verification repeats both hashing and enumeration.
+- Tests cover out-of-order completion, read budgets, equal-size edits with
+  restored timestamps, changed membership, gaps and replayed pages.
+- [Two synthetic Windows comparisons](../evals/recheck.md#strict-working-tree-reads-across-two-builds)
+  measured 14.0% and 41.0% lower combined CLI time against 0.5.0.
+  Verification p95 rose 8.8% on the smaller fixture.
+- Next, assess small-repository latency and compare equivalent outcomes
+  with other search workflows. End-to-end agent performance is unmeasured.
+
 ## 2026-12-13 · 0.5.0 candidate
 
 - A live PowerShell 7.7 check caught a split compiler flag. The shell

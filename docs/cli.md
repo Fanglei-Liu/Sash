@@ -71,7 +71,12 @@ tree, keep the default search scope.
   Search stops accepting files at 40,000 paths or after reaching a 512 MiB
   content budget, with an explicit gap. The limit per file is 8 MiB.
   Up to 2,048 hits or 6 MiB of detail are retained.
-
+- At 32 or more paths, a working-tree scan can read up to six files
+  concurrently, depending on available processors. Allow about 48 MiB for
+  six full raw file buffers per scan, plus decoding and results. Simultaneous
+  requests use separate buffers. Files contribute to counts, excerpts and
+  pages in path order. Rechecking still reads file contents again and
+  enumerates the scope again. Concurrent edits can affect the observation.
 - If the original scan stopped early or directory traversal left membership unknown,
   verification reports `baseline_membership_unknown`. Start over with a narrower
   query. Git paths whose Windows spelling cannot be verified also leave a gap.
