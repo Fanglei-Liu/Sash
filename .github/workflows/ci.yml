@@ -64,6 +64,9 @@ jobs:
         if: runner.os != 'Windows'
       - run: python scripts/changes-smoke.py target/debug/sash.exe
         if: runner.os == 'Windows'
+      - name: Check ancestor junctions and tracked filename spelling
+        if: runner.os == 'Windows'
+        run: python -B scripts/windows-paths.py target/debug/sash.exe
       - run: python3 scripts/changes-smoke.py target/debug/sash
         if: runner.os != 'Windows'
       - run: python -B evals/run.py --sash target/debug/sash.exe

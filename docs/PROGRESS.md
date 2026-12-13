@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-14 · Read a checked Git path immediately
+
+- At or below the file limit, each worker validates the path and
+  Windows spelling, then opens it. This avoids a separate pass through
+  all the ancestors before the initial read. Handle checks, the later
+  content recheck and the final Git listing stay in place.
+- Check missing and rejected paths beyond the byte budget without
+  reading more files. Keep enumeration issues ahead of read errors.
+  The [Windows test](../scripts/windows-paths.py) replaces a tracked
+  ancestor with a junction and changes a filename's case.
+- The [local comparison](../evals/recheck.md#checking-a-git-path-once-before-reading)
+  saved 6.5% and 17.7% of total time on 48 and 768 files. Batching
+  dispatch alone had a smaller effect and a worse large-tree p95.
+
 ## 2026-12-14 · Test the published executable against a specialized helper
 
 - Verified the [0.8.0 build](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.8.0)
