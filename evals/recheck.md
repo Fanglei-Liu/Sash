@@ -143,3 +143,29 @@ The [records](results/windows-0.8.0-working.json) contain the executable
 hashes and evidence digests. This check asserts absence and presence.
 See the [separate experiment](../docs/comparison.md#exact-replacement-and-staged-entries)
 for byte-for-byte edits and staged entries.
+
+### Checking a Git path once before reading
+
+In the pre-change code the Git inventory checked each path component,
+then the reader checked every component again. The new code opens a
+validated path in the same worker. The check on the open file remains,
+as do the second content read and the final inventory during verification.
+When the candidate count exceeds the limit, the original two phases
+still determine which paths qualify. Neither method provides a
+transactional snapshot or protection against hostile concurrent writers.
+
+On 2026-12-14 we built both revisions with the same local Windows GNU
+toolchain and release profile. The baseline was the 0.8.0 code. With
+the working command and seed 417 above, each size had 2 warmups and
+20 measured pairs. Ordered hits, bytes, counts and assertions agreed.
+
+| Files | Before median ms | After median ms | Before p95 ms | After p95 ms | Total time saved |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 | 156.4 | 146.2 | 162.6 | 151.3 | 6.5% |
+| 768 | 609.5 | 503.4 | 661.5 | 554.2 | 17.7% |
+
+The new build won all [40 measured pairs](results/windows-0.8.0-dev-paths.json).
+A [separate build with seed 651](results/windows-0.8.0-dev-paths-repeat.json)
+won 17/20 and 20/20, saving 6.5% and 16.9% respectively. These
+development timings measure the same presence and absence assertions.
+They do not measure the gap to a specialized static helper.

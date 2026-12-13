@@ -206,31 +206,18 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
             crate::tree::list_filtered(root, rev, &query.paths, &globs)
         })
         .transpose()?;
-    let mut listing = match &fixed {
-        Some(tree) => scope::Listing {
-            boundary: Some(scope::Boundary::FixedCommit),
-            index_sha256: None,
-            files: vec![],
-            issues: tree.issues.clone(),
-        },
-        None => scope::enumerate_filtered(root, query.scope, &query.paths, &globs)?,
-    };
+    // Enumeration errors are sorted before read/decode issues, even when
+    // validating a Git path and reading its bytes in the same worker.
+    let mut read_issues = Vec::new();
     let mut files = BTreeMap::new();
     let mut auto_utf16 = BTreeSet::new();
     let mut hits = Vec::new();
     let mut total = 0;
     let mut remaining = MAX_DETAIL;
-    let mut scanned = 0;
     // Bound additional work independently of search coverage. The original
     // bytes plus twice the UTF-8 replacement size bound all supported codecs.
     let mut projection_bytes = MAX_SCAN;
     let mut projection_count = 4_000_000usize;
-    if fixed.is_none() && listing.files.is_empty() && listing.issues.is_empty() {
-        listing.issues.push(Issue {
-            path: ".".into(),
-            reason: "empty_scope".into(),
-        });
-    }
     let mut consume = |path: &str, raw: Result<&[u8], String>| {
         let result = raw.and_then(|raw| {
             let codec = codec_for(&rules, path)?;
@@ -288,23 +275,31 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
             Ok(file) => {
                 files.insert(path.to_owned(), file);
             }
-            Err(reason) => listing.issues.push(Issue {
+            Err(reason) => read_issues.push(Issue {
                 path: path.to_owned(),
                 reason,
             }),
         }
     };
-    if let Some(tree) = fixed {
+    let mut listing = if let Some(tree) = fixed {
         crate::tree::visit(root, &tree, consume)?;
+        scope::Listing {
+            boundary: Some(scope::Boundary::FixedCommit),
+            issues: tree.issues,
+            ..scope::Listing::default()
+        }
     } else {
         // The sequential limit is checked before opening each file. Reserve
         // MAX_FILE for pending reads so even the last read starts in budget.
         let allowance = |bytes| MAX_SCAN.saturating_sub(bytes).div_ceil(MAX_FILE as usize);
-        let visited = crate::ordered::visit(
-            &listing.files[..listing.files.len().min(MAX_FILES)],
-            allowance(scanned),
-            |path| scope::read_file(root, path, MAX_FILE),
-            |path, result| {
+        let mut scanned = 0;
+        let mut visited = 0;
+        let scan = scope::FirstRead {
+            max_files: MAX_FILES,
+            max_file: MAX_FILE,
+            allowance: allowance(scanned),
+            accept: &mut |path, result| {
+                visited += 1;
                 match result {
                     Ok(raw) => {
                         scanned += raw.len();
@@ -314,14 +309,24 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
                 }
                 allowance(scanned)
             },
-        );
-        if visited < listing.files.len() {
+        };
+        let mut listing =
+            scope::enumerate_and_read(root, query.scope, &query.paths, &globs, Some(scan))?;
+        if listing.files.is_empty() && listing.issues.is_empty() {
             listing.issues.push(Issue {
+                path: ".".into(),
+                reason: "empty_scope".into(),
+            });
+        }
+        if visited < listing.files.len() {
+            read_issues.push(Issue {
                 path: ".".into(),
                 reason: "scan_budget".into(),
             });
         }
-    }
+        listing
+    };
+    listing.issues.append(&mut read_issues);
     Ok(Snapshot {
         boundary: listing.boundary,
         index_sha256: listing.index_sha256,

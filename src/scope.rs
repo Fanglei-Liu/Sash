@@ -147,6 +147,10 @@ fn regular_file(root: &Path, name: &str) -> Result<PathBuf, String> {
 
 pub fn read_file(root: &Path, path: &str, max: u64) -> Result<Vec<u8>, String> {
     let path = regular_file(root, &relative(path)?)?;
+    read_checked(path, max)
+}
+
+fn read_checked(path: PathBuf, max: u64) -> Result<Vec<u8>, String> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(windows)]
@@ -365,12 +369,24 @@ fn verify_spelling(canonical_root: &Path, path: &Path, name: &str) -> Result<(),
     Ok(())
 }
 
+type AcceptRead<'a> = dyn FnMut(&str, Result<Vec<u8>, String>) -> usize + 'a;
+
+/// The caller charges bytes in sorted order and returns the number of
+/// further reads guaranteed to start within the remaining byte budget.
+pub(crate) struct FirstRead<'a> {
+    pub max_files: usize,
+    pub max_file: u64,
+    pub allowance: usize,
+    pub accept: &'a mut AcceptRead<'a>,
+}
+
 fn git_files(
     root: &Path,
     filters: &[String],
     globs: &Globs,
     listing: &mut Listing,
     working: bool,
+    scan: &mut Option<FirstRead<'_>>,
 ) -> Result<(), String> {
     let mut command = git_command(root)?;
     if listing.boundary == Some(Boundary::GitRoot) {
@@ -468,17 +484,42 @@ fn git_files(
     drop(output);
     #[cfg(windows)]
     let base = root.canonicalize().map_err(io_reason);
+    let check = |path: &str| -> Result<PathBuf, String> {
+        let file = regular_file(root, path)?;
+        #[cfg(windows)]
+        verify_spelling(base.as_deref().map_err(Clone::clone)?, &file, path)?;
+        Ok(file)
+    };
+    // Consume a pending first scan only after parsing the entire Git output.
+    // Over the file cap we need the complete list of valid paths first.
+    let mut visited = 0;
+    if let Some(read) = scan.take_if(|read| candidates.len() <= read.max_files) {
+        candidates.sort_unstable();
+        candidates.dedup();
+        let mut allowance = read.allowance;
+        visited = crate::ordered::visit(
+            &candidates,
+            allowance,
+            |path| check(path).map(|file| read_checked(file, read.max_file)),
+            |path, checked| {
+                // A failed open is a read issue, distinct from a rejected path.
+                match checked {
+                    Ok(result) => {
+                        listing.files.push(path.clone());
+                        allowance = (read.accept)(path, result);
+                    }
+                    Err(reason) => listing.issue(path, &reason),
+                }
+                allowance
+            },
+        );
+    }
+    // Keep reporting path problems beyond the byte budget without opening
+    // those files. Enumeration-only callers always take this branch.
     crate::ordered::visit(
-        &candidates,
+        &candidates[visited..],
         usize::MAX,
-        |path| {
-            let checked = regular_file(root, path);
-            #[cfg(windows)]
-            let checked = checked.and_then(|file| {
-                verify_spelling(base.as_deref().map_err(Clone::clone)?, &file, path)
-            });
-            checked.map(|_| ())
-        },
+        |path| check(path).map(|_| ()),
         |path, checked| {
             match checked {
                 Ok(()) => listing.files.push(path.clone()),
@@ -499,6 +540,16 @@ pub(crate) fn enumerate_filtered(
     scope: Scope,
     paths: &[String],
     globs: &Globs,
+) -> Result<Listing, String> {
+    enumerate_and_read(root, scope, paths, globs, None)
+}
+
+pub(crate) fn enumerate_and_read(
+    root: &Path,
+    scope: Scope,
+    paths: &[String],
+    globs: &Globs,
+    mut scan: Option<FirstRead<'_>>,
 ) -> Result<Listing, String> {
     if !metadata(root)?.is_dir() {
         return Err("not_directory".into());
@@ -533,7 +584,9 @@ pub(crate) fn enumerate_filtered(
                     Err(e) => return Err(io_reason(e)),
                 });
                 let working = scope == Scope::Working;
-                if let Err(reason) = git_files(root, &filters, globs, &mut listing, working) {
+                if let Err(reason) =
+                    git_files(root, &filters, globs, &mut listing, working, &mut scan)
+                {
                     // If the combined listing failed, try to retain tracked
                     // evidence. Never certify this as a complete working scan.
                     if !working
@@ -543,7 +596,7 @@ pub(crate) fn enumerate_filtered(
                         return Err(reason);
                     }
                     listing.issue(".", &reason);
-                    git_files(root, &filters, globs, &mut listing, false)?;
+                    git_files(root, &filters, globs, &mut listing, false, &mut scan)?;
                 }
             }
         }
@@ -565,6 +618,14 @@ pub(crate) fn enumerate_filtered(
         .issues
         .sort_by(|a, b| (&a.path, &a.reason).cmp(&(&b.path, &b.reason)));
     listing.issues.dedup();
+    if let Some(read) = scan {
+        crate::ordered::visit(
+            &listing.files[..listing.files.len().min(read.max_files)],
+            read.allowance,
+            |path| read_file(root, path, read.max_file),
+            |path, result| (read.accept)(path, result),
+        );
+    }
     Ok(listing)
 }
 
@@ -666,6 +727,36 @@ mod tests {
         assert_eq!(working.issues, tracked.issues);
         let ignored = enumerate(&root, Scope::Working, &["ignored".into()]).unwrap();
         assert_eq!(ignored.issues[0].reason, "no_candidates");
+
+        // A read error is still a valid path. Stop after one successful
+        // read, but keep the missing tracked path and the untracked tail
+        // in the listing. Exercise both the fused and over-cap paths.
+        for max_files in [4, 2] {
+            let mut results = Vec::new();
+            let scan = FirstRead {
+                max_files,
+                max_file: 3,
+                allowance: 1,
+                accept: &mut |path, result| {
+                    let next = usize::from(result.is_err());
+                    results.push((path.to_owned(), result));
+                    next
+                },
+            };
+            let listing =
+                enumerate_and_read(&root, Scope::Working, &[], &Globs::default(), Some(scan))
+                    .unwrap();
+            assert_eq!(listing.files, working.files);
+            assert_eq!(listing.issues, working.issues);
+            assert_eq!(listing.index_sha256, working.index_sha256);
+            assert_eq!(
+                results,
+                [
+                    (".gitignore".into(), Err("too_large".into())),
+                    (".hidden/name [1]".into(), Ok(b"new".to_vec())),
+                ]
+            );
+        }
     }
 
     #[test]
