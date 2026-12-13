@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-13 · 0.6.0 Windows candidate
+
+- The local Windows build passed 87 Rust tests with one subprocess helper
+  ignored. The extracted archive passed the bilingual guide, Git scope,
+  MCP, native argument, timeout and long-output checks.
+- A hosted Windows PowerShell 5.1 pipe produced consecutive UTF-8
+  preambles. [PR 26](https://github.com/Fanglei-Liu/Sash/pull/26)
+  handles the extra prefix while preserving a BOM inside an argument.
+  Both hosted shells then delivered all 12 values. The local release
+  check also passed PowerShell 7.7 in Legacy mode.
+- Next, compare first-attempt command fidelity and recovery on actual
+  tasks. Synthetic examples cannot determine the Windows versus macOS gap.
+
 ## 2026-12-13 · Project instructions before the first command
 
 - [Opt-in guidance](agents.md) covers the installed CLI or just the

@@ -1,9 +1,9 @@
 [package]
 name = "sash-agent"
-version = "0.6.0-dev"
+version = "0.6.0"
 edition = "2021"
 rust-version = "1.100"
-description = "Working-tree searches and change verification for coding agents"
+description = "Native commands, working-tree searches and verification for coding agents"
 license = "MIT"
 repository = "https://github.com/Fanglei-Liu/Sash"
 publish = false
