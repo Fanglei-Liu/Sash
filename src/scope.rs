@@ -1,0 +1,585 @@
+//! Enumerate literal, root-relative paths. Git supplies names, never file contents.
+//! Directory checks assume cooperative writers. Callers must keep the host's
+//! filesystem sandbox in force to protect against concurrent link substitution.
+
+use serde::{Deserialize, Serialize};
+use std::env;
+use std::fs::{self, Metadata, OpenOptions};
+use std::io::{self, Read};
+use std::path::{Component, Path, PathBuf};
+use std::process::{Command, Stdio};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    Tracked,
+    Working,
+    Directory,
+}
+
+#[derive(Debug, Default)]
+pub struct Listing {
+    pub files: Vec<String>,
+    pub issues: Vec<Issue>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Issue {
+    pub path: String,
+    pub reason: String,
+}
+
+impl Listing {
+    fn issue(&mut self, path: &str, reason: &str) {
+        self.issues.push(Issue {
+            path: path.to_owned(),
+            reason: reason.to_owned(),
+        });
+    }
+}
+
+fn io_reason(error: io::Error) -> String {
+    match error.kind() {
+        io::ErrorKind::NotFound => "not_found".into(),
+        io::ErrorKind::PermissionDenied => "permission_denied".into(),
+        kind => format!("io_error: {kind}"),
+    }
+}
+
+#[cfg(windows)]
+fn valid_name(name: &str) -> bool {
+    // Reject alternate data streams, device aliases and Win32 spelling aliases.
+    if name.contains(':') || name.ends_with([' ', '.']) {
+        return false;
+    }
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    !matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) && !["COM", "LPT"].iter().any(|&prefix| {
+        matches!(
+            stem.strip_prefix(prefix),
+            Some("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
+        )
+    })
+}
+
+// "." selects the whole root. Parent components are rejected even if the final
+// path would land under the root. No globbing, case folding or Git pathspecs.
+fn relative(name: &str) -> Result<String, String> {
+    if name.is_empty() || name.contains('\0') {
+        return Err("unsafe_path".into());
+    }
+    let mut parts = Vec::new();
+    for component in Path::new(name).components() {
+        match component {
+            Component::CurDir => continue,
+            Component::Normal(part) => {
+                let part = part.to_str().ok_or("path_not_utf8")?;
+                #[cfg(windows)]
+                if !valid_name(part) {
+                    return Err("unsafe_path".into());
+                }
+                parts.push(part);
+            }
+            _ => return Err("unsafe_path".into()),
+        }
+    }
+    Ok(parts.join("/"))
+}
+
+fn check_link(meta: &Metadata) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err("link_or_reparse_point".into());
+        }
+    }
+    if meta.file_type().is_symlink() {
+        return Err("link_or_reparse_point".into());
+    }
+    Ok(())
+}
+
+fn metadata(path: &Path) -> Result<Metadata, String> {
+    let meta = fs::symlink_metadata(path).map_err(io_reason)?;
+    check_link(&meta)?;
+    Ok(meta)
+}
+
+// Check ancestors before touching their children. The root is canonicalized by
+// the caller, and name has already passed relative().
+fn regular_file(root: &Path, name: &str) -> Result<PathBuf, String> {
+    metadata(root)?;
+    let mut path = root.to_owned();
+    let mut parts = name.split('/').peekable();
+    while let Some(part) = parts.next() {
+        path.push(part);
+        let meta = metadata(&path)?;
+        if parts.peek().is_none() && !meta.is_file() {
+            return Err("not_regular_file".into());
+        }
+    }
+    Ok(path)
+}
+
+pub fn read_file(root: &Path, path: &str, max: u64) -> Result<Vec<u8>, String> {
+    let path = regular_file(root, &relative(path)?)?;
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let mut file = options.open(path).map_err(io_reason)?;
+    let before = file.metadata().map_err(io_reason)?;
+    check_link(&before)?;
+    if !before.is_file() {
+        return Err("not_regular_file".into());
+    }
+    if before.len() > max {
+        return Err("too_large".into());
+    }
+    let mut data = Vec::new();
+    (&mut file)
+        .take(max.saturating_add(1))
+        .read_to_end(&mut data)
+        .map_err(io_reason)?;
+    if data.len() as u64 > max {
+        return Err("too_large".into());
+    }
+    let after = file.metadata().map_err(io_reason)?;
+    if data.len() as u64 != before.len()
+        || after.len() != before.len()
+        || before.modified().ok() != after.modified().ok()
+    {
+        return Err("changed_during_read".into());
+    }
+    Ok(data)
+}
+
+fn under(path: &str, prefix: &str) -> bool {
+    prefix.is_empty()
+        || path == prefix
+        || path
+            .strip_prefix(prefix)
+            .is_some_and(|s| s.starts_with('/'))
+}
+
+fn selected(path: &str, filters: &[String]) -> bool {
+    filters.iter().any(|prefix| under(path, prefix))
+}
+
+fn excluded(name: &str, names: &[&str]) -> bool {
+    if cfg!(windows) {
+        names.iter().any(|n| name.eq_ignore_ascii_case(n))
+    } else {
+        names.contains(&name)
+    }
+}
+
+fn directory(root: &Path, filters: &[String], listing: &mut Listing) {
+    let mut stack = vec![String::new()];
+    while let Some(dir) = stack.pop() {
+        let folder = root.join(&dir);
+        if let Err(reason) = metadata(&folder) {
+            listing.issue(&dir, &reason);
+            continue;
+        }
+        let entries = match fs::read_dir(folder) {
+            Ok(entries) => entries,
+            Err(e) => {
+                listing.issue(&dir, &io_reason(e));
+                continue;
+            }
+        };
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(e) => {
+                    listing.issue(&dir, &io_reason(e));
+                    continue;
+                }
+            };
+            let name = match entry.file_name().into_string() {
+                Ok(name) => name,
+                Err(raw) => {
+                    if selected(&dir, filters) {
+                        let escaped = raw.as_encoded_bytes().escape_ascii();
+                        let prefix = if dir.is_empty() { "." } else { &dir };
+                        listing.issue(&format!("{prefix}/<non-utf8:{escaped}>"), "path_not_utf8");
+                    }
+                    continue;
+                }
+            };
+            let path = if dir.is_empty() {
+                name.clone()
+            } else {
+                format!("{dir}/{name}")
+            };
+            let wanted = selected(&path, filters);
+            if !wanted && !filters.iter().any(|p| under(p, &path)) {
+                continue;
+            }
+            if excluded(&name, &[".git"]) {
+                continue;
+            }
+            if relative(&path).is_err() {
+                listing.issue(&path, "unsafe_path");
+                continue;
+            }
+            match metadata(&entry.path()) {
+                Err(reason) => listing.issue(&path, &reason),
+                Ok(meta) if meta.is_dir() => {
+                    if !excluded(&name, &[".sash", ".local", "target", "node_modules"]) {
+                        stack.push(path);
+                    }
+                }
+                Ok(meta) if !meta.is_file() => listing.issue(&path, "not_regular_file"),
+                Ok(_) if wanted => listing.files.push(path),
+                Ok(_) => {}
+            }
+        }
+    }
+}
+
+fn git_command(root: &Path) -> Result<Command, String> {
+    // Never use the Windows current-directory lookup or a repository-local Git.
+    let search = env::var_os("PATH").unwrap_or_default();
+    let executable = env::split_paths(&search)
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(if cfg!(windows) { "git.exe" } else { "git" }))
+        .filter_map(|path| path.canonicalize().ok())
+        .find(|path| path.is_file() && !path.starts_with(root))
+        .ok_or("git_not_found")?;
+    let mut command = Command::new(executable);
+    for (key, _) in env::vars_os() {
+        if key
+            .to_string_lossy()
+            .to_ascii_uppercase()
+            .starts_with("GIT_")
+        {
+            command.env_remove(key);
+        }
+    }
+    command
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "")
+        .args([
+            "--no-pager",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "core.untrackedCache=false",
+            "-c",
+            "submodule.recurse=false",
+        ]);
+    Ok(command)
+}
+
+fn index_entry(record: &[u8]) -> Result<(&[u8], Option<&'static str>), String> {
+    let tab = record
+        .iter()
+        .position(|&b| b == b'\t')
+        .ok_or("invalid_git_index_record")?;
+    let mut fields = record[..tab].split(|&b| b == b' ');
+    let mode = fields.next();
+    let _oid = fields.next();
+    let reason = match (mode, fields.next()) {
+        (_, Some(b"1" | b"2" | b"3")) => Some("unmerged_index"),
+        (Some(b"100644" | b"100755"), Some(b"0")) => None,
+        (Some(b"120000"), Some(b"0")) => Some("link_or_reparse_point"),
+        (Some(b"160000"), Some(b"0")) => Some("submodule"),
+        _ => Some("invalid_git_index_record"),
+    };
+    Ok((&record[tab + 1..], reason))
+}
+
+fn git_files(
+    root: &Path,
+    filters: &[String],
+    listing: &mut Listing,
+    tracked: bool,
+) -> Result<(), String> {
+    let mut command = git_command(root)?;
+    command.args(["ls-files", "-z"]);
+    if tracked {
+        command.arg("--stage");
+    } else {
+        // Untracked names can themselves look exactly like a stage record.
+        command.args(["--others", "--exclude-standard"]);
+    }
+    let output = command
+        .output()
+        .map_err(|e| format!("git_start: {}", io_reason(e)))?;
+    if !output.status.success() {
+        return Err(format!("git_ls_files_failed: {}", output.status));
+    }
+    if !output.stderr.is_empty() {
+        listing.issue(".", "git_warning");
+    }
+    for record in output.stdout.split(|&b| b == 0).filter(|r| !r.is_empty()) {
+        let (raw, problem) = if tracked {
+            index_entry(record)?
+        } else {
+            (record, None)
+        };
+        let Ok(raw) = std::str::from_utf8(raw) else {
+            if filters.iter().any(|f| {
+                f.is_empty()
+                    || raw
+                        .strip_prefix(f.as_bytes())
+                        .is_some_and(|s| s.starts_with(b"/"))
+            }) {
+                listing.issue(
+                    &format!("<non-utf8:{}>", raw.escape_ascii()),
+                    "path_not_utf8",
+                );
+            }
+            continue;
+        };
+        let Ok(path) = relative(raw) else {
+            listing.issue(raw, "unsafe_path");
+            continue;
+        };
+        let blocked_ancestor = problem.is_some() && filters.iter().any(|p| under(p, &path));
+        if !(selected(&path, filters) || blocked_ancestor) {
+            continue;
+        }
+        if let Some(reason) = problem {
+            listing.issue(&path, reason);
+        } else if let Err(reason) = regular_file(root, &path) {
+            listing.issue(&path, &reason);
+        } else {
+            listing.files.push(path);
+        }
+    }
+    Ok(())
+}
+
+pub fn enumerate(root: &Path, scope: Scope, paths: &[String]) -> Result<Listing, String> {
+    if !metadata(root)?.is_dir() {
+        return Err("not_directory".into());
+    }
+    let mut listing = Listing::default();
+    let mut filters = Vec::new();
+    if paths.is_empty() {
+        filters.push(String::new());
+    }
+    for path in paths {
+        match relative(path) {
+            Ok(name) => filters.push(name),
+            Err(reason) => listing.issue(path, &reason),
+        }
+    }
+    if !filters.is_empty() {
+        match scope {
+            Scope::Directory => directory(root, &filters, &mut listing),
+            Scope::Tracked | Scope::Working => {
+                match fs::symlink_metadata(root.join(".git")) {
+                    Ok(meta) => check_link(&meta)?,
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(io_reason(e)),
+                }
+                git_files(root, &filters, &mut listing, true)?;
+                if scope == Scope::Working {
+                    if let Err(reason) = git_files(root, &filters, &mut listing, false) {
+                        listing.issue(".", &reason);
+                    }
+                }
+            }
+        }
+    }
+    for prefix in filters {
+        if !listing.files.iter().any(|f| under(f, &prefix))
+            && !listing.issues.iter().any(|i| under(&i.path, &prefix))
+            && !paths.is_empty()
+        {
+            listing.issue(
+                if prefix.is_empty() { "." } else { &prefix },
+                "no_candidates",
+            );
+        }
+    }
+    listing.files.sort_unstable();
+    listing.files.dedup();
+    listing
+        .issues
+        .sort_by(|a, b| (&a.path, &a.reason).cmp(&(&b.path, &b.reason)));
+    listing.issues.dedup();
+    Ok(listing)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn literal_paths_and_limits() {
+        let temp = tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        for dir in [
+            "src",
+            "src2",
+            ".git",
+            ".sash",
+            ".local",
+            "target",
+            "src/node_modules",
+        ] {
+            fs::create_dir(root.join(dir)).unwrap();
+            fs::write(root.join(dir).join("file"), b"abcd").unwrap();
+        }
+        fs::write(root.join("src/.测试 [1]"), b"").unwrap();
+        fs::write(root.join("src/.测试 1"), b"").unwrap();
+        let listing = enumerate(&root, Scope::Directory, &[]).unwrap();
+        assert_eq!(
+            listing.files,
+            ["src/.测试 1", "src/.测试 [1]", "src/file", "src2/file"]
+        );
+        assert!(listing.issues.is_empty());
+        let paths = [
+            "./src/.测试 [1]".into(),
+            "absent".into(),
+            "../outside".into(),
+        ];
+        let listing = enumerate(&root, Scope::Directory, &paths).unwrap();
+        assert_eq!(listing.files, ["src/.测试 [1]"]);
+        assert_eq!(listing.issues[0].reason, "unsafe_path");
+        assert_eq!(listing.issues[1].reason, "no_candidates");
+        let listing =
+            enumerate(&root, Scope::Directory, &["src".into(), "src/file".into()]).unwrap();
+        assert_eq!(listing.files.len(), 3);
+        assert_eq!(read_file(&root, "src/file", 4).unwrap(), b"abcd");
+        assert_eq!(read_file(&root, "src/file", 3).unwrap_err(), "too_large");
+        assert!(read_file(&root, "src/../src2/file", 4).is_err());
+        assert!(read_file(&root, &root.join("src/file").to_string_lossy(), 4).is_err());
+        assert!(read_file(&root, "src/.测试 1", 0).unwrap().is_empty());
+    }
+
+    #[test]
+    fn git_scopes_read_the_worktree_and_report_missing_tracked_files() {
+        let temp = tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let git = |args: &[&str]| {
+            let result = git_command(&root)
+                .unwrap()
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env(
+                    "GIT_CONFIG_GLOBAL",
+                    if cfg!(windows) { "NUL" } else { "/dev/null" },
+                )
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+        };
+        git(&["init", "-q", "--template="]);
+        fs::create_dir(root.join(".hidden")).unwrap();
+        fs::write(root.join(".hidden/name [1]"), "old").unwrap();
+        fs::write(root.join("deleted"), "old").unwrap();
+        fs::write(root.join(".gitignore"), "/ignored\n").unwrap();
+        git(&["add", "--", ".hidden/name [1]", "deleted", ".gitignore"]);
+        fs::write(root.join(".hidden/name [1]"), "new").unwrap();
+        fs::remove_file(root.join("deleted")).unwrap();
+        fs::write(root.join("new-file"), "new").unwrap();
+        fs::write(root.join("ignored"), "ignored").unwrap();
+
+        let tracked = enumerate(&root, Scope::Tracked, &[]).unwrap();
+        assert_eq!(tracked.files, [".gitignore", ".hidden/name [1]"]);
+        assert_eq!(
+            tracked.issues,
+            [Issue {
+                path: "deleted".into(),
+                reason: "not_found".into()
+            }]
+        );
+        assert_eq!(read_file(&root, ".hidden/name [1]", 3).unwrap(), b"new");
+        let working = enumerate(&root, Scope::Working, &[]).unwrap();
+        assert_eq!(
+            working.files,
+            [".gitignore", ".hidden/name [1]", "new-file"]
+        );
+        assert_eq!(working.issues, tracked.issues);
+        let ignored = enumerate(&root, Scope::Working, &["ignored".into()]).unwrap();
+        assert_eq!(ignored.issues[0].reason, "no_candidates");
+    }
+
+    #[test]
+    fn index_records_preserve_tabs_and_reject_special_entries() {
+        assert_eq!(
+            index_entry(b"100644 abc 0\tone\ttwo").unwrap(),
+            (&b"one\ttwo"[..], None)
+        );
+        for (record, reason) in [
+            ("120000 abc 0\tlink", "link_or_reparse_point"),
+            ("160000 abc 0\tsub", "submodule"),
+            ("100755 abc 3\tfile", "unmerged_index"),
+        ] {
+            assert_eq!(index_entry(record.as_bytes()).unwrap().1, Some(reason));
+        }
+        assert!(index_entry(b"broken").is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_rejects_aliases_and_streams() {
+        for name in [
+            r"C:\outside",
+            r"C:file",
+            r"\\host\share",
+            r"..\test",
+            "file:stream",
+            "NUL.txt",
+            "foo/aux",
+            "COM1",
+            "a/.. /b",
+        ] {
+            assert!(relative(name).is_err(), "{name}");
+        }
+        assert_eq!(relative(r".\src\file").unwrap(), "src/file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_links_at_any_depth_and_reports_unrepresentable_names() {
+        use std::os::unix::{ffi::OsStrExt, fs::symlink};
+        let temp = tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let outside = tempdir().unwrap();
+        fs::write(outside.path().join("secret"), "secret").unwrap();
+        symlink(outside.path(), root.join("link")).unwrap();
+        symlink(outside.path().join("secret"), root.join("file")).unwrap();
+        fs::write(root.join(std::ffi::OsStr::from_bytes(b"bad\xff")), "data").unwrap();
+        let listing = enumerate(&root, Scope::Directory, &[]).unwrap();
+        assert!(listing.files.is_empty());
+        assert_eq!(listing.issues.len(), 3);
+        assert!(listing.issues.iter().any(|i| i.reason == "path_not_utf8"));
+        for path in ["link/secret", "file"] {
+            assert_eq!(
+                read_file(&root, path, 12).unwrap_err(),
+                "link_or_reparse_point"
+            );
+        }
+    }
+}

@@ -1,0 +1,229 @@
+//! Gather observations independently of pagination and assertion semantics.
+use crate::{
+    scope::{self, Issue, Scope},
+    text::{self, Hit},
+};
+use globset::{GlobBuilder, GlobMatcher};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    path::Path,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+pub const MAX_FILE: u64 = 8 * 1024 * 1024;
+const MAX_HITS: usize = 2048;
+const MAX_DETAIL: usize = 6 * 1024 * 1024;
+const MAX_SCAN: usize = 512 * 1024 * 1024;
+const MAX_FILES: usize = 40_000;
+
+#[derive(Clone, Debug, Serialize, Deserialize, clap::Args)]
+pub struct Query {
+    /// Case-sensitive, single-line literal
+    pub query: String,
+    /// Git-tracked, tracked plus non-ignored files, or a directory walk
+    #[arg(long, value_enum, default_value = "tracked")]
+    pub scope: Scope,
+    /// Restrict to a root-relative file or directory, repeatable
+    #[arg(long = "path")]
+    pub paths: Vec<String>,
+    /// Override decoding with GLOB=ENCODING. Last match wins
+    #[arg(long = "encoding")]
+    pub encoding: Vec<String>,
+    /// Adjacent lines to retain, from 0 through 5
+    #[arg(long, default_value_t = 0)]
+    pub context: usize,
+    /// Results per page, from 1 through 100
+    #[arg(long, default_value_t = 10)]
+    pub limit: usize,
+}
+
+impl Query {
+    fn rules(&self) -> Result<Vec<(GlobMatcher, String)>, String> {
+        if !(1..=100).contains(&self.limit)
+            || self.context > 5
+            || self.query.len() > 4096
+            || self.encoding.len() > 64
+            || self.paths.len() > 128
+            || self.paths.iter().any(|p| p.len() > 4096)
+        {
+            return Err("query_out_of_bounds".into());
+        }
+        text::scan(&[], "auto", &self.query, 0, 0)?;
+        self.encoding
+            .iter()
+            .map(|rule| {
+                let (pat, codec) = rule
+                    .rsplit_once('=')
+                    .filter(|(p, _)| !p.is_empty() && p.len() <= 1024)
+                    .ok_or("expected GLOB=ENCODING")?;
+                text::scan(&[], codec, "x", 0, 0)?;
+                let glob = GlobBuilder::new(pat)
+                    .literal_separator(true)
+                    .build()
+                    .map_err(|e| e.to_string())?;
+                Ok((glob.compile_matcher(), codec.to_owned()))
+            })
+            .collect()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Entry {
+    pub path: String,
+    pub encoding: String,
+    pub sha256: String,
+    #[serde(flatten)]
+    pub hit: Hit,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct File {
+    pub sha256: String,
+    pub count: usize,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub query: Query,
+    pub started_ms: u64,
+    pub ended_ms: u64,
+    pub files: BTreeMap<String, File>,
+    pub issues: Vec<Issue>,
+    pub hits: Vec<Entry>,
+    pub total: usize,
+}
+
+pub fn timestamp() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+pub fn hash(raw: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(raw))
+}
+
+pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
+    let rules = query.rules()?;
+    let started_ms = timestamp();
+    let mut listing = scope::enumerate(root, query.scope, &query.paths)?;
+    let mut files = BTreeMap::new();
+    let mut hits = Vec::new();
+    let mut total = 0;
+    let mut remaining = MAX_DETAIL;
+    let mut scanned = 0;
+    if listing.files.is_empty() && listing.issues.is_empty() {
+        listing.issues.push(Issue {
+            path: ".".into(),
+            reason: "empty_scope".into(),
+        });
+    }
+    for (i, path) in listing.files.into_iter().enumerate() {
+        if i >= MAX_FILES || scanned >= MAX_SCAN {
+            listing.issues.push(Issue {
+                path: ".".into(),
+                reason: "scan_budget".into(),
+            });
+            break;
+        }
+        let codec = rules
+            .iter()
+            .rev()
+            .find(|(glob, _)| glob.is_match(&path))
+            .map_or("auto", |(_, name)| name.as_str());
+        let result = scope::read_file(root, &path, MAX_FILE).and_then(|raw| {
+            scanned += raw.len();
+            let capacity = if remaining == 0 {
+                0
+            } else {
+                MAX_HITS - hits.len()
+            };
+            let result = text::scan(&raw, codec, &query.query, query.context, capacity)?;
+            let sha256 = hash(&raw);
+            total += result.total;
+            for hit in result.hits {
+                let entry = Entry {
+                    path: path.clone(),
+                    encoding: result.encoding.clone(),
+                    sha256: sha256.clone(),
+                    hit,
+                };
+                let bytes = serde_json::to_vec(&entry).map_err(|e| e.to_string())?.len();
+                if bytes > remaining {
+                    remaining = 0;
+                    break;
+                }
+                remaining -= bytes;
+                hits.push(entry);
+            }
+            Ok(File {
+                sha256,
+                count: result.total,
+            })
+        });
+        match result {
+            Ok(file) => {
+                files.insert(path, file);
+            }
+            Err(reason) => listing.issues.push(Issue { path, reason }),
+        }
+    }
+    Ok(Snapshot {
+        query,
+        started_ms,
+        ended_ms: timestamp(),
+        files,
+        issues: listing.issues,
+        hits,
+        total,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    fn query() -> Query {
+        Query {
+            query: "Y".into(),
+            scope: Scope::Directory,
+            paths: vec![],
+            encoding: vec![],
+            context: 1,
+            limit: 1,
+        }
+    }
+    #[test]
+    fn limits_do_not_hide_total_or_gaps() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("a"), "Y".repeat(2500)).unwrap();
+        fs::write(dir.path().join("b"), [0xff]).unwrap();
+        let s = scan(dir.path(), query()).unwrap();
+        assert_eq!((s.total, s.hits.len(), s.issues.len()), (2500, MAX_HITS, 1));
+        assert_eq!(s.issues[0].path, "b");
+    }
+    #[test]
+    fn encoding_rules_apply_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(".ini"), [0xd6, 0xd0, b'Y']).unwrap();
+        let mut q = query();
+        q.encoding = vec!["*=utf-8".into(), "*.ini=gbk".into()];
+        let s = scan(dir.path(), q).unwrap();
+        assert_eq!(s.hits[0].hit.byte_start, 2);
+        assert_eq!(s.hits[0].hit.column, 2);
+        assert!(s.issues.is_empty());
+    }
+    #[test]
+    fn empty_scopes_and_bad_queries_are_explicit() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            scan(dir.path(), query()).unwrap().issues[0].reason,
+            "empty_scope"
+        );
+        let mut q = query();
+        q.limit = 0;
+        assert!(scan(dir.path(), q).is_err());
+    }
+}
