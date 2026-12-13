@@ -58,6 +58,150 @@ fn id(data: &Value) -> &str {
     data["id"].as_str().expect("a saved observation")
 }
 
+#[test]
+fn selected_locations_survive_dense_earlier_matches_and_rechecks() {
+    let ws = Workspace::new();
+    ws.write("a", "NEW\n".repeat(2100));
+    ws.write("b", format!("{}NEW OLD\n", "NEW\n".repeat(2100)));
+    ws.write("c", "OLD\r\n");
+    let source = ws.call(
+        &[
+            "find",
+            "OLD",
+            "--also",
+            "NEW",
+            "--scope",
+            "directory",
+            "--hit-pattern",
+            "0",
+            "--limit",
+            "1",
+            "--compact",
+        ],
+        0,
+    );
+    assert_eq!(source["counts"], json!([2, 4201]));
+    assert_eq!(source["total"], 4203);
+    assert_eq!(source["retained"], 2);
+    assert_eq!(source["capture_complete"], false);
+    assert_eq!(source["hit_capture_complete"], true);
+    assert_eq!(source["hit_pattern"], 0);
+    assert_eq!(source["has_more"], true);
+    assert_eq!(source["hits"][0]["path"], "b");
+    assert_eq!(source["hits"][0]["line"], 2101);
+    assert_eq!(source["hits"][0]["column"], 5);
+    assert_eq!(source["baseline"]["exact_ready"], true);
+
+    ws.write("b", format!("{}NEW NEW\n", "NEW\n".repeat(2100)));
+    ws.write("c", "NEW\r\n");
+    let page = ws.call(&["show", id(&source), "--page", "2"], 0);
+    assert_eq!(page["stale_paths"], json!(["c"]));
+    assert_eq!(page["hits"][0]["text"], "OLD");
+    assert_eq!(page["hit_pattern"], 0);
+    assert_eq!(page["has_more"], false);
+    let both = ws.verify(&source, "absent,present", 0);
+    assert_checks(
+        &both,
+        "passed",
+        &[("absent", 0, "passed"), ("present", 4203, "passed")],
+    );
+    for result in [
+        both,
+        ws.call(&["verify", id(&source), "--exact-replacement"], 0),
+    ] {
+        assert_eq!(result["verdict"], "passed");
+        assert_eq!(result["counts"], json!([0, 4203]));
+        assert_eq!(result["hits"], json!([]));
+        assert_eq!(result["hit_pattern"], 0);
+        assert_eq!(result["capture_complete"], false);
+        assert_eq!(result["hit_capture_complete"], true);
+    }
+    let other = ws.call(
+        &[
+            "verify",
+            id(&source),
+            "--pattern",
+            "1",
+            "--expect",
+            "present",
+        ],
+        0,
+    );
+    assert_eq!(other["counts"], json!([4203]));
+    assert_eq!(other["hits"][0]["path"], "a");
+    assert!(other.get("hit_pattern").is_none());
+    // Changing a file whose locations were excluded must still fail.
+    ws.write("a", "NEW\r\n".repeat(2100));
+    let changed = ws.call(&["verify", id(&source), "--exact-replacement"], 1);
+    assert_eq!(changed["replacement"]["mismatches"][0]["path"], "a");
+}
+
+#[test]
+fn location_limit_is_independent_of_coverage_and_pattern_index() {
+    let ws = Workspace::new();
+    let invalid = ws.call(
+        &["find", "OLD", "--scope", "directory", "--hit-pattern", "1"],
+        3,
+    );
+    assert_eq!(invalid["error"], "invalid_pattern_index");
+    ws.write("a", "NEW\n".repeat(2050));
+    ws.write("b", "OLD");
+    ws.write("bad", [0xff]);
+    let dense = ws.call(
+        &[
+            "find",
+            "OLD",
+            "--also",
+            "NEW",
+            "--scope",
+            "directory",
+            "--hit-pattern",
+            "1",
+            "--no-store",
+        ],
+        2,
+    );
+    assert_eq!(dense["counts"], json!([1, 2050]));
+    assert_eq!(dense["hits"][0]["pattern"], 1);
+    assert_eq!(dense["retained"], 2048);
+    assert_eq!(dense["hit_capture_complete"], false);
+    assert_eq!(dense["complete"], false);
+    assert!(dense["id"].is_null());
+    let saved = ws.call(
+        &[
+            "find",
+            "OLD",
+            "--also",
+            "NEW",
+            "--scope",
+            "directory",
+            "--hit-pattern",
+            "1",
+        ],
+        2,
+    );
+    let partial = ws.verify(&saved, "absent,present", 1);
+    assert_checks(
+        &partial,
+        "failed",
+        &[("absent", 1, "failed"), ("present", 2050, "passed")],
+    );
+    let verified = ws.call(
+        &[
+            "verify",
+            id(&saved),
+            "--pattern",
+            "1",
+            "--expect",
+            "present",
+        ],
+        0,
+    );
+    assert_eq!(verified["confirmed"], 2050);
+    assert_eq!(verified["hits"][0]["pattern"], 0);
+    assert!(verified.get("hit_pattern").is_none());
+}
+
 fn assert_checks(data: &Value, verdict: &str, expected: &[(&str, usize, &str)]) {
     assert_eq!(data["verdict"], verdict, "{data}");
     let checks = data["checks"].as_array().expect("one check per pattern");

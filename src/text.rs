@@ -47,6 +47,7 @@ enum Term {
 #[derive(Debug)]
 pub struct Pattern {
     terms: Vec<Term>,
+    hit_pattern: Option<usize>,
 }
 
 // Lexicographic order is start byte, input pattern index, then end byte.
@@ -94,7 +95,20 @@ impl Pattern {
             }
             compiled.push(Term::Regex(re));
         }
-        Ok(Self { terms: compiled })
+        Ok(Self {
+            terms: compiled,
+            hit_pattern: None,
+        })
+    }
+
+    // Validate once, even if enumeration produces no files. Limit only
+    // the spans eligible for retention, never the work required to count.
+    pub(crate) fn with_hit_pattern(mut self, index: Option<usize>) -> Result<Self, String> {
+        if index.is_some_and(|n| n >= self.terms.len()) {
+            return Err("invalid_pattern_index".into());
+        }
+        self.hit_pattern = index;
+        Ok(self)
     }
 
     pub fn scan(
@@ -115,10 +129,15 @@ impl Pattern {
         let mut counts = vec![0; self.terms.len()];
         let mut work = REGEX_WORK;
         for (index, term) in self.terms.iter().enumerate() {
+            let selected = self.hit_pattern.is_none_or(|n| index == n);
             match term {
                 Term::Literal(needle) => {
                     // Newline-free literals cannot cross a physical line.
                     let mut found = text.match_indices(needle.as_str());
+                    if !selected {
+                        counts[index] = found.count();
+                        continue;
+                    }
                     while let Some((start, value)) = found.next() {
                         counts[index] += 1;
                         if !retain(&mut spans, max_hits, (start, index, start + value.len())) {
@@ -129,7 +148,7 @@ impl Pattern {
                 }
                 Term::Regex(re) => {
                     let mut base = 0;
-                    let mut keep = max_hits != 0;
+                    let mut keep = selected && max_hits != 0;
                     for physical in text.split_inclusive('\n') {
                         let line = line_body(physical);
                         if line.len() > MAX_REGEX_LINE {
@@ -603,6 +622,51 @@ mod tests {
             .iter()
             .map(|h| (h.pattern, h.byte_start, h.byte_end))
             .collect()
+    }
+
+    #[test]
+    fn selecting_locations_preserves_all_counts_and_validation() {
+        for regex in [false, true] {
+            let terms = if regex {
+                ["N.W", "O.D", "N.W"]
+            } else {
+                ["NEW", "OLD", "NEW"]
+            };
+            let bytes = "中 NEW OLD NEW OLD".as_bytes();
+            let all = compile(&terms, regex).scan(bytes, "auto", 0, 20).unwrap();
+            assert_eq!(all.counts, [2, 2, 2]);
+            for n in 0..3 {
+                let selected = compile(&terms, regex).with_hit_pattern(Some(n)).unwrap();
+                let expected: Vec<_> = all
+                    .hits
+                    .iter()
+                    .filter(|h| h.pattern == n)
+                    .cloned()
+                    .collect();
+                for limit in 0..4 {
+                    let result = selected.scan(bytes, "auto", 0, limit).unwrap();
+                    assert_eq!(result.counts, all.counts);
+                    assert_eq!(result.total, all.total);
+                    assert_eq!(result.hits, expected[..limit.min(2)]);
+                }
+            }
+        }
+        let zero = compile(&["x", r"\b"], true)
+            .with_hit_pattern(Some(0))
+            .unwrap();
+        assert!(zero
+            .scan(b"x", "auto", 0, 1)
+            .unwrap_err()
+            .contains("zero-width"));
+        let large = compile(&["x", "x+"], true)
+            .with_hit_pattern(Some(0))
+            .unwrap();
+        assert_eq!(
+            large
+                .scan(&vec![b'x'; MAX_REGEX_LINE + 1], "auto", 0, 1)
+                .unwrap_err(),
+            "regex_line_too_long"
+        );
     }
 
     #[test]

@@ -135,6 +135,12 @@ def main(executable):
             verify(10, "unknown", [0, 2])
             sample.write_bytes(b"NEW_FLAG\nOLD_FLAG\n")
             verify(11, "failed", [1, 1])
+            selected = call(12, "sash_find", query="OLD_FLAG", also=["NEW_FLAG"],
+                            hit_pattern=0, paths=[sample.name], scope="directory", compact=True)
+            if (selected["counts"] != [1, 1] or selected["hit_pattern"] != 0
+                    or not selected["hit_capture_complete"] or selected["capture_complete"]
+                    or len(selected["hits"]) != 1 or selected["hits"][0]["line"] != 2):
+                raise ValueError("selected pattern did not survive Codex RPC")
             print("PASS Codex RPC, stale page, current read and three recheck verdicts. No model turn.")
         finally:
             proc.stdin.close()

@@ -237,6 +237,38 @@ A scan accepts up to 16 patterns. `counts` follows input order and
 a new observation and a delta for that selected pattern.
 The original result ID still refers to the full set.
 
+### Keep locations for one pattern
+
+When NEW is already common, use `--hit-pattern 0` to find the lines
+to edit. This development option retains OLD locations and counts both
+terms, including any NEW matches inside OLD.
+
+```powershell
+sash find OLD_FLAG --also NEW_FLAG --hit-pattern 0 --compact
+```
+
+The index follows the input order, starting at zero. Selection happens
+before the 2,048-hit and 6 MiB detail limits. Check these fields separately.
+
+| Field | Meaning |
+| --- | --- |
+| `complete` | Search coverage across all terms and files in scope |
+| `counts`, `total` | Observed occurrences for each term and their sum |
+| `capture_complete` | Locations retained for every occurrence across all terms |
+| `hit_pattern`, `hit_capture_complete` | Selected index and whether every observed location for this term was retained |
+| `retained`, `has_more` | Number of retained locations and availability of another saved page |
+
+An empty page can coexist with positive counts for other terms.
+Selected excerpts and their context may still contain those terms.
+`show` can only retrieve the selected locations. Use a fresh search to
+capture other locations. A selected pattern can still exceed the retention
+limit or be clipped by the host.
+
+`--expect-all` and `--exact-replacement` preserve the selection but
+still check all relevant terms and files. A single `verify --pattern N`
+rechecks just that term, now at index zero. Older clients reject saved
+IDs with this option. Omit it to keep the usual shared hit list.
+
 ### Verify an exact replacement
 
 In 0.7.0 or later, start with two distinct literals in OLD, NEW order.
@@ -342,7 +374,8 @@ final path listing. A working tree can still change between reads.
 - A single failed assertion makes the overall result fail. Otherwise any
   inconclusive assertion makes it unknown. All assertions must pass for
   exit 0. With confirmed witnesses, presence can pass despite coverage gaps.
-- The new ID retains the entire set. A page limit applies across patterns.
+- The new ID retains all counts. The page limit applies across patterns
+  unless [one pattern was selected](#keep-locations-for-one-pattern).
   Confirmed counts include matches beyond retained pages. A file-level
   decoding or regex budget failure leaves a gap for the whole scan.
 

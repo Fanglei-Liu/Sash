@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-14 · Keep the old name visible during a migration
+
+A common destination can fill the first page and even the entire
+retained hit list. The optional [hit pattern](cli.md#keep-locations-for-one-pattern)
+selects locations before those limits in both CLI and read-only MCP.
+The search still counts every term. A test puts 4,201 destination
+matches before the two source hits and then changes a destination-only
+file. The exact check still rejects the unintended edit.
+
 ## 2026-12-14 · 0.10.0 Windows candidate
 
 The first version search found five occurrences but rejected a state
