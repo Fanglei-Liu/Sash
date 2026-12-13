@@ -278,6 +278,7 @@ def boundaries(exe, base, env):
             fields(name, error["structuredContent"], error="commit_history_requires_cli")
 
         pair = client.call("sash_find", query="NEW", also=["DONE"], globs=["src/*.txt"])
+        fields("ready before editing", pair["baseline"], exact_ready=True, index_ready=True)
         error = client.request("tools/call", {"name": "sash_verify", "arguments": {
             "id": pair["id"], "same_index": True,
         }})
@@ -305,6 +306,8 @@ def boundaries(exe, base, env):
 
     with session(exe, child, env) as client:
         pair = client.call("sash_find", query="DONE", also=["NEW"])
+        fields("no index at subtree", pair["baseline"], exact_ready=True,
+               index_ready=False, index_reason="git_root_required")
         options = dict(id=pair["id"], exact_replacement=True, same_index=True)
         mismatch = client.call("sash_verify", **options)
         fields("mismatch wins over unknown index", mismatch, verdict="failed")
@@ -439,6 +442,7 @@ def exercise(exe, base):
         literal = client.call("sash_find", query="OLD", also=["NEW"], globs=["*.txt"], limit=1)
         fields("one-pass query", first, observation="single_pass")
         terms = client.call("sash_find", query="OL[D]", also=["NEW"], regex=True)
+        check("baseline" not in terms, "regex cannot supply an exact replacement baseline")
         fields("multi-pattern", terms, counts=[2, 0])
         original_page(first, 1)
         snapshot = first["id"]

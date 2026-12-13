@@ -107,6 +107,12 @@ fn globs_preserve_existing_targets_bom_unicode_and_crlf() {
         0,
     );
     assert_eq!(first["counts"], json!([4, 2]));
+    assert_eq!(
+        first["baseline"],
+        json!({
+            "exact_ready":true, "index_ready":false, "index_reason":"git_root_required"
+        })
+    );
     ws.write("设置 [1].txt", "\u{feff}值 NEW\r\nNEW NEWNEW\r\n");
     ws.write("second.txt", "NEW + NEW");
     ws.write("outside.md", "unrelated edit outside scope");
@@ -185,6 +191,9 @@ fn unreadable_baseline_is_not_reconstructed_from_a_later_read() {
     ws.write("bad", [0xff]);
     let first = ws.baseline(2);
     gap(&first, "bad");
+    assert_eq!(first["baseline"]["exact_ready"], false);
+    assert_eq!(first["baseline"]["reason"], "baseline_gap");
+    assert_eq!(first["baseline"]["path"], "bad");
     ws.write("app", "NEW");
     gap(&ws.verify(&first, 2), "bad");
     ws.write("bad", "now readable");
@@ -256,9 +265,85 @@ fn unchanged_target_without_a_source_occurrence_is_inconclusive() {
     ws.write("app", "NEW already present");
     let first = ws.baseline(0);
     assert_eq!(first["counts"], json!([0, 1]));
+    assert_eq!(first["baseline"]["reason"], "no_original_matches");
     let data = ws.verify(&first, 2);
     assert_eq!(data["replacement"]["verified_replacements"], 0);
     assert_eq!(data["replacement"]["mismatch_count"], 0);
+}
+
+#[test]
+fn impossible_gbk_projection_is_visible_even_beyond_the_first_page() {
+    let ws = Workspace::new();
+    ws.write("a", "OLD");
+    ws.write("legacy.ini", "OLD");
+    let first = ws.call(
+        &[
+            "find",
+            "OLD",
+            "--also",
+            "🙂",
+            "--scope",
+            "directory",
+            "--encoding",
+            "legacy.ini=gbk",
+            "--limit",
+            "1",
+            "--compact",
+        ],
+        0,
+    );
+    assert_eq!(first["complete"], true);
+    assert_eq!(first["compact"], true);
+    assert_eq!(first["has_more"], true);
+    assert_eq!(first["hits"][0]["path"], "a");
+    assert_eq!(first["baseline"]["exact_ready"], false);
+    assert_eq!(first["baseline"]["reason"], "replacement_unencodable");
+    assert_eq!(first["baseline"]["path"], "legacy.ini");
+    let presence = ws.call(
+        &[
+            "verify",
+            id(&first),
+            "--pattern",
+            "0",
+            "--expect",
+            "present",
+        ],
+        0,
+    );
+    assert_eq!(presence["verdict"], "passed");
+    ws.write("a", "🙂");
+    let result = ws.verify(&first, 2);
+    assert_eq!(
+        result["replacement"]["unavailable"][0],
+        json!({"path":"legacy.ini","reason":"replacement_unencodable"})
+    );
+}
+
+#[test]
+fn a_successful_unsaved_find_cannot_supply_either_check() {
+    let ws = Workspace::new();
+    ws.write("app", "OLD");
+    let first = ws.call(
+        &[
+            "find",
+            "OLD",
+            "--also",
+            "NEW",
+            "--scope",
+            "directory",
+            "--no-store",
+        ],
+        0,
+    );
+    assert_eq!(first["complete"], true);
+    assert!(first["id"].is_null());
+    assert_eq!(
+        first["baseline"],
+        json!({
+            "exact_ready":false,"reason":"not_saved","path":".",
+            "index_ready":false,"index_reason":"not_saved"
+        })
+    );
 }
 
 #[test]
@@ -287,6 +372,7 @@ fn requires_two_distinct_literals_and_an_exclusive_assertion() {
         let mut args = vec!["find", "OLD", "--scope", "directory"];
         args.extend_from_slice(extra);
         let first = ws.call(&args, 0);
+        assert!(first.get("baseline").is_none());
         ws.call(&["verify", id(&first), "--exact-replacement"], 3);
     }
     let first = ws.baseline(0);

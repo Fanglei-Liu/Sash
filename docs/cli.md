@@ -65,6 +65,7 @@ Use it when you want to read and edit the matching lines first.
 
 ```powershell
 $start = sash find OLD_FLAG --also NEW_FLAG --compact | ConvertFrom-Json
+$start.baseline
 $start.hits
 # After the intended literal edits, use the saved ID.
 $check = sash verify $start.id --exact-replacement --compact | ConvertFrom-Json
@@ -239,6 +240,7 @@ Choose a working-tree scope. Keep the result ID and edit with the host.
 
 ```powershell
 $base = sash find QUEUE_DEPTH --also QUEUE_LIMIT --scope working -g 'modules/**/*.env' --json | ConvertFrom-Json
+if (!$base.baseline.exact_ready) { throw 'Check baseline, issues and id before editing.' }
 # Make the intended edits in the editor.
 sash verify $base.id --exact-replacement --json
 ```
@@ -262,6 +264,21 @@ the original file could not be read. A separate `replacement.complete`
 describes comparison coverage. The mismatch and unavailable counts cover
 all items. Each example list shows at most 20, possibly fewer in MCP.
 
+**Before editing** check the `baseline` object returned by a new `find`
+for two distinct working-tree literals. This field is new on the development
+branch. Older builds lack this check. The guards above and below require it.
+
+- `exact_ready` requires a saved ID, complete coverage, an OLD match and
+  every expected file hash. If false, check the first blocker in `reason`
+  and `path` (`.` for a query-wide problem). A complete search can still
+  report `replacement_unencodable`, for example with an emoji in a GBK
+  replacement. Ordinary presence checks still work with the ID.
+- `index_ready` describes the separate staged entry evidence. If false,
+  read `index_reason`. Only require both flags when using `--same-index`.
+
+Neither flag guarantees the workspace will stay unchanged or the record
+will remain available. After editing, check the new verification verdict.
+
 Saved two-literal working-tree scans compute these extra hashes for files
 containing OLD. The additional work is bounded at four million replacements
 and a conservative 512 MiB byte budget per scan, with an 8 MiB limit per
@@ -284,7 +301,7 @@ both requirements in one call.
 
 ```powershell
 $base = sash find QUEUE_DEPTH --also QUEUE_LIMIT --scope working --path modules -g '*.env' --compact | ConvertFrom-Json
-if (!$base.id -or !$base.complete) { throw 'Check the baseline first.' }
+if (!$base.baseline.exact_ready -or !$base.baseline.index_ready) { throw 'Check the baseline first.' }
 # Edit the selected files.
 $check = sash verify $base.id --exact-replacement --same-index --compact | ConvertFrom-Json
 $check | Select-Object cli_exit, verdict, complete, counts, replacement, index_entries, issues

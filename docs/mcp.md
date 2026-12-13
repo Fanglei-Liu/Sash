@@ -79,6 +79,11 @@ an OLD, NEW search. Omit the presence checks. Inspect
 `replacement.complete`, `mismatch_count` and `unavailable_count`
 alongside the verdict. See [exact replacement](cli.md#verify-an-exact-replacement).
 
+The development build also returns `baseline` on a two-literal working-tree
+`sash_find`. Check `baseline.exact_ready` before editing. For a staged entry
+check, also require `baseline.index_ready`. A complete search alone says
+nothing about whether the replacement can be encoded.
+
 At a Git root, 0.8.0 and later also accept `"same_index":true` with
 `"exact_replacement":true`. This checks [staged entries](cli.md#preserve-staged-entries)
 across the whole root, even for a filtered search. Read `counts` in OLD,
@@ -128,6 +133,8 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 重新查询。复查时根目录与子目录之间的变化会使结论变为 `unknown`。
 文件名通配符放入 `globs` 数组，例如 `{"query":"OLD","paths":["src"],"globs":["*.rs","*.toml"]}`。
 在 `src` 内匹配任一类型。字面路径仍放在 `paths`。复查会重新筛选，空范围无法证明清零。
+开发版在工作区查询两个不同字面量时会返回 `baseline`。纯替换前确认 `baseline.exact_ready`，
+需核对暂存时还要确认 `baseline.index_ready`。即使搜索完整，新文本也可能无法用原编码表示。
 仅替换两个字面量时，按旧名、新名的顺序查询，再向 `sash_verify` 传
 `{"id":"RESULT_ID","exact_replacement":true}`，核对 `verdict` 和 `replacement` 中的缺口及不符项。
 从 0.8.0 起，在 Git 根目录还可同时加 `"same_index":true`，比较整个仓库的

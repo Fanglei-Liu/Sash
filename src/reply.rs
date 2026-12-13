@@ -78,6 +78,7 @@ impl Serialize for DecisionFirst<'_> {
             "baseline_pattern",
             "storage_error",
             "storage_hint",
+            "baseline",
             "hint_code",
             "hint",
             "counts",

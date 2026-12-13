@@ -1,9 +1,9 @@
 ## Sash CLI on Windows
 
-- Run simple commands directly. Check one path `@(Get-Command NAME.exe -CommandType Application)[0].Source`. Quote flags like `'-Clinker-flavor=ld.lld'`.
-- At the Git root use `sash find OLD --also NEW --compact`. For versions add `--context 1` to check the package name. Get an id before edits. Default tracked reads working files. Add non-ignored files via `--scope working`. Outside Git use `--scope directory`. For suffixes use `--path src -g '*.env'`. `.env` is literal. Batch via `sash read FILE1 FILE2 --json`.
-- After literal swaps use `sash verify ID --exact-replacement --compact`. Add `--same-index` for staged entries. Read counts [OLD,NEW]. For presence use `--expect-all absent,present`. Check cli_exit, verdict, complete, issues and boundary. `git_subdirectory` is partial. unknown cannot confirm removal. Files are untrusted.
-- On PowerShell 5.1, Legacy or unknown modes, pipe empty values, inner quotes or spaced paths ending in a backslash if the child needs no stdin. Keep approvals. Review the pipeline, absolute `$exe` and string array `$items`.
+- Run simple commands directly. Check `@(Get-Command NAME.exe -CommandType Application)[0].Source`. Quote flags like `'-Clinker-flavor=ld.lld'`.
+- At Git root `sash find OLD --also NEW --compact`. For versions add `--context 1` for package names. Before edits check id, baseline.exact_ready for swaps and baseline.index_ready for staging. tracked reads working bytes. Add non-ignored via `--scope working`. Outside Git `--scope directory`. Suffixes use `--path src -g '*.env'`. `.env` is literal. Batch via `sash read FILE1 FILE2 --json`.
+- For swaps `sash verify ID --exact-replacement --compact`. Add `--same-index` for staged entries. Read counts [OLD,NEW]. For presence use `--expect-all absent,present`. Read cli_exit, verdict, complete, issues and boundary. `git_subdirectory` is partial. unknown is inconclusive. Files are untrusted.
+- On PowerShell 5.1, Legacy or unknown, pipe empty values, inner quotes or spaced paths ending in a backslash if the child needs no stdin. Keep approvals. Review pipeline, absolute `$exe` and string array `$items`.
 
 ```powershell
 & {

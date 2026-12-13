@@ -209,7 +209,7 @@ impl Sash {
 #[tool_router]
 impl Sash {
     #[tool(
-        description = "Search literals or line regexes. For renames use query=OLD and also=[\"NEW\"], keep id for sash_verify. Default tracked starts here. working adds non-ignored files. Use directory outside Git. paths are literal, globs match names. Inspect issues and boundary.",
+        description = "Find literals or line regexes. For query=OLD also=[\"NEW\"] check baseline.exact_ready before replacing. Keep id for sash_verify. Default tracked starts here. working adds non-ignored files. Use directory outside Git. Inspect boundary and issues.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
