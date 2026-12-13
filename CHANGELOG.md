@@ -9,6 +9,8 @@
 - Extend direct read checks to directory junctions and symbolic links.
   The offline trial protocol now checks the planned task mix before
   collection and requires independently recorded session reviews.
+- Preserve quiet Rust test names and handle ` - ` in pytest paths and
+  parameter IDs. See [failure diagnosis](docs/run.md) for the limits.
 
 ## 0.11.0 · 2026-12-14
 
