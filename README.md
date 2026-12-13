@@ -54,6 +54,21 @@ If the edit should **only replace one literal with another**, use
 This catches an accidentally deleted line even when the new name already
 existed. The check never edits project files.
 
+In 0.8.0, you can check the same edit and [preserve staged entries](docs/cli.md#preserve-staged-entries)
+in one recheck. Start at the Git root. The file filter applies to the edit.
+The staged comparison covers the whole checkout.
+
+```powershell
+$base = sash find OLD_FLAG --also NEW_FLAG --scope working --path src -g '*.rs' --compact | ConvertFrom-Json
+if (!$base.id -or !$base.complete) { throw 'Review the baseline.' }
+# Edit the files here.
+sash verify $base.id --exact-replacement --same-index --compact
+```
+
+Read `counts` in old, new order. [Compact replies](docs/cli.md#compact-replies)
+avoid repeating matches on a clean pass. Use the returned ID with `show`
+for the full retained page.
+
 Run `sash changes --json` to inspect staged and unstaged paths. For a
 [fixed Git commit](docs/cli.md#inspect-the-exact-bytes-of-an-existing-git-commit)
 use `--commit` with its full hash. Rechecking that result always reads

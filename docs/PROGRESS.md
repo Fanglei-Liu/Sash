@@ -1,5 +1,27 @@
 # Development log
 
+## 2026-12-14 · 0.8.0 Windows candidate
+
+- The local archive check now compares compact output with ordinary
+  JSON and retrieves full saved pages from the extracted program.
+  The Git and MCP checks exercise independent stage and replacement
+  verdicts. All 116 Rust tests passed with one extra helper ignored.
+- After publication, repeat the working-scope measurement on the
+  Windows release binaries. Keep command timings separate from agent
+  sessions and report any regressions.
+
+## 2026-12-14 · Check nested encodings and conflicting test output
+
+- Reproduced a false replacement pass in 0.7.0 with the same two
+  bytes interpreted as GBK and UTF-8. With the original rules the
+  candidate reports an ambiguous scope. Explicit recursive GBK
+  identifies the missed edit. Older readers reject guarded records.
+- A real pytest run printed GBK before its failure. Two diagnoses
+  retained the same readable failure name and summary with an unknown
+  outcome. The test ran once. A separate wrapper returned success
+  after an earlier pytest usage error. Its new report preserves the
+  native zero exit, the error and the conflicting pass summary.
+
 ## 2026-12-14 · Resolve one program before running it
 
 - Three fresh sessions on a similar 48-file INI exercise each made

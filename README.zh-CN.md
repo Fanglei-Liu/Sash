@@ -49,6 +49,19 @@ sash verify $both.id --expect-all absent,present
 [`sash verify $both.id --exact-replacement`](docs/cli.md#verify-an-exact-replacement)。
 即使原本就有新名称，误删了含旧名称的整行也能被发现。复查不会修改项目文件。
 
+从 0.8.0 起，可在 Git 根目录一次复查替换结果和[暂存条目](docs/cli.md#preserve-staged-entries)。
+下例在 `src` 内递归选择 Rust 文件。暂存条目检查覆盖整个仓库。
+
+```powershell
+$base = sash find OLD_FLAG --also NEW_FLAG --scope working --path src -g '*.rs' --compact | ConvertFrom-Json
+if (!$base.id -or !$base.complete) { throw 'Review the baseline.' }
+# Edit the files here.
+sash verify $base.id --exact-replacement --same-index --compact
+```
+
+`counts` 按旧名、新名的顺序给出计数。[精简回复](docs/cli.md#compact-replies)在完整复查
+通过时省略重复的命中行。用新结果 ID 调用 `show` 可取回保留的完整页面。
+
 用 `sash changes --json` 查看已暂存和未暂存的变动。
 用 `--commit` 加完整哈希可检查[指定 Git 提交](docs/cli.md#inspect-the-exact-bytes-of-an-existing-git-commit)。
 复查该结果时仍读取原提交，工作区的新编辑不会改变结论。
