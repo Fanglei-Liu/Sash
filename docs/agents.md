@@ -17,6 +17,17 @@ instructions. Start a new session in the project. To undo the change, remove
 the added lines and start a new session.
 
 For an ordinary command with simple arguments, use the host's native tool.
+When you need one absolute path, inspect a single application before use.
+Multiple Git installations can make `(Get-Command git.exe -CommandType Application).Source`
+an array. Check that the selected path and version are the intended ones.
+
+```powershell
+$git = @(Get-Command git.exe -CommandType Application -ErrorAction Stop)[0].Source
+$git
+# After reviewing the path, check the version.
+& $git --version
+```
+
 For Windows PowerShell 5.1, Legacy or unknown argument modes, watch for
 empty arguments, embedded double quotes and paths with spaces and a trailing
 backslash. A direct call may lose values even with a successful exit.
@@ -43,6 +54,9 @@ PowerShell 传递空参数、嵌套引号和中文时，可使用[实测示例](
 PowerShell 5.1、Legacy 或参数模式未知时，尤其注意空值、内嵌双引号以及含空格且末尾
 带反斜杠的路径。简单命令可以直调，编译开关等字面参数应加引号。查看 Sash JSON 中的
 `cli_exit`，宿主报告的退出码可能不同。
+
+同名程序可能有多份。上例只取应用程序列表中的第一条，避免把路径数组交给
+PowerShell 执行。先核实所选路径和版本是否符合项目要求。找不到命令时停止并检查环境。
 
 ## Verify the handoff
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show how to select one application path when PowerShell discovers
+  several installations of the same program.
+
 - Verify [staged entries](docs/cli.md#preserve-staged-entries) with
   `--exact-replacement --same-index` or the read-only MCP equivalent.
   Use the counts from the same recheck to inspect old and new names.
