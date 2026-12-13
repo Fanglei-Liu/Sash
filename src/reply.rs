@@ -1,4 +1,47 @@
 use serde::{ser::SerializeMap, Serialize, Serializer};
+use serde_json::{json, Value};
+
+/// Project only the outgoing page. The saved query and original hits stay
+/// intact. A confirmed "present" can pass even with unread files, so the
+/// verdict alone is never enough to suppress examples.
+pub(crate) fn compact(data: &mut Value) {
+    data["compact"] = json!(false);
+    if data["complete"] != true
+        || !data["id"].is_string()
+        || !data["storage_error"].is_null()
+        || (data.get("replacement").is_some() && data["replacement"]["complete"] != true)
+    {
+        return;
+    }
+    let passed = data["verdict"] == "passed";
+    if !passed && data["verdict"] != "observed" {
+        return;
+    }
+    let Some(hits) = data.get_mut("hits").and_then(Value::as_array_mut) else {
+        return;
+    };
+    if passed {
+        let omitted = hits.len();
+        hits.clear();
+        data["omitted_hits"] = json!(omitted);
+    } else {
+        for hit in hits.iter_mut().filter_map(Value::as_object_mut) {
+            for key in ["sha256", "byte_start", "byte_end"] {
+                hit.remove(key);
+            }
+            for key in ["before", "after"] {
+                if hit
+                    .get(key)
+                    .and_then(Value::as_array)
+                    .is_some_and(Vec::is_empty)
+                {
+                    hit.remove(key);
+                }
+            }
+        }
+    }
+    data["compact"] = json!(true);
+}
 
 // A text-only host may cut off long messages. Put the decision and coverage
 // before any untrusted file excerpts. Both representations stay equivalent.
@@ -27,6 +70,8 @@ impl Serialize for DecisionFirst<'_> {
             "display_limited",
             "stale_count",
             "id",
+            "compact",
+            "omitted_hits",
             "page",
             "has_more",
             "expect",

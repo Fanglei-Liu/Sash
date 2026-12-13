@@ -82,6 +82,9 @@ enum Action {
     Find {
         #[command(flatten)]
         query: Query,
+        /// Emit compact JSON with match lines. Use show for full saved coordinates
+        #[arg(long)]
+        compact: bool,
         /// Skip persistence of this result
         #[arg(long)]
         no_store: bool,
@@ -106,6 +109,9 @@ enum Action {
         /// Check that only literal OLD to NEW substitutions changed the selected file bytes
         #[arg(long, conflicts_with_all = ["expect", "pattern", "expect_all"])]
         exact_replacement: bool,
+        /// Emit compact JSON without repeating matches on a complete, saved pass
+        #[arg(long)]
+        compact: bool,
         /// Skip persistence of the new observation
         #[arg(long)]
         no_store: bool,
@@ -126,7 +132,9 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             lines,
             encoding,
         } => batch(root, &paths, start, lines, &encoding),
-        Action::Find { query, no_store } => verify::find(root, query, no_store),
+        Action::Find {
+            query, no_store, ..
+        } => verify::find(root, query, no_store),
         Action::Show { id, page } => verify::show(root, &id, page, true),
         Action::Verify {
             id,
@@ -135,6 +143,7 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             exact_replacement,
             pattern,
             no_store,
+            ..
         } => {
             if exact_replacement {
                 verify::exact_replacement(root, &id, no_store, true)
@@ -186,6 +195,10 @@ fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
 }
 
 fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
+    let compact = matches!(
+        action,
+        mcp::Action::Find { compact: true, .. } | mcp::Action::Verify { compact: true, .. }
+    );
     let mut data = match action {
         mcp::Action::Find {
             query,
@@ -197,6 +210,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             encoding,
             context,
             limit,
+            ..
         } => {
             let scope = serde_json::from_value(json!(scope)).map_err(|_| "invalid_scope")?;
             verify::find(
@@ -223,6 +237,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             expect_all,
             exact_replacement,
             pattern,
+            ..
         } => {
             if exact_replacement {
                 if expect.is_some() || expect_all.is_some() || pattern.is_some() {
@@ -252,6 +267,9 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             encoding,
         } => batch(root, &paths, start, lines, &encoding)?,
     };
+    if compact {
+        reply::compact(&mut data);
+    }
     limit_response(&mut data)?;
     Ok(data)
 }
@@ -720,7 +738,7 @@ fn main() -> ExitCode {
             if !e.use_stderr() {
                 e.exit();
             }
-            if std::env::args_os().any(|s| s == "--json") {
+            if std::env::args_os().any(|s| s == "--json" || s == "--compact") {
                 reply::print_cli(json!({"schema_version":1,"error":e.to_string()}), 3);
             } else {
                 let _ = e.print();
@@ -761,20 +779,27 @@ fn main() -> ExitCode {
         Action::Probe { values } => return doctor::echo_probe(values),
         _ => {}
     }
+    let compact = matches!(
+        cli.command,
+        Action::Find { compact: true, .. } | Action::Verify { compact: true, .. }
+    );
     let result = Path::new(".")
         .canonicalize()
         .map_err(|e| e.to_string())
         .and_then(|root| dispatch(&root, cli.command));
     match result {
         Ok(Value::Null) => ExitCode::SUCCESS,
-        Ok(data) => {
+        Ok(mut data) => {
             let exit = match data["kind"].as_str() {
                 Some("output" | "diagnosis") => 0,
                 Some("run") if data["status"] != "exited" => 2,
                 Some("run") => u8::from(data["code"] != 0),
                 _ => verify::exit(&data),
             };
-            if cli.json {
+            if compact {
+                reply::compact(&mut data);
+            }
+            if cli.json || compact {
                 reply::print_cli(data, exit);
             } else {
                 human(&data, zh);
@@ -782,7 +807,7 @@ fn main() -> ExitCode {
             ExitCode::from(exit)
         }
         Err(error) => {
-            if cli.json {
+            if cli.json || compact {
                 let mut data = json!({"schema_version":1,"error":error});
                 if let Some(hint) = error_hint(&error, false) {
                     data["hint"] = json!(hint);

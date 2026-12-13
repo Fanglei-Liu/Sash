@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Request [compact JSON](docs/cli.md#compact-replies) for CLI and MCP
+  searches and rechecks. Retain full saved matches for later retrieval.
+
 - Reduce Git launches for [working-scope searches](evals/recheck.md#working-results).
   A tagged listing now distinguishes tracked and new files in a single
   process. Rechecks still read contents twice and repeat the listing.

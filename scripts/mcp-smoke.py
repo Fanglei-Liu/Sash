@@ -15,9 +15,9 @@ from threading import Timer
 
 PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
-    "sash_find": {"query", "also", "regex", "scope", "paths", "globs", "encoding", "context", "limit"},
+    "sash_find": {"query", "also", "regex", "scope", "paths", "globs", "encoding", "context", "limit", "compact"},
     "sash_show": {"id", "page"},
-    "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement"},
+    "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "compact"},
     "sash_read": {"paths", "start", "lines", "encoding"},
 }
 FILE = "设置 [v2].txt"
@@ -362,6 +362,14 @@ def exercise(exe, base):
                byte_start=3, byte_end=6, text="旧 OLD")
         # Omitting scope must exclude untracked.txt, even after the migration.
         first = client.call("sash_find", query="OLD", context=1, limit=1)
+        short = client.call("sash_find", query="OLD", context=1, limit=1, compact=True)
+        fields("compact baseline", short, compact=True, has_more=True, total=2)
+        hit = short["hits"][0]
+        check("sha256" not in hit and "byte_start" not in hit and "byte_end" not in hit,
+              "unexpected compact coordinates")
+        for key in ("path", "text", "line", "column", "pattern", "after", "encoding", "clipped"):
+            check(hit[key] == first["hits"][0][key], f"compact baseline changed {key}")
+        fields("full saved baseline", client.call("sash_show", id=short["id"]), hits=first["hits"])
         literal = client.call("sash_find", query="OLD", also=["NEW"], globs=["*.txt"], limit=1)
         fields("one-pass query", first, observation="single_pass")
         terms = client.call("sash_find", query="OL[D]", also=["NEW"], regex=True)
@@ -382,6 +390,9 @@ def exercise(exe, base):
                 "id": literal["id"], "exact_replacement": True, **extra,
             }}, reject=True)
         fields("partial replacement", exact(), verdict="failed")
+        partial = client.call("sash_verify", id=literal["id"], exact_replacement=True, compact=True)
+        fields("failed compact request", partial, verdict="failed", compact=False)
+        check(partial["hits"][0]["sha256"], "failed comparison lost full hits")
         residual = client.call("sash_verify", id=snapshot, expect="absent")
         fields("checked observation", residual, observation="rechecked")
         fields("saved recheck", client.call("sash_show", id=residual["id"]),
@@ -393,6 +404,10 @@ def exercise(exe, base):
         result(client.call("sash_verify", id=snapshot, expect="absent"), "unknown", 0, issue=True)
         source.write_bytes(UPDATED)
         checked = exact()
+        passed = client.call("sash_verify", id=literal["id"], exact_replacement=True, compact=True)
+        fields("compact confirmation", passed, compact=True, verdict="passed", hits=[],
+               omitted_hits=1, total=2, has_more=True, replacement=checked["replacement"])
+        fields("full saved confirmation", client.call("sash_show", id=passed["id"]), hits=checked["hits"])
         fields("exact replacement", checked, verdict="passed", baseline_id=literal["id"])
         fields("raw bytes", checked["replacement"], complete=True, verified_replacements=2,
                checked_files=1, mismatch_count=0)

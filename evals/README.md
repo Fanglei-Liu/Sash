@@ -43,6 +43,21 @@ checks file globs and the JSON exit for a missing path. These are fixed
 invocations through PowerShell. The rule is guidance for a caller, and
 Sash does not automatically intercept native commands or retry them.
 
+## Compact replies
+
+Run `python -B evals/compact_replies.py target/release/sash.exe` to
+compare full and compact JSON from the same build. In the local
+[Windows development run](results/windows-compact.json), the 48-file
+fixture had eight edits. Search returned 2,590 bytes in full or 1,559
+in compact form. Verification of the exact replacement returned 2,854
+or 812 bytes. Together the two replies went from 5,444 to 2,371 bytes.
+
+The script checks the evidence against the known bytes and reads both
+original pages back. Each additional page costs about 2,600 bytes here,
+excluded from the two-call totals. Prefer full JSON when you need hashes
+or byte ranges immediately. The measurement counts raw stdout, including
+the final newline. It does not measure token usage, storage or elapsed time.
+
 ## Literal searches
 
 To include discovery before and after a clean rename, run

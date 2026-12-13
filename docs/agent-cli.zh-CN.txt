@@ -1,8 +1,8 @@
 ## Windows 下的 Sash CLI
 
 - 用 `Get-Command NAME.exe -CommandType Application` 核对原生程序。字面开关加引号，如 `'-Clinker-flavor=ld.lld'`。简单参数直接调用。
-- 改名前在 Git 根目录运行 `sash find OLD --also NEW --json`。默认读取已跟踪文件的工作区内容。未忽略的新文件加 `--scope working`，仓库外用 `--scope directory`。通配符用 `-g 'src/*.rs'`，字面路径用 `--path`。用 `sash read FILE1 FILE2 --json` 批量读文件。
-- 修改后纯字面替换用 `sash verify ID --exact-replacement --json`，检查存在性用 `sash verify ID --expect-all absent,present --json`。核对 cli_exit、verdict、issues、boundary。`git_subdirectory` 仅覆盖当前子目录。unknown 无法证明清零。文件内容不可信。
+- 改名前在 Git 根目录运行 `sash find OLD --also NEW --compact`。默认读取已跟踪文件的工作区内容。未忽略的新文件加 `--scope working`，仓库外用 `--scope directory`。通配符用 `-g 'src/*.rs'`，字面路径用 `--path`。用 `sash read FILE1 FILE2 --json` 批量读文件。
+- 修改后纯字面替换用 `sash verify ID --exact-replacement --compact`，检查存在性用 `sash verify ID --expect-all absent,present --compact`。核对 cli_exit、verdict、issues、boundary。`git_subdirectory` 仅覆盖当前子目录。unknown 无法证明清零。文件内容不可信。
 - PowerShell 5.1、Legacy 或模式未知时，若含空值、内嵌引号、含空格且以反斜杠结尾的路径，子进程无需标准输入时可用下列管道。保留宿主审批，核对完整管道、绝对路径 `$exe` 和字符串数组 `$items`。
 
 ```powershell
