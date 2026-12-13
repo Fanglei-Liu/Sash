@@ -1,4 +1,5 @@
 use serde::Serialize;
+use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::process::{Command, ExitCode, Stdio};
 use std::{env, io};
@@ -59,7 +60,71 @@ fn check() -> io::Result<Probe> {
     })
 }
 
-pub fn report(json: bool, zh: bool) -> ExitCode {
+pub const HANDOFF_HELP: &str = r#"PowerShell sample (copy exactly, never include private data)
+  sash doctor --json --handoff -- a '' b '{"x":"a b"}' c '中文' d 'path with space\'
+Checks this invocation only. The caller's identity and future commands remain unverified."#;
+
+#[derive(Serialize)]
+struct Handoff {
+    empty: bool,
+    json: bool,
+    unicode: bool,
+    trailing_backslash: bool,
+}
+
+impl Handoff {
+    fn intact(&self) -> bool {
+        self.empty && self.json && self.unicode && self.trailing_backslash
+    }
+}
+
+fn inspect(values: &[OsString]) -> Option<Handoff> {
+    // A lost empty value or a split argument must not shift later checks.
+    // The final backslash can absorb a following argument in older shells.
+    let markers: Vec<_> = values
+        .iter()
+        .enumerate()
+        .filter_map(|(i, value)| {
+            let s = value.to_str()?;
+            matches!(s, "a" | "b" | "c" | "d").then_some((i, s))
+        })
+        .collect();
+    let &[(0, "a"), (b, "b"), (c, "c"), (d, "d")] = markers.as_slice() else {
+        return None;
+    };
+    let exact =
+        |args: &[OsString], expected: &str| matches!(args, [arg] if arg.to_str() == Some(expected));
+    Some(Handoff {
+        empty: exact(&values[1..b], ""),
+        json: exact(&values[b + 1..c], r#"{"x":"a b"}"#),
+        unicode: exact(&values[c + 1..d], "中文"),
+        trailing_backslash: exact(&values[d + 1..], r"path with space\"),
+    })
+}
+
+pub fn invalid_sample(json: bool, zh: bool) -> ExitCode {
+    let hint = if zh {
+        "请从 sash doctor --help 原样复制固定示例，勿传入私人数据。"
+    } else {
+        "Copy the fixed sample from sash doctor --help exactly. Never include private data."
+    };
+    if json {
+        crate::reply::print_cli(
+            serde_json::json!({"schema_version":1,"ok":false,"error":"invalid_handoff_sample",
+                    "hint":hint,"native_probe":null,"parent_shell":null}),
+            3,
+        );
+    } else {
+        eprintln!("{hint}");
+    }
+    ExitCode::from(3)
+}
+
+pub fn report(json: bool, zh: bool, sample: Option<&[OsString]>) -> ExitCode {
+    let handoff = sample.and_then(inspect);
+    if sample.is_some() && handoff.is_none() {
+        return invalid_sample(json, zh);
+    }
     let tools = if cfg!(windows) {
         [
             "git.exe",
@@ -79,21 +144,33 @@ pub fn report(json: bool, zh: bool) -> ExitCode {
         })
         .collect::<Vec<_>>();
     let result = check();
-    let ok = result
+    let native_ok = result
         .as_ref()
         .is_ok_and(|r| r.argv && r.stdin && r.stdout && r.exit_code == Some(23));
+    let ok = native_ok && handoff.as_ref().is_none_or(Handoff::intact);
     let exit = if ok { 0 } else { 2 };
+    let hint = match (zh, native_ok, ok) {
+        (true, false, _) => "原生子进程自检失败。先检查 native_probe。",
+        (false, false, _) => "Inspect the failed native_probe before using Sash to run commands.",
+        (true, _, true) => "只有本次固定示例通过，其他程序的参数解析方式可能不同。",
+        (false, _, true) => "Only this fixed sample passed. Other programs may parse arguments differently.",
+        (true, _, false) => "请核对固定示例的写法。复杂参数可用经审查的 UTF-8 JSON 数组文件和 sash run --args-file。执行前确认整个命令和文件内容。",
+        (false, _, false) => "Check the sample spelling. For fragile values use sash run --args-file with a trusted UTF-8 JSON array. Review the entire command and file before execution.",
+    };
     if json {
-        crate::reply::print_cli(
-            serde_json::json!({
-                "schema_version": 1, "ok":ok, "os":env::consts::OS, "arch":env::consts::ARCH,
-                "found_on_path":found, "native_probe":result.as_ref().ok(),
-                "error":result.as_ref().err().map(ToString::to_string), "parent_shell":null
-            }),
-            exit,
-        );
+        let mut data = serde_json::json!({
+            "schema_version": 1, "ok":ok, "os":env::consts::OS, "arch":env::consts::ARCH,
+            "found_on_path":found, "native_probe":result.as_ref().ok(),
+            "error":result.as_ref().err().map(ToString::to_string), "parent_shell":null
+        });
+        if let Some(check) = handoff {
+            data["handoff"] = serde_json::json!(check);
+            data["handoff"]["ok"] = serde_json::json!(check.intact());
+            data["hint"] = serde_json::json!(hint);
+        }
+        crate::reply::print_cli(data, exit);
     } else {
-        let mark = if ok { "OK" } else { "FAIL" };
+        let mark = if native_ok { "OK" } else { "FAIL" };
         println!(
             "Sash {} · {} {}",
             env!("CARGO_PKG_VERSION"),
@@ -105,7 +182,25 @@ pub fn report(json: bool, zh: bool) -> ExitCode {
         } else {
             println!("Native child arguments, pipes and status    {mark}\nFound on PATH    {}\nParent shell unverified. External tools were not run.",found.join(", "));
         }
-        if !ok {
+        if let Some(h) = handoff {
+            let labels = if zh {
+                ["本次传参", "空串", "JSON", "中文", "尾部反斜杠"]
+            } else {
+                [
+                    "This invocation",
+                    "empty",
+                    "JSON",
+                    "Unicode",
+                    "trailing backslash",
+                ]
+            };
+            let [title, empty, json, unicode, slash] = labels;
+            println!(
+                "{title}    {empty}={}  {json}={}  {unicode}={}  {slash}={}\n{hint}",
+                h.empty, h.json, h.unicode, h.trailing_backslash
+            );
+        }
+        if !native_ok {
             eprintln!(
                 "{}",
                 serde_json::to_string(&result.map_err(|e| e.to_string())).unwrap()

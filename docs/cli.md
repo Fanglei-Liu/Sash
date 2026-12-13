@@ -33,6 +33,31 @@ An unchanged page says nothing about paths outside that page.
 `doctor` checks a Sash child and reports filenames found on PATH. It cannot
 certify the parent shell, installed tools, aliases or a different agent session.
 
+### Check the current shell invocation
+
+In builds after 0.8.0, copy this fixed PowerShell sample exactly. Use
+it once when checking an unfamiliar setup or after changing providers.
+Do not substitute real inputs or secrets.
+
+```powershell
+sash doctor --json --handoff -- a '' b '{"x":"a b"}' c '中文' d 'path with space\'
+```
+
+The markers isolate four arguments. Read `handoff.empty`, `handoff.json`,
+`handoff.unicode` and `handoff.trailing_backslash`. Each flag compares
+what Sash actually received with the corresponding sample. A later flag
+can still be true if an earlier value was split or dropped.
+
+- Exit 0 means this sample and the native Sash child probe passed.
+- Exit 2 means a mismatch or a failed native probe. Check `native_probe`
+  separately, then review [argument sources](run.md#choose-the-argument-source).
+- Exit 3 with `invalid_handoff_sample` means the markers or command
+  structure were invalid. Copy the example from `sash doctor --help`.
+
+The check runs no other shell and reports no received values. It cannot
+tell a mistyped sample from a change made by the shell. `parent_shell`
+stays null. Other executables can parse the same command line differently.
+
 ## Compact replies
 
 In 0.8.0 or later, `--compact` on `find` or `verify` requests JSON.

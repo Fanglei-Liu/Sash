@@ -77,7 +77,14 @@ enum Action {
         encoding: String,
     },
     /// Check native argument and stream handling in this environment
-    Doctor,
+    #[command(after_help = doctor::HANDOFF_HELP)]
+    Doctor {
+        /// Compare the caller's arguments with the fixed sample below
+        #[arg(long)]
+        handoff: bool,
+        #[arg(last = true, requires = "handoff", value_name = "SAMPLE")]
+        sample: Vec<std::ffi::OsString>,
+    },
     /// Find text or patterns and record any gaps in coverage
     Find {
         #[command(flatten)]
@@ -762,6 +769,24 @@ fn main() -> ExitCode {
             if !e.use_stderr() {
                 e.exit();
             }
+            // A missing separator can put sample values in a parser error.
+            let flags = std::env::args_os().skip(1).take_while(|s| s != "--");
+            let mut flags = flags.skip_while(|s| {
+                matches!(
+                    s.to_str(),
+                    Some("--json" | "--lang" | "zh" | "en" | "--lang=zh" | "--lang=en")
+                )
+            });
+            if flags.next().as_deref() == Some(std::ffi::OsStr::new("doctor"))
+                && flags
+                    .any(|s| s == "--handoff" || s.as_encoded_bytes().starts_with(b"--handoff="))
+            {
+                let args: Vec<_> = std::env::args_os().take_while(|s| s != "--").collect();
+                let json = args.iter().any(|s| s == "--json");
+                let zh = args.iter().any(|s| s == "--lang=zh")
+                    || args.windows(2).any(|a| a[0] == "--lang" && a[1] == "zh");
+                return doctor::invalid_sample(json, zh);
+            }
             if std::env::args_os().any(|s| s == "--json" || s == "--compact") {
                 reply::print_cli(json!({"schema_version":1,"error":e.to_string()}), 3);
             } else {
@@ -799,7 +824,9 @@ fn main() -> ExitCode {
                 }
             }
         }
-        Action::Doctor => return doctor::report(cli.json, zh),
+        Action::Doctor { handoff, sample } => {
+            return doctor::report(cli.json, zh, handoff.then_some(sample.as_slice()));
+        }
         Action::Probe { values } => return doctor::echo_probe(values),
         _ => {}
     }
