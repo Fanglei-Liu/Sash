@@ -1,0 +1,142 @@
+# Offline paired trials
+
+This protocol measures a complete cross-file edit and its verification on
+native Windows Codex. It plans and scores observations supplied by an external
+study. It never runs a task, calls a model, contacts a service or authorizes
+spending. Use Python 3.9+ from this directory. No packages are required.
+
+## Check the calculations
+
+~~~sh
+python -B test_trial.py -v
+python -B synthetic.py
+~~~
+
+**Synthetic only.** [synthetic.py](synthetic.py) makes 12 routine and 8 edge
+fixtures with invented times in a temporary directory. Its four arms and three
+repetitions exercise 240 rows. Its decision is always *synthetic_only*.
+These fixtures provide no measured evidence about Sash or any other tool.
+
+## Freeze before collecting observations
+
+1. Pilot the native host, optimized shell workflows and specialist tools on
+   development repositories. Select the fastest applicable control meeting the
+   quality requirement. Record its settings, exclusions and justification.
+2. Use fresh repositories for the holdout. Freeze three independent batches
+   of at least 20 tasks each. Each batch needs at least two-thirds routine edits
+   and at least one edge task. Include routine tasks in both English and Chinese
+   and both cold and warm starts. With three arms and three independent sessions
+   per task per arm this requires at least 540 sessions.
+3. Place the design and inputs together. Keep sensitive material local. Freeze
+   once, record the printed SHA-256 independently and publish the protocol
+   before observing any outcome. Protect the original lock and matrix.
+
+~~~sh
+python -B trial.py freeze design.json frozen.json
+python -B trial.py schedule frozen.json matrix.jsonl
+~~~
+
+The schedule prints the session count, maximum aggregate milliseconds and
+tokens, and the separately specified total cost ceiling. Review actual prices
+and obtain separate authorization before any paid collection. The offline
+program can flag recorded overruns. It cannot enforce a provider spending cap.
+
+### Design JSON
+
+See [the synthetic fixture](synthetic.py) for the exact object shape. Input
+paths must be files under the design directory. Keep the lock beside it.
+
+| Field | Meaning |
+| --- | --- |
+| mode, seed | synthetic, pilot or holdout and a nonnegative integer |
+| host, workflow, model | One host, workflow and pinned model revision per design. The primary pair is windows-codex and edit-verify |
+| conditions | File documenting hardware, tool and host versions, configuration, permissions, cache preparation, concurrency, prompts, invalid-run rules and the budget rationale |
+| arms | Map of arm IDs to distinct files. Use the candidate executable and pinned control recipes or bundles with component hashes |
+| candidate, native, preselected | Three different arm IDs. Include other applicable competitors in arms |
+| budget | Positive integer timeout_ms and max_tokens per session, plus max_cost_microusd for the whole study. One USD is 1,000,000 microdollars |
+| development_repos | Nonempty list of canonical development repository IDs for final analysis. Use consistent identities for forks and mirrors |
+| tasks | Array of the task objects below |
+| regressions | Optional path to an independent fixed-suite receipt for the candidate. Required for a definitive primary decision |
+
+Each task has unique **id**, canonical **repo**, **batch**, **language** such
+as en or zh, **kind** (normal or edge), **cache** (cold or warm), and four
+file paths. **source** is an immutable repository snapshot, **brief** the
+task description, **prompt** the exact host input and **checker** the independent
+grader with its reference data. Repeated source and brief pairs are rejected.
+Check task independence and repository identities in review.
+
+The optional regression receipt contains **candidate_sha256**, positive
+**cases**, counts **failed** and **undetermined_solvable**, and an array
+**violations**. Keep the independent raw evidence for audit. The program
+checks the receipt against the candidate digest and trusts its issuer.
+
+## Record the complete matrix
+
+The lock binds the design, input bytes, scoring program and ordered schedule.
+SHA-256 ordering keyed by the seed shuffles task/repetition blocks and the
+arm order inside each block. Run each slot once with a fresh session and the
+specified cache state. Keep tool-enabled sessions even when the tool goes
+unused. Record all attempts in the original order. Never select a preferred
+rerun or add data after seeing the result.
+
+Copy the matrix into a separate UTF-8 JSON Lines results file, preserving
+**sha256**, **slot**, **task**, **repeat** and **arm**. Add these fields per row.
+
+| Field | Meaning |
+| --- | --- |
+| session | Unique opaque session ID |
+| status | ok, wrong, timeout, invalid, refused, human_wait or outage |
+| elapsed_ms | Positive integer from task submission through final grading, including setup, model calls, tool declarations, indexing, retries and retrieval |
+| first_ok, used | Booleans for a correct first submission and actual use of the assigned tool |
+| tokens, cost_microusd | Nonnegative integer totals including recovery. Use null or omit unavailable values |
+| violations | Array of confirmed false_complete, false_pass, silent_argv_change, out_of_scope or unexpected_rerun events. Supply an empty array after a clean review |
+
+Grade the final artifact and supporting evidence independently. A correct
+explanation of an unresolvable gap can earn *ok* on a designated edge task.
+An unsupported refusal on a solvable task earns *refused*. Charge *timeout*
+and *invalid* the entire time limit. For a predeclared external interruption
+(*outage* or *human_wait*) retain the row and exclude its entire paired block
+from performance analysis. Keep its spend and safety events. Such a study
+remains preliminary.
+
+~~~sh
+python -B trial.py report frozen.json results.jsonl --expected-sha256 PUBLISHED_DIGEST
+~~~
+
+Replace PUBLISHED_DIGEST with the independently recorded hex digest. The
+command rejects altered inputs, missing or extra slots, duplicate sessions,
+reordered observations and inconsistent fields. A successful command means
+analysis completed. Inspect **primary_gate** for the outcome.
+
+## Interpret the report
+
+Report routine and edge results separately, including language and cache
+strata. Repeat the study separately for other hosts. Aggregate routine
+attempts by total charged milliseconds divided by correct completions.
+Token and cost ratios use the same denominator and become null if any
+relevant measurement is missing. Never infer a cost advantage from incomplete
+billing. p95 is the nearest-rank percentile of all charged routine attempts.
+
+Compare every control. Require the preselected and fastest observed routine
+control, breaking speed ties by higher accuracy then arm ID. The latter
+comparison is descriptive after selection. The intervals do not adjust for
+multiple comparisons. Use 4,000 seeded paired bootstrap draws, resampling
+repositories with replacement and then tasks within each sampled repository.
+Keep every arm and repetition of a task together. Use nearest-rank 2.5% and
+97.5% bounds. Undefined efficiency from zero successes on any draw yields no
+efficiency interval. If a required 95% quality interval collapses to a point,
+the assessment stays preliminary. Resampling identical outcomes cannot
+measure how often rare regressions occur.
+
+For each required comparison, the candidate needs at least 20% time savings
+and a strictly positive lower bound. It must win at least two-thirds of the
+batches, lose none by more than 10%, and keep p95 growth within 10%. Its
+success rate must be at least the control rate and the lower bound on the
+difference must reach −2 percentage points.
+
+Confirmed candidate safety violations or failed fixed regressions block a
+real study. Missing evidence, insufficient coverage, other tracks or known
+budget overruns leave it preliminary. Only a qualifying holdout can produce
+*met* or *not_met*. This is a primary performance gate. Release readiness
+also requires independent review of correctness, control coverage and the
+other workflows. Freeze fresh batches for any follow-up study.

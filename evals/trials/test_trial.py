@@ -1,0 +1,234 @@
+"""All examples in this module are synthetic. No tasks or models are run."""
+
+import copy
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import synthetic
+import trial
+
+
+class TrialTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(prefix="synthetic-")
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.lock, self.rows = synthetic.fixture(self.root)
+        self.spec = self.lock["design"]
+
+    def score(self):
+        return trial.report(self.lock, self.rows, self.root, self.lock["sha256"])
+
+    def test_complete_four_arm_blocks_and_repeatability(self):
+        self.assertEqual(len(self.rows), 20 * 3 * 4)
+        order = set()
+        for i in range(0, len(self.rows), 4):
+            block = self.rows[i:i + 4]
+            self.assertEqual(len({(r["task"], r["repeat"]) for r in block}), 1)
+            self.assertEqual({r["arm"] for r in block}, set(self.spec["arms"]))
+            order.add(tuple(r["arm"] for r in block))
+        self.assertGreater(len(order), 1)
+        self.assertEqual(self.lock, trial.freeze(self.spec, self.root))
+        changed = dict(self.spec, seed=self.spec["seed"] + 1)
+        self.assertNotEqual(self.lock["schedule"], trial.schedule(changed))
+
+    def test_cli_round_trip_and_no_overwrite(self):
+        def cli(*args):
+            with patch.object(sys, "argv", ["trial.py", *map(str, args)]), \
+                    patch("sys.stdout", new_callable=io.StringIO) as output:
+                trial.main()
+                return output.getvalue().strip()
+
+        design, lock, matrix, results = (self.root / name for name in (
+            "synthetic.json", "lock.json", "matrix.jsonl", "results.jsonl"
+        ))
+        design.write_text(json.dumps(self.spec))
+        frozen = cli("freeze", design, lock)
+        self.assertEqual(frozen, self.lock["sha256"])
+        with self.assertRaises(FileExistsError):
+            cli("freeze", design, lock)
+        planned = json.loads(cli("schedule", lock, matrix))
+        self.assertEqual(planned["ceilings"]["sessions"], 240)
+        self.assertEqual(len(matrix.read_text().splitlines()), 240)
+        results.write_text("".join(json.dumps(r) + "\n" for r in self.rows))
+        got = json.loads(cli("report", lock, results, "--expected-sha256", frozen))
+        self.assertEqual(got["primary_gate"], "synthetic_only")
+
+    def test_three_arm_budget_at_minimum_sample_size(self):
+        lock, _ = synthetic.fixture(self.root, n=60)
+        spec = lock["design"]
+        del spec["arms"]["other"]
+        for i, task in enumerate(spec["tasks"]):
+            task["kind"] = "normal" if i < 42 else "edge"
+        self.assertEqual(spec["mode"], "synthetic")
+        frozen = trial.freeze(spec, self.root)
+        self.assertEqual(len(frozen["schedule"]), 540)
+        self.assertEqual(frozen["ceilings"]["total_tokens"], 54000)
+        self.assertEqual(frozen["ceilings"]["total_ms"], 5400000)
+
+    def test_gate_states_without_observations(self):
+        self.assertEqual(trial.decide(False, False, [], []), "met")
+        self.assertEqual(trial.decide(False, False, [], ["quality"]), "not_met")
+        self.assertEqual(trial.decide(False, True, ["no_coverage"], []), "blocked")
+        self.assertEqual(trial.decide(False, False, ["too_small"], []), "preliminary")
+        self.assertEqual(trial.decide(True, False, [], []), "synthetic_only")
+
+    def test_regression_receipt_must_match_candidate(self):
+        data = dict(candidate_sha256=self.lock["files"]["example"], cases=2, failed=0,
+                    undetermined_solvable=0, violations=[])
+
+        def status():
+            name = "synthetic-regressions.json"
+            (self.root / name).write_text(json.dumps(data))
+            study = trial.freeze(dict(self.spec, regressions=name), self.root)
+            return trial.regression_status(study, self.root)
+
+        self.assertEqual(status(), "passed")
+        data["undetermined_solvable"] = 1
+        self.assertEqual(status(), "failed")
+        data["candidate_sha256"] = "wrong"
+        with self.assertRaises(ValueError):
+            status()
+
+    def test_reject_changed_files_design_or_digest(self):
+        trial.check_lock(self.lock, self.root)
+        with self.assertRaises(ValueError):
+            trial.check_lock(self.lock, self.root, "unpublished")
+        forged = copy.deepcopy(self.lock)
+        forged["design"]["model"] = "different"
+        with self.assertRaises(ValueError):
+            trial.check_lock(forged, self.root)
+        (self.root / "brief-1").write_text("changed")
+        with self.assertRaises(ValueError):
+            self.score()
+
+    def test_duplicate_tasks_and_reused_arms_are_invalid(self):
+        bad = dict(self.spec, preselected=self.spec["native"])
+        with self.assertRaises(ValueError):
+            trial.freeze(bad, self.root)
+        self.spec["tasks"][1]["brief"] = self.spec["tasks"][0]["brief"]
+        with self.assertRaises(ValueError):
+            trial.freeze(self.spec, self.root)
+
+    def test_incomplete_extra_reordered_or_reused(self):
+        for bad in (self.rows[:-1], self.rows + self.rows[:1], self.rows[::-1]):
+            with self.assertRaises(ValueError):
+                trial.collect(self.lock, bad)
+        for changes in (
+            dict(slot=2), dict(session=self.rows[1]["session"]), dict(sha256="other"),
+            dict(tokens=-1), dict(elapsed_ms=True), dict(cost_microusd=1.5),
+            dict(status="unknown"), dict(violations=["typo"]), dict(elapsed_ms=10001),
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                trial.collect(self.lock, [dict(self.rows[0], **changes)] + self.rows[1:])
+
+    def test_exact_threshold_and_synthetic_guard(self):
+        result = self.score()
+        self.assertEqual(result["primary_gate"], "synthetic_only")
+        self.assertEqual(result["fastest_observed"], "other")
+        self.assertEqual(result["required_controls"], ["other", "selected"])
+        self.assertEqual(result["normal"]["example"]["attempts"], 36)
+        self.assertEqual(result["edge"]["example"]["attempts"], 24)
+        stats = result["comparisons"]["other"]
+        self.assertTrue(all(stats["checks"].values()))
+        self.assertEqual(stats["savings_pct"], 20)
+        self.assertEqual(stats["savings_ci95_pct"], [20, 20])
+        self.assertEqual(stats["quality_ci95_pp"], [0, 0])
+        self.assertFalse(result["billing_complete"])
+        self.assertIsNone(result["normal"]["other"]["cost_microusd_per_correct"])
+
+    def test_failure_charges_and_nearest_rank(self):
+        for r in self.rows:
+            r.update(tokens=10, cost_microusd=2)
+        self.rows[0].update(status="invalid", first_ok=False, elapsed_ms=1, used=False)
+        self.rows[1].update(status="timeout", first_ok=False, elapsed_ms=12000)
+        records, _ = trial.collect(self.lock, self.rows)
+        stats = trial.summarize(records[:3])
+        self.assertEqual(stats["ms_per_correct"], 20000 + self.rows[2]["elapsed_ms"])
+        self.assertEqual(stats["tokens_per_correct"], 30)
+        self.assertEqual(stats["cost_microusd_per_correct"], 6)
+        self.assertEqual(stats["unused"], 1)
+        self.assertEqual(stats["success"], 1 / 3)
+        self.assertEqual(trial.percentile(range(1, 21), .95), 19)
+        self.assertIn("spend_over_budget", self.score()["limitations"])
+
+    def test_inadequate_coverage_and_identical_outcomes_remain_preliminary(self):
+        # Exercise the decision logic using only made-up values in a temporary folder.
+        frozen, rows = synthetic.fixture(self.root, n=60)
+        study = frozen["design"]
+        study.update(mode="holdout", host="windows-codex", workflow="edit-verify",
+                     regressions="receipt.json")
+        receipt = dict(candidate_sha256=frozen["files"]["example"], cases=20,
+                       failed=0, undetermined_solvable=0, violations=[])
+        (self.root / "receipt.json").write_text(json.dumps(receipt), encoding="utf8")
+        for i, task in enumerate(study["tasks"]):
+            task.update(kind="normal" if i < 42 else "edge", language="en", cache="warm")
+
+        def rescore():
+            lock = trial.freeze(study, self.root)
+            observations = [dict(row, sha256=lock["sha256"]) for row in rows]
+            return trial.report(lock, observations, self.root, lock["sha256"])
+
+        result = rescore()
+        self.assertEqual(result["primary_gate"], "preliminary")
+        self.assertIn("missing_development_repositories", result["limitations"])
+        self.assertIn("missing_language:zh", result["limitations"])
+        self.assertIn("missing_cache:cold", result["limitations"])
+        study["development_repos"] = ["separate-repo"]
+        study["tasks"][0].update(language="zh", cache="cold")
+        result = rescore()
+        self.assertEqual(result["primary_gate"], "preliminary")
+        self.assertEqual(result["limitations"], [
+            "degenerate_quality_interval:other", "degenerate_quality_interval:selected"
+        ])
+
+    def test_interrupted_block_drops_all_arms_and_retains_safety_flags(self):
+        row = next(r for r in self.rows if r["arm"] == "example")
+        row.update(status="outage", first_ok=False, violations=["false_pass"])
+        result = self.score()
+        self.assertEqual(result["retained_sessions"], len(self.rows) - 4)
+        self.assertIn("interrupted_blocks", result["limitations"])
+        self.assertIn("safety_or_regression_failure", result["failed_checks"])
+
+    def test_bad_tail_and_insufficient_improvement(self):
+        for r in self.rows:
+            if r["arm"] == "example":
+                r["elapsed_ms"] = 1101
+        checks = self.score()["comparisons"]["other"]["checks"]
+        self.assertFalse(checks["p95_within_10pct"])
+        self.assertFalse(checks["saved_20pct"])
+        self.assertFalse(checks["positive_lower_bound"])
+        self.assertFalse(checks["wins_in_two_thirds"])
+        self.assertFalse(checks["no_batch_over_10pct_slower"])
+
+    def test_paired_draws_preserve_repetitions(self):
+        for r in self.rows:
+            r["elapsed_ms"] = 900 if r["repeat"] == 1 else 200
+            if r["arm"] == "example":
+                r["elapsed_ms"] = 300 if r["repeat"] == 1 else 500
+        stats = self.score()["comparisons"]["other"]
+        self.assertEqual(stats["savings_ci95_pct"], [0, 0])
+        self.assertFalse(stats["checks"]["positive_lower_bound"])
+
+    def test_quality_drop_and_no_success(self):
+        for r in self.rows:
+            if r["arm"] == "example" and r["repeat"] == 1:
+                r.update(status="refused", first_ok=False)
+        checks = self.score()["comparisons"]["other"]["checks"]
+        self.assertFalse(checks["success_not_lower"])
+        self.assertFalse(checks["quality_lower_bound"])
+        for r in self.rows:
+            if r["arm"] == "example":
+                r.update(status="wrong", first_ok=False)
+        result = self.score()
+        self.assertIsNone(result["normal"]["example"]["ms_per_correct"])
+        self.assertIn("undefined_comparison", result["limitations"])
+
+
+if __name__ == "__main__":
+    unittest.main()

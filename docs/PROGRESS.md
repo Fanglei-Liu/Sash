@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-13 · Reproducible evaluation
+
+- Added [offline scheduling and analysis](../evals/trials/README.md) for
+  paired Windows Codex tasks. A three-arm, 60-task schedule has 540 slots.
+- Exercised scoring with invented data only. No model sessions were run.
+  Real results require a frozen study, budget approval and independent grading.
+
 ## 2026-12-13 · Fixed Git observations
 
 - A staged rename now has a paired test. The current checkout returns the
