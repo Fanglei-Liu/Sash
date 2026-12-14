@@ -1,0 +1,326 @@
+//! External edits are judged against one observation of every source literal.
+use serde_json::{json, Value};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+const CHAIN: &[&str] = &["find", "--pair", "A", "B", "--pair", "B", "C"];
+
+fn git(root: &Path, args: &[&str]) {
+    let mut cmd = Command::new("git");
+    for (key, _) in env::vars_os() {
+        if key
+            .to_string_lossy()
+            .to_ascii_uppercase()
+            .starts_with("GIT_")
+        {
+            cmd.env_remove(key);
+        }
+    }
+    let out = cmd
+        .current_dir(root)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{args:?}: {out:?}");
+}
+
+fn repo(text: &str) -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap().join("work");
+    fs::create_dir(&root).unwrap();
+    git(&root, &["init", "-q", "--template="]);
+    fs::write(root.join("app.ini"), text).unwrap();
+    git(&root, &["add", "--", "app.ini"]);
+    (temp, root)
+}
+
+fn call(root: &Path, args: &[&str], code: i32) -> Value {
+    let mut args = args.to_vec();
+    let position = args.iter().position(|&a| a == "--").unwrap_or(args.len());
+    args.insert(position, "--json");
+    let out = Command::new(env!("CARGO_BIN_EXE_sash"))
+        .current_dir(root)
+        .env("SASH_STATE_DIR", root.parent().unwrap().join("state"))
+        .args(&args)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(code), "{args:?}: {out:?}");
+    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(data["cli_exit"], code);
+    if code != 0 {
+        assert!(data.get("receipt").is_none(), "{data}");
+    }
+    data
+}
+
+#[test]
+fn chain_preserves_both_sources_on_kept_rows_and_checks_the_whole_scope() {
+    let (_temp, root) = repo("already staged\n");
+    let index = || fs::read(root.join(".git/index")).unwrap();
+    let before = index();
+    let wide = |s: &str| {
+        s.encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>()
+    };
+    let app = root.join("app.ini");
+    let help = root.join("帮助.txt");
+    let stable = root.join("stable.txt");
+    fs::write(&app, "🚢 A B C\r\nA B A\r\n").unwrap();
+    fs::write(&help, wide("\u{feff}🙂 B\r\n")).unwrap();
+    fs::write(&stable, "v=300\n").unwrap();
+    let flags = [
+        "--scope",
+        "working",
+        "--keep-line",
+        "app.ini:2",
+        "--limit",
+        "1",
+    ];
+    let saved = call(&root, &[CHAIN, &flags].concat(), 0);
+    assert_eq!(saved["counts"], json!([3, 3, 3, 1]));
+    assert_eq!(saved["baseline"]["exact_ready"], true);
+    assert_eq!(saved["baseline"]["index_ready"], true);
+    assert_eq!(saved["baseline"]["planned_replacements"], 3);
+    let id = saved["id"].as_str().unwrap();
+    let verify = ["verify", id, "--receipt"];
+    let correct = "🚢 B C C\r\nA B A\r\n";
+    fs::write(&app, correct).unwrap();
+
+    // This file contains only the second source. An unchanged file must fail.
+    let missed = call(&root, &verify, 1);
+    assert_eq!(missed["replacement"]["mismatches"][0]["path"], "帮助.txt");
+    fs::write(&help, wide("\u{feff}🙂 C\r\n")).unwrap();
+    fs::write(&stable, "v=301\n").unwrap();
+    let wrong = call(&root, &verify, 1);
+    assert_eq!(wrong["replacement"]["mismatches"][0]["path"], "stable.txt");
+    fs::write(&stable, "v=300\n").unwrap();
+    // Moving a replacement to the protected line leaves every count intact.
+    fs::write(&app, "🚢 A C C\r\nB B A\r\n").unwrap();
+    let moved = call(&root, &verify, 1);
+    assert_eq!(moved["replacement"]["mismatches"][0]["path"], "app.ini");
+    fs::write(&app, correct).unwrap();
+    let ok = call(&root, &verify, 0);
+    assert_eq!(ok["counts"], json!([2, 2, 2, 3]));
+    assert_eq!(ok["counts"], moved["counts"]);
+    assert_eq!(ok["replacement"]["original_occurrences"], 6);
+    assert_eq!(ok["replacement"]["verified_replacements"], 3);
+    assert_eq!(ok["edit_summary"]["protected_occurrences"], 3);
+    assert_eq!(ok["edit_summary"]["old_count"], 4);
+    assert_eq!(ok["receipt"]["changed"], json!(["app.ini", "帮助.txt"]));
+    // The newly produced B is a remaining source, not a protected occurrence.
+    assert_eq!(
+        ok["receipt"]["remaining"],
+        json!([
+            {"path":"app.ini","pattern":0,"positions":[[2,1],[2,5]]},
+            {"path":"app.ini","pattern":2,"positions":[[1,3],[2,3]]}
+        ])
+    );
+    assert_eq!(index(), before);
+    git(&root, &["add", "--", "app.ini"]);
+    let staged = call(&root, &verify, 1);
+    assert_eq!(staged["replacement"]["verdict"], "passed");
+    assert_eq!(staged["index_entries"]["verdict"], "failed");
+}
+
+#[test]
+fn sequential_replacement_and_unchanged_swaps_do_not_pass() {
+    let original = "A B\n";
+    let (_temp, root) = repo(original);
+    let app = root.join("app.ini");
+    let chain = call(&root, CHAIN, 0);
+    let swap = call(&root, &["find", "--pair", "A", "B", "--pair", "B", "A"], 0);
+    let check = |search: &Value, code| {
+        call(
+            &root,
+            &[
+                "verify",
+                search["id"].as_str().unwrap(),
+                "--exact-replacement",
+                "--same-index",
+            ],
+            code,
+        )
+    };
+    let unchanged = check(&swap, 1);
+    assert_eq!(unchanged["counts"], swap["counts"]);
+    fs::write(&app, original.replace('A', "B").replace('B', "C")).unwrap();
+    assert_eq!(check(&chain, 1)["replacement"]["verdict"], "failed");
+    fs::write(&app, "B A\n").unwrap();
+    let swapped = check(&swap, 0);
+    assert_eq!(swapped["counts"], swap["counts"]);
+    assert_eq!(swapped["replacement"]["verified_replacements"], 2);
+}
+
+#[test]
+fn conflicting_original_intervals_have_a_unicode_position_before_any_edit() {
+    let original = "hit_pattern pattern_map\r\n🚢 x hit_pattern_map\r\n";
+    let (_temp, root) = repo(original);
+    let args = [
+        "find",
+        "--pair",
+        "hit_pattern",
+        "query",
+        "--pair",
+        "pattern_map",
+        "options",
+    ];
+    let result = call(&root, &args, 0);
+    let base = &result["baseline"];
+    assert_eq!(base["exact_ready"], false);
+    assert_eq!(base["reason"], "overlapping_replacements");
+    assert!(base["planned_replacements"].is_null());
+    assert_eq!(base["path"], "app.ini");
+    assert_eq!(
+        base["conflict"],
+        json!({"line":2,"column":9,"previous_pair":0,"pair":1})
+    );
+    assert_eq!(fs::read_to_string(root.join("app.ini")).unwrap(), original);
+    let id = result["id"].as_str().unwrap();
+    let verify = call(&root, &["verify", id, "--exact-replacement"], 2);
+    assert_eq!(verify["verdict"], "unknown");
+}
+
+#[test]
+fn missing_second_source_positions_prevent_a_partial_receipt() {
+    let (_temp, root) = repo(&format!("{}B\n", "A\n".repeat(2050)));
+    let first = call(&root, CHAIN, 0);
+    assert_eq!(first["baseline"]["exact_ready"], true);
+    let id = first["id"].as_str().unwrap();
+    fs::write(root.join("app.ini"), format!("{}C\n", "B\n".repeat(2050))).unwrap();
+    let limited = call(&root, &["verify", id, "--receipt"], 2);
+    assert_eq!(limited["reason"], "receipt_incomplete_locations");
+    assert_eq!(limited["replacement"]["verdict"], "passed");
+    assert_eq!(limited["index_entries"]["verdict"], "passed");
+    assert_eq!(limited["edit_summary"]["old_count"], 2050);
+    let exact = call(
+        &root,
+        &["verify", id, "--exact-replacement", "--same-index"],
+        0,
+    );
+    assert_eq!(exact["replacement"]["verified_replacements"], 2051);
+}
+
+#[test]
+fn absent_rules_and_canceling_edits_cannot_prove_a_change() {
+    let (_temp, root) = repo("ABC\n");
+    for (args, reason) in [
+        (["A", "AB", "--pair", "BC", "C"], "pairs_cancel_out"),
+        (["A", "B", "--pair", "absent", "Z"], "pair_without_matches"),
+    ] {
+        let saved = call(&root, &[&["find", "--pair"][..], &args].concat(), 0);
+        assert_eq!(saved["baseline"]["exact_ready"], false);
+        assert_eq!(saved["baseline"]["reason"], reason);
+        let id = saved["id"].as_str().unwrap();
+        if reason == "pair_without_matches" {
+            assert_eq!(saved["baseline"]["pair"], 1);
+            fs::write(root.join("app.ini"), "BBC\n").unwrap();
+        }
+        let checked = call(&root, &["verify", id, "--receipt"], 2);
+        assert!(checked.get("receipt").is_none());
+    }
+}
+
+#[test]
+fn flag_names_remain_literals_and_single_pattern_rechecks_drop_the_rules() {
+    let (_temp, root) = repo("--color color_key\n");
+    let saved = call(
+        &root,
+        &[
+            "find",
+            "--simultaneous",
+            "--also=--style",
+            "--also",
+            "color_key",
+            "--also",
+            "style_key",
+            "--",
+            "--color",
+        ],
+        0,
+    );
+    let id = saved["id"].as_str().unwrap();
+    assert_eq!(saved["baseline"]["exact_ready"], true);
+    fs::write(root.join("app.ini"), "--style style_key\n").unwrap();
+    let checked = call(
+        &root,
+        &["verify", id, "--pattern", "2", "--expect", "absent"],
+        0,
+    );
+    assert_eq!(checked["query"]["query"], "color_key");
+    assert!(checked["query"].get("simultaneous").is_none());
+    let all = call(
+        &root,
+        &["verify", id, "--exact-replacement", "--same-index"],
+        0,
+    );
+    assert_eq!(all["replacement"]["verified_replacements"], 2);
+    call(
+        &root,
+        &[
+            "verify",
+            id,
+            "--exact-replacement",
+            "--keep-line",
+            "app.ini:1",
+        ],
+        3,
+    );
+    call(&root, &["plan", id], 3);
+}
+
+#[test]
+fn missing_pair_values_cannot_consume_storage_or_format_flags() {
+    let (temp, root) = repo("A B C\n");
+    let incomplete = ["find", "--pair", "A", "B", "--pair", "C"];
+    call(&root, &incomplete, 3);
+    call(&root, &[&incomplete[..], &["--no-store"]].concat(), 3);
+    assert!(!temp.path().join("state").exists());
+}
+
+#[test]
+fn paired_search_is_explicit_and_cannot_mix_single_pair_modes() {
+    let (_temp, root) = repo("A B C\n");
+    for extra in [
+        &["X"][..],
+        &["--also", "D"],
+        &["--regex"],
+        &["--commit", "HEAD"],
+        &["--hit-pattern", "0"],
+        &["--review"],
+        &["--plan"],
+        &["--no-store"],
+    ] {
+        let error = call(&root, &[CHAIN, extra].concat(), 3);
+        assert!(error["error"].is_string(), "{extra:?}");
+    }
+    for args in [
+        &["find", "--pair", "A", "B"][..],
+        &["find", "--pair", "A", "B", "--pair", "A", "C"],
+        &["find", "--pair", "A", "B", "--pair", "C", "C"],
+    ] {
+        call(&root, args, 3);
+    }
+    let plain = call(
+        &root,
+        &["find", "A", "--also", "B", "--also", "B", "--also", "C"],
+        0,
+    );
+    call(
+        &root,
+        &[
+            "verify",
+            plain["id"].as_str().unwrap(),
+            "--exact-replacement",
+        ],
+        3,
+    );
+}

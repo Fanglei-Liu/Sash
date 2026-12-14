@@ -110,6 +110,10 @@ enum Action {
     Find {
         #[command(flatten)]
         query: Query,
+        /// Save a baseline for 2 to 8 simultaneous literal changes. Repeat for each pair
+        #[arg(long, value_names = ["OLD", "NEW"], num_args = 2,
+            conflicts_with_all = ["query", "also", "simultaneous", "regex", "commit", "hit_pattern", "plan", "review", "no_store"])]
+        pair: Vec<String>,
         /// Match a literal suffix at any depth, e.g. .env includes app.env and .env. Repeat instead of --glob
         #[arg(long = "suffix", value_name = "SUFFIX")]
         suffixes: Vec<String>,
@@ -208,7 +212,8 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             },
         ),
         Action::Find {
-            query,
+            mut query,
+            pair,
             suffixes,
             plan,
             review,
@@ -218,6 +223,12 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             no_store,
             compact,
         } => {
+            if !pair.is_empty() {
+                let mut terms = pair.into_iter();
+                query.query = terms.next().ok_or("expected_two_to_eight_pairs")?;
+                query.also = terms.collect();
+                query.simultaneous = true;
+            }
             let query = query.with_suffixes(suffixes)?;
             if numbered {
                 let mut data = verify::numbered_review(root, query)?;
@@ -414,6 +425,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<(Value, String), String
         mcp::Action::Find {
             query,
             also,
+            simultaneous,
             hit_pattern,
             keep_lines,
             regex,
@@ -440,6 +452,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<(Value, String), String
                 commit: None,
                 query,
                 also,
+                simultaneous,
                 hit_pattern,
                 keep_lines,
                 regex,
@@ -1151,7 +1164,10 @@ fn human(d: &Value, zh: bool) {
         }
         if base["exact_ready"] == false && d["id"].is_string() {
             let reason = clean(&base["reason"]);
-            let path = clean(&base["path"]);
+            let mut path = clean(&base["path"]);
+            if let Some(conflict) = base.get("conflict") {
+                path.push_str(&format!(":{}:{}", conflict["line"], conflict["column"]));
+            }
             if zh {
                 println!("! 编辑前请检查精确替换基线 · {reason} · {path}");
             } else {
@@ -1248,8 +1264,12 @@ fn human(d: &Value, zh: bool) {
             );
         }
         for hit in summary["old_locations"].as_array().into_iter().flatten() {
+            let pattern = hit
+                .get("pattern")
+                .map(|i| format!("[{i}]"))
+                .unwrap_or_default();
             println!(
-                "  {}  {}:{}:{}",
+                "  {}{pattern}  {}:{}:{}",
                 if zh { "旧词" } else { "OLD" },
                 clean(&hit["path"]),
                 hit["line"],

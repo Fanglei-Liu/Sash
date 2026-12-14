@@ -580,6 +580,52 @@ correct substitution can leave the old text present. If other edits are
 intentional, choose the presence checks below. Neither operation checks
 permissions, working files outside the selection or application behavior.
 
+### Verify several renames together
+
+Use a source build whose `find --help` includes `--pair`. Two successive
+searches for `A` then `B` can also change the B just introduced by the first
+edit. Use one saved search when both rules refer to the original file.
+
+```powershell
+$base = sash find --pair hit_pattern match_pattern --pair match_pattern filter_pattern --scope working --path src --json | ConvertFrom-Json
+if (!$base.baseline.exact_ready -or !$base.baseline.index_ready) { throw 'Inspect baseline and issues before editing.' }
+# Review the selected files and edit the original matches in your editor.
+sash verify $base.id --receipt --json
+```
+
+Here `hit_pattern match_pattern` must become `match_pattern filter_pattern`.
+Swapping two names works too. The CLI and [MCP](mcp.md#verify-several-renames-together)
+only observe the workspace. Use an editor that applies all changes to the
+original source. The separate Windows writer and `plan` accept single pairs.
+
+- Supply 2 to 8 pairs of nonempty, single-line, case-sensitive literals.
+  Each OLD must be unique, differ from its NEW and occur in the selection.
+  A missing source blocks exact verification. Inspect `baseline.reason`
+  and the zero-based `baseline.pair` for `pair_without_matches`.
+- For terms starting with a dash, use the equivalent ordered form
+  `sash find --simultaneous --also=--style --also color_key --also style_key --json -- --color`.
+  This pairs `--color` with `--style` and `color_key` with `style_key`.
+  An ordinary multi-pattern search without either opt-in stays a search.
+- Each OLD matches left to right without self-overlap. Add `--keep-line PATH:LINE`
+  at **find** time to protect all sources on that original line.
+  If active ranges from different rules overlap, stop. See `baseline.path`
+  and `baseline.conflict` for the second start (one-based line and Unicode
+  scalar column) and both zero-based pair numbers. A whole file whose
+  edits cancel out also blocks the baseline with `pairs_cancel_out`.
+- The scan limits and byte checks above apply across the batch. Omit
+  `--regex`, `--commit`, `--hit-pattern`, `--review`, `--plan` and `--no-store`
+  on the initial search. Keep the ID. A completed search can still have
+  `baseline.exact_ready=false`. An older client cannot open a paired ID.
+
+After editing, use `--exact-replacement` for the bytes alone. At a Git
+root add `--same-index` for staging or request a [receipt](#get-every-verified-location-in-one-response)
+for both checks and all final OLD positions. Counts follow OLD, NEW,
+OLD, NEW order. Every source position in `edit_summary.old_locations`
+and group in `receipt.remaining` identifies its even `pattern` index
+(0, 2, …). A name introduced by another rule can correctly appear there.
+Totals count original intervals whose final file bytes agree with the
+expected result. They cannot establish which writes took place.
+
 ### Diagnose a line ending mismatch
 
 Version 0.14.0 adds an optional field to an `unexpected_bytes`

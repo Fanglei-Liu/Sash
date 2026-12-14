@@ -5,7 +5,7 @@ use crate::text::{self, Hit};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn eligible(old: &Snapshot) -> bool {
-    if !old.query.keep_lines.is_empty() || !old.issues.is_empty() {
+    if old.query.simultaneous || !old.query.keep_lines.is_empty() || !old.issues.is_empty() {
         return false;
     }
     let mut count = 0;

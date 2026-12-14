@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Check dependent renames together
+
+Two individually correct edits can cascade into the wrong result.
+[Simultaneous checks](cli.md#verify-several-renames-together) use the same
+original bytes for every rule. [CLI tests](../tests/pairs.rs) cover swaps
+that leave counts unchanged, a missed UTF-16 file, overlapping source names
+and a protected row. The [MCP test](../scripts/mcp-smoke.py) reads back
+the original page after verification. See [decision 11](adr/0011-simultaneous-literals.md).
+
 ## 2026-12-15 · Preserve failure evidence between two noisy tests
 
 The optional [failure capture](run.md#focus-on-failures-inside-a-long-log)

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Check two to eight [simultaneous literal changes](docs/cli.md#verify-several-renames-together)
+  against the original bytes. The CLI and read-only MCP server can flag
+  intersecting edits and report final positions for every source name.
+
 - Use [`run --focus`](docs/run.md#focus-on-failures-inside-a-long-log)
   with a framework to preserve bounded failure text between the prefix and tail.
   Focused records can have multiple gaps. Read `missing_ranges` and `next_range`.

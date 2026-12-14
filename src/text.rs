@@ -1,6 +1,8 @@
 //! Strict, line-oriented search. Display excerpts never determine offsets.
 
 pub(crate) mod endings;
+mod pairs;
+pub(crate) use pairs::project_pairs;
 
 use std::{
     borrow::Cow,
@@ -389,10 +391,18 @@ pub(crate) fn selective_sha256(
     .map(|p| (p.digest, p.changed))
 }
 
+#[derive(Debug)]
 pub(crate) struct Projection {
     pub digest: String,
     pub changed: usize,
     pub bytes: usize,
+}
+
+#[derive(Debug)]
+pub(crate) struct PairError {
+    pub reason: &'static str,
+    /// Physical line, scalar column, then the two zero-based pair indices.
+    pub conflict: Option<[usize; 4]>,
 }
 
 /// Derive explicit byte ranges and the expected digest in the same pass.
@@ -413,29 +423,16 @@ pub(crate) fn project(
     };
     // Walk to each requested line once, recording only its decoded byte
     // interval. This also bounds expansion by the number of actual edits.
-    let mut ranges = Vec::new();
-    let mut pending = keep_lines.iter().copied().peekable();
-    let mut start = 0;
+    let ranges = kept_ranges(text, keep_lines)?;
     let mut planned = expected_count;
-    for (i, physical) in text.split_inclusive('\n').enumerate() {
-        if pending.peek().is_none() {
-            break;
+    for range in &ranges {
+        let kept = text[range.clone()].matches(old).count();
+        if kept == 0 {
+            return Err("keep_line_without_match");
         }
-        let end = start + physical.len();
-        if pending.next_if_eq(&(i + 1)).is_some() {
-            let kept = physical.matches(old).count();
-            if kept == 0 {
-                return Err("keep_line_without_match");
-            }
-            planned = planned
-                .checked_sub(kept)
-                .ok_or("replacement_count_mismatch")?;
-            ranges.push(start..end);
-        }
-        start = end;
-    }
-    if pending.next().is_some() {
-        return Err("keep_line_without_match");
+        planned = planned
+            .checked_sub(kept)
+            .ok_or("replacement_count_mismatch")?;
     }
     let mut ranges = ranges.into_iter().peekable();
     let mut changes = text.match_indices(old).filter(|&(at, _)| {
@@ -456,16 +453,42 @@ pub(crate) fn project(
     hash_matches(source, new, planned, changes, emit)
 }
 
+fn kept_ranges(
+    text: &str,
+    keep_lines: &BTreeSet<usize>,
+) -> Result<Vec<std::ops::Range<usize>>, &'static str> {
+    let mut ranges = Vec::new();
+    let mut pending = keep_lines.iter().copied().peekable();
+    let mut start = 0;
+    for (i, physical) in text.split_inclusive('\n').enumerate() {
+        if pending.peek().is_none() {
+            break;
+        }
+        let end = start + physical.len();
+        if pending.next_if_eq(&(i + 1)).is_some() {
+            ranges.push(start..end);
+        }
+        start = end;
+    }
+    if pending.next().is_some() {
+        return Err("keep_line_without_match");
+    }
+    Ok(ranges)
+}
+
+pub(crate) fn valid_replacement_literal(term: &str) -> bool {
+    !term.is_empty()
+        && term.len() <= MAX_TERM_BYTES
+        && !term
+            .bytes()
+            .any(|b| matches!(b, 0..=8 | 10..=11 | 13..=31 | 127))
+}
+
 fn validate_replacement(source: &Decoded<'_>, old: &str, new: &str) -> Result<(), &'static str> {
     if source.raw.len() > MAX_FILE_BYTES {
         return Err("replacement_too_large");
     }
-    if [old, new].iter().any(|s| {
-        s.is_empty()
-            || s.len() > MAX_TERM_BYTES
-            || s.bytes()
-                .any(|b| matches!(b, 0..=8 | 10..=11 | 13..=31 | 127))
-    }) {
+    if !valid_replacement_literal(old) || !valid_replacement_literal(new) {
         return Err("invalid_replacement");
     }
     Ok(())
@@ -478,58 +501,98 @@ fn hash_matches<'a>(
     matches: impl Iterator<Item = (usize, &'a str)>,
     mut emit: impl FnMut([usize; 2]) -> Result<(), &'static str>,
 ) -> Result<Projection, &'static str> {
-    let (raw, codec, skip, text) = (source.raw, source.codec, source.skip, &source.text);
-    let replacement = codec.replacement_bytes(new)?;
+    let replacement = source.codec.replacement_bytes(new)?;
     // Reject large expansions before hashing even the first occurrence.
     if replacement.len().saturating_mul(expected_count) > MAX_FILE_BYTES {
         return Err("replacement_too_large");
     }
-    let mut remaining = MAX_FILE_BYTES;
-    let mut hash = Sha256::new();
-    // A new leading character or the join of two GBK spans can form a
-    // BOM. Verification must decode the same payload we are projecting.
-    let mut prefix = [0; 4];
-    let mut used = 0;
-    let mut append = |part: &[u8]| -> Result<(), &'static str> {
-        remaining = remaining
-            .checked_sub(part.len())
-            .ok_or("replacement_too_large")?;
-        if used < prefix.len() {
-            let len = part.len().min(prefix.len() - used);
-            prefix[used..used + len].copy_from_slice(&part[..len]);
-            used += len;
-        }
-        hash.update(part);
-        Ok(())
-    };
-    append(&raw[..skip])?;
-    let (mut decoded_pos, mut raw_pos, mut count) = (0, skip, 0);
+    let mut output = ProjectedFile::new(source);
+    let mut count = 0;
     for (start, matched) in matches {
         count += 1;
         if count > expected_count {
             return Err("replacement_count_mismatch");
         }
-        let before = codec.raw_len(&text[decoded_pos..start], &raw[raw_pos..]);
-        append(&raw[raw_pos..raw_pos + before])?;
-        append(&replacement)?;
-        raw_pos += before;
-        let from = raw_pos;
-        raw_pos += codec.raw_len(matched, &raw[raw_pos..]);
-        emit([from, raw_pos])?;
-        decoded_pos = start + matched.len();
+        emit(output.replace(start, matched, &replacement)?)?;
     }
     if count != expected_count {
         return Err("replacement_count_mismatch");
     }
-    append(&raw[raw_pos..])?;
-    if Encoding::detect(&prefix[..used], codec.name()) != Ok((codec, skip)) {
-        return Err("replacement_changes_bom");
+    output.finish(count)
+}
+
+// All edits use original decoded offsets, in increasing order. Hash unchanged
+// spans straight from the source so even noncanonical bytes survive.
+struct ProjectedFile<'a> {
+    source: &'a Decoded<'a>,
+    decoded_pos: usize,
+    raw_pos: usize,
+    hash: Sha256,
+    bytes: usize,
+    prefix: [u8; 4],
+}
+
+impl<'a> ProjectedFile<'a> {
+    fn new(source: &'a Decoded<'a>) -> Self {
+        let mut prefix = [0; 4];
+        prefix[..source.skip].copy_from_slice(&source.raw[..source.skip]);
+        Self {
+            source,
+            decoded_pos: 0,
+            raw_pos: source.skip,
+            hash: Sha256::new_with_prefix(&source.raw[..source.skip]),
+            bytes: source.skip,
+            prefix,
+        }
     }
-    Ok(Projection {
-        digest: format!("{:x}", hash.finalize()),
-        changed: count,
-        bytes: MAX_FILE_BYTES - remaining,
-    })
+
+    fn append(&mut self, part: &[u8]) -> Result<(), &'static str> {
+        if part.len() > MAX_FILE_BYTES - self.bytes {
+            return Err("replacement_too_large");
+        }
+        if self.bytes < self.prefix.len() {
+            let len = part.len().min(self.prefix.len() - self.bytes);
+            self.prefix[self.bytes..self.bytes + len].copy_from_slice(&part[..len]);
+        }
+        self.hash.update(part);
+        self.bytes += part.len();
+        Ok(())
+    }
+
+    fn replace(
+        &mut self,
+        start: usize,
+        matched: &str,
+        replacement: &[u8],
+    ) -> Result<[usize; 2], &'static str> {
+        let source = self.source;
+        let raw = source.raw;
+        let before = source
+            .codec
+            .raw_len(&source.text[self.decoded_pos..start], &raw[self.raw_pos..]);
+        let from = self.raw_pos + before;
+        self.append(&raw[self.raw_pos..from])?;
+        self.append(replacement)?;
+        self.raw_pos = from + source.codec.raw_len(matched, &raw[from..]);
+        self.decoded_pos = start + matched.len();
+        Ok([from, self.raw_pos])
+    }
+
+    fn finish(mut self, changed: usize) -> Result<Projection, &'static str> {
+        let source = self.source;
+        self.append(&source.raw[self.raw_pos..])?;
+        // A new leading character or the join of two GBK spans can form a
+        // BOM. Verification must decode the same payload we are projecting.
+        let prefix = &self.prefix[..self.bytes.min(self.prefix.len())];
+        if Encoding::detect(prefix, source.codec.name()) != Ok((source.codec, source.skip)) {
+            return Err("replacement_changes_bom");
+        }
+        Ok(Projection {
+            digest: format!("{:x}", self.hash.finalize()),
+            changed,
+            bytes: self.bytes,
+        })
+    }
 }
 
 /// Lines and Unicode scalar columns start at one. Byte ranges are zero-based,

@@ -15,7 +15,7 @@ from threading import Timer
 
 PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
-    "sash_find": {"query", "also", "hit_pattern", "keep_lines", "regex", "scope", "paths",
+    "sash_find": {"query", "also", "simultaneous", "hit_pattern", "keep_lines", "regex", "scope", "paths",
                   "globs", "suffixes", "encoding", "encoding_paths", "context", "limit", "compact",
                   "review", "preview_all", "preview_keep_prefix"},
     "sash_show": {"id", "page"},
@@ -106,7 +106,7 @@ class Client:
             schema = tool["inputSchema"]
             fields(name, schema, type="object", additionalProperties=False)
             check(set(schema["properties"]) == TOOLS[name], f"{name}: unexpected inputs")
-            for option in TOOLS[name] & {"review", "preview_all", "receipt"}:
+            for option in TOOLS[name] & {"review", "preview_all", "receipt", "simultaneous"}:
                 fields(option, schema["properties"][option], type="boolean", default=False)
             if name == "sash_find":
                 props = schema["properties"]
@@ -678,6 +678,42 @@ def review_and_receipt(exe, base, env):
                line=100, clipped=False)
 
 
+def simultaneous_edits(exe, base, env):
+    root = base / "pairs"
+    original = codecs.BOM_UTF8 + b"A B\r\nA B\r\n"
+    repository(root, env, original)
+    source, index = root / FILE, root / ".git/index"
+    staged = index.read_bytes()
+    query = dict(query="A", also=["B", "B", "C"], simultaneous=True,
+                 keep_lines=[f"{FILE}:2"], paths=[FILE], limit=1)
+    with session(exe, root, env) as client:
+        for extra in (dict(regex=True), dict(hit_pattern=0), dict(also=["B", "B"]),
+                      dict(review=True), dict(also=["B", "A", "C"])):
+            client.request("tools/call", {"name": "sash_find", "arguments": {
+                **query, **extra,
+            }}, reject=True)
+        saved = client.call("sash_find", **query)
+        fields("pair counts", saved, counts=[2, 2, 2, 0], complete=True)
+        fields("paired baseline", saved["baseline"], exact_ready=True, index_ready=True,
+               planned_replacements=2)
+        check(source.read_bytes() == original, "paired search wrote files")
+        verify = dict(id=saved["id"], receipt=True)
+        source.write_bytes(original.replace(b"A B", b"C C", 1))
+        fields("chained error", client.call("sash_verify", **verify), verdict="failed")
+        correct = original.replace(b"A B", b"B C", 1)
+        source.write_bytes(correct)
+        result = client.call("sash_verify", **verify)
+        fields("simultaneous result", result, verdict="passed", counts=[1, 2, 2, 1])
+        fields("final sources", result["receipt"], changed=[FILE], remaining=[
+            dict(path=FILE, pattern=0, positions=[[2, 1]]),
+            dict(path=FILE, pattern=2, positions=[[1, 1], [2, 3]]),
+        ])
+        page = client.call("sash_show", id=saved["id"], page=3)
+        fields("original before edit", page["hits"][0], pattern=2, text="A B")
+        check(source.read_bytes() == correct and index.read_bytes() == staged,
+              "paired verification changed workspace")
+
+
 def oversized_receipt(exe, base, env):
     # Long names occur in both changed and remaining. Keep each path short on Windows.
     root = base / "wide"
@@ -711,6 +747,7 @@ def exercise(exe, base):
                GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
     boundaries(exe, base, env)
     review_and_receipt(exe, base, env)
+    simultaneous_edits(exe, base, env)
     oversized_receipt(exe, base, env)
     root, other = base / "示例 workspace", base / "other"
     repository(root, env, ORIGINAL)
@@ -901,6 +938,7 @@ def main():
         exercise(exe, Path(folder).resolve())
     print("PASS CLI and MCP boundaries, four read-only tools, workspace isolation, paging and verification")
     print("PASS MCP review, protected lines, staged drift and bounded receipts")
+    print("PASS MCP simultaneous literal pairs, historical pages and final source positions")
 
 
 if __name__ == "__main__":
