@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Let a [Node.js host](examples/review/README.md#require-only-the-protected-positions)
+  check that every remaining match is at an explicitly protected position.
+  This optional check uses the original selection and never starts an editor.
+
 ## 0.18.0 · 2026-12-14
 
 - Add [`verify --receipt`](docs/cli.md#get-every-verified-location-in-one-response)

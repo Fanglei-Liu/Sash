@@ -62,6 +62,34 @@ reply or a failed check. A failure after a write requires inspection.
 Never switch modes and replay the write. For older tools, choose the
 paged workflow below before starting.
 
+## Require only the protected positions
+
+For ordinary renames, a caller can request a stronger condition before
+approval. On a native review call `selectKept` in place of `select`.
+Use this only if all OLD positions outside the protected lines should
+disappear. With no exceptions, the expected list is empty.
+
+```js
+const {args, check} = review.selectKept(choice);
+// Expand and display the full command as above. Require approval.
+// Run it once. Keep its exit status and complete JSON report.
+const result = check(exitCode, report);
+```
+
+The returned arguments are the same as for `select`. The check
+requires the editor's actual zero exit status and a full successful
+receipt. It compares the set of remaining paths, lines and Unicode
+columns with the positions on the selected original lines. A matching
+count alone is insufficient. A host that was explicitly asked to accept
+this condition can use the checked result as its structured local reply.
+The example cannot grant approval, run a command or send a reply.
+
+The first check consumes this selection, including on failure. Keep
+the original response for inspection and never rerun an edit to make
+a check pass. Replacing `code` with `item_code` can fail this condition
+even on a byte-exact edit. Use the ordinary receipt to inspect matches
+inside a new name or across a replacement boundary.
+
 ## Connect a host
 
 1. Call `reviewQuery({old, new, scope, paths, globs, encoding})` from
@@ -207,6 +235,13 @@ are in place and have no automatic rollback.
 5. 仅将本次已批准进程成功返回的原始 JSON 交给 `review.receipt`。
    它会核对修改清单、实际剩余位置、字节复查和暂存条目。回执不完整时也可能已经发生写入。
    保留原始响应并核查工作区，不自动重试。脚本不提供事务回滚。
+
+如果任务要求改完后只剩明确保留的旧词，可在原生审阅时选择
+`const {args, check} = review.selectKept(choice)`。完整展示并单独批准命令。
+执行一次后用 `check(exitCode, report)` 传入实际退出码和完整回执。
+它核对每处保留匹配的路径、原行号与原列号。无保留行时要求剩余清单为空。
+检查不授予任何权限，也不自行执行命令或发送结果。无论成功与否只检查一次。
+新词包含旧词时，字节正确仍可能不符合此条件。此时查看原始回执，不重复写入。
 
 默认回执拒绝截断的清单。每份清单最多 20 项、4 KiB，长路径可能提前耗尽额度。
 仅对成功退出且精确复查和暂存检查均通过的原始结果，可以显式调用

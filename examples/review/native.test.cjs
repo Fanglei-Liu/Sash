@@ -33,7 +33,7 @@ withCheckout(({cwd, run, sash, writer, python}) => {
   assert.deepEqual(files[1].hits, [[1, 1, "TEMP TEMP"], [1, 6, "TEMP TEMP"]]);
   assert.equal(files[2].encoding, "utf-16le");
 
-  const args = review.select({id, expect:199, write:[1, 3], keep:[[2, 1]]});
+  const {args,check} = review.selectKept({id, expect:199, write:[1, 3], keep:[[2, 1]]});
   assert.deepEqual(args, [
     id, "--old", old, "--new", next, "--scope", "working", "--expect", "199",
     "--keep-line", names[1] + ":1", "--receipt", "--write", names[0], names[2],
@@ -42,6 +42,8 @@ withCheckout(({cwd, run, sash, writer, python}) => {
   const report = JSON.parse(run(python, ["-I", "-S", "-B", writer, "--sash", sash, ...args]));
   assert.equal(report.verification.edit_summary.old_locations_truncated, true);
   const receipt = review.receipt(report);
+  // The edit is byte-exact, but the new name contains the old one.
+  assert.throws(() => check(0,report), /positions differ/);
   assert.equal(receipt.indexSame, true);
   assert.equal(receipt.edits, 199);
   assert.deepEqual(receipt.changed, [names[0], names[2]]);
@@ -53,4 +55,31 @@ withCheckout(({cwd, run, sash, writer, python}) => {
   assert.deepEqual(names.map(bytes), [first(next), protectedFile, last(next)]);
   assert.deepEqual(bytes(".git/index"), index);
   console.log("PASS two host calls, 199 edits, 201 remaining positions and unchanged staging");
+});
+
+withCheckout(({cwd, run, sash, writer, python}) => {
+  const file = path.join(cwd,"a.ini"), index = path.join(cwd,".git/index");
+  const bytes = word => Buffer.from("\uFEFFkey=" + word + "\r\n🚢=OLD OLD\r\n", "utf16le");
+  fs.writeFileSync(file, bytes("staged"));
+  run("git", ["-c","core.autocrlf=false","add","--","a.ini"]);
+  const staged = fs.readFileSync(index);
+  fs.writeFileSync(file, bytes("OLD"));
+  const query = reviewQuery({old:"OLD",new:"NEW",scope:"tracked"}).native;
+  const review = query.inspect(JSON.parse(run(sash,query.find)));
+  assert.deepEqual(review.view.files[0].hits, [
+    [1,5,"key=OLD"],[2,3,"🚢=OLD OLD"],[2,7,"🚢=OLD OLD"],
+  ]);
+  const {id} = review.view;
+  const {args,check} = review.selectKept({id,expect:1,write:[1],keep:[[1,2]]});
+  assert.deepEqual(args, [id,"--old","OLD","--new","NEW","--scope","tracked","--expect","1",
+    "--keep-line","a.ini:2","--receipt","--write","a.ini"]);
+  const report = JSON.parse(run(python,["-I","-S","-B",writer,"--sash",sash,...args]));
+  const result = check(0,report); // run() already checked the actual process exit
+  assert.deepEqual(result.remaining, [
+    {path:"a.ini",line:2,column:3},{path:"a.ini",line:2,column:7},
+  ]);
+  assert.throws(() => check(0,report), /already used/);
+  assert.deepEqual(fs.readFileSync(file),bytes("NEW"));
+  assert.deepEqual(fs.readFileSync(index),staged);
+  console.log("PASS one-shot check with multiple protected positions and unchanged staging");
 });

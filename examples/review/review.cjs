@@ -210,8 +210,35 @@ function reviewQuery(input) {
       requireThat(edits === expect,"wrong edit count");
       const argv = [id,"--old",old,"--new",next,"--scope",scope,"--expect",String(expect),
         ...options("--keep-line",[...retained]),...(native ? ["--receipt"] : []),"--write",...approved];
-      selection = {edits, approved};
+      selection = {edits, approved, retained};
       return Object.freeze(argv);
+    }
+
+    // Optional host postcondition for ordinary renames. Capture the private
+    // review and selection, never the caller's mutable view or exception list.
+    function selectKept(choice) {
+      const args = select(choice);
+      const key = (path, line, column) => JSON.stringify([path,line,column]);
+      const expected = new Set();
+      for (const file of files) {
+        for (const [line,column] of file.hits) {
+          if (selection.retained.has(file.path+":"+line)) expected.add(key(file.path,line,column));
+        }
+      }
+      let used = false;
+      function check(exitCode, report) {
+        requireThat(!used, "check already used");
+        used = true;
+        requireThat(exitCode === 0, "editor did not exit successfully");
+        const result = receipt(report);
+        // receipt() already rejects duplicate coordinates. Match as a set
+        // so file ordering cannot change the meaning of a selection.
+        requireThat(result.remaining.length === expected.size &&
+          result.remaining.every(h => expected.has(key(h.path,h.line,h.column))),
+          "remaining positions differ from the protected lines");
+        return result;
+      }
+      return Object.freeze({args,check});
     }
 
     // Accept only the direct response of the approved process. The host must
@@ -322,7 +349,7 @@ function reviewQuery(input) {
 
     // The caller may format its own copy without mutating the lookup table.
     const actions = {view:JSON.parse(snapshot),select,receipt};
-    return native ? actions : {...actions,readback};
+    return native ? {...actions,selectKept} : {...actions,readback};
   }
   const native = Object.freeze({
     find:Object.freeze([...args,"--limit","100","--review","--ascii-json"]),
