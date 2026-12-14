@@ -25,6 +25,30 @@ impl Workspace {
         fs::write(self.root.join(name), data).unwrap();
     }
 
+    fn git(&self, args: &[&str]) {
+        let mut git = Command::new("git");
+        for (key, _) in std::env::vars_os() {
+            if key
+                .to_string_lossy()
+                .to_ascii_uppercase()
+                .starts_with("GIT_")
+            {
+                git.env_remove(key);
+            }
+        }
+        let output = git
+            .current_dir(&self.root)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+    }
+
     fn call(&self, args: &[&str], code: i32) -> Value {
         let output = Command::new(env!("CARGO_BIN_EXE_sash"))
             .current_dir(&self.root)
@@ -62,8 +86,7 @@ fn id(data: &Value) -> &str {
 fn same_index_never_degrades_to_a_presence_check() {
     let ws = Workspace::new();
     for presence in [
-        &[][..],
-        &["--expect", "absent"],
+        &["--expect", "absent"][..],
         &["--pattern", "0"],
         &["--expect-all", "absent,present"],
     ] {
@@ -82,6 +105,107 @@ fn same_index_never_degrades_to_a_presence_check() {
             assert!(error.get("verdict").is_none() && error.get("id").is_none());
         }
     }
+}
+
+fn index_only(ws: &Workspace, base: &Value, flags: &[&str], code: i32, reason: Option<&str>) {
+    let saved = ws.stored_count();
+    let mut args = vec!["verify", id(base), "--same-index"];
+    args.extend_from_slice(flags);
+    let result = ws.call(&args, code);
+    let verdict = ["passed", "failed", "unknown"][code as usize];
+    assert_eq!(result["cli_exit"], code);
+    assert_eq!(result["kind"], "index_only");
+    assert_eq!(result["worktree_checked"], false);
+    assert_eq!(result["baseline_id"], id(base));
+    assert_eq!(result["verdict"], verdict);
+    assert_eq!(
+        result["index_entries"],
+        json!({"verdict": verdict, "reason": reason})
+    );
+    for field in [
+        "id",
+        "complete",
+        "counts",
+        "query",
+        "hits",
+        "issues",
+        "files_read",
+        "replacement",
+        "edit_summary",
+    ] {
+        assert!(result.get(field).is_none(), "{field}: {result}");
+    }
+    assert!(!result.to_string().contains("private-fixture"));
+    assert_eq!(ws.stored_count(), saved);
+}
+
+#[test]
+fn index_only_ignores_read_gaps_but_detects_staging_outside_the_query() {
+    let ws = Workspace::new();
+    ws.write("main.cfg", "OLD private-fixture\n");
+    ws.write("broken.cfg", [0xff]);
+    ws.write("outside", "before\n");
+    ws.git(&["init", "-q", "--template="]);
+    ws.git(&["add", "--", "main.cfg", "broken.cfg", "outside"]);
+    let base = ws.call(&["find", "OLD", "--also", "NEW", "-g", "*.cfg"], 2);
+    assert_eq!(base["baseline"]["exact_ready"], false);
+    assert_eq!(base["baseline"]["index_ready"], true);
+    let record = ws
+        .state
+        .join("results-v1")
+        .join(format!("{}.json", id(&base)));
+    let saved = fs::read(&record).unwrap();
+    index_only(&ws, &base, &[], 0, None);
+    ws.write("outside", "private-fixture changed\n");
+    index_only(&ws, &base, &["--compact"], 0, None);
+    ws.git(&["add", "--", "outside"]);
+    ws.write("outside", "before\n");
+    index_only(&ws, &base, &[], 1, Some("staged_entries_changed"));
+    let bad = ws.call(
+        &[
+            "verify",
+            id(&base),
+            "--same-index",
+            "--keep-line",
+            "main.cfg:1",
+        ],
+        3,
+    );
+    assert!(bad.get("verdict").is_none());
+    assert_eq!(ws.stored_count(), 1);
+    assert_eq!(fs::read(record).unwrap(), saved);
+}
+
+#[test]
+fn index_only_requires_both_a_git_root_and_a_saved_index_digest() {
+    let ws = Workspace::new();
+    ws.write("file", "private-fixture\n");
+    let directory = ws.call(&["find", "private-fixture", "--scope", "directory"], 0);
+    index_only(
+        &ws,
+        &directory,
+        &["--compact"],
+        2,
+        Some("git_root_required"),
+    );
+
+    ws.git(&["init", "-q", "--template="]);
+    ws.git(&["add", "--", "file"]);
+    let single = ws.call(&["find", "private-fixture"], 0);
+    index_only(&ws, &single, &[], 0, None);
+    // Simulate a record from before the index digest was saved.
+    let path = ws
+        .state
+        .join("results-v1")
+        .join(format!("{}.json", id(&single)));
+    let mut legacy: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert!(legacy["value"]
+        .as_object_mut()
+        .unwrap()
+        .remove("index_sha256")
+        .is_some());
+    fs::write(path, serde_json::to_vec(&legacy).unwrap()).unwrap();
+    index_only(&ws, &single, &[], 2, Some("baseline_index_unavailable"));
 }
 
 #[test]

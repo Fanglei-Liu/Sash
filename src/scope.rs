@@ -495,16 +495,25 @@ pub(crate) struct FirstRead<'a> {
     pub accept: &'a mut AcceptRead<'a>,
 }
 
-fn git_files(
+fn git_boundary(root: &Path) -> Result<Boundary, String> {
+    // A linked worktree can have a .git file. Never ask for a parent path.
+    match fs::symlink_metadata(root.join(".git")) {
+        Ok(meta) => {
+            check_link(&meta)?;
+            Ok(Boundary::GitRoot)
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Boundary::GitSubdirectory),
+        Err(e) => Err(io_reason(e)),
+    }
+}
+
+fn stage_listing(
     root: &Path,
-    filters: &[String],
-    globs: &Globs,
-    listing: &mut Listing,
+    at_root: bool,
     working: bool,
-    scan: &mut Option<FirstRead<'_>>,
-) -> Result<(), String> {
+) -> Result<std::process::Output, String> {
     let mut command = git_command(root)?;
-    if listing.boundary == Some(Boundary::GitRoot) {
+    if at_root {
         // An invalid .git directory can make ls-files silently discover a
         // parent repository. Keep Git's own discovery and ownership checks,
         // but require it to stop before looking in the parent.
@@ -535,6 +544,48 @@ fn git_files(
     if !output.status.success() {
         return Err(format!("git_ls_files_failed: {}", output.status));
     }
+    Ok(output)
+}
+
+// The untagged --stage stream is exactly the sequence hashed in git_files.
+// Validate its framing without resolving names, opening tracked files or
+// asking Git about untracked paths. Even paths outside the filters matter.
+fn stage_digest(bytes: &[u8]) -> Option<String> {
+    if !bytes.is_empty() {
+        for record in bytes.strip_suffix(&[0])?.split(|&b| b == 0) {
+            let (path, problem) = index_entry(record).ok()?;
+            if path.is_empty() || problem == Some("invalid_git_index_record") {
+                return None;
+            }
+        }
+    }
+    Some(format!("{:x}", Sha256::digest(bytes)))
+}
+
+pub(crate) fn stable_index(root: &Path) -> Option<String> {
+    let observe = || {
+        if git_boundary(root).ok()? != Boundary::GitRoot {
+            return None;
+        }
+        let output = stage_listing(root, true, false).ok()?;
+        if !output.stderr.is_empty() {
+            return None;
+        }
+        stage_digest(&output.stdout)
+    };
+    let first = observe()?;
+    (first == observe()?).then_some(first)
+}
+
+fn git_files(
+    root: &Path,
+    filters: &[String],
+    globs: &Globs,
+    listing: &mut Listing,
+    working: bool,
+    scan: &mut Option<FirstRead<'_>>,
+) -> Result<(), String> {
+    let output = stage_listing(root, listing.boundary == Some(Boundary::GitRoot), working)?;
     if !output.stderr.is_empty() {
         listing.issue(".", "git_warning");
     }
@@ -707,17 +758,7 @@ pub(crate) fn enumerate_and_read(
                 directory(root, &filters, globs, &mut listing);
             }
             Scope::Tracked | Scope::Working => {
-                // A linked worktree can have a .git file. With no local
-                // marker, successful ls-files only covers this subtree.
-                // Do not request or expose a parent path.
-                listing.boundary = Some(match fs::symlink_metadata(root.join(".git")) {
-                    Ok(meta) => {
-                        check_link(&meta)?;
-                        Boundary::GitRoot
-                    }
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => Boundary::GitSubdirectory,
-                    Err(e) => return Err(io_reason(e)),
-                });
+                listing.boundary = Some(git_boundary(root)?);
                 let working = scope == Scope::Working;
                 if let Err(reason) =
                     git_files(root, &filters, globs, &mut listing, working, &mut scan)
@@ -860,6 +901,10 @@ mod tests {
             [".gitignore", ".hidden/name [1]", "new-file"]
         );
         assert_eq!(working.issues, tracked.issues);
+        assert!(tracked.index_sha256.is_some());
+        assert_eq!(tracked.index_sha256, working.index_sha256);
+        assert_eq!(stable_index(&root), working.index_sha256);
+        assert_eq!(stable_index(&root.join(".hidden")), None);
         let ignored = enumerate(&root, Scope::Working, &["ignored".into()]).unwrap();
         assert_eq!(ignored.issues[0].reason, "no_candidates");
 
@@ -891,6 +936,25 @@ mod tests {
                     (".hidden/name [1]".into(), Ok(b"new".to_vec())),
                 ]
             );
+        }
+    }
+
+    #[test]
+    fn index_only_requires_whole_records_and_hashes_path_bytes_verbatim() {
+        let valid = b"100644 abc 0\tname\twith\xff\n\x00120000 abc 0\tlink\0";
+        assert_eq!(
+            stage_digest(valid),
+            Some(format!("{:x}", Sha256::digest(valid)))
+        );
+        assert!(stage_digest(b"").is_some());
+        for malformed in [
+            &valid[..valid.len() - 1],
+            b"\0",
+            b"100644 abc 0\t\0",
+            b"broken\0",
+            b"100644 abc 9\tfile\0",
+        ] {
+            assert_eq!(stage_digest(malformed), None);
         }
     }
 

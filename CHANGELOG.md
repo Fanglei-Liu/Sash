@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Check Git staging alone](docs/cli.md#check-staging-after-a-stop) with
+  `verify ID --same-index` or `sash_verify` with `same_index: true`. A pass
+  covers staged entries only. Keep the original search gaps visible.
+
 - [Choose lines to keep](docs/cli.md#choose-protected-lines-at-verification)
   from the first search when it reports `baseline.keep_on_verify=true`.
   Pass `--keep-line` to an exact check or `keep_lines` to `sash_verify`.

@@ -129,7 +129,7 @@ struct Show {
 struct Verify {
     /// Local result ID from sash_find.
     id: String,
-    /// Expected state of one selected pattern. Defaults to absent.
+    /// For a text check, expected state of one selected pattern. Defaults to absent.
     #[serde(default)]
     expect: Option<Expect>,
     /// One condition per term, e.g. ["absent", "present"]. Omit expect and pattern.
@@ -138,7 +138,8 @@ struct Verify {
     /// Check raw bytes after replacing OLD with NEW except on protected lines. Omit expect, expect_all and pattern.
     #[serde(default)]
     exact_replacement: bool,
-    /// With exact_replacement, also require unchanged staged entries across the Git root.
+    /// Compare staged entries across the Git root. Alone, skip the worktree and save no new id.
+    /// Combine with exact_replacement for both checks. Omit expect, expect_all and pattern.
     #[serde(default)]
     same_index: bool,
     /// With exact_replacement and baseline.keep_on_verify, keep every OLD on each original root-relative path:line (one-based) for this call only. Cannot change saved keep_lines.
@@ -271,7 +272,7 @@ impl Sash {
     }
 
     #[tool(
-        description = "Recheck the original id. Use expect_all=[\"absent\",\"present\"] for OLD/NEW presence or exact_replacement=true for bytes. Use keep_lines only if baseline.keep_on_verify. Inspect edit_summary, verdict and issues. An unknown result cannot confirm removal.",
+        description = "Reuse id. Use expect_all=[\"absent\",\"present\"] for OLD/NEW presence or exact_replacement=true for bytes and edit_summary. Use keep_lines only if baseline.keep_on_verify. same_index alone checks only staged entries. Treat unknown as inconclusive.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,

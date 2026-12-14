@@ -92,7 +92,8 @@ class Client:
             "sash_find": ("also", "tracked", "working", "directory", "sash_verify"),
             "sash_show": ("original", "stale_paths", "sash_read"),
             "sash_verify": ('expect_all=["absent","present"]', "exact_replacement",
-                            "keep_lines", "baseline.keep_on_verify", "edit_summary", "unknown"),
+                            "keep_lines", "baseline.keep_on_verify", "edit_summary", "unknown",
+                            "same_index", "staged entries"),
             "sash_read": ("16", "relative", "sha256"),
         }
         for tool in tools:
@@ -124,7 +125,7 @@ class Client:
             for key in ("changed_path_count", "old_count", "protected_occurrences",
                         "changed_paths_truncated", "old_locations_truncated"):
                 check(f'"{key}":' in summary[:first_list], f"late edit summary field {key}")
-        if data.get("complete") and data.get("verdict") != "failed":
+        if (data.get("complete") or data.get("kind") == "index_only") and data.get("verdict") != "failed":
             check(not result.get("isError"), f"{name}: successful operation marked as error")
         return data
 
@@ -253,6 +254,23 @@ def boundaries(exe, base, env):
         check(proc.returncode == code, f"{args[0]}: unexpected exit {proc.returncode}")
         return json.loads(proc.stdout)
 
+    def index_only(client, baseline, verdict, reason=None, **options):
+        state = Path(env["SASH_STATE_DIR"])
+        saved = set(state.rglob("*"))
+        data = client.call("sash_verify", id=baseline["id"], same_index=True, **options)
+        fields("index only", data, kind="index_only", worktree_checked=False,
+               baseline_id=baseline["id"], verdict=verdict)
+        fields("staged entries", data["index_entries"], verdict=verdict, reason=reason)
+        check(set(state.rglob("*")) == saved, "index-only check saved a result")
+        absent = {"id", "hits", "counts", "complete", "edit_summary", "replacement",
+                  "query", "total", "files_read", "issues", "checks", "delta"}
+        check(absent.isdisjoint(data), "index-only check reported a worktree result")
+        check(not data.get("compact"), "index-only check claimed compacted hits")
+        text = json.dumps(data).lower()
+        check(all(marker not in text for marker in
+                  (parent.name, "outside.txt", "parent marker", "inside.txt")),
+              "index-only check leaked workspace paths or contents")
+
     parent, plain = base / "parent-repo", base / "plain"
     child = parent / "src"
     child.mkdir(parents=True)
@@ -306,12 +324,19 @@ def boundaries(exe, base, env):
 
         pair = client.call("sash_find", query="NEW", also=["DONE"], globs=["src/*.txt"])
         fields("ready before editing", pair["baseline"], exact_ready=True, index_ready=True)
-        error = client.request("tools/call", {"name": "sash_verify", "arguments": {
-            "id": pair["id"], "same_index": True,
-        }})
-        fields("index without replacement", error, isError=True)
-        fields("conflict", error["structuredContent"], error="conflicting_expectations")
-        check("edit_summary" not in error["structuredContent"], "invalid options reported edits")
+        for extra in (dict(expect="absent"), dict(expect_all=["absent", "present"]), dict(pattern=0)):
+            error = client.request("tools/call", {"name": "sash_verify", "arguments": {
+                "id": pair["id"], "same_index": True, **extra,
+            }})
+            fields("index with presence check", error, isError=True)
+            fields("conflict", error["structuredContent"], error="conflicting_expectations")
+            check("edit_summary" not in error["structuredContent"], "invalid options reported edits")
+        # Neither unreadable worktree text nor a gap in the saved search affects the index.
+        (child / "inside.txt").write_bytes(b"\xff\x80\x80\n")
+        gap = client.call("sash_find", query="NEW", globs=["src/*.txt"])
+        fields("unreadable worktree", gap, complete=False)
+        index_only(client, gap, "passed")
+        index_only(client, pair, "passed", compact=True)
         options = dict(id=pair["id"], exact_replacement=True, same_index=True, compact=True)
         (child / "inside.txt").write_bytes(b"DONE\n")
         clean = client.call("sash_verify", **options)
@@ -323,6 +348,7 @@ def boundaries(exe, base, env):
         # Only the index comparison should notice a staged edit outside the glob.
         (parent / "outside.txt").write_bytes(b"edited parent marker OLD\n")
         git(parent, "add", "-f", "--", "outside.txt")
+        index_only(client, pair, "failed", "staged_entries_changed")
         changed = client.call("sash_verify", **options)
         fields("outside staged edit", changed, verdict="failed", compact=False, files_read=1)
         fields("entries", changed["index_entries"], verdict="failed")
@@ -340,6 +366,7 @@ def boundaries(exe, base, env):
         pair = client.call("sash_find", query="DONE", also=["NEW"])
         fields("no index at subtree", pair["baseline"], exact_ready=True,
                index_ready=False, index_reason="git_root_required")
+        index_only(client, pair, "unknown", "git_root_required")
         options = dict(id=pair["id"], exact_replacement=True, same_index=True)
         mismatch = client.call("sash_verify", **options)
         fields("mismatch wins over unknown index", mismatch, verdict="failed")

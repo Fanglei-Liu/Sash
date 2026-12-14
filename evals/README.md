@@ -3,6 +3,29 @@
 For full agent sessions, see the [offline paired trial protocol](trials/README.md).
 The checks below cover CLI results and cannot establish agent throughput.
 
+## Checking staging after a stop
+
+Run `python -B evals/index_only.py target/release/sash.exe NEW_OUTPUT.json`
+with a development build. A working search encounters an untracked file
+with invalid UTF-8. The task stops without writing. The only remaining
+question is whether the Git staged entries changed.
+
+The [Windows GNU run](results/windows-dev-index-only.json) used the same
+saved ID for one warmup pair and six measured pairs per size, reversing
+order each time. Each measurement starts a fresh verify process and
+includes compact ASCII JSON output. Search, grading and fixture setup
+are excluded. Both commands detected a staged change outside the filter
+in a separate control. Only the combined check rescans files and stores
+a new result. Its replacement failure is expected here.
+
+| Readable files | Combined median (ms) | Index only median (ms) | Total time saved | Median stdout (bytes) |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 59.76 | 47.41 | 20.72% | 3897 → 207 |
+| 256 | 119.76 | 49.75 | 59.32% | 3900 → 207 |
+
+This comparison applies only when file content verification is unnecessary.
+Use the combined check after an actual replacement.
+
 ## Choosing lines after the search
 
 Run `python -B evals/selected_lines.py target/release/sash.exe NEW_OUTPUT.json`

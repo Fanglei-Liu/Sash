@@ -1,0 +1,424 @@
+{
+  "schema": 1,
+  "seed": 417,
+  "pairs_per_size": 6,
+  "warmup_pairs_per_size": 1,
+  "executable_sha256": "98a51392d769c42b38791f593a61b5dfc960779dbdec8053deabe53f9820c918",
+  "git_sha256": "7b7971dd13f0c3a284e538601f2f9770b3a87dfaccb5fb52d68141c67ed22364",
+  "scripts": {
+    "index_only.py": "3b74bea512a532f8bafa31dc722d9a81217bd1d5687cd0c90f25071c6517a0cf",
+    "paired_recheck.py": "91c5599c53000046344f559e38c4e2bad4560576d6de34774e3607f24268091e",
+    "strict_recheck.py": "6fa738d09a6afcea1acab6cb5c91726385dbdaa0f096c5f4ea641759811f1e48"
+  },
+  "system": "Windows",
+  "machine": "AMD64",
+  "python": "3.9.7",
+  "scope": "Working tree filtered to *.txt. Stop before editing on one invalid UTF-8 file.",
+  "timing": "Fresh verify CLI wall ns including stdout. One shared warm baseline per size. Excludes find, grading, Git controls and fixture setup.",
+  "arms": {
+    "combined": "Exact replacement plus index. Saves another worktree observation.",
+    "index_only": "Index entries only. No worktree conclusion or new observation."
+  },
+  "results": [
+    {
+      "valid_files": 16,
+      "working_files": 18,
+      "initial_index_entries": 16,
+      "working_bytes": 17049,
+      "matches": 8,
+      "summary": {
+        "combined": {
+          "median_ns": 59762200.0,
+          "total_ns": 359711100,
+          "median_bytes": 3897.0
+        },
+        "index_only": {
+          "median_ns": 47408750.0,
+          "total_ns": 285191000,
+          "median_bytes": 207.0
+        }
+      },
+      "runs": [
+        {
+          "phase": "warmup",
+          "order": [
+            "index_only",
+            "combined"
+          ],
+          "index_only": {
+            "elapsed_ns": 50764000,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "combined": {
+            "elapsed_ns": 62256200,
+            "stdout_bytes": 3897,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        },
+        {
+          "phase": "sample",
+          "order": [
+            "combined",
+            "index_only"
+          ],
+          "combined": {
+            "elapsed_ns": 61558100,
+            "stdout_bytes": 3897,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "index_only": {
+            "elapsed_ns": 47521900,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        },
+        {
+          "phase": "sample",
+          "order": [
+            "index_only",
+            "combined"
+          ],
+          "index_only": {
+            "elapsed_ns": 48954500,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "combined": {
+            "elapsed_ns": 59639400,
+            "stdout_bytes": 3897,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        },
+        {
+          "phase": "sample",
+          "order": [
+            "combined",
+            "index_only"
+          ],
+          "combined": {
+            "elapsed_ns": 59013200,
+            "stdout_bytes": 3897,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "index_only": {
+            "elapsed_ns": 47287000,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        },
+        {
+          "phase": "sample",
+          "order": [
+            "index_only",
+            "combined"
+          ],
+          "index_only": {
+            "elapsed_ns": 46585200,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "combined": {
+            "elapsed_ns": 59885000,
+            "stdout_bytes": 3897,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        },
+        {
+          "phase": "sample",
+          "order": [
+            "combined",
+            "index_only"
+          ],
+          "combined": {
+            "elapsed_ns": 60842800,
+            "stdout_bytes": 3897,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "index_only": {
+            "elapsed_ns": 47295600,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        },
+        {
+          "phase": "sample",
+          "order": [
+            "index_only",
+            "combined"
+          ],
+          "index_only": {
+            "elapsed_ns": 47546800,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "combined": {
+            "elapsed_ns": 58772600,
+            "stdout_bytes": 3897,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        }
+      ],
+      "staged_outside_filter": {
+        "combined": {
+          "elapsed_ns": null,
+          "stdout_bytes": 3917,
+          "cli_exit": 1,
+          "verdict": "failed",
+          "index_verdict": "failed",
+          "index_reason": "staged_entries_changed"
+        },
+        "index_only": {
+          "elapsed_ns": null,
+          "stdout_bytes": 227,
+          "cli_exit": 1,
+          "verdict": "failed",
+          "index_verdict": "failed",
+          "index_reason": "staged_entries_changed"
+        }
+      }
+    },
+    {
+      "valid_files": 256,
+      "working_files": 258,
+      "initial_index_entries": 256,
+      "working_bytes": 275481,
+      "matches": 8,
+      "summary": {
+        "combined": {
+          "median_ns": 119764000.0,
+          "total_ns": 731376900,
+          "median_bytes": 3900.0
+        },
+        "index_only": {
+          "median_ns": 49746400.0,
+          "total_ns": 297547500,
+          "median_bytes": 207.0
+        }
+      },
+      "runs": [
+        {
+          "phase": "warmup",
+          "order": [
+            "combined",
+            "index_only"
+          ],
+          "combined": {
+            "elapsed_ns": 117420800,
+            "stdout_bytes": 3900,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "index_only": {
+            "elapsed_ns": 51869500,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        },
+        {
+          "phase": "sample",
+          "order": [
+            "index_only",
+            "combined"
+          ],
+          "index_only": {
+            "elapsed_ns": 49687400,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "combined": {
+            "elapsed_ns": 116874200,
+            "stdout_bytes": 3900,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        },
+        {
+          "phase": "sample",
+          "order": [
+            "combined",
+            "index_only"
+          ],
+          "combined": {
+            "elapsed_ns": 120530200,
+            "stdout_bytes": 3900,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "index_only": {
+            "elapsed_ns": 49805400,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        },
+        {
+          "phase": "sample",
+          "order": [
+            "index_only",
+            "combined"
+          ],
+          "index_only": {
+            "elapsed_ns": 50819100,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "combined": {
+            "elapsed_ns": 128957800,
+            "stdout_bytes": 3900,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        },
+        {
+          "phase": "sample",
+          "order": [
+            "combined",
+            "index_only"
+          ],
+          "combined": {
+            "elapsed_ns": 127725200,
+            "stdout_bytes": 3900,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "index_only": {
+            "elapsed_ns": 48215200,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        },
+        {
+          "phase": "sample",
+          "order": [
+            "index_only",
+            "combined"
+          ],
+          "index_only": {
+            "elapsed_ns": 49946700,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "combined": {
+            "elapsed_ns": 118997800,
+            "stdout_bytes": 3900,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        },
+        {
+          "phase": "sample",
+          "order": [
+            "combined",
+            "index_only"
+          ],
+          "combined": {
+            "elapsed_ns": 118291700,
+            "stdout_bytes": 3900,
+            "cli_exit": 1,
+            "verdict": "failed",
+            "index_verdict": "passed",
+            "index_reason": null
+          },
+          "index_only": {
+            "elapsed_ns": 49073700,
+            "stdout_bytes": 207,
+            "cli_exit": 0,
+            "verdict": "passed",
+            "index_verdict": "passed",
+            "index_reason": null
+          }
+        }
+      ],
+      "staged_outside_filter": {
+        "combined": {
+          "elapsed_ns": null,
+          "stdout_bytes": 3920,
+          "cli_exit": 1,
+          "verdict": "failed",
+          "index_verdict": "failed",
+          "index_reason": "staged_entries_changed"
+        },
+        "index_only": {
+          "elapsed_ns": null,
+          "stdout_bytes": 227,
+          "cli_exit": 1,
+          "verdict": "failed",
+          "index_verdict": "failed",
+          "index_reason": "staged_entries_changed"
+        }
+      }
+    }
+  ]
+}

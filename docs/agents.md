@@ -12,7 +12,8 @@ the project, register a server or grant permission.
 
 For a project focused on literal replacements with unchanged staging,
 try the shorter [English](edits.en.md) or [Chinese](edits.zh-CN.md)
-instructions on their own with CLI 0.12.1 or later. Adjust the sample
+instructions with a matching development build. For 0.13.0 use the
+guide printed by the installed binary. Adjust the sample
 path, suffix and encoding to the task. Skip the encoding rule on a
 UTF-8 tree. The example assumes every `.cfg` below `config/legacy` uses
 GBK. For direct children only, use `config/legacy/*.cfg=gbk`. The
@@ -26,6 +27,10 @@ set it on `find` before editing.
 Check every target before the first write. The same string can begin
 at a different column on each line. Match on character boundaries using
 the file's encoding. A recheck cannot undo partial writes.
+Where permissions allow, run preconditions, host edits and verification
+in one host call. Stop on failed preconditions or writes. If you skipped
+edits, [check staging separately](cli.md#check-staging-after-a-stop)
+without claiming anything about working files.
 
 A complete exact pass already checks the selected bytes. With
 `--same-index` it also checks the staged entries across the Git root.
@@ -82,14 +87,16 @@ approval of an execution wrapper. The MCP server cannot run commands.
 根据任务选择一份指引。已配好可信的命令行时，一般操作用 `cli`，跨文件字面替换
 从 0.13.0 起可用 `edits`。只接入四个只读工具时用 `mcp`。
 
-在 0.12.1 及后续版本中，若项目经常做字面替换且需要保持暂存区不变，可单独试用
-[中文短指引](edits.zh-CN.md)或[英文短指引](edits.en.md)。按题目替换示例中的路径、
+若项目经常做字面替换且需要保持暂存区不变，可在配套的开发版中单独试用
+[中文短指引](edits.zh-CN.md)或[英文短指引](edits.en.md)。0.13.0 请用已安装程序打印的指引。按题目替换示例中的路径、
 后缀和编码规则。纯 UTF-8 项目省略编码规则。示例假设 `config/legacy` 各层的 `.cfg` 都用 GBK。
 只覆盖直属文件时用 `config/legacy/*.cfg=gbk`。即使 `-g '*.cfg'` 已选到子目录文件，
 [编码规则](encoding.md)仍按相对路径匹配。保留一行前，确认该行全部旧词都应保留。
 若开发版返回 `baseline.keep_on_verify=true`，可根据原位置确定保留行，精确复查时加
 `--keep-line`。否则须在编辑前用 `find --keep-line` 指定。
 写入前先检查全部目标，按原文字面匹配。各行的列号可能不同，复查无法撤销部分写入。
+权限允许时可在同一次宿主调用中依次检查、写入和复查。前置检查或写入失败就停止。
+未执行编辑时可[单独核对暂存条目](cli.md#check-staging-after-a-stop)，不能据此判断工作区文件是否变化。
 复查通过且证据完整时，指定文件字节和全仓暂存条目已经核对。如需判断实际行为，另跑相应测试。
 
 ```powershell

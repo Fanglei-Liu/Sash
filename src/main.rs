@@ -110,11 +110,12 @@ enum Action {
         #[arg(long, default_value_t = 1)]
         page: usize,
     },
-    /// Repeat a saved query, checking content and membership again
+    /// Recheck a saved search or compare its staged entries
     Verify {
         id: String,
-        #[arg(long, value_enum, default_value = "absent")]
-        expect: Expect,
+        /// Presence condition for a text check (default absent)
+        #[arg(long, value_enum)]
+        expect: Option<Expect>,
         /// Check every pattern together in order, e.g. absent,present
         #[arg(long, value_enum, value_delimiter = ',', conflicts_with_all = ["expect", "pattern"])]
         expect_all: Vec<Expect>,
@@ -124,7 +125,7 @@ enum Action {
         /// Check that only literal OLD to NEW substitutions changed the selected file bytes
         #[arg(long, conflicts_with_all = ["expect", "pattern", "expect_all"])]
         exact_replacement: bool,
-        /// With --exact-replacement only, require unchanged staged entries across the Git root
+        /// Check only staged entries across the Git root, or combine with --exact-replacement
         #[arg(long)]
         same_index: bool,
         /// With --exact-replacement and baseline.keep_on_verify, preserve all OLD on this
@@ -169,8 +170,8 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             no_store,
             ..
         } => {
-            // A conflicting presence option can waive a clap 'requires' rule.
-            if same_index && !exact_replacement {
+            // An explicit presence condition must never be silently dropped.
+            if same_index && (expect.is_some() || !expect_all.is_empty() || pattern.is_some()) {
                 return Err("same_index_requires_exact_replacement".into());
             }
             if !keep_lines.is_empty() && !exact_replacement {
@@ -178,8 +179,17 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             }
             if exact_replacement {
                 verify::exact_with_lines(root, &id, no_store, true, same_index, &keep_lines)
+            } else if same_index {
+                verify::index_only(root, &id, true)
             } else if expect_all.is_empty() {
-                verify::verify(root, &id, expect, no_store, pattern, true)
+                verify::verify(
+                    root,
+                    &id,
+                    expect.unwrap_or(Expect::Absent),
+                    no_store,
+                    pattern,
+                    true,
+                )
             } else {
                 verify::verify_all(root, &id, &expect_all, no_store, true)
             }
@@ -210,9 +220,9 @@ fn git_listing_failed(error: &str) -> bool {
 fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
     if reason == "same_index_requires_exact_replacement" {
         Some(if zh {
-            "仅在精确替换时用 --exact-replacement --same-index。--expect-all 只检查词是否存在。"
+            "单独使用 --same-index 核对暂存条目，或加 --exact-replacement 同时核对替换。另行检查词是否存在。"
         } else {
-            "Use --exact-replacement --same-index for a literal swap. --expect-all only checks presence."
+            "Use --same-index alone for staging or add --exact-replacement to check edited bytes too. Run presence checks separately."
         })
     } else if reason == "keep_line_requires_exact_replacement" {
         Some(if zh {
@@ -300,14 +310,18 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             pattern,
             ..
         } => {
-            if (same_index || !keep_lines.is_empty()) && !exact_replacement {
+            if !keep_lines.is_empty() && !exact_replacement {
+                return Err("conflicting_expectations".into());
+            }
+            if (same_index || exact_replacement)
+                && (expect.is_some() || expect_all.is_some() || pattern.is_some())
+            {
                 return Err("conflicting_expectations".into());
             }
             if exact_replacement {
-                if expect.is_some() || expect_all.is_some() || pattern.is_some() {
-                    return Err("conflicting_expectations".into());
-                }
                 verify::exact_with_lines(root, &id, false, false, same_index, &keep_lines)?
+            } else if same_index {
+                verify::index_only(root, &id, false)?
             } else if let Some(all) = expect_all {
                 if expect.is_some() || pattern.is_some() {
                     return Err("conflicting_expectations".into());
@@ -766,6 +780,18 @@ fn human(d: &Value, zh: bool) {
     } else {
         &verdict
     };
+    if d["kind"] == "index_only" {
+        let scope = if zh {
+            "仅核对 Git 暂存条目，未检查工作区文件"
+        } else {
+            "Git index entries only. Worktree files were not checked."
+        };
+        println!("{label}  {scope}");
+        if let Some(reason) = d["index_entries"]["reason"].as_str() {
+            println!("! {reason}");
+        }
+        return;
+    }
     let (total, files, issues, id) = (
         &d["total"],
         &d["files_read"],

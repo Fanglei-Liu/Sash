@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-14 · Check staging after a stop
+
+The CLI and read-only MCP can [check staging alone](cli.md#check-staging-after-a-stop)
+when an agent skipped an edit. This preserves the original search gaps
+without rerunning a file check. [Two Windows fixtures](../evals/README.md#checking-staging-after-a-stop)
+measure the cost of this narrower question. The bilingual edit guides
+also show when to combine host operations and when to stop.
+
 ## 2026-12-14 · Choose exceptions from the original hits
 
 The development CLI and read-only MCP can [verify a selection](cli.md#choose-protected-lines-at-verification)

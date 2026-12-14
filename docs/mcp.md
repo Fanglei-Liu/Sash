@@ -69,9 +69,9 @@ search can include ignored files and requires explicit selection.
 
 For [file globs](cli.md#file-globs) in 0.7.0 or later, use
 `{"query":"OLD","paths":["src"],"globs":["*.rs","*.toml"]}`.
-This matches either extension beneath the literal directory. The same
-filters apply to `sash_verify`, including files added since the search.
-An empty selection cannot confirm removal.
+This matches either extension beneath the literal directory. Worktree
+checks in `sash_verify` apply the same filters, including files added since
+the search. An empty selection cannot confirm removal.
 
 When NEW is common, call `sash_find` with
 `{"query":"OLD","also":["NEW"],"hit_pattern":0,"compact":true}`.
@@ -112,6 +112,23 @@ At a Git root, 0.8.0 and later also accept `"same_index":true` with
 across the whole root, even for a filtered search. Read `counts` in OLD,
 NEW order and check coverage before concluding that the old name is gone.
 
+### Check staging alone
+
+Development builds also accept `{"id":"RESULT_ID","same_index":true}`
+on `sash_verify`. Earlier releases require `"exact_replacement":true`.
+Use the saved pre-edit `sash_find` ID when the task only needs evidence
+about staging. Omit `expect`, `expect_all`, `pattern` and `keep_lines`.
+
+The reply has `kind="index_only"`, `worktree_checked=false` and the original
+`baseline_id`. Read `verdict` and `index_entries`. A pass confirms unchanged
+staged entries across the Git root, even if the search had gaps. Staging a
+change outside the search filters also fails this check. A connected subdirectory
+returns `unknown`. No worktree text is checked, so this reply cannot confirm
+edits or removal. It omits `complete`, hits, counts and edit details. No new
+result is saved. Reuse the original ID for further checks.
+
+### Tool examples
+
 | Tool | Input example | Check before proceeding |
 | --- | --- | --- |
 | `sash_find` | `{"query":"OLD_FLAG","limit":5}` | Inspect `complete`, `issues`, `id` and `capture_complete` even on a hit. |
@@ -121,16 +138,16 @@ NEW order and check coverage before concluding that the old name is gone.
 
 Read up to 16 paths, 2,000 lines per path and 32 KiB of escaped text per batch.
 Sash 0.4 accepts extra patterns in `also` and optional `regex`
-in `sash_find`. Choose a zero-based `pattern` for each `sash_verify` call
-on a multi-pattern result. See the [CLI example](cli.md).
+in `sash_find`. To check one term in a multi-pattern result, choose a
+zero-based `pattern` in `sash_verify`. See the [CLI example](cli.md).
 In Sash 0.5 or later, check all patterns in one request with
 `{"id":"RESULT_ID","expect_all":["absent","present"]}`. Omit `pattern` and
 `expect` in this form. Check the overall verdict and each entry in `checks`.
 `read` observes current files. `show` pages through saved search evidence.
-Each successful tool reply starts its text copy with the verdict and coverage
-fields. Its JSON has the same data as the structured result. The adapter limits
-structured data to 64 KiB and the combined serialized copies to 127 KiB before
-the transport envelope. A host may still impose a smaller limit.
+Each successful tool reply starts its text copy with the verdict and any
+applicable coverage fields. Its JSON has the same data as the structured result.
+The adapter limits structured data to 64 KiB and the combined serialized
+copies to 127 KiB before the transport envelope. A host may impose a smaller limit.
 A response with `display_limited` omits detail. Narrow the paths or page size.
 Two blocking operations can run concurrently. No tool takes a command or a
 new root. The server can still read ignored files by literal path. File
@@ -157,7 +174,7 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 `git_subdirectory` 只覆盖接入的子目录。若需复查全仓，请在已获授权的仓库根目录
 重新查询。复查时根目录与子目录之间的变化会使结论变为 `unknown`。
 文件名通配符放入 `globs` 数组，例如 `{"query":"OLD","paths":["src"],"globs":["*.rs","*.toml"]}`。
-在 `src` 内匹配任一类型。字面路径仍放在 `paths`。复查会重新筛选，空范围无法证明清零。
+在 `src` 内匹配任一类型。字面路径仍放在 `paths`。复查工作区时会重新筛选，空范围无法证明清零。
 从 0.10.0 起，在工作区查询两个不同字面量会返回 `baseline`。纯替换前确认 `baseline.exact_ready`，
 需核对暂存时还要确认 `baseline.index_ready`。即使搜索完整，新文本也可能无法用原编码表示。
 仅替换两个字面量时，按旧名、新名的顺序查询，再向 `sash_verify` 传
@@ -177,6 +194,18 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 用宿主编辑器改完后，向 `sash_verify` 传入原来的 `id` 和
 `"expect_all":["absent","present"]`。出现 `unknown` 时检查未读路径，
 不要据此断定旧名称已经清空。
+
+### 单独核对暂存条目
+
+开发版支持向 `sash_verify` 单独传入 `{"id":"RESULT_ID","same_index":true}`。
+旧版仍要求同时传入 `"exact_replacement":true`。只需核对暂存区时，请使用编辑前
+`sash_find` 保存的 ID，省略 `expect`、`expect_all`、`pattern` 和 `keep_lines`。
+
+回复带有 `kind="index_only"`、`worktree_checked=false` 和原始 `baseline_id`。
+查看 `verdict` 和 `index_entries`。通过表示全仓的暂存条目未变，即使原搜索有缺口，
+仍可核对暂存条目。搜索范围外的暂存改动也会导致失败。仅接入子目录时返回 `unknown`。
+本次未检查工作区文本，无法证明修改正确或旧词已清空。回复不含 `complete`、命中、
+计数或编辑详情，也不保存新结果。后续复查仍用原 ID。
 
 ## Reproduce the checks
 
