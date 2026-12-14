@@ -14,8 +14,10 @@ For a project focused on literal replacements with unchanged staging,
 try the shorter [English](edits.en.md) or [Chinese](edits.zh-CN.md)
 instructions with version 0.14.0. For 0.13.0 use the
 guide printed by the installed binary. Adjust the sample
-path, suffix and encoding to the task. Skip the encoding rule on a
-UTF-8 tree. The example assumes every `.cfg` below `config/legacy` uses
+path, suffix and encoding to the task. Omit the encoding rule for UTF-8
+or UTF-16 with a BOM. Both UTF-16 byte orders can appear in one search.
+For a known BOM-less UTF-16 file, specify its byte order.
+The example assumes every `.cfg` below `config/legacy` uses
 GBK. For direct children only, use `config/legacy/*.cfg=gbk`. The
 [encoding rule](encoding.md) matches the relative path even when
 `-g '*.cfg'` already selects nested files.
@@ -89,7 +91,8 @@ approval of an execution wrapper. The MCP server cannot run commands.
 
 若项目经常做字面替换且需要保持暂存区不变，可在 0.14.0 中单独使用
 [中文短指引](edits.zh-CN.md)或[英文短指引](edits.en.md)。0.13.0 请用已安装程序打印的指引。按题目替换示例中的路径、
-后缀和编码规则。纯 UTF-8 项目省略编码规则。示例假设 `config/legacy` 各层的 `.cfg` 都用 GBK。
+后缀和编码规则。UTF-8 或带 BOM 的 UTF-16 可省略编码规则。一次检索可处理两种 UTF-16 字节序。
+已知是无 BOM 的 UTF-16 时，需指定字节序。示例假设 `config/legacy` 各层的 `.cfg` 都用 GBK。
 只覆盖直属文件时用 `config/legacy/*.cfg=gbk`。即使 `-g '*.cfg'` 已选到子目录文件，
 [编码规则](encoding.md)仍按相对路径匹配。保留一行前，确认该行全部旧词都应保留。
 若 0.14.0 或更新版本返回 `baseline.keep_on_verify=true`，可根据原位置确定保留行，精确复查时加

@@ -89,13 +89,13 @@ struct Find {
     /// Match within paths. "*.env" at any depth includes app.env and .env. ".env" selects only that name.
     #[serde(default)]
     globs: Vec<String>,
-    /// Root-relative overrides. Use "**/*.ini=gbk" at every depth.
+    /// Default UTF-8. Detect UTF-8 and UTF-16 BOMs. Use "**/*.ini=gbk" at every depth for known GBK.
     #[serde(default)]
     encoding: Vec<String>,
     /// Lines of context on either side of each hit.
     #[serde(default)]
     context: usize,
-    /// Hits per page.
+    /// Hits per page, 1 through 100. Defaults to 10.
     #[serde(default = "page_size")]
     limit: usize,
     /// Return match lines without hashes or byte offsets. Use sash_show for full hits.

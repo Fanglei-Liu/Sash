@@ -1,5 +1,20 @@
 # Development log
 
+## 2026-12-14 · Choose the encoding on the first search
+
+In a mixed UTF-16 development task, two agents checked the help before
+searching for the text to replace. The help gave the page limit but
+omitted BOM detection. Both [edit guides](agents.md) and the CLI and MCP
+search descriptions now explain the defaults. A regression test reads
+both UTF-16 byte orders without overrides and checks the page boundary
+and original byte offsets.
+
+With the revised guidance, two more agents started with the search and
+finished in two host calls each. One still repeated the search after
+verification. Both the native and guided workflows also finished
+in two calls. These self-reported counts on copies of a single task do
+not establish an elapsed-time advantage.
+
 ## 2026-12-14 · Windows download and reader comparison
 
 The [0.14.0 review](../evals/trials/README.md#windows-0140-receipt)

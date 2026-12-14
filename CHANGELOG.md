@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Explain UTF-8 and UTF-16 BOM detection and page limits in the edit
+  guides, CLI help and read-only MCP search schema. Ask for full hits
+  when the first search needs byte offsets.
+
 ## 0.14.0 · 2026-12-14
 
 - Read disjoint line ranges and mixed encodings in a single CLI or
