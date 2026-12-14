@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Select a [Windows writer built from source](examples/review/README.md#use-the-windows-writer)
+  in the Node.js host. Both approval flows can use the native editor
+  without starting Python. They still require a complete verification receipt.
+
 - Show the original rows beside a [proposed literal edit](examples/review/README.md#review-a-literal-rule-and-command-together).
   The optional Node.js host checks a separate decision against every
   displayed argument before running the editor.
