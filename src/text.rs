@@ -122,13 +122,28 @@ impl Pattern {
         context: usize,
         max_hits: usize,
     ) -> Result<Matches, String> {
+        self.scan_with_source(raw, encoding, context, max_hits)
+            .map(|(matches, _)| matches)
+    }
+
+    /// A saved literal edit can project the expected bytes from this same
+    /// validated input. Each independent read still decodes its own buffer.
+    pub(crate) fn scan_with_source<'a>(
+        &self,
+        raw: &'a [u8],
+        encoding: &str,
+        context: usize,
+        max_hits: usize,
+    ) -> Result<(Matches, Decoded<'a>), String> {
         if raw.len() > MAX_FILE_BYTES || context > 5 {
             return Err("search input out of bounds".into());
         }
+        let source = decoded(raw, encoding)?;
         if let [Term::Literal(needle)] = &self.terms[..] {
-            return scan(raw, encoding, needle, context, max_hits);
+            let matches = literal(&source, needle, context, max_hits);
+            return Ok((matches, source));
         }
-        let (codec, skip, text) = decoded(raw, encoding)?;
+        let text = &source.text;
         let mut spans = BinaryHeap::new();
         let mut counts = vec![0; self.terms.len()];
         let mut work = REGEX_WORK;
@@ -185,13 +200,14 @@ impl Pattern {
             }
         }
         let mut found = spans.into_sorted_vec().into_iter().peekable();
-        let hits = render(raw, codec, skip, &text, context, max_hits, &mut found);
-        Ok(Matches {
-            encoding: codec.name().to_owned(),
+        let hits = render(&source, context, max_hits, &mut found);
+        let matches = Matches {
+            encoding: source.codec.name().to_owned(),
             total: counts.iter().sum(),
             counts,
             hits,
-        })
+        };
+        Ok((matches, source))
     }
 }
 
@@ -298,7 +314,15 @@ impl Encoding {
     }
 }
 
-fn decoded<'a>(raw: &'a [u8], encoding: &str) -> Result<(Encoding, usize, Cow<'a, str>), String> {
+/// Keep byte offsets, BOM and strict decoding tied to one file observation.
+pub(crate) struct Decoded<'a> {
+    raw: &'a [u8],
+    codec: Encoding,
+    skip: usize,
+    text: Cow<'a, str>,
+}
+
+fn decoded<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, String> {
     let (codec, skip) = Encoding::detect(raw, encoding)?;
     let text = codec.decode(&raw[skip..])?;
     if text
@@ -307,50 +331,46 @@ fn decoded<'a>(raw: &'a [u8], encoding: &str) -> Result<(Encoding, usize, Cow<'a
     {
         return Err("binary data or ambiguous encoding (control byte in decoded text)".into());
     }
-    Ok((codec, skip, text))
+    Ok(Decoded {
+        raw,
+        codec,
+        skip,
+        text,
+    })
 }
 
 pub(crate) fn decode_text<'a>(
     raw: &'a [u8],
     encoding: &str,
 ) -> Result<(&'static str, Cow<'a, str>), String> {
-    let (codec, _, text) = decoded(raw, encoding)?;
-    Ok((codec.name(), text))
+    let source = decoded(raw, encoding)?;
+    Ok((source.codec.name(), source.text))
 }
 
 /// Hash the byte stream produced by replacing every non-overlapping literal.
 /// Walk the decoded text independently of retained hits. Copy unchanged spans
 /// from the original bytes, including the BOM and noncanonical GBK spellings.
 pub(crate) fn replacement_sha256(
-    raw: &[u8],
-    encoding: &str,
+    source: &Decoded<'_>,
     old: &str,
     new: &str,
     expected_count: usize,
 ) -> Result<String, &'static str> {
-    let (codec, skip, text) = replacement_source(raw, encoding, old, new)?;
-    hash_matches(
-        raw,
-        codec,
-        skip,
-        &text,
-        new,
-        expected_count,
-        text.match_indices(old),
-    )
+    validate_replacement(source, old, new)?;
+    hash_matches(source, new, expected_count, source.text.match_indices(old))
 }
 
 /// Keep every OLD on each specified one-based physical line. The search still
 /// counts every occurrence. Return only the number projected to change.
 pub(crate) fn selective_sha256(
-    raw: &[u8],
-    encoding: &str,
+    source: &Decoded<'_>,
     old: &str,
     new: &str,
     expected_count: usize,
     keep_lines: &BTreeSet<usize>,
 ) -> Result<(String, usize), &'static str> {
-    let (codec, skip, text) = replacement_source(raw, encoding, old, new)?;
+    validate_replacement(source, old, new)?;
+    let text = &source.text;
     // Walk to each requested line once, recording only its decoded byte
     // interval. This also bounds expansion by the number of actual edits.
     let mut ranges = Vec::new();
@@ -387,19 +407,14 @@ pub(crate) fn selective_sha256(
             return Err("replacement_count_mismatch");
         }
         // A protected file need not support the new text in its encoding.
-        return Ok((format!("{:x}", Sha256::digest(raw)), 0));
+        return Ok((format!("{:x}", Sha256::digest(source.raw)), 0));
     }
-    let hash = hash_matches(raw, codec, skip, &text, new, planned, changes)?;
+    let hash = hash_matches(source, new, planned, changes)?;
     Ok((hash, planned))
 }
 
-fn replacement_source<'a>(
-    raw: &'a [u8],
-    encoding: &str,
-    old: &str,
-    new: &str,
-) -> Result<(Encoding, usize, Cow<'a, str>), &'static str> {
-    if raw.len() > MAX_FILE_BYTES {
+fn validate_replacement(source: &Decoded<'_>, old: &str, new: &str) -> Result<(), &'static str> {
+    if source.raw.len() > MAX_FILE_BYTES {
         return Err("replacement_too_large");
     }
     if [old, new].iter().any(|s| {
@@ -410,18 +425,16 @@ fn replacement_source<'a>(
     }) {
         return Err("invalid_replacement");
     }
-    decoded(raw, encoding).map_err(|_| "replacement_decode_failed")
+    Ok(())
 }
 
 fn hash_matches<'a>(
-    raw: &[u8],
-    codec: Encoding,
-    skip: usize,
-    text: &str,
+    source: &Decoded<'_>,
     new: &str,
     expected_count: usize,
     matches: impl Iterator<Item = (usize, &'a str)>,
 ) -> Result<String, &'static str> {
+    let (raw, codec, skip, text) = (source.raw, source.codec, source.skip, &source.text);
     let replacement = codec.replacement_bytes(new)?;
     // Reject large expansions before hashing even the first occurrence.
     let mut remaining = MAX_FILE_BYTES
@@ -468,20 +481,25 @@ pub fn scan(
     if needle.is_empty() || needle.contains(['\n', '\r', '\0']) {
         return Err("expected a nonempty single-line literal".into());
     }
-    let (codec, skip, text) = decoded(raw, encoding)?;
+    let source = decoded(raw, encoding)?;
+    Ok(literal(&source, needle, context, max_hits))
+}
+
+fn literal(source: &Decoded<'_>, needle: &str, context: usize, max_hits: usize) -> Matches {
     // The common case needs neither a compiled regex nor a heap of offsets.
-    let mut found = text
+    let mut found = source
+        .text
         .match_indices(needle)
         .map(|(start, value)| (start, 0, start + value.len()))
         .peekable();
-    let hits = render(raw, codec, skip, &text, context, max_hits, &mut found);
+    let hits = render(source, context, max_hits, &mut found);
     let total = hits.len() + found.count();
-    Ok(Matches {
-        encoding: codec.name().to_owned(),
+    Matches {
+        encoding: source.codec.name().to_owned(),
         total,
         counts: vec![total],
         hits,
-    })
+    }
 }
 
 fn line_body(physical: &str) -> &str {
@@ -492,14 +510,12 @@ fn line_body(physical: &str) -> &str {
 }
 
 fn render(
-    raw: &[u8],
-    codec: Encoding,
-    skip: usize,
-    text: &str,
+    source: &Decoded<'_>,
     context: usize,
     max_hits: usize,
     found: &mut Peekable<impl Iterator<Item = Span>>,
 ) -> Vec<Hit> {
+    let (raw, codec, skip, text) = (source.raw, source.codec, source.skip, source.text.as_ref());
     // Starts are monotonic. Ends can move backwards for nested matches, so
     // measure each retained span from its own start without moving the cursor.
     let (mut utf8_pos, mut raw_pos) = (0, skip);
@@ -616,7 +632,13 @@ mod tests {
         let original = "\u{feff}🙂aaaaa\r\n中aa\n尾";
         let expected = "\u{feff}🙂🚲🚲a\r\n中🚲\n尾";
         assert_eq!(
-            replacement_sha256(original.as_bytes(), "auto", "aa", "🚲", 3).unwrap(),
+            replacement_sha256(
+                &decoded(original.as_bytes(), "auto").unwrap(),
+                "aa",
+                "🚲",
+                3
+            )
+            .unwrap(),
             crate::search::hash(expected.as_bytes())
         );
         for (le, label) in [(true, "utf-16le"), (false, "utf-16be")] {
@@ -624,7 +646,8 @@ mod tests {
             let output = utf16(expected, le);
             for (skip, encoding) in [(0, "auto"), (2, label)] {
                 assert_eq!(
-                    replacement_sha256(&raw[skip..], encoding, "aa", "🚲", 3).unwrap(),
+                    replacement_sha256(&decoded(&raw[skip..], encoding).unwrap(), "aa", "🚲", 3)
+                        .unwrap(),
                     crate::search::hash(&output[skip..])
                 );
             }
@@ -636,15 +659,15 @@ mod tests {
         // Both euro spellings must survive. The first A belongs to a GBK pair.
         let raw = b"\xa2\xe3\x80\x81AA\r\n";
         assert_eq!(
-            replacement_sha256(raw, "gbk", "A", "中", 1).unwrap(),
+            replacement_sha256(&decoded(raw, "gbk").unwrap(), "A", "中", 1).unwrap(),
             crate::search::hash(b"\xa2\xe3\x80\x81A\xd6\xd0\r\n")
         );
         assert_eq!(
-            replacement_sha256(raw, "gbk", "€", "x", 2).unwrap(),
+            replacement_sha256(&decoded(raw, "gbk").unwrap(), "€", "x", 2).unwrap(),
             crate::search::hash(b"xx\x81AA\r\n")
         );
         assert_eq!(
-            replacement_sha256(raw, "gbk", "A", "🙂", 1),
+            replacement_sha256(&decoded(raw, "gbk").unwrap(), "A", "🙂", 1),
             Err("replacement_unencodable")
         );
     }
@@ -658,7 +681,13 @@ mod tests {
             let found = scan(raw, "auto", "aa", 0, 1).unwrap();
             assert_eq!(found.total, 7);
             assert_eq!(
-                selective_sha256(raw, "auto", "aa", "🚲", found.total, &keep),
+                selective_sha256(
+                    &decoded(raw, "auto").unwrap(),
+                    "aa",
+                    "🚲",
+                    found.total,
+                    &keep
+                ),
                 Ok((crate::search::hash(after), 3))
             );
         };
@@ -669,20 +698,44 @@ mod tests {
         // The apparent A on line two is a GBK trail byte.
         let raw = b"\xa2\xe3\x80AA\r\n\x81A\nA";
         assert_eq!(
-            selective_sha256(raw, "gbk", "A", "中", 3, &BTreeSet::from([1])),
+            selective_sha256(
+                &decoded(raw, "gbk").unwrap(),
+                "A",
+                "中",
+                3,
+                &BTreeSet::from([1])
+            ),
             Ok((crate::search::hash(b"\xa2\xe3\x80AA\r\n\x81A\n\xd6\xd0"), 1))
         );
         assert_eq!(
-            selective_sha256(raw, "gbk", "A", "🙂", 3, &BTreeSet::from([1, 3])),
+            selective_sha256(
+                &decoded(raw, "gbk").unwrap(),
+                "A",
+                "🙂",
+                3,
+                &BTreeSet::from([1, 3])
+            ),
             Ok((crate::search::hash(raw), 0))
         );
         assert_eq!(
-            selective_sha256(raw, "gbk", "A", "🙂", 3, &BTreeSet::from([1])),
+            selective_sha256(
+                &decoded(raw, "gbk").unwrap(),
+                "A",
+                "🙂",
+                3,
+                &BTreeSet::from([1])
+            ),
             Err("replacement_unencodable")
         );
         for bad in [0, 2, 4, usize::MAX] {
             assert_eq!(
-                selective_sha256(raw, "gbk", "A", "中", 3, &BTreeSet::from([1, bad])),
+                selective_sha256(
+                    &decoded(raw, "gbk").unwrap(),
+                    "A",
+                    "中",
+                    3,
+                    &BTreeSet::from([1, bad])
+                ),
                 Err("keep_line_without_match")
             );
         }
@@ -693,7 +746,7 @@ mod tests {
         let keep = BTreeSet::from([1]);
         for count in [0, 1, 2, 4] {
             assert_eq!(
-                selective_sha256(b"xx\nx", "auto", "x", "y", count, &keep),
+                selective_sha256(&decoded(b"xx\nx", "auto").unwrap(), "x", "y", count, &keep),
                 Err("replacement_count_mismatch")
             );
         }
@@ -703,11 +756,17 @@ mod tests {
         let mut expected = raw[..3001].to_vec();
         expected.extend_from_slice(long.as_bytes());
         assert_eq!(
-            selective_sha256(&raw, "auto", "x", &long, 3001, &keep),
+            selective_sha256(&decoded(&raw, "auto").unwrap(), "x", &long, 3001, &keep),
             Ok((crate::search::hash(&expected), 1))
         );
         assert_eq!(
-            selective_sha256(&raw, "auto", "x", &long, 3001, &BTreeSet::from([2])),
+            selective_sha256(
+                &decoded(&raw, "auto").unwrap(),
+                "x",
+                &long,
+                3001,
+                &BTreeSet::from([2])
+            ),
             Err("replacement_too_large")
         );
     }
@@ -718,38 +777,55 @@ mod tests {
         let found = scan(&raw, "auto", "x", 0, 0).unwrap();
         assert!(found.hits.is_empty());
         assert_eq!(
-            replacement_sha256(&raw, "auto", "x", "y", found.total).unwrap(),
+            replacement_sha256(&decoded(&raw, "auto").unwrap(), "x", "y", found.total).unwrap(),
             crate::search::hash(&vec![b'y'; 3000])
         );
         for count in [2999, 3001] {
             assert_eq!(
-                replacement_sha256(&raw, "auto", "x", "y", count),
+                replacement_sha256(&decoded(&raw, "auto").unwrap(), "x", "y", count),
                 Err("replacement_count_mismatch")
             );
         }
         let long = "a".repeat(MAX_TERM_BYTES);
         assert_eq!(
-            replacement_sha256(&raw, "auto", "x", &long, 3000),
+            replacement_sha256(&decoded(&raw, "auto").unwrap(), "x", &long, 3000),
             Err("replacement_too_large")
         );
         let count = MAX_FILE_BYTES / MAX_TERM_BYTES;
         let mut exact = vec![b'x'; count];
-        assert!(replacement_sha256(&exact, "auto", "x", &long, count).is_ok());
+        assert!(replacement_sha256(&decoded(&exact, "auto").unwrap(), "x", &long, count).is_ok());
         exact.push(b'!');
         assert_eq!(
-            replacement_sha256(&exact, "auto", "x", &long, count),
+            replacement_sha256(&decoded(&exact, "auto").unwrap(), "x", &long, count),
             Err("replacement_too_large")
         );
         for bad in ["", "a\0b", "a\nb"] {
             assert_eq!(
-                replacement_sha256(b"x", "auto", "x", bad, 1),
+                replacement_sha256(&decoded(b"x", "auto").unwrap(), "x", bad, 1),
                 Err("invalid_replacement")
             );
         }
+    }
+
+    #[test]
+    fn projection_reuses_only_the_current_validated_input() {
+        let pattern = compile(&["x", "y"], false);
+        let (matches, first) = pattern.scan_with_source(b"\x80x", "gbk", 0, 0).unwrap();
+        assert!(matches.hits.is_empty());
         assert_eq!(
-            replacement_sha256(b"x\x81", "gbk", "x", "y", 1),
-            Err("replacement_decode_failed")
+            replacement_sha256(&first, "x", "y", matches.counts[0]).unwrap(),
+            crate::search::hash(b"\x80y")
         );
+        // The same decoded euro sign has another spelling. It must retain
+        // its own bytes on a later read, even with the same query and counts.
+        let (_, second) = pattern.scan_with_source(b"\xa2\xe3x", "gbk", 0, 0).unwrap();
+        assert_eq!(second.text, first.text);
+        assert_eq!(
+            replacement_sha256(&second, "x", "y", 1).unwrap(),
+            crate::search::hash(b"\xa2\xe3y")
+        );
+        assert!(pattern.scan_with_source(b"x\x81", "gbk", 0, 0).is_err());
+        assert!(pattern.scan_with_source(b"x\0", "auto", 0, 0).is_err());
     }
 
     fn positions(result: &Matches) -> Vec<(usize, usize, usize, usize)> {
