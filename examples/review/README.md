@@ -96,6 +96,10 @@ inside a new name or across a replacement boundary.
    [review.cjs](review.cjs). Supply two distinct single-line literals
    and an explicit `tracked` or `working` scope. The last three fields
    are optional arrays for repeated `--path`, `-g` and `--encoding` values.
+   With 0.19.0 or later use `suffixes:[".ini"]` in place of `globs` and
+   `encoding_paths:["legacy=gbk"]` in place of `encoding` for a known
+   [literal file or directory](../../docs/encoding.md#literal-files-and-directories).
+   Check the effective `globs` and any `encoding_paths` in the review.
    Pass `query.find` directly to the trusted Sash executable as arguments.
 2. Require a successful process exit and complete JSON. Keep the original
    reply private. Call `query.inspect(reply)` and show its entire `view`.

@@ -56,6 +56,10 @@ pub struct Query {
     /// Default UTF-8. Detect UTF-8 and UTF-16 BOMs. Root-relative GLOB=ENCODING, e.g. '**/*.ini=gbk' at any depth. Last match wins
     #[arg(long = "encoding")]
     pub encoding: Vec<String>,
+    /// Decode a literal file or directory within the selection, e.g. legacy=gbk. Repeat for disjoint paths
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[arg(long = "encoding-path", value_name = "PATH=ENCODING")]
+    pub encoding_paths: Vec<String>,
     /// Adjacent lines to retain, from 0 through 5
     #[arg(long, default_value_t = 0)]
     pub context: usize,
@@ -65,11 +69,42 @@ pub struct Query {
 }
 
 impl Query {
+    /// Resolve suffixes before saving so readers can replay the exact file filter.
+    pub fn with_suffixes(mut self, suffixes: Vec<String>) -> Result<Self, String> {
+        if suffixes.is_empty() {
+            return Ok(self);
+        }
+        if !self.globs.is_empty() {
+            return Err("conflicting_file_filters".into());
+        }
+        if suffixes.len() > 64 {
+            return Err("query_out_of_bounds".into());
+        }
+        for suffix in suffixes {
+            if suffix.len() > 4095
+                || !suffix.starts_with('.')
+                || suffix.starts_with("..")
+                || suffix.ends_with('.')
+                || suffix.contains(['/', '\\', ':', '*', '?', '[', ']', '{', '}'])
+                || suffix.chars().any(|c| c.is_whitespace() || c.is_control())
+            {
+                return Err("invalid_suffix".into());
+            }
+            self.globs.push(format!("*{suffix}"));
+        }
+        Ok(self)
+    }
+
     // Only a new search can adopt normalized rules. Reinterpreting an older
     // observation could change both its counts and its replacement bytes.
     pub(crate) fn check_saved_encoding(&self) -> Result<(), &'static str> {
         for rule in &self.encoding {
             if !canonical_encoding(rule).is_ok_and(|normalized| normalized == *rule) {
+                return Err("encoding_rule_requires_new_search");
+            }
+        }
+        for rule in &self.encoding_paths {
+            if !canonical_path_rule(rule).is_ok_and(|normalized| normalized == *rule) {
                 return Err("encoding_rule_requires_new_search");
             }
         }
@@ -122,18 +157,35 @@ impl Query {
         }
     }
 
-    pub(crate) fn rules(&self) -> Result<Vec<(GlobMatcher, String)>, String> {
+    pub(crate) fn rules(&self) -> Result<Rules, String> {
         if !(1..=100).contains(&self.limit)
             || self.context > 5
             || self.query.len() > 4096
             || self.encoding.len() > 64
+            || self.encoding_paths.len() > 64
             || self.paths.len() > 128
             || self.paths.iter().any(|p| p.len() > 4096)
         {
             return Err("query_out_of_bounds".into());
         }
         text::scan(&[], "auto", &self.query, 0, 0)?;
-        self.encoding
+        if !self.encoding.is_empty() && !self.encoding_paths.is_empty() {
+            return Err("conflicting_encoding_rules".into());
+        }
+        let mut paths: Vec<(String, String)> = Vec::new();
+        for rule in &self.encoding_paths {
+            let (prefix, codec) = rule.rsplit_once('=').ok_or("invalid_encoding_path")?;
+            text::scan(&[], codec, "x", 0, 0)?;
+            if paths
+                .iter()
+                .any(|(other, _)| under(other, prefix) || under(prefix, other))
+            {
+                return Err("overlapping_encoding_paths".into());
+            }
+            paths.push((prefix.to_owned(), codec.to_owned()));
+        }
+        let globs = self
+            .encoding
             .iter()
             .map(|rule| {
                 let (pat, codec) = rule
@@ -147,8 +199,36 @@ impl Query {
                     .map_err(|e| e.to_string())?;
                 Ok((glob.compile_matcher(), codec.to_owned()))
             })
-            .collect()
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok(Rules { globs, paths })
     }
+}
+
+pub(crate) struct Rules {
+    globs: Vec<(GlobMatcher, String)>,
+    paths: Vec<(String, String)>,
+}
+
+fn under(path: &str, prefix: &str) -> bool {
+    path == prefix
+        || path
+            .strip_prefix(prefix)
+            .is_some_and(|tail| tail.starts_with('/'))
+}
+
+fn canonical_path_rule(rule: &str) -> Result<String, &'static str> {
+    let (path, codec) = rule
+        .rsplit_once('=')
+        .filter(|(p, c)| p.len() <= 4096 && !c.is_empty())
+        .ok_or("invalid_encoding_path")?;
+    let prefix = scope::relative(path).map_err(|_| "invalid_encoding_path")?;
+    if prefix.is_empty()
+        || prefix.contains(['\\', ':', '*', '?'])
+        || prefix.chars().any(char::is_control)
+    {
+        return Err("invalid_encoding_path");
+    }
+    Ok(format!("{prefix}={codec}"))
 }
 
 // Paths in the inventory have no "." components. Compiling "./src/*"
@@ -184,25 +264,38 @@ fn bare_override(pattern: &str, codec: &str) -> bool {
         && !codec.eq_ignore_ascii_case("auto")
 }
 
-pub(crate) fn codec_for<'a>(
-    rules: &'a [(GlobMatcher, String)],
-    path: &str,
-) -> Result<&'a str, String> {
-    if let Some((_, codec)) = rules.iter().rev().find(|(glob, _)| glob.is_match(path)) {
-        return Ok(codec);
-    }
-    // A bare file glob is recursive, but decoding overrides are rooted.
-    // An implicit auto fallback can silently reinterpret valid GBK as UTF-8.
-    // Require an explicit choice rather than guessing either interpretation.
-    if let Some((_, name)) = path.rsplit_once('/') {
-        if rules
-            .iter()
-            .any(|(glob, codec)| bare_override(glob.glob().glob(), codec) && glob.is_match(name))
-        {
-            return Err("encoding_scope_ambiguous".into());
+impl Rules {
+    // Only inspected candidates may satisfy a literal rule. A separate
+    // filesystem lookup would see excluded files or the wrong Git revision.
+    fn resolve(&self, path: &str, seen: Option<&mut [bool]>) -> Result<&str, String> {
+        for (index, (prefix, codec)) in self.paths.iter().enumerate() {
+            if under(path, prefix) {
+                if let Some(flags) = seen {
+                    flags[index] = true;
+                }
+                return Ok(codec);
+            }
         }
+        let rules = &self.globs;
+        if let Some((_, codec)) = rules.iter().rev().find(|(glob, _)| glob.is_match(path)) {
+            return Ok(codec);
+        }
+        // A bare file glob is recursive, but decoding overrides are rooted.
+        // An implicit auto fallback can silently reinterpret valid GBK as UTF-8.
+        // Require an explicit choice rather than guessing either interpretation.
+        if let Some((_, name)) = path.rsplit_once('/') {
+            if rules.iter().any(|(glob, codec)| {
+                bare_override(glob.glob().glob(), codec) && glob.is_match(name)
+            }) {
+                return Err("encoding_scope_ambiguous".into());
+            }
+        }
+        Ok("auto")
     }
-    Ok("auto")
+}
+
+pub(crate) fn codec_for<'a>(rules: &'a Rules, path: &str) -> Result<&'a str, String> {
+    rules.resolve(path, None)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -267,6 +360,16 @@ pub fn timestamp() -> u64 {
         .unwrap_or_default()
         .as_millis() as u64
 }
+impl Snapshot {
+    // A misspelled decoder path can make an auto-decoded hit unreliable
+    // even when its bytes are valid UTF-8. Keep observations for diagnosis.
+    pub(crate) fn unmatched_encoding(&self) -> bool {
+        self.issues
+            .iter()
+            .any(|i| i.reason == "encoding_path_unmatched")
+    }
+}
+
 pub fn hash(raw: &[u8]) -> String {
     format!("{:x}", Sha256::digest(raw))
 }
@@ -301,13 +404,17 @@ fn scan_with(
     mut remaining: usize,
     mut record: Option<&mut RecordEdit<'_>>,
 ) -> Result<Snapshot, String> {
-    if query.encoding.len() > 64 {
+    if query.encoding.len() > 64 || query.encoding_paths.len() > 64 {
         return Err("query_out_of_bounds".into());
     }
     for rule in &mut query.encoding {
         *rule = canonical_encoding(rule)?;
     }
+    for rule in &mut query.encoding_paths {
+        *rule = canonical_path_rule(rule)?;
+    }
     let rules = query.rules()?;
+    let mut seen = vec![false; rules.paths.len()];
     let kept = query.kept()?;
     let globs = Globs::compile(&query.globs)?;
     let mut terms = vec![query.query.clone()];
@@ -340,8 +447,9 @@ fn scan_with(
     let mut after_budget = MAX_SCAN;
     let gbk_old = std::cell::LazyCell::new(|| text::literal_bytes("gbk", &query.query));
     let mut consume = |path: &str, raw: Result<&[u8], String>| {
+        let codec = rules.resolve(path, Some(&mut seen));
         let result = raw.and_then(|raw| {
-            let codec = codec_for(&rules, path)?;
+            let codec = codec?;
             let capacity = if remaining == 0 {
                 0
             } else {
@@ -482,6 +590,14 @@ fn scan_with(
         listing
     };
     listing.issues.append(&mut read_issues);
+    for ((prefix, _), found) in rules.paths.into_iter().zip(seen) {
+        if !found {
+            listing.issues.push(Issue {
+                path: prefix,
+                reason: "encoding_path_unmatched".into(),
+            });
+        }
+    }
     Ok(Snapshot {
         boundary: listing.boundary,
         index_sha256: listing.index_sha256,
@@ -518,6 +634,7 @@ mod tests {
             paths: vec![],
             globs: vec![],
             encoding: vec![],
+            encoding_paths: vec![],
             context: 1,
             limit: 1,
         }

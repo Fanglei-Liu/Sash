@@ -83,3 +83,22 @@ withCheckout(({cwd, run, sash, writer, python}) => {
   assert.deepEqual(fs.readFileSync(index),staged);
   console.log("PASS one-shot check with multiple protected positions and unchanged staging");
 });
+
+withCheckout(({cwd, run, sash, writer, python}) => {
+  const chosen = "[A]=test.ini", sibling = "A=test.ini";
+  const bytes = Buffer.from([0xc2, 0xa9]); // GBK 漏 or UTF-8 ©
+  for (const name of [chosen,sibling]) fs.writeFileSync(path.join(cwd,name),bytes);
+  run("git", ["-c","core.autocrlf=false","add","--","."]);
+  const query = reviewQuery({old:"漏", new:"NEW", scope:"tracked",
+    suffixes:[".ini"], encoding_paths:["./"+chosen+"=gbk"]}).native;
+  const review = query.inspect(JSON.parse(run(sash,query.find)));
+  const {id, files, read, globs, encoding_paths} = review.view;
+  assert.deepEqual([read,globs,encoding_paths], [2,["*.ini"],[chosen+"=gbk"]]);
+  assert.deepEqual(files.map(f => [f.path,f.encoding]), [[chosen,"gbk"]]);
+  const {args,check} = review.selectKept({id,expect:1,write:[1],keep:[]});
+  const report = JSON.parse(run(python,["-I","-S","-B",writer,"--sash",sash,...args]));
+  assert.deepEqual(check(0,report).remaining, []);
+  assert.deepEqual(fs.readFileSync(path.join(cwd,chosen)),Buffer.from("NEW"));
+  assert.deepEqual(fs.readFileSync(path.join(cwd,sibling)),bytes);
+  console.log("PASS literal GBK file and untouched UTF-8 sibling");
+});

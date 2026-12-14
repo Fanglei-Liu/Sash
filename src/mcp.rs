@@ -26,7 +26,9 @@ pub enum Action {
         scope: String,
         paths: Vec<String>,
         globs: Vec<String>,
+        suffixes: Vec<String>,
         encoding: Vec<String>,
+        encoding_paths: Vec<String>,
         context: usize,
         limit: usize,
         compact: bool,
@@ -89,9 +91,15 @@ struct Find {
     /// Match within paths. "*.env" at any depth includes app.env and .env. ".env" selects only that name.
     #[serde(default)]
     globs: Vec<String>,
+    /// Literal suffixes at any depth instead of globs. ".env" includes app.env and .env.
+    #[serde(default)]
+    suffixes: Vec<String>,
     /// Default UTF-8. Detect UTF-8 and UTF-16 BOMs. Use "**/*.ini=gbk" at every depth for known GBK.
     #[serde(default)]
     encoding: Vec<String>,
+    /// Literal file or directory overrides within the selection, e.g. "legacy=gbk". Use disjoint paths instead of encoding.
+    #[serde(default)]
+    encoding_paths: Vec<String>,
     /// Lines of context on either side of each hit.
     #[serde(default)]
     context: usize,
@@ -175,6 +183,13 @@ fn failure(reason: &str) -> CallToolResult {
         "invalid_encoding_glob" | "encoding_rule_requires_new_search"
     ) {
         data["hint"] = json!(crate::error_hint(reason, false));
+    } else if matches!(reason, "invalid_suffix" | "conflicting_file_filters") {
+        data["hint"] = json!("Use suffixes=[\".env\"] without wildcards or globs.");
+    } else if matches!(
+        reason,
+        "invalid_encoding_path" | "overlapping_encoding_paths" | "conflicting_encoding_rules"
+    ) {
+        data["hint"] = json!("Use disjoint relative files or directories, e.g. encoding_paths=[\"legacy=gbk\"] without encoding.");
     } else if reason == "invalid_glob" {
         data["hint"] = json!("Use relative globs with forward slashes, e.g. globs=[\"src/*.rs\"]. Negated globs are unsupported.");
     } else if reason == "keep_lines_already_saved" {
@@ -242,7 +257,9 @@ impl Sash {
             .into(),
             paths: args.paths,
             globs: args.globs,
+            suffixes: args.suffixes,
             encoding: args.encoding,
+            encoding_paths: args.encoding_paths,
             context: args.context,
             limit: args.limit,
             compact: args.compact,

@@ -15,7 +15,7 @@ from threading import Timer
 
 PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
-    "sash_find": {"query", "also", "hit_pattern", "keep_lines", "regex", "scope", "paths", "globs", "encoding", "context", "limit", "compact"},
+    "sash_find": {"query", "also", "hit_pattern", "keep_lines", "regex", "scope", "paths", "globs", "suffixes", "encoding", "encoding_paths", "context", "limit", "compact"},
     "sash_show": {"id", "page"},
     "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "same_index", "keep_lines", "compact"},
     "sash_read": {"paths", "start", "lines", "encoding", "ranges", "if_unchanged"},
@@ -281,6 +281,26 @@ def glob_queries(exe, root, env, cli):
             "arguments": dict(options, encoding=["../src/*.cfg=gbk"])})
         fields("reject parent encoding", bad, isError=True)
         fields("encoding path guidance", bad["structuredContent"], error="invalid_encoding_glob")
+        typed = dict(query=both.decode("gbk"), scope="directory", suffixes=[".cfg"])
+        selected = client.call("sash_find", **typed, encoding_paths=["./src=gbk"])
+        fields("literal selection", selected, complete=True, total=1, files_read=2)
+        fields("saved literals", selected["query"], globs=["*.cfg"], encoding_paths=["src=gbk"])
+        fields("literal read", client.call("sash_read", paths=["src/nested.cfg"],
+               if_unchanged=selected["id"])["items"][0], encoding="gbk", text=both.decode("gbk"))
+        fields("literal recheck", client.call("sash_verify", id=selected["id"]), verdict="failed", confirmed=1)
+        missed = client.call("sash_find", **typed, encoding_paths=["SRC=gbk"])
+        fields("literal case mismatch", missed, complete=False, hint_code="encoding_path_unmatched")
+        fields("unknown decoder", client.call("sash_read", paths=["src/nested.cfg"],
+               if_unchanged=missed["id"])["items"][0], issue="search_gap", text="")
+        for extra, error in [
+            (dict(globs=["*.cfg"]), "conflicting_file_filters"),
+            (dict(suffixes=["*.cfg"]), "invalid_suffix"),
+            (dict(encoding_paths=["src=gbk"], encoding=["*.cfg=gbk"]), "conflicting_encoding_rules"),
+            (dict(encoding_paths=["src=gbk", "src/nested.cfg=gbk"]), "overlapping_encoding_paths"),
+        ]:
+            bad = client.request("tools/call", {"name":"sash_find", "arguments":dict(typed, **extra)})
+            fields("selector error", bad, isError=True)
+            fields("reason", bad["structuredContent"], error=error)
         mixed = client.call("sash_read", paths=["src/nested.cfg", "root.cfg"], if_unchanged=gap["id"])
         fields("guarded partial search", mixed, complete=False)
         fields("preserved gap", mixed["items"][0], text="", issue="search_gap", sha256=None)
@@ -364,14 +384,17 @@ def boundaries(exe, base, env):
                     ["--range", "src/inside.txt:1", "--start", "1"],
                     ["--range", "src/inside.txt:1:gbk", "--if-unchanged", focused["id"]]):
         check("error" in cli(parent, "read", *invalid, code=3), "invalid range returned contents")
-    for baseline in (pinned, filtered, focused):
+    literal_commit = cli(parent, "find", "OLD", "--also", "NEW", "--hit-pattern", "1",
+                         "--commit", oid, "--suffix", ".txt", "--encoding-path", "src=utf-8")
+    fields("literal fixed revision", literal_commit, boundary="fixed_commit", counts=[1, 1])
+    for baseline in (pinned, filtered, focused, literal_commit):
         fields("no commit ranges", cli(parent, "read", "--range", "src/inside.txt:1",
                                        "--if-unchanged", baseline["id"], code=3),
                error="if_unchanged_requires_working_tree")
     with session(exe, parent, env) as client:
         fields("tracked subtree", client.call("sash_find", query="OLD", globs=["src/*.txt"]),
                boundary="git_root", files_read=1, complete=True, total=0)
-        for record in (filtered, focused):
+        for record in (filtered, focused, literal_commit):
             for name in ("sash_show", "sash_verify"):
                 error = client.request("tools/call", {"name": name, "arguments": {"id": record["id"]}})
                 fields(name, error, isError=True)

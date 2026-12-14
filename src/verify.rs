@@ -179,7 +179,13 @@ fn check_selected(
         }) {
             report(".", "baseline_membership_unknown");
         }
-        for path in old.files.keys().chain(old.issues.iter().map(|i| &i.path)) {
+        // A missing decoder prefix is a declaration, not an observed file.
+        let prior_gaps = old
+            .issues
+            .iter()
+            .filter(|i| i.reason != "encoding_path_unmatched")
+            .map(|i| &i.path);
+        for path in old.files.keys().chain(prior_gaps) {
             if path != "." && !s.files.contains_key(path) {
                 report(path, "scope_shrank");
             }
@@ -199,6 +205,9 @@ fn check_selected(
                 reason: "scope_boundary_changed".into(),
             },
         );
+        last.clear();
+    }
+    if s.unmatched_encoding() {
         last.clear();
     }
     last.retain(|path| s.files.contains_key(path) && !gaps.contains(path));
@@ -235,6 +244,7 @@ fn second_pass_detects_equal_size_and_timestamp_edits_and_new_paths() {
         paths: vec![],
         globs: vec![],
         encoding: vec![],
+        encoding_paths: vec![],
         context: 0,
         limit: 10,
     };
@@ -275,6 +285,7 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
         paths: vec![],
         globs: vec![],
         encoding: vec![],
+        encoding_paths: vec![],
         context: 0,
         limit: 10,
     };
@@ -487,7 +498,11 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
         data["hit_pattern"] = json!(n);
         data["hit_capture_complete"] = json!(*count == s.hits.len());
     }
-    if s.issues
+    if s.unmatched_encoding() {
+        data["hint_code"] = json!("encoding_path_unmatched");
+        data["hint"] = json!("No selected file matched an encoding path. Check case, paths and file filters, then start a new search.");
+    } else if s
+        .issues
         .iter()
         .any(|i| i.reason == "encoding_scope_ambiguous")
     {
@@ -516,6 +531,7 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Stored {
+    Literal { literal_encoding: Snapshot },
     Selective { selective: Snapshot },
     Focused { focused: Snapshot },
     Guarded { scoped_encoding: Snapshot },
@@ -527,6 +543,20 @@ enum Stored {
 
 pub(crate) fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
     match store::load(root, id)? {
+        Stored::Literal {
+            literal_encoding: s,
+        } => {
+            if s.query.encoding_paths.is_empty()
+                || !s.query.encoding.is_empty()
+                || (!s.query.keep_lines.is_empty() && s.query.replacement().is_none())
+            {
+                return Err("incompatible_result".into());
+            }
+            if !history && s.query.commit.is_some() {
+                return Err("commit_history_requires_cli".into());
+            }
+            Ok(s)
+        }
         Stored::Selective { selective: s }
             if !s.query.keep_lines.is_empty() && s.query.replacement().is_some() =>
         {
@@ -546,7 +576,19 @@ pub(crate) fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, Str
 }
 
 fn save_snapshot(root: &Path, s: &Snapshot) -> Result<String, String> {
-    if !s.query.keep_lines.is_empty() {
+    if !s.query.encoding_paths.is_empty() {
+        // Even a selective or focused reader must not fall back to auto.
+        #[derive(Serialize)]
+        struct Literal<'a> {
+            literal_encoding: &'a Snapshot,
+        }
+        store::save(
+            root,
+            &Literal {
+                literal_encoding: s,
+            },
+        )
+    } else if !s.query.keep_lines.is_empty() {
         // Older clients must never report all OLD replaced for a selective plan.
         #[derive(Serialize)]
         struct Selective<'a> {
@@ -747,7 +789,10 @@ fn baseline(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
     let mut old = load(root, id, history)?;
     old.query.check_saved_encoding()?;
     // Recover the available evidence from older, auto-only observations.
-    if old.query.encoding.is_empty() && old.auto_utf16.is_empty() {
+    if old.query.encoding.is_empty()
+        && old.query.encoding_paths.is_empty()
+        && old.auto_utf16.is_empty()
+    {
         old.auto_utf16.extend(
             old.hits
                 .iter()
@@ -761,7 +806,11 @@ fn baseline(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
 fn recheck(root: &Path, old: &Snapshot, no_store: bool) -> Result<(Snapshot, Vec<usize>), String> {
     let mut now = search::scan_for_storage(root, old.query.clone(), !no_store)?;
     let confirmed = if now.query.commit.is_some() {
-        now.counts.clone()
+        if now.unmatched_encoding() {
+            vec![0; now.counts.len()]
+        } else {
+            now.counts.clone()
+        }
     } else {
         check_current(root, &mut now, old).counts
     };
@@ -957,7 +1006,8 @@ fn check_edit(
     } else if planned == Ok(0) {
         unavailable.push((".", "no_planned_replacements"));
     }
-    for path in &confirmed.paths {
+    let reliable_baseline = !old.unmatched_encoding();
+    for path in confirmed.paths.iter().filter(|_| reliable_baseline) {
         if previous_gaps.contains(path.as_str()) {
             continue;
         }

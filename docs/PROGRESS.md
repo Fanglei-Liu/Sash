@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-14 · Select files and decoders without writing globs
+
+The same hit count can identify different files. An encoding glob
+containing `[A].ini` can match `A.ini`. With `--encoding-path`, brackets
+are part of the name. The [native host test](../examples/review/native.test.cjs)
+edits one GBK file while preserving the neighboring UTF-8 file containing
+identical bytes. [Selection tests](../tests/typed_scope.rs) also exercise
+missing prefixes, fixed commits and new files during verification.
+
 ## 2026-12-14 · Prevent a false absence after a GBK override
 
 We reproduced a missed match on the 0.18.0 download. With the bytes

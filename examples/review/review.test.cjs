@@ -120,6 +120,7 @@ test("binds the query to exact literals, file filters, encodings and scope", () 
   for (const change of [
     {query: "east"}, {also: ["central"]}, {also: ["CENTRAL", "EXTRA"]}, {scope: "tracked"},
     {paths: ["Settings"]}, {globs: ["*.cfg"]}, {encoding: []}, {commit: "HEAD"},
+    {encoding_paths: ["settings/current=gbk"]}, {encoding_paths: null}, {suffixes: [".txt"]},
     {context: 2}, {regex: true}, {limit: 99}, {hit_pattern: 1}, {keep_lines: [archive + ":2"]},
   ]) {
     const doc = sample();
@@ -320,6 +321,7 @@ test("no receipt for an unrelated, partial, mismatching or truncated write", () 
     [r => r, [{written:[archive,current]}, {written:[local,local]}, {partial_path:local},
       {verdict:"stopped"}, {phase:"verify"}, {baseline_id:"other"}]],
     [r => r.verification, [{cli_exit:1}, {baseline_id:"other"}, {id}, {storage_error:"blocked"},
+      {query:{...sample().query,encoding_paths:["settings=gbk"]}},
       {issue_count:1}, {issues:[{}]}, {complete:false}, {counts:[1,4]}, {boundary:"directory"},
       {index_entries:{verdict:"unknown"}}, {index_entries:{verdict:"failed"}}]],
     [r => r.verification.replacement, [{verdict:"unknown"}, {complete:false}, {checked_files:3},
@@ -409,6 +411,70 @@ test("the host sends the canonical encoding pattern and requires the same rule b
     const windows = [String.raw`.\settings\classic\**\*.ini=gbk`];
     assert.deepEqual(reviewQuery({...query(),encoding:windows}).native.find, q.find);
   }
+});
+
+test("suffixes bind effective globs and literal encoding paths retain brackets and equals", () => {
+  const input = {...query(), globs:[], encoding:[], suffixes:[".ini",".tar.gz"],
+    encoding_paths:["./settings//classic/./=gbk", "./settings/current/[A]=B.ini=utf-16le"]};
+  const paths = ["settings/classic=gbk", "settings/current/[A]=B.ini=utf-16le"];
+  const q = reviewQuery(input), doc = nativeSample();
+  Object.assign(doc.query, {globs:["*.ini","*.tar.gz"], encoding:[], encoding_paths:paths});
+  doc.review.files[1].path = "settings/current/[A]=B.ini";
+  const flags = ["--suffix",".ini","--suffix",".tar.gz","--encoding-path",paths[0],"--encoding-path",paths[1]];
+  for (const args of [q.find, q.native.find]) assert.deepEqual(args.slice(8,16), flags);
+  if (process.platform === "win32") {
+    const windows = input.encoding_paths.map(s => s.replaceAll("/", "\\"));
+    assert.deepEqual(reviewQuery({...input,encoding_paths:windows}).find, q.find);
+  }
+  input.suffixes.pop();
+  input.encoding_paths.pop();
+  const {view} = q.native.inspect(doc);
+  assert.deepEqual(view.globs, doc.query.globs);
+  assert.deepEqual(view.encoding_paths, paths);
+  for (const change of [
+    {globs:[".ini",".tar.gz"]}, {globs:["*.ini"]}, {suffixes:[".ini"]}, {encoding:["*.ini=gbk"]},
+    {encoding_paths:undefined}, {encoding_paths:[]}, {encoding_paths:[...paths].reverse()},
+    {encoding_paths:[paths[0],"settings/current/A=B.ini=utf-16le"]},
+  ]) assert.throws(() => q.native.inspect({...doc,query:{...doc.query,...change}}), /query mismatch/);
+});
+
+test("every saved page must retain the requested encoding paths and suffix scope", () => {
+  const q = reviewQuery({...query(), globs:[], suffixes:[".ini"], encoding:[],
+    encoding_paths:["settings/classic=gbk"]});
+  const [first, second] = many(101);
+  Object.assign(first.query, {encoding:[], encoding_paths:["settings/classic=gbk"]});
+  second.query = {...first.query};
+  const pending = q.collect(first);
+  for (const change of [{encoding_paths:["settings=gbk"]},{globs:["*.cfg"]}]) {
+    assert.throws(() => pending.finish([{...second, query:{...second.query,...change}}]), /query mismatch/);
+  }
+  assert.deepEqual(pending.finish([second]).view.encoding_paths, first.query.encoding_paths);
+  const original = reviewQuery({...query(), encoding:[]});
+  assert.throws(() => original.collect(first), /query mismatch/);
+});
+
+test("rejects mixed filters, invalid suffixes and overlapping literal encoding paths", () => {
+  const input = {...query(), globs:[], encoding:[]};
+  assert.throws(() => reviewQuery({...query(), suffixes:[".ini"]}));
+  assert.throws(() => reviewQuery({...query(), encoding_paths:["settings=gbk"]}));
+  for (const s of ["env",".","..env",".env.",".a b",".a\u3000b",".a\nb",...Array.from("/\\:*?[]{}", c => ".x"+c)]) {
+    assert.throws(() => reviewQuery({...input, suffixes:[s]}), s);
+  }
+  const build = (...encoding_paths) => reviewQuery({...input, encoding_paths});
+  for (const s of ["","./","/abs","C:/x","a:b","a\nb","a/*","a?","a/../b"]) {
+    assert.throws(() => build(s+"=gbk"), s);
+  }
+  for (const s of ["legacy","legacy=","legacy=invalid"]) assert.throws(() => build(s), s);
+  for (const child of ["./legacy/","legacy//child"]) {
+    assert.throws(() => build("legacy=gbk", child+"=utf8"), /overlapping/);
+    assert.throws(() => build(child+"=utf8", "legacy=gbk"), /overlapping/);
+  }
+  if (process.platform === "win32") {
+    for (const s of ["d/CON.ini","d/LPT1","d/file.","d/file "]) assert.throws(() => build(s+"=gbk"));
+  } else {
+    assert.throws(() => build("d\\file=gbk"));
+  }
+  assert.doesNotThrow(() => build("legacy=gbk","legacy2=utf8"));
 });
 
 test("native review binds the same explicit selection and requests the full receipt", () => {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add [literal suffixes](docs/cli.md#literal-suffixes) and
+  [encoding paths](docs/encoding.md#literal-files-and-directories) for
+  CLI, read-only MCP and the Node.js review example. Report a coverage
+  gap if a literal decoder path matches no candidate.
 - Fix an [encoding path](docs/encoding.md#current-directory-prefixes)
   starting with `./` that could silently fall back to UTF-8 and yield
   a false absence. Start a new search for affected saved queries.
