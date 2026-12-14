@@ -11,6 +11,79 @@ import threading
 import time
 
 
+def review_receipt(call, root, env):
+    # Start a fresh index. The earlier directory fixtures stay untracked.
+    def git(*args):
+        subprocess.run(["git", "-c", "core.autocrlf=false", *args], cwd=root, env=env,
+                       check=True, stdin=subprocess.DEVNULL, timeout=20)
+
+    git("init", "--quiet", "--template=")
+    a, b, other = "a.ini", "b [设置].ini", "untouched.ini"
+    original = {a: "🚢 OLD OLD\r\n# OLD OLD\r\n".encode(), b: b"x=OLD\n", other: b"unchanged\n"}
+    for name, data in original.items():
+        (root / name).write_bytes(data)
+    # The worktree and the original staged version intentionally differ.
+    (root / a).write_bytes(b"staged only\n")
+    git("add", "--", a, b, other)
+    (root / a).write_bytes(original[a])
+    index = root / ".git/index"
+    staged = index.read_bytes()
+
+    def unchanged(expected):
+        if index.read_bytes() != staged or any((root / p).read_bytes() != v for p, v in expected.items()):
+            raise ValueError("read-only RPC changed fixture bytes or the index")
+
+    search = dict(query="OLD", also=["NEW_OLD"], review=True, limit=1)
+    full = call(13, "sash_find", **search, preview_all=True)
+    selected = call(14, "sash_find", **search, preview_keep_prefix="#")
+    rows = [
+        dict(path=a, encoding="utf-8", count=4, rows=[
+            [1, [3, 7], "🚢 OLD OLD"], [2, [3, 7], "# OLD OLD"]]),
+        dict(path=b, encoding="utf-8", count=1, rows=[[1, [3], "x=OLD"]]),
+    ]
+    for result in (full, selected):
+        if (result["verdict"] != "observed" or result["boundary"] != "git_root"
+                or not result["complete"] or not result["id"] or result["files_read"] != 3
+                or not result["baseline"]["exact_ready"] or not result["baseline"]["index_ready"]
+                or result["counts"] != [5, 0] or result["review"]["files"] != rows):
+            raise ValueError("incomplete multi-page review through Codex")
+    keep = [a + ":2"]
+    if (full["preview"] != dict(rule={"all": True}, expect=5, write=[a, b], keep_lines=[])
+            or not selected["baseline"]["keep_on_verify"]
+            or selected["preview"] != dict(rule={"keep_prefix": "#"}, expect=3,
+                                           write=[a, b], keep_lines=keep)):
+        raise ValueError("incorrect count, paths or protected line in Codex preview")
+    unchanged(original)
+
+    # The fixture authorizes its own changes independently of either suggestion.
+    edited = {a: "🚢 NEW_OLD NEW_OLD\r\n# OLD OLD\r\n".encode(), b: b"x=NEW_OLD\n", other: original[other]}
+    for name in (a, b):
+        (root / name).write_bytes(edited[name])
+    verify = dict(id=selected["id"], receipt=True, keep_lines=keep)
+    proof = call(15, "sash_verify", **verify)
+    remaining = [dict(path=a, positions=[[1, 7], [1, 15], [2, 3], [2, 7]]),
+                 dict(path=b, positions=[[1, 7]])]
+    if (proof["verdict"] != "passed" or not proof["complete"] or not proof["compact"]
+            or proof["baseline_id"] != selected["id"] or proof["counts"] != [5, 3]
+            or proof["replacement"]["verdict"] != "passed" or proof["index_entries"]["verdict"] != "passed"
+            or proof["replacement"]["verified_replacements"] != 3
+            or proof["edit_summary"]["protected_occurrences"] != 2
+            or proof["receipt"] != dict(changed=[a, b], remaining=remaining)):
+        raise ValueError("Codex receipt missed the actual OLD positions or verification evidence")
+    unchanged(edited)
+
+    # A previously unmatched file is still part of both coverage checks.
+    (root / other).write_bytes(b"\xff")
+    gap = call(16, "sash_find", **search, preview_all=True)
+    recheck = call(17, "sash_verify", **verify)
+    for result in (gap, recheck):
+        if (result["verdict"] != "unknown" or result["complete"] or not result["issues"]
+                or not {"review", "preview", "receipt"}.isdisjoint(result)):
+            raise ValueError("incomplete coverage produced a suggestion or receipt through Codex")
+    unchanged({**edited, other: b"\xff"})
+    print("PASS Codex RPC review, both previews, protected line, exact receipt and incomplete coverage")
+
+
 def main(executable):
     codex = shutil.which("codex")
     if not codex:
@@ -27,7 +100,9 @@ def main(executable):
                if k.upper() in {"PATH", "PATHEXT", "SYSTEMROOT", "TEMP", "TMP", "WINDIR",
                                 "COMSPEC", "HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA"}}
         env.update(CODEX_HOME=str(home), HOME=str(home), USERPROFILE=str(home),
-                   APPDATA=str(home), LOCALAPPDATA=str(home), XDG_CONFIG_HOME=str(home))
+                   APPDATA=str(home), LOCALAPPDATA=str(home), XDG_CONFIG_HOME=str(home),
+                   GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_ATTR_NOSYSTEM="1",
+                   GIT_OPTIONAL_LOCKS="0", GIT_ALLOW_PROTOCOL="", GIT_TERMINAL_PROMPT="0")
         command = [codex, "mcp", "add", "sash", "--env", f"SASH_STATE_DIR={base / 'state'}",
                    "--", str(executable), "mcp", "--root", str(root)]
         subprocess.run(command, cwd=base, env=env, check=True, timeout=20)
@@ -76,11 +151,16 @@ def main(executable):
                         or hints.get("openWorldHint") is not False or not tool["description"]
                         or tool["inputSchema"].get("additionalProperties") is not False):
                     raise ValueError(f"{name} missing read-only hints, description or strict schema")
+            find = server["tools"]["sash_find"]["inputSchema"]["properties"]
+            verify_args = server["tools"]["sash_verify"]["inputSchema"]["properties"]
             if ("directory" not in server["tools"]["sash_find"]["description"]
-                    or "globs" not in server["tools"]["sash_find"]["inputSchema"]["properties"]
-                    or "same_index" not in server["tools"]["sash_verify"]["inputSchema"]["properties"]
+                    or "globs" not in find or "string" not in find["preview_keep_prefix"]["type"]
+                    or not {"same_index", "keep_lines"} <= verify_args.keys()
                     or "expect_all" not in server["tools"]["sash_verify"]["description"]):
                 raise ValueError("scope or verification guidance missing from Codex")
+            for option in (find["review"], find["preview_all"], verify_args["receipt"]):
+                if option["type"] != "boolean" or option.get("default") is not False:
+                    raise ValueError("Codex did not expose the opt-in review and receipt schema")
             print("PASS Codex isolated discovery, descriptions, schemas and hints", ", ".join(names))
             thread = request("thread/start", dict(cwd=str(root), ephemeral=True,
                                                    sandbox="read-only"), 3)["thread"]["id"]
@@ -150,6 +230,7 @@ def main(executable):
                     or len(selected["hits"]) != 1 or selected["hits"][0]["line"] != 2):
                 raise ValueError("selected pattern did not survive Codex RPC")
             print("PASS Codex RPC, stale page, current read and three recheck verdicts. No model turn.")
+            review_receipt(call, root, env)
         finally:
             proc.stdin.close()
             try:
