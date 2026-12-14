@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Supply the approved literals, scope and count together with
+  [`--replace`](docs/edit-host.md#short-receipt-from-source) in the Python
+  editor. A successful check returns the complete changed and remaining
+  lists once. A failed check keeps the detailed error report.
+
 - Connect a numbered selection to a single approved editor run in the
   [Node.js source example](examples/review/README.md#run-one-approved-rename).
   The host keeps the original query and state directory across both calls.
