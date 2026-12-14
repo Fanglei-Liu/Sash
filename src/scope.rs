@@ -235,15 +235,20 @@ impl CheckedFile {
 // Keep the path-based fallback for non-drive roots and unavailable handles.
 #[cfg(windows)]
 fn named_file(root: &Path, path: &Path) -> Result<Option<CheckedFile>, String> {
-    use std::os::windows::{ffi::OsStrExt, io::AsRawHandle};
-    use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
-
     if !verbatim_drive(root) {
         return Ok(None);
     }
     let Ok(file) = open_leaf(path) else {
         return Ok(None);
     };
+    checked_name(path, file)
+}
+
+#[cfg(windows)]
+fn checked_name(path: &Path, file: fs::File) -> Result<Option<CheckedFile>, String> {
+    use std::os::windows::{ffi::OsStrExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
+
     let Ok(before) = file.metadata() else {
         return Ok(None);
     };
@@ -268,6 +273,23 @@ fn named_file(root: &Path, path: &Path) -> Result<Option<CheckedFile>, String> {
         return Err("ambiguous_git_path".into());
     }
     Ok(Some(checked))
+}
+
+// A Git inventory needs a current spelling and file type, never the contents.
+// Inspect both on one handle with no data access, including for locked files.
+#[cfg(windows)]
+fn inventory_leaf(path: &Path) -> Result<bool, String> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+
+    let Ok(file) = OpenOptions::new()
+        .access_mode(0)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+    else {
+        return Ok(false);
+    };
+    Ok(checked_name(path, file)?.is_some())
 }
 
 fn under(path: &str, prefix: &str) -> bool {
@@ -613,12 +635,19 @@ fn git_files(
             },
         );
     }
-    // Keep reporting path problems beyond the byte budget without opening
-    // those files. Enumeration-only callers always take this branch.
+    // Keep reporting path problems beyond the byte budget without requesting
+    // data access. Enumeration-only callers always take this branch.
     crate::ordered::visit(
         &candidates[visited..],
         usize::MAX,
         |path| {
+            #[cfg(windows)]
+            if verbatim_drive(root) && base.as_deref().is_ok_and(|base| base == root) {
+                let file = checked_parent(root, path)?;
+                if inventory_leaf(&file)? {
+                    return Ok(());
+                }
+            }
             let file = regular_file(root, path);
             #[cfg(windows)]
             let file = file.and_then(|file| {
@@ -927,6 +956,7 @@ mod tests {
         fs::create_dir(&folder).unwrap();
         let path = folder.join("Example.txt");
         fs::write(&path, b"first").unwrap();
+        assert!(inventory_leaf(&path).unwrap());
         let file = named_file(&root, &path).unwrap().unwrap();
         fs::rename(&path, folder.join("moved.txt")).unwrap();
         fs::write(&path, b"second").unwrap();
@@ -989,6 +1019,7 @@ mod tests {
             .unwrap();
         assert!(read_file(&root, "locked", 12).is_err());
         assert!(named_file(&root, &path).unwrap().is_none());
+        assert!(inventory_leaf(&path).unwrap());
         drop(locked);
         assert_eq!(read_file(&root, "locked", 12).unwrap(), b"locked");
     }

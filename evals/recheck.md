@@ -258,3 +258,31 @@ In the [separate exact replacement check](../docs/comparison.md#exact-replacemen
 the faster option depended on tree size. See the
 [55 fixed checks](trials/README.md#windows-0111-receipt) for the scope
 and encoding cases outside this timing fixture.
+
+### Checking the final Git inventory without reading content
+
+On 2026-12-14 we built 0.11.1 and the proposed change locally with
+the same Windows GNU release profile. Both ran the working-scope
+procedure above. At each size and seed we discarded two warmup
+pairs and kept all 20 timed pairs. The hashes of normalized evidence
+matched the published 0.11.1 run.
+
+The final inventory now asks for metadata with zero data access on
+eligible Windows drive paths. It checks the leaf type and exact file
+name on one handle. It still checks the ancestors for each path,
+reads the contents independently a second time before this inventory
+and obtains a fresh Git listing. This does not cache directory names.
+Changing only the case of a file can leave its bytes identical.
+
+| Seed | Files | Verify median before ms | Verify median after ms | Verify time saved | Find + verify time saved | Faster pairs overall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [417](results/windows-0.11.1-dev-inventory-417.json) | 48 | 65.48 | 63.92 | 2.23% | 1.06% | 13/20 |
+| 417 | 768 | 247.94 | 224.58 | 7.94% | 5.66% | 16/20 |
+| [651](results/windows-0.11.1-dev-inventory-651.json) | 48 | 64.37 | 63.61 | 1.39% | 1.04% | 14/20 |
+| 651 | 768 | 246.39 | 224.28 | 8.94% | 7.10% | 19/20 |
+
+Savings compare sums across timed pairs. The 48-file difference is
+small. At seed 651 the combined p95 increased from 103.93 to 105.09 ms.
+These are repeated measurements of two synthetic fixtures on a warm
+filesystem. Compare within each run. Host conditions and absolute
+times differ from the earlier release check.

@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-14 · Check the final file name on an attribute handle
+
+After the independent content check, the final Git inventory can now
+inspect the leaf and its normalized name on a single Windows handle
+without requesting data access. A case-only rename in the interval
+still prevents confirmation. Replacing a file with a directory or
+locking its contents also leaves that file unconfirmed.
+Two [working-scope runs](../evals/recheck.md#checking-the-final-git-inventory-without-reading-content)
+reduced verification time by 7.94% and 8.94% at 768 files. The small
+fixture showed little change.
+
 ## 2026-12-14 · Rechecked the 0.11.1 download
 
 The [55 fixed checks](../evals/trials/README.md#windows-0111-receipt)

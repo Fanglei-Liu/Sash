@@ -227,23 +227,98 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
     assert_eq!(replacement.issues[0].reason, "baseline_membership_unknown");
 }
 
+#[cfg(test)]
+fn fixture_git(root: &Path, args: &[&str]) {
+    let output = scope::git_command(root)
+        .unwrap()
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+}
+
+#[cfg(windows)]
+#[test]
+fn final_git_inventory_checks_spelling_and_type_without_reading_contents() {
+    use std::{fs, os::windows::fs::OpenOptionsExt};
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    fixture_git(&root, &["init", "--quiet", "--template="]);
+    for name in ["MixedCase.txt", "item", "locked", "stable"] {
+        fs::write(root.join(name), b"OLD").unwrap();
+    }
+    fixture_git(&root, &["add", "-f", "--", "."]);
+    let query: Query = serde_json::from_value(json!({
+        "query":"OLD","scope":"tracked","paths":[],"encoding":[],"context":0,"limit":10
+    }))
+    .unwrap();
+    let old = search::scan(&root, query.clone()).unwrap();
+    let mut now = search::scan(&root, query).unwrap();
+    assert!(old.issues.is_empty() && now.issues.is_empty());
+    assert_eq!(now.counts, [4]);
+
+    let original = root.join("MixedCase.txt");
+    let temp = root.join("intermediate");
+    fs::rename(&original, &temp).unwrap();
+    fs::rename(&temp, root.join("mixedcase.txt")).unwrap();
+    let alias = original.is_file();
+    if alias {
+        // On a case-insensitive volume the independent byte check still passes.
+        assert!(same(
+            &root,
+            "MixedCase.txt",
+            &now.files["MixedCase.txt"].sha256
+        ));
+    }
+    let item = root.join("item");
+    fs::remove_file(&item).unwrap();
+    fs::create_dir(&item).unwrap();
+    let locked = root.join("locked");
+    let writer = fs::OpenOptions::new()
+        .write(true)
+        .share_mode(0)
+        .open(&locked)
+        .unwrap();
+    assert!(scope::read_file(&root, "locked", MAX_FILE).is_err());
+
+    // Check the inventory directly. A prior read error can mask its diagnosis.
+    let listing = scope::enumerate(&root, scope::Scope::Tracked, &[]).unwrap();
+    assert!(listing
+        .issues
+        .iter()
+        .any(|i| i.path == "item" && i.reason == "not_regular_file"));
+    if fs::symlink_metadata(&locked).is_ok() && locked.canonicalize().is_ok() {
+        assert!(listing.files.iter().any(|path| path == "locked"));
+    }
+    let confirmed = check_current(&root, &mut now, &old);
+    assert_eq!(confirmed.counts, [1]);
+    assert_eq!(confirmed.paths.len(), 1);
+    assert!(confirmed.paths.contains("stable"));
+    if alias {
+        assert!(now
+            .issues
+            .iter()
+            .any(|i| i.path == "MixedCase.txt" && i.reason == "ambiguous_git_path"));
+    }
+    assert!(now
+        .issues
+        .iter()
+        .any(|i| i.path == "locked" && i.reason == "changed_during_verify"));
+    drop(writer);
+    assert_eq!(scope::read_file(&root, "locked", MAX_FILE).unwrap(), b"OLD");
+}
+
 #[test]
 fn stage_changes_between_verify_passes_do_not_become_a_fresh_baseline() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
-    let git = |args: &[&str]| {
-        let output = scope::git_command(&root)
-            .unwrap()
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env(
-                "GIT_CONFIG_GLOBAL",
-                if cfg!(windows) { "NUL" } else { "/dev/null" },
-            )
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{output:?}");
-    };
+    let git = |args: &[&str]| fixture_git(&root, args);
     git(&["init", "--quiet", "--template="]);
     std::fs::write(root.join("file"), b"OLD").unwrap();
     git(&["add", "-f", "--", "file"]);
