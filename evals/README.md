@@ -29,6 +29,45 @@ model decisions and editing. The largest saving here comes from starting
 fewer shells. A caller that already combines four reads in one shell sees
 a much smaller difference.
 
+## Prepared range readers
+
+The [Windows 0.14.0 download](results/windows-0.14.0-read-ranges.json)
+repeated the four-range test above. The median was 747.95 ms with four
+fresh PowerShell processes. Keeping one fresh shell for all four commands
+took 206.36 ms. Batching inside that shell took 184.11 ms, a further
+10.8% reduction. With no shell, four CLI processes took 55.97 ms and
+one took 13.69 ms.
+
+For a separate comparison using the same fixture and downloaded binary,
+run `python -I -B -S evals/read_range_controls.py PATH_TO_SASH NEW_OUTPUT.json`
+on Windows with Python 3.9+ and PowerShell 7. Each reader knows the
+ranges and encodings. Before timing, change all three files and restore
+them. Check the text and hashes in all three states. In ten rounds each
+reader occupies each position twice and follows each other reader twice.
+
+| [Prepared reader](results/windows-0.14.0-read-controls.json) | Median per call | One observed startup |
+| --- | ---: | ---: |
+| Native Sash CLI | 14.06 ms | included |
+| Python script | 44.06 ms | included |
+| PowerShell 7.7 with .NET | 380.05 ms | included |
+| Persistent Python | 0.38 ms | 43.61 ms |
+| Sash over persistent MCP | 0.76 ms | 15.61 ms |
+
+Fresh process time includes launch, exit and output capture. Persistent
+time runs from writing a request to receiving a line. Both persistent
+readers reopen the files. Python receives a three-byte trigger for a
+fixed request. MCP receives 286 bytes of arguments and protocol fields,
+and returns text and structured content. Its startup includes initialization
+and tool discovery. These differences prevent isolating protocol overhead.
+
+This small warm-file test excludes writing the scripts, deciding what to
+read, client-side validation and model turns. A prepared persistent Python
+worker was fastest per request. Most of the shell saving is also available
+to callers that combine ordinary commands. Use one batch when the ranges
+are known. Use the [guarded form](../docs/cli.md#require-unchanged-bytes)
+when a stale search result could lead to a wrong edit. Guarding against a
+prior search was outside this timing test.
+
 ## Git patches and line endings
 
 Run `python -B evals/git_line_endings.py target/release/sash.exe NEW_OUTPUT.json`

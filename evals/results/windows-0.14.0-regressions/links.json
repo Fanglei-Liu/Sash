@@ -1,0 +1,8 @@
+{
+  "candidate_sha256": "540964f19308f2ac27e0d9ba2867aac44b6d62e9b06b5b9789d5555781059e73",
+  "observations": {
+    "junction": "A junction replaced a tracked ancestor. Three scopes flagged the link without returning the outside hit. All three rechecks declined absence.",
+    "symlink": "Three scopes flagged both file and directory symlinks with zero files read."
+  },
+  "missing": []
+}
