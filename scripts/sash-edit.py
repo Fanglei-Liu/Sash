@@ -124,9 +124,11 @@ def open_existing(path, flags):
 def original(handle, info, item):
     current = os.fstat(handle.fileno())
     require(os.path.samestat(info, current) and current.st_nlink == 1, "file_identity_changed")
+    require(0 <= current.st_size <= MAX_FILE, "original_changed")
     handle.seek(0)
-    data = handle.read(MAX_FILE + 1)
-    require(len(data) == current.st_size <= MAX_FILE and sha256(data).hexdigest() == item["before_sha256"],
+    # Read one byte beyond the observed length to detect growth during the read.
+    data = handle.read(current.st_size + 1)
+    require(len(data) == current.st_size and sha256(data).hexdigest() == item["before_sha256"],
             "original_changed")
     return data
 
