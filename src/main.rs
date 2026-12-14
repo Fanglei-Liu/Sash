@@ -111,6 +111,9 @@ enum Action {
         /// For two literal terms, return a checked byte plan instead of a page of hits
         #[arg(long)]
         plan: bool,
+        /// Group all retained OLD matches by file and line for review (JSON, requires --also NEW)
+        #[arg(long, conflicts_with_all = ["plan", "compact", "no_store"])]
+        review: bool,
         /// Emit compact JSON with match lines. Use show for full saved coordinates
         #[arg(long)]
         compact: bool,
@@ -191,9 +194,13 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
         Action::Find {
             query,
             plan,
+            review,
             no_store,
             compact,
         } => {
+            if review {
+                return verify::find_review(root, query);
+            }
             if plan && (no_store || compact) {
                 return Err("plan_requires_storage_and_full_output".into());
             }
@@ -1229,7 +1236,8 @@ fn main() -> ExitCode {
                 .take_while(|s| s != "--")
                 .collect();
             let format = CliJson::select(
-                args.iter().any(|s| s == "--json" || s == "--compact"),
+                args.iter()
+                    .any(|s| s == "--json" || s == "--compact" || s == "--review"),
                 args.iter().any(|s| s == "--ascii-json"),
             );
             let mut flags = args.iter().skip_while(|s| {
@@ -1315,7 +1323,8 @@ fn main() -> ExitCode {
         cli.command,
         Action::Find { compact: true, .. } | Action::Verify { compact: true, .. }
     );
-    let format = format.or_else(|| compact.then_some(CliJson::Utf8));
+    let review = matches!(cli.command, Action::Find { review: true, .. });
+    let format = format.or_else(|| (compact || review).then_some(CliJson::Utf8));
     let result = Path::new(".")
         .canonicalize()
         .map_err(|e| e.to_string())

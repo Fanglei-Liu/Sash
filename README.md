@@ -105,6 +105,12 @@ Read `counts` in old, new order. [Compact replies](docs/cli.md#compact-replies)
 avoid repeating matches on a clean pass. Use the returned ID with `show`
 for the full retained page.
 
+**From source** · For repeated lines across many pages, try
+`sash find OLD --also NEW --review --context 1 --ascii-json`.
+The [native review](docs/cli.md#review-all-old-lines-together) groups
+all OLD columns by file and line and shows adjacent text once.
+Use the saved ID for planning and verification. No Node.js required.
+
 In 0.13.0 or later, a byte-exact pass includes
 [`edit_summary`](docs/cli.md#report-the-changed-files). Check its truncation
 flags before reporting changed paths and remaining old names.

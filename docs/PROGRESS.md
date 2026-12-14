@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-14 · Review a repeated setting in one CLI call
+
+The same setting can appear under several section names. With
+[`find --review --context 1`](cli.md#review-all-old-lines-together)
+the caller can read the section names and all OLD positions from
+one scan. Each matching line appears once with its full column list.
+The result ID still opens ordinary saved pages and supports the
+existing exact edit checks.
+
+[Integration tests](../tests/native_review.rs) cover a line split
+across pages, 2,048 retained matches, refusal at 2,049, and two GBK
+byte sequences that display identically. A rewrite of unrelated bytes
+still fails the exact check.
+
 ## 2026-12-14 · Review all saved matches together
 
 One line can straddle two result pages. The optional [host example](../examples/review/README.md#review-more-than-one-page)
