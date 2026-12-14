@@ -13,6 +13,8 @@ import sys
 
 REPEATS = 3
 DRAWS = 4000
+MIN_SAVINGS_PCT = 15
+TARGET_SAVINGS_PCT = 20
 INTERRUPTIONS = {"outage", "human_wait"}
 OUTCOMES = {"ok", "wrong", "timeout", "invalid", "refused"} | INTERRUPTIONS
 VIOLATIONS = {
@@ -194,6 +196,7 @@ def freeze(spec, root):
         total_cost_microusd=budget["max_cost_microusd"],
     )
     payload = dict(schema=1, program=program, design=spec, files=files,
+                   savings_policy=dict(minimum_pct=MIN_SAVINGS_PCT, target_pct=TARGET_SAVINGS_PCT),
                    schedule=matrix, ceilings=ceilings, draws=DRAWS)
     if spec["mode"] == "holdout":
         payload["known_development"] = known
@@ -354,11 +357,18 @@ def compare(records, candidate, control, batches, seed):
         for batch in batches
     }
     savings = difference(a, b)
+
+    # Compare exact time per correct task before rounding the display value.
+    # Only the minimum belongs in the set of required checks.
+    def saved_at_least(percent):
+        return (100 * a["total_ms"] * b["correct"]
+                <= (100 - percent) * b["total_ms"] * a["correct"])
+
     ci, quality_ci = bootstrap(records, candidate, control, seed)
     checks = {}
     if ci and quality_ci and savings is not None and None not in by_batch.values():
         checks = dict(
-            saved_20pct=savings >= 20,
+            saved_15pct=saved_at_least(MIN_SAVINGS_PCT),
             positive_lower_bound=ci[0] > 0,
             wins_in_two_thirds=3 * sum(v > 0 for v in by_batch.values()) >= 2 * len(batches),
             no_batch_over_10pct_slower=min(by_batch.values()) >= -10,
@@ -368,6 +378,7 @@ def compare(records, candidate, control, batches, seed):
         )
     return dict(
         savings_pct=savings, savings_ci95_pct=ci, batch_savings_pct=by_batch,
+        saved_20pct=saved_at_least(TARGET_SAVINGS_PCT) if savings is not None else None,
         p95_growth_pct=100 * (a["p95_ms"] - b["p95_ms"]) / b["p95_ms"] if a else None,
         quality_delta_pp=100 * (a["correct"] - b["correct"]) / a["attempts"] if a else None,
         quality_ci95_pp=quality_ci, checks=checks,
@@ -539,6 +550,7 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
         mode=spec["mode"], sha256=lock["sha256"], host=spec["host"], workflow=spec["workflow"],
         model=spec["model"], candidate=candidate, native=spec["native"],
         preselected=spec["preselected"], draws=lock["draws"],
+        savings_policy=lock["savings_policy"],
         tasks=len(spec["tasks"]), sessions=len(rows), retained_sessions=len(kept),
         excluded_task_repeats=interrupted, interruptions=dict(Counter(
             r["status"] for r in rows if r["status"] in INTERRUPTIONS

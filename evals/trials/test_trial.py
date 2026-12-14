@@ -302,11 +302,50 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(result["edge"]["example"]["attempts"], 24)
         stats = result["comparisons"]["other"]
         self.assertTrue(all(stats["checks"].values()))
+        self.assertTrue(stats["saved_20pct"])
         self.assertEqual(stats["savings_pct"], 20)
         self.assertEqual(stats["savings_ci95_pct"], [20, 20])
         self.assertEqual(stats["quality_ci95_pp"], [0, 0])
         self.assertFalse(result["billing_complete"])
         self.assertIsNone(result["normal"]["other"]["cost_microusd_per_correct"])
+
+    def test_savings_floor_is_inclusive_and_target_is_descriptive(self):
+        for row in self.rows:
+            if row["arm"] == "example":
+                row["elapsed_ms"] = 850
+        result = self.score()
+        self.assertEqual(result["savings_policy"], {"minimum_pct": 15, "target_pct": 20})
+        self.assertEqual(result["savings_policy"], self.lock["savings_policy"])
+        stats = result["comparisons"]["other"]
+        self.assertEqual(stats["savings_pct"], 15)
+        self.assertTrue(stats["checks"]["saved_15pct"])
+        self.assertFalse(stats["saved_20pct"])
+        self.assertNotIn("saved_20pct", stats["checks"])
+        self.assertEqual(result["failed_checks"], [])
+        self.assertEqual(result["primary_gate"], "synthetic_only")
+
+        # One additional millisecond in one routine attempt rounds to 15%.
+        next(row for row in self.rows if row["arm"] == "example"
+             and row["task"] == "synthetic-0")["elapsed_ms"] += 1
+        result = self.score()
+        stats = result["comparisons"]["other"]
+        self.assertEqual(round(stats["savings_pct"], 2), 15)
+        self.assertFalse(stats["checks"]["saved_15pct"])
+        self.assertIn("other:saved_15pct", result["failed_checks"])
+
+    def test_frozen_savings_policy_cannot_be_relaxed_after_collection(self):
+        self.lock["savings_policy"]["minimum_pct"] = 10
+        with self.assertRaisesRegex(ValueError, "frozen inputs changed"):
+            self.score()
+
+    def test_large_average_savings_cannot_hide_a_tail_regression(self):
+        for row in self.rows:
+            if row["arm"] == "example":
+                row["elapsed_ms"] = 1200 if row["repeat"] == 1 else 600
+        stats = self.score()["comparisons"]["other"]
+        self.assertTrue(stats["saved_20pct"])
+        self.assertTrue(stats["checks"]["saved_15pct"])
+        self.assertFalse(stats["checks"]["p95_within_10pct"])
 
     def test_commands_are_distinct_from_submission_and_optional_by_arm(self):
         calls = dict(calls=4, first_as_intended=False, retries=1, recoveries=1)
@@ -483,7 +522,7 @@ class TrialTests(unittest.TestCase):
                 r["elapsed_ms"] = 1101
         checks = self.score()["comparisons"]["other"]["checks"]
         self.assertFalse(checks["p95_within_10pct"])
-        self.assertFalse(checks["saved_20pct"])
+        self.assertFalse(checks["saved_15pct"])
         self.assertFalse(checks["positive_lower_bound"])
         self.assertFalse(checks["wins_in_two_thirds"])
         self.assertFalse(checks["no_batch_over_10pct_slower"])
@@ -509,6 +548,7 @@ class TrialTests(unittest.TestCase):
                 r.update(status="wrong", first_ok=False)
         result = self.score()
         self.assertIsNone(result["normal"]["example"]["ms_per_correct"])
+        self.assertIsNone(result["comparisons"]["other"]["saved_20pct"])
         self.assertIn("undefined_comparison", result["limitations"])
 
 
