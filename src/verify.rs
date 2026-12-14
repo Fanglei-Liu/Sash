@@ -1,4 +1,5 @@
-//! A verification performs a fresh scan. Showing a page never changes the observation.
+//! File checks perform a fresh scan. Staging alone needs only Git entries.
+//! Showing a page never changes the observation.
 mod selection;
 use crate::{
     filters::Globs,
@@ -689,16 +690,43 @@ fn decide(expect: Expect, confirmed: usize, complete: bool) -> &'static str {
 }
 
 fn compare_index(old: &Snapshot, now: &Snapshot) -> (&'static str, Option<&'static str>) {
-    use scope::Boundary::GitRoot;
-    if old.boundary != Some(GitRoot) || now.boundary != Some(GitRoot) {
+    if now.boundary != Some(scope::Boundary::GitRoot) {
         return ("unknown", Some("git_root_required"));
     }
-    match (&old.index_sha256, &now.index_sha256) {
-        (None, _) => ("unknown", Some("baseline_index_unavailable")),
-        (_, None) => ("unknown", Some("index_unverified")),
-        (Some(a), Some(b)) if a != b => ("failed", Some("staged_entries_changed")),
-        _ => ("passed", None),
+    compare_entries(old, || now.index_sha256.clone())
+}
+
+fn compare_entries(
+    old: &Snapshot,
+    observe: impl FnOnce() -> Option<String>,
+) -> (&'static str, Option<&'static str>) {
+    if old.boundary != Some(scope::Boundary::GitRoot) {
+        return ("unknown", Some("git_root_required"));
     }
+    let Some(original) = old
+        .index_sha256
+        .as_ref()
+        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+    else {
+        return ("unknown", Some("baseline_index_unavailable"));
+    };
+    match observe() {
+        None => ("unknown", Some("index_unverified")),
+        Some(current) if *original != current => ("failed", Some("staged_entries_changed")),
+        Some(_) => ("passed", None),
+    }
+}
+
+/// A stopped edit can still need a staging check. No query is rerun, so
+/// never create a saved page or attach a claim about worktree coverage.
+pub fn index_only(root: &Path, id: &str, history: bool) -> Result<Value, String> {
+    let old = load(root, id, history)?;
+    let (verdict, reason) = compare_entries(&old, || scope::stable_index(root));
+    Ok(json!({
+        "schema_version": 1, "kind": "index_only", "baseline_id": id,
+        "worktree_checked": false, "verdict": verdict,
+        "index_entries": {"verdict": verdict, "reason": reason}
+    }))
 }
 
 // Budget the UTF-8 JSON array including escaping, brackets and commas.

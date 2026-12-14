@@ -327,7 +327,9 @@ for two distinct working-tree literals. The guards above and below require
   report `replacement_unencodable`, for example with an emoji in a GBK
   replacement. Ordinary presence checks still work with the ID.
 - `index_ready` describes the separate staged entry evidence. If false,
-  read `index_reason`. Only require both flags when using `--same-index`.
+  read `index_reason`. Require both flags to check replacement and staging
+  together. [Checking only staging](#check-staging-after-a-stop) needs
+  just the index evidence.
 
 Neither flag guarantees the workspace will stay unchanged or the record
 will remain available. After editing, check the new verification verdict.
@@ -475,6 +477,35 @@ success. A subtree or directory search, missing older digest, Git warning
 or unstable listing can leave the staged result unknown. Worktree coverage
 has its own `complete` flag. Without `--same-index`, verification applies
 only the requested text or byte checks.
+
+### Check staging after a stop
+
+Development builds only. The 0.13.0 download requires `--exact-replacement`
+with `--same-index`. When a file could not be decoded and the task requires
+full coverage, leave the files alone. Keep the original search ID. If you
+also need to check that staging stayed the same, run this from the same
+Git root.
+
+```powershell
+sash verify ID --same-index --json
+```
+
+This checks **only** the staged entries of the whole repository. The
+response identifies the original `baseline_id`, sets `kind` to
+`index_only` and `worktree_checked` to false. There is no new search,
+page, ID, `complete` field or replacement verdict. Keep the original
+coverage gaps in your report. A pass cannot tell you whether any working
+file was edited.
+
+The two current stage listings must agree. Read `index_entries.verdict`
+and `reason`. Unchanged entries pass (exit 0), changed entries fail
+(exit 1) and missing or unstable evidence returns `unknown` (exit 2).
+Older records may lack a digest. A subdirectory, directory scan or fixed
+commit cannot establish a repository-wide baseline. Invalid IDs or
+conflicting conditions give exit 3. Omit `--expect`, `--expect-all`,
+`--pattern` and `--keep-line` on a standalone staging check.
+
+See the [design](adr/0004-index-only.md) and [measurements](../evals/README.md#checking-staging-after-a-stop).
 
 ### Check several conditions together
 
