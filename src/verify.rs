@@ -233,6 +233,7 @@ fn second_pass_detects_equal_size_and_timestamp_edits_and_new_paths() {
     }
     let query = Query {
         query: "old".into(),
+        simultaneous: false,
         commit: None,
         also: vec!["new".into()],
         hit_pattern: None,
@@ -274,6 +275,7 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
     std::fs::write(root.join("a"), "new").unwrap();
     let query = Query {
         query: "old".into(),
+        simultaneous: false,
         commit: None,
         also: vec![],
         hit_pattern: None,
@@ -569,6 +571,7 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Stored {
+    Pairs { simultaneous_v1: Snapshot },
     Numbered(review::Numbered<Snapshot>),
     Literal { literal_encoding: Snapshot },
     Selective { selective: Snapshot },
@@ -581,7 +584,31 @@ enum Stored {
 }
 
 pub(crate) fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
-    match store::load(root, id)? {
+    let loaded = match store::load(root, id)? {
+        Stored::Pairs { simultaneous_v1: s } => {
+            if !s.query.simultaneous {
+                return Err("incompatible_result".into());
+            }
+            s.query.check_pairs()?;
+            s.query.kept()?;
+            let len = 1 + s.query.also.len();
+            let mut totals = vec![0usize; len];
+            for file in s.files.values() {
+                if file.counts.len() != len
+                    || file.counts.iter().any(|&n| n > MAX_FILE as usize)
+                    || file.planned.is_some_and(|n| n > originals(&file.counts))
+                {
+                    return Err("incompatible_result".into());
+                }
+                for (total, n) in totals.iter_mut().zip(&file.counts) {
+                    *total = total.checked_add(*n).ok_or("incompatible_result")?;
+                }
+            }
+            if totals != s.counts || s.hits.iter().any(|h| h.hit.pattern >= len) {
+                return Err("incompatible_result".into());
+            }
+            return Ok(s);
+        }
         Stored::Numbered(record) => record.checked(),
         Stored::Literal {
             literal_encoding: s,
@@ -612,11 +639,22 @@ pub(crate) fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, Str
         Stored::Fixed { pinned } if history => Ok(pinned),
         Stored::Fixed { .. } => Err("commit_history_requires_cli".into()),
         Stored::Extended { extended: s } | Stored::Legacy(s) => Ok(s),
+    };
+    match loaded {
+        Ok(s) if s.query.simultaneous => Err("incompatible_result".into()),
+        other => other,
     }
 }
 
 fn save_snapshot(root: &Path, s: &Snapshot) -> Result<String, String> {
-    if !s.query.encoding_paths.is_empty() {
+    if s.query.simultaneous {
+        // Never let a client unaware of simultaneous rules replay one pair.
+        #[derive(Serialize)]
+        struct Pairs<'a> {
+            simultaneous_v1: &'a Snapshot,
+        }
+        store::save(root, &Pairs { simultaneous_v1: s })
+    } else if !s.query.encoding_paths.is_empty() {
         // Even a selective or focused reader must not fall back to auto.
         #[derive(Serialize)]
         struct Literal<'a> {
@@ -696,13 +734,17 @@ fn observation(
     Ok(data)
 }
 
+// Called only for validated replacement queries. A source can also be
+// another rule's target. Count its source index once, including in swaps.
+fn originals(counts: &[usize]) -> usize {
+    counts.iter().step_by(2).sum()
+}
+
 fn expected_digest(file: &search::File) -> Result<&str, &str> {
-    if file.counts[0] == 0 {
-        return Ok(&file.sha256);
-    }
     match &file.replacement {
-        Some(Ok(hash)) => Ok(hash),
         Some(Err(reason)) => Err(reason),
+        _ if originals(&file.counts) == 0 => Ok(&file.sha256),
+        Some(Ok(hash)) => Ok(hash),
         None => Err("replacement_digest_unavailable"),
     }
 }
@@ -710,13 +752,16 @@ fn expected_digest(file: &search::File) -> Result<&str, &str> {
 // Validate the baseline, never the user's edited copy. Removing a protected
 // occurrence must be detected as a mismatch against the original projection.
 fn planned_count(s: &Snapshot) -> Result<usize, (&str, &str)> {
-    let mut n = s.counts[0];
+    let mut n = originals(&s.counts);
+    if s.query.simultaneous && s.counts.iter().step_by(2).any(|&n| n == 0) {
+        return Err((".", "pair_without_matches"));
+    }
     for (path, lines) in s.query.kept().map_err(|reason| (".", reason))? {
         let file = s
             .files
             .get(path)
             .ok_or((path, "keep_line_file_unavailable"))?;
-        let count = *file.counts.first().ok_or((path, "incompatible_result"))?;
+        let count = originals(&file.counts);
         if count == 0 {
             return Err((path, "keep_line_without_match"));
         }
@@ -731,15 +776,15 @@ fn planned_count(s: &Snapshot) -> Result<usize, (&str, &str)> {
     Ok(n)
 }
 
-// Only a fresh two-literal find has this shape. Check the saved evidence
-// before an edit, independently of whether the search itself was complete.
+// Check the saved evidence before an edit, independently of whether the
+// search itself was complete.
 fn replacement_baseline(s: &Snapshot, saved: bool) -> Value {
     let planned = planned_count(s);
     let gap = if !saved {
         Some((".", "not_saved"))
     } else if let Some(issue) = s.issues.first() {
         Some((issue.path.as_str(), "baseline_gap"))
-    } else if s.counts[0] == 0 {
+    } else if originals(&s.counts) == 0 {
         Some((".", "no_original_matches"))
     } else if let Err(reason) = planned {
         Some(reason)
@@ -765,12 +810,24 @@ fn replacement_baseline(s: &Snapshot, saved: bool) -> Value {
     if gap.is_none() && selection::eligible(s) {
         data["keep_on_verify"] = json!(true);
     }
-    if !s.query.keep_lines.is_empty() {
-        data["planned_replacements"] = json!(planned.ok());
+    if s.query.simultaneous || !s.query.keep_lines.is_empty() {
+        data["planned_replacements"] = json!(planned
+            .ok()
+            .filter(|_| !s.query.simultaneous || gap.is_none()));
     }
     if let Some((path, reason)) = gap {
         data["path"] = json!(path);
         data["reason"] = json!(reason);
+        if reason == "pair_without_matches" {
+            data["pair"] = json!(s.counts.iter().step_by(2).position(|&n| n == 0));
+        }
+        if let Some([line, column, previous_pair, pair]) =
+            s.files.get(path).and_then(|file| file.conflict)
+        {
+            data["conflict"] = json!({
+                "line":line,"column":column,"previous_pair":previous_pair,"pair":pair
+            });
+        }
     }
     if let Some(reason) = index {
         data["index_reason"] = json!(reason);
@@ -795,7 +852,7 @@ fn search_result(
     } else {
         observed(root, &s, no_store, "observed")?
     };
-    if s.query.replacement().is_some() {
+    if s.query.simultaneous || s.query.replacement().is_some() {
         let mut base = replacement_baseline(&s, data["id"].is_string());
         // A stopped search may be the last request. Compare staged entries
         // now without claiming complete coverage or rerunning the search.
@@ -949,19 +1006,26 @@ fn examples_within_budget(rows: impl Iterator<Item = Value>) -> Vec<Value> {
 // scan for locations, not the original keep-line instructions.
 fn edit_summary(now: &Snapshot, changed: &[&str], protected: usize) -> Value {
     let paths = examples_within_budget(changed.iter().map(|path| json!(path)));
+    let old_count = originals(&now.counts);
     let locations = examples_within_budget(
         now.hits
             .iter()
-            .filter(|h| h.hit.pattern == 0)
-            .map(|h| json!({"path":h.path, "line":h.hit.line, "column":h.hit.column})),
+            .filter(|h| h.hit.pattern.is_multiple_of(2))
+            .map(|h| {
+                let mut location = json!({"path":h.path, "line":h.hit.line, "column":h.hit.column});
+                if now.query.simultaneous {
+                    location["pattern"] = json!(h.hit.pattern);
+                }
+                location
+            }),
     );
     json!({
         "changed_path_count":changed.len(),
         "changed_paths_truncated":paths.len() < changed.len(),
         "changed_paths":paths,
         "protected_occurrences":protected,
-        "old_count":now.counts[0],
-        "old_locations_truncated":locations.len() < now.counts[0],
+        "old_count":old_count,
+        "old_locations_truncated":locations.len() < old_count,
         "old_locations":locations,
     })
 }
@@ -1031,12 +1095,14 @@ fn check_edit(
     keep_lines: &[String],
 ) -> Result<Value, String> {
     let old = baseline(root, id, history)?;
-    if old.query.replacement().is_none() {
+    if !old.query.simultaneous && old.query.replacement().is_none() {
         return Err("replacement_requires_two_distinct_working_tree_literals".into());
     }
-    if old.counts.len() != 2 || old.files.values().any(|f| f.counts.len() != 2) {
+    let size = 1 + old.query.also.len();
+    if old.counts.len() != size || old.files.values().any(|f| f.counts.len() != size) {
         return Err("incompatible_result".into());
     }
+    let original_occurrences = originals(&old.counts);
     let selection = Selection::new(&old, keep_lines)?;
     let mut now = search::scan_for_storage(root, old.query.clone(), !no_store)?;
     let confirmed = check_selected(root, &mut now, Some(&old), Some(&selection));
@@ -1054,7 +1120,7 @@ fn check_edit(
         unavailable.push((&issue.path, "baseline_gap"));
     }
     let planned = planned_count(&old).map(|n| n - selection.protected);
-    if old.counts[0] == 0 {
+    if original_occurrences == 0 {
         unavailable.push((".", "no_original_matches"));
     } else if let Err((path, reason)) = planned {
         // File-level projection errors are also checked in the loop below.
@@ -1097,7 +1163,9 @@ fn check_edit(
             current == expected
         };
         if matches {
-            verified_replacements += chosen.or(before.planned).unwrap_or(before.counts[0]);
+            verified_replacements += chosen
+                .or(before.planned)
+                .unwrap_or_else(|| originals(&before.counts));
             if *current != before.sha256 {
                 changed.push(path.as_str());
             }
@@ -1132,20 +1200,23 @@ fn check_edit(
     };
     data["replacement"] = json!({
         "complete":complete, "confirmed_counts":confirmed.counts,
-        "original_occurrences":old.counts[0], "verified_replacements":verified_replacements,
+        "original_occurrences":original_occurrences, "verified_replacements":verified_replacements,
         "checked_files":checked_files, "baseline_files_read":old.files.len(),
         "mismatch_count":mismatches.len(), "mismatches":examples(&mismatches),
         "unavailable_count":unavailable.len(), "unavailable":examples(&unavailable),
     });
-    if !old.query.keep_lines.is_empty() || !keep_lines.is_empty() {
-        data["replacement"]["planned_replacements"] = json!(planned.ok());
+    if old.query.simultaneous || !old.query.keep_lines.is_empty() || !keep_lines.is_empty() {
+        data["replacement"]["planned_replacements"] = json!(planned
+            .ok()
+            .filter(|_| !old.query.simultaneous || unavailable.is_empty()));
     }
     if !keep_lines.is_empty() {
         data["keep_line_count"] = json!(keep_lines.len());
         data["replacement"]["keep_line_source"] = json!("verify");
     }
     if verdict == "passed" {
-        data["edit_summary"] = edit_summary(&now, &changed, old.counts[0] - verified_replacements);
+        data["edit_summary"] =
+            edit_summary(&now, &changed, original_occurrences - verified_replacements);
     }
     if check != EditCheck::Bytes {
         let (index, reason) = compare_index(&old, &now);
@@ -1163,18 +1234,18 @@ fn check_edit(
 // across replacement boundaries. Text excerpts can be clipped independently
 // of their exact coordinates. A missing OLD position invalidates the list.
 fn add_receipt(data: &mut Value, now: &Snapshot, changed: &[&str]) {
-    let mut groups = BTreeMap::<&str, Vec<[usize; 2]>>::new();
+    let mut groups = BTreeMap::<(&str, usize), Vec<[usize; 2]>>::new();
     let mut retained = 0;
     for entry in &now.hits {
-        if entry.hit.pattern == 0 {
+        if entry.hit.pattern.is_multiple_of(2) {
             groups
-                .entry(&entry.path)
+                .entry((&entry.path, entry.hit.pattern))
                 .or_default()
                 .push([entry.hit.line, entry.hit.column]);
             retained += 1;
         }
     }
-    if !data["id"].is_string() || retained != now.counts[0] {
+    if !data["id"].is_string() || retained != originals(&now.counts) {
         // Keep both independent verdicts and the bounded edit summary.
         data["verdict"] = json!("unknown");
         data["reason"] = if !data["id"].is_string() {
@@ -1186,7 +1257,13 @@ fn add_receipt(data: &mut Value, now: &Snapshot, changed: &[&str]) {
     }
     let remaining: Vec<_> = groups
         .into_iter()
-        .map(|(path, positions)| json!({"path": path, "positions": positions}))
+        .map(|((path, pattern), positions)| {
+            let mut group = json!({"path":path, "positions":positions});
+            if now.query.simultaneous {
+                group["pattern"] = json!(pattern);
+            }
+            group
+        })
         .collect();
     data["receipt"] = json!({"changed": changed, "remaining": remaining});
 }
@@ -1249,6 +1326,7 @@ pub fn verify(
             old.query.query = old.query.also[n - 1].clone();
         }
         old.query.also.clear();
+        old.query.simultaneous = false;
         // A single-condition recheck searches only the requested term.
         old.query.hit_pattern = None;
         old.query.keep_lines.clear();

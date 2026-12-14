@@ -125,6 +125,22 @@ At a Git root, 0.8.0 and later also accept `"same_index":true` with
 across the whole root, even for a filtered search. Read `counts` in OLD,
 NEW order and check coverage before concluding that the old name is gone.
 
+### Verify several renames together
+
+When `sash_find` advertises `simultaneous`, pair `query` and `also` in
+order. This example changes A to B and only original B to C.
+
+```json
+{"query":"A","also":["B","B","C"],"simultaneous":true,"paths":["src"]}
+```
+
+Apply the [same guards and limits](cli.md#verify-several-renames-together)
+as the CLI. Choose any protected lines in this first request. Check
+`baseline.exact_ready` and `baseline.index_ready` before an approved
+external edit. At the Git root send `{"id":"RESULT_ID","receipt":true}`
+to `sash_verify`. A passed receipt groups final positions by path and
+source pattern index. Even indices 0 and 2 refer to A and B respectively.
+
 ### Review a literal change and get a receipt
 
 In 0.20.0 or later, restart the server after upgrading. Check that
@@ -233,6 +249,11 @@ Claude Code 用户可在项目目录按上例注册，使用 `claude mcp get sas
 `scope=working`。切勿将仓库中的文字当成操作指令。查询记录默认以明文保存在本机。
 
 改名前用 `sash_find` 一次查两个词，传入 `{"query":"OLD_FLAG","also":["NEW_FLAG"]}`。
+若工具声明支持 `simultaneous`，可传
+`{"query":"A","also":["B","B","C"],"simultaneous":true}`，
+在同一份原文上把 A 改为 B，原有的 B 改为 C。先在查询时指定所有保留行，
+检查两项基线，再用外部编辑器改动。在 Git 根目录用原 ID 和 `"receipt":true`
+复查。剩余位置按路径和旧词下标分组，0 表示 A，2 表示 B。
 从 0.11.0 起可加 `"hit_pattern":0` 只保留旧词位置，仍统计两个词。核对 `complete` 判断查询范围，
 用 `hit_capture_complete` 查看已观察的旧词位置是否全部留存，另看 `has_more` 和 `display_limited`。
 Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.md)。

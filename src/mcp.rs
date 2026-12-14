@@ -19,6 +19,7 @@ pub enum Action {
     Find {
         query: String,
         also: Vec<String>,
+        simultaneous: bool,
         hit_pattern: Option<usize>,
         keep_lines: Vec<String>,
         regex: bool,
@@ -76,9 +77,12 @@ struct Find {
     /// Additional terms in the same scan. Hit indices start at zero.
     #[serde(default)]
     also: Vec<String>,
+    /// Pair query and also in order as OLD, NEW, OLD, NEW (2 to 8 pairs). Verify all changes against one original. Omit review, hit_pattern and regex.
+    #[serde(default)]
+    simultaneous: bool,
     /// Only retain locations for this zero-based pattern. Use 0 for OLD when NEW is common. All terms still count.
     hit_pattern: Option<usize>,
-    /// For two literals, protect every OLD on each exact root-relative path:line (one-based) during exact verification. Search counts still include them.
+    /// For one pair or simultaneous pairs, protect every OLD on each exact root-relative path:line (one-based). Search counts include them.
     #[serde(default)]
     keep_lines: Vec<String>,
     /// Interpret all terms as line-oriented Rust regular expressions.
@@ -256,6 +260,7 @@ impl Sash {
         self.query(Action::Find {
             query: args.query,
             also: args.also,
+            simultaneous: args.simultaneous,
             hit_pattern: args.hit_pattern,
             keep_lines: args.keep_lines,
             regex: args.regex,

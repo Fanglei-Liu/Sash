@@ -22,11 +22,20 @@ const MAX_FILES: usize = 40_000;
 #[derive(Clone, Debug, Serialize, Deserialize, clap::Args)]
 pub struct Query {
     /// First literal or line-oriented regex
+    #[arg(
+        required = false,
+        required_unless_present = "pair",
+        default_value_if("pair", clap::builder::ArgPredicate::IsPresent, "")
+    )]
     pub query: String,
     /// Include another pattern in the same scan, repeatable
     #[serde(default)]
     #[arg(long)]
     pub also: Vec<String>,
+    /// Pair QUERY and --also in order. For leading dashes use --also=VALUE and put -- QUERY last
+    #[arg(long, conflicts_with_all = ["regex", "commit", "hit_pattern", "plan", "review", "no_store"])]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub simultaneous: bool,
     /// Only retain locations for this zero-based pattern. Count all patterns
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[arg(long)]
@@ -117,7 +126,7 @@ impl Query {
         if self.keep_lines.len() > 128 {
             return Err("too_many_keep_lines");
         }
-        if !self.keep_lines.is_empty() && self.replacement().is_none() {
+        if !self.keep_lines.is_empty() && !self.simultaneous && self.replacement().is_none() {
             return Err("keep_line_requires_two_distinct_working_tree_literals");
         }
         let mut rows = BTreeMap::<&str, BTreeSet<usize>>::new();
@@ -152,12 +161,45 @@ impl Query {
 
     pub(crate) fn replacement(&self) -> Option<&str> {
         match self.also.as_slice() {
-            [new] if self.commit.is_none() && !self.regex && *new != self.query => Some(new),
+            [new]
+                if !self.simultaneous
+                    && self.commit.is_none()
+                    && !self.regex
+                    && *new != self.query =>
+            {
+                Some(new)
+            }
             _ => None,
         }
     }
 
+    pub(crate) fn check_pairs(&self) -> Result<(), &'static str> {
+        if self.regex || self.commit.is_some() || self.hit_pattern.is_some() {
+            return Err("pairs_require_working_tree_literals");
+        }
+        if !(3..=15).contains(&self.also.len()) || self.also.len().is_multiple_of(2) {
+            return Err("expected_two_to_eight_pairs");
+        }
+        let terms: Vec<_> = std::iter::once(&self.query).chain(&self.also).collect();
+        let mut seen = BTreeSet::new();
+        for pair in terms.as_chunks::<2>().0 {
+            if pair[0] == pair[1] || !seen.insert(pair[0]) {
+                return Err("pairs_require_distinct_sources_and_nonidentity_edits");
+            }
+            if pair
+                .iter()
+                .any(|term| !text::valid_replacement_literal(term))
+            {
+                return Err("invalid_replacement");
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn rules(&self) -> Result<Rules, String> {
+        if self.simultaneous {
+            self.check_pairs()?;
+        }
         if !(1..=100).contains(&self.limit)
             || self.context > 5
             || self.query.len() > 4096
@@ -316,6 +358,9 @@ pub struct File {
     // For a file with no OLD matches, the original hash already suffices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replacement: Option<Result<String, String>>,
+    // Original line, scalar column, and the two zero-based rule numbers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conflict: Option<[usize; 4]>,
     // Present only for a file with validated kept rows. Zero is meaningful.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub planned: Option<usize>,
@@ -445,6 +490,7 @@ fn scan_with(
     let mut projection_bytes = MAX_SCAN;
     let mut projection_count = 4_000_000usize;
     let mut after_budget = MAX_SCAN;
+    let project = save && (query.simultaneous || query.replacement().is_some());
     let gbk_old = std::cell::LazyCell::new(|| text::literal_bytes("gbk", &query.query));
     let mut consume = |path: &str, raw: Result<&[u8], String>| {
         let codec = rules.resolve(path, Some(&mut seen));
@@ -482,21 +528,36 @@ fn scan_with(
             let mut planned = None;
             let mut gbk_old_roundtrips = false;
             let mut after_bytes = raw.len();
-            let replacement = query
-                .replacement()
-                .filter(|_| save && result.counts[0] > 0)
-                .map(|new| {
-                    let n = result.counts[0];
-                    let bytes = raw.len().saturating_add(n.saturating_mul(2 * new.len()));
-                    if bytes > projection_bytes || n > projection_count {
-                        return Err("replacement_budget".to_owned());
-                    }
-                    projection_bytes -= bytes;
-                    projection_count -= n;
-                    let lines = kept.get(path);
+            let mut conflict = None;
+            let n = if project {
+                result.counts.iter().step_by(2).sum::<usize>()
+            } else {
+                0
+            };
+            let mut replacement = (n != 0).then(|| {
+                let bytes = terms
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(result.counts.iter().step_by(2))
+                    .fold(raw.len(), |size, (pair, count)| {
+                        size.saturating_add(count.saturating_mul(2 * pair[1].len()))
+                    });
+                if bytes > projection_bytes || n > projection_count {
+                    return Err("replacement_budget".to_owned());
+                }
+                projection_bytes -= bytes;
+                projection_count -= n;
+                let lines = kept.get(path);
+                let projection = if query.simultaneous {
+                    text::project_pairs(&source, &terms, &result.counts, lines, |_, _| Ok(()))
+                        .map_err(|error| {
+                            conflict = error.conflict;
+                            error.reason.to_owned()
+                        })?
+                } else {
+                    // Only single-pair baselines support deferred line selection.
                     // GBK can decode distinct byte sequences to the same text.
-                    // Compare every original interval during the full projection,
-                    // including matches beyond the first display page.
                     let encoded = if result.encoding == "gbk" && kept.is_empty() {
                         gbk_old.as_deref()
                     } else {
@@ -504,7 +565,7 @@ fn scan_with(
                     };
                     let mut reversible = encoded.is_some();
                     let projection =
-                        text::project(&source, &query.query, new, n, lines, |range| {
+                        text::project(&source, &query.query, &terms[1], n, lines, |range| {
                             if reversible && raw.get(range[0]..range[1]) != encoded {
                                 reversible = false;
                             }
@@ -514,19 +575,32 @@ fn scan_with(
                             Ok(())
                         })?;
                     gbk_old_roundtrips = reversible;
-                    planned = lines.map(|_| projection.changed);
-                    after_bytes = projection.bytes;
-                    Ok(projection.digest)
-                });
+                    projection
+                };
+                planned = lines.map(|_| projection.changed);
+                after_bytes = projection.bytes;
+                if query.simultaneous && projection.changed > 0 && projection.digest == sha256 {
+                    return Err("pairs_cancel_out".to_owned());
+                }
+                Ok(projection.digest)
+            });
             // Verification scans the unchanged files too. Do not issue a plan
             // that would push the projected scope over the scan budget.
             if record.is_some() {
                 after_budget = after_budget
                     .checked_sub(after_bytes)
                     .ok_or("plan_scan_budget")?;
+            } else if query.simultaneous && save {
+                // An unchanged file can be the one crossing the limit.
+                // Keep search coverage independent of this projection gap.
+                if (after_budget == 0 || after_bytes > after_budget) && conflict.is_none() {
+                    replacement = Some(Err("plan_scan_budget".into()));
+                }
+                after_budget = after_budget.saturating_sub(after_bytes);
             }
             Ok(File {
                 planned,
+                conflict,
                 gbk_old_roundtrips,
                 replacement,
                 sha256,
@@ -625,6 +699,7 @@ mod tests {
     fn query() -> Query {
         Query {
             query: "Y".into(),
+            simultaneous: false,
             hit_pattern: None,
             keep_lines: Vec::new(),
             commit: None,

@@ -70,6 +70,12 @@ If the edit should **only replace one literal with another**, use
 This catches an accidentally deleted line even when the new name already
 existed. The check never edits project files.
 
+**Multiple renames in a source build** · If `sash find --help` lists
+`--pair`, use [one baseline for all the names](docs/cli.md#verify-several-renames-together).
+With `sash find --pair A B --pair B C --json`, the expected result for
+`A B` is `B C`. Only the original B becomes C. The 0.21.0 download
+supports a single replacement per exact check.
+
 If some occurrences must stay, start a new baseline with
 [`--keep-line PATH:LINE`](docs/cli.md#preserve-specific-lines) for each
 protected line. For example, another dependency can share the version

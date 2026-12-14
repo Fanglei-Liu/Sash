@@ -63,6 +63,11 @@ sash verify $both.id --expect-all absent,present
 [`sash verify $both.id --exact-replacement`](docs/cli.md#verify-an-exact-replacement)。
 即使原本就有新名称，误删了含旧名称的整行也能被发现。复查不会修改项目文件。
 
+**多项改名** · 如果源码构建的 `sash find --help` 中有 `--pair`，
+可用[一次查询同时核验多项改名](docs/cli.md#verify-several-renames-together)。
+例如 `sash find --pair A B --pair B C --json` 预期把 `A B` 改为 `B C`，
+只有原有的 B 会变为 C。0.21.0 下载版每次只能精确核验一对替换。
+
 有些旧词需要保留，例如其他依赖恰好用了同一版本号。可以在编辑前加
 [`--keep-line 路径:行号`](docs/cli.md#preserve-specific-lines) 重新查询，每个保留行指定一次。
 核对 `baseline.planned_replacements` 确认计划替换数。搜索计数仍包含所有出现位置。
