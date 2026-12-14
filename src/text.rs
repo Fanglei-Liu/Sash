@@ -329,6 +329,11 @@ pub(crate) fn literal_bytes<'a>(encoding: &str, literal: &'a str) -> Option<Cow<
     codec.replacement_bytes(literal).ok()
 }
 
+pub(crate) const CONTROL_REASON: &str =
+    "binary data or ambiguous encoding (control byte in decoded text)";
+pub(crate) const NUL_REASON: &str =
+    "binary data or ambiguous encoding (NUL U+0000 control byte in decoded text)";
+
 pub(crate) fn decoded<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, String> {
     let (codec, skip) = Encoding::detect(raw, encoding)?;
     let text = codec.decode(&raw[skip..])?;
@@ -336,7 +341,12 @@ pub(crate) fn decoded<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, 
         .bytes()
         .any(|b| matches!(b, 0..=8 | 11 | 14..=31 | 127))
     {
-        return Err("binary data or ambiguous encoding (control byte in decoded text)".into());
+        // Check only rejected text. A NUL can follow another control, and raw
+        // UTF-16 often contains zero bytes even without a decoded U+0000.
+        if text.contains('\0') {
+            return Err(NUL_REASON.into());
+        }
+        return Err(CONTROL_REASON.into());
     }
     Ok(Decoded {
         raw,
@@ -1141,6 +1151,27 @@ mod tests {
         for h in m.hits {
             assert_eq!(&raw[h.byte_start..h.byte_end], b"\xd6\xd0");
         }
+    }
+
+    #[test]
+    fn nul_diagnostic_requires_a_decoded_null_character() {
+        let reason = scan(b"x\0", "auto", "x", 0, 0).unwrap_err();
+        assert!(reason.contains("NUL U+0000"));
+        assert_eq!(decode_text(b"x\x01\0", "gbk").unwrap_err(), reason);
+        assert!(!decode_text(b"x\x01", "auto").unwrap_err().contains("NUL"));
+        for le in [true, false] {
+            let raw = utf16("\u{feff}x", le);
+            assert_eq!(decode_text(&raw, "auto").unwrap().1, "x");
+            let raw = utf16("\u{feff}x\0", le);
+            assert_eq!(decode_text(&raw, "auto").unwrap_err(), reason);
+        }
+        assert!(decode_text(b"x\0\xff", "auto")
+            .unwrap_err()
+            .contains("invalid UTF-8"));
+        assert_eq!(
+            decode_text(b"\xff\xfex\0", "utf-8").unwrap_err(),
+            "encoding conflicts with BOM"
+        );
     }
 
     #[test]

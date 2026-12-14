@@ -242,6 +242,11 @@ tree, keep the default search scope.
   legacy text. Explicit UTF-16LE and UTF-16BE also work. Use forward slashes.
   A star stays within a path component. Last matching rule wins. Binary-looking
   control characters, invalid sequences and conflicting BOMs cause gaps.
+  In current development builds, a search issue with `code: "decoded_nul"`
+  means the decoded text contained U+0000. Ordinary zero bytes in valid
+  UTF-16 do not imply a NUL character. The existing `reason` still groups
+  suspicious control characters together. A missing code is inconclusive,
+  especially for older records or files that failed decoding.
   Use [recursive encoding rules](encoding.md) for nested files.
   In 0.8.0 a bare wildcard override such as `*.ini=gbk` can cause
   `encoding_scope_ambiguous` when a nested filename matches but its
@@ -586,6 +591,20 @@ has its own `complete` flag. Without `--same-index`, verification applies
 only the requested text or byte checks.
 
 ### Check staging after a stop
+
+**Current development builds.** A saved `find OLD --also NEW` at the Git
+root with a coverage gap and `baseline.index_ready: true` also returns
+`baseline.index_recheck`. Its `verdict` compares the original staged entries
+with a stable reread at the end of this request. A match gives `passed`.
+Treat `failed` as changed and `unknown` as unverified. Read `reason` for
+details. This check covers the whole repository. It cannot rule out an
+intermediate change or account for edits after the search. The search still
+has `complete: false` and exits 2. Keep the known hits and report the gaps.
+Do not proceed with a replacement that needs full coverage.
+
+The recheck belongs to this response only. A saved page does not repeat
+it. Use the command below for a later observation or if the field is
+absent. `index_ready` alone means a baseline exists for comparison.
 
 Use 0.14.0 or later. Version 0.13.0 requires `--exact-replacement`
 with `--same-index`. When a file could not be decoded and the task requires
