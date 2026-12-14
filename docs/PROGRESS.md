@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-14 · Reuse stdout without a text conversion
+
+The development CLI can [send retained bytes](run.md#send-saved-stdout-as-bytes)
+from a successful run to a separately approved receiver. A missing range,
+failed producer or incomplete input stops the transfer before launch.
+The [Windows check](../evals/README.md#native-byte-transport) compares the
+receiver's byte count and digest in both PowerShell versions. The read-only
+MCP interface is unchanged.
+
 ## 2026-12-14 · Check staging after a stop
 
 The CLI and read-only MCP can [check staging alone](cli.md#check-staging-after-a-stop)

@@ -50,6 +50,9 @@ jobs:
         if: runner.os != 'Windows'
       - run: python -B evals/shell_handoff.py target/debug/sash.exe
         if: runner.os == 'Windows'
+      - name: Check binary input from saved stdout in both PowerShell versions
+        if: runner.os == 'Windows'
+        run: python -B evals/byte_handoff.py target/debug/sash.exe target/byte-handoff.json
       - run: python -B evals/shell_choice.py target/debug/sash.exe
         if: runner.os == 'Windows'
       - run: python -B scripts/doctor-handoff.py target/debug/sash.exe

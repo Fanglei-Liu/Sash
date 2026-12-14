@@ -3,6 +3,28 @@
 For full agent sessions, see the [offline paired trial protocol](trials/README.md).
 The checks below cover CLI results and cannot establish agent throughput.
 
+## Native byte transport
+
+On Windows, run `python -B evals/byte_handoff.py target/release/sash.exe NEW_OUTPUT.json`
+with a development build. Two Python processes emit and hash 12 synthetic
+byte streams. Cases include missing and mixed line endings, UTF-8, GBK,
+UTF-16 in both byte orders, NUL, all byte values, a stream larger than
+the preview and a patch-shaped payload. A match requires both the original
+length and the receiver's SHA-256. The saved route also checks source
+identity, write completion and exit status.
+
+| [Windows x64 run](results/windows-dev-byte-handoff.json) | Native pipe | Saved stdout via `--stdin-from` |
+| --- | ---: | ---: |
+| Windows PowerShell 5.1 | 1/12 | 12/12 |
+| PowerShell 7.7 | 12/12 | 12/12 |
+
+Each shell ran without a profile and kept its default encodings. The
+CRLF sample was the only exact direct transfer in this 5.1 run. The
+test records whatever the shell actually delivers and requires all
+saved transfers to match. No timing or agent speed comparison is implied.
+The saved route starts two Sash processes and stores the source locally.
+For a working native pipe, direct invocation avoids those costs.
+
 ## Checking staging after a stop
 
 Run `python -B evals/index_only.py target/release/sash.exe NEW_OUTPUT.json`

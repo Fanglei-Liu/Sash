@@ -28,6 +28,9 @@ pub struct Launch {
     /// Read up to 8 MiB of binary input from stdin before launching
     #[arg(long)]
     stdin: bool,
+    /// Use complete stdout from a successful saved run in this workspace as binary stdin
+    #[arg(long, value_name = "ID", conflicts_with = "stdin")]
+    stdin_from: Option<String>,
     /// Optional child working directory
     #[arg(long)]
     cwd: Option<PathBuf>,
@@ -115,6 +118,80 @@ pub fn inspect(root: &Path, id: &str, framework: Framework) -> Result<Value, Str
     Ok(
         json!({"schema_version":1,"kind":"diagnosis","id":id,"diagnosis":diagnosis(&run,framework)?}),
     )
+}
+
+// No replay of the producer. Only the complete byte stream can become input.
+// Capture merges a contiguous tail into data, so any remaining tail is a gap.
+fn saved_stdout(run: Run) -> Result<Vec<u8>, String> {
+    if run.timed_out || run.code != Some(0) || !run.stdin_complete {
+        return Err("source_run_unsuccessful".into());
+    }
+    let s = run.stdout;
+    if !s.complete || !s.tail.is_empty() || s.total != s.data.len() as u64 || s.total > 1024 * 1024
+    {
+        return Err("source_stdout_incomplete".into());
+    }
+    Ok(s.data)
+}
+
+#[test]
+fn forwarding_requires_success_and_a_complete_contiguous_stream() {
+    let source = || Run {
+        code: Some(0),
+        timed_out: false,
+        elapsed_ms: 0,
+        stdin_complete: true,
+        stdout: Stream {
+            complete: true,
+            ..Stream::default()
+        },
+        stderr: Stream::default(),
+    };
+    assert_eq!(saved_stdout(source()).unwrap(), Vec::<u8>::new());
+    for run in [
+        Run {
+            timed_out: true,
+            ..source()
+        },
+        Run {
+            code: None,
+            ..source()
+        },
+        Run {
+            code: Some(1),
+            ..source()
+        },
+        Run {
+            stdin_complete: false,
+            ..source()
+        },
+    ] {
+        assert_eq!(saved_stdout(run).unwrap_err(), "source_run_unsuccessful");
+    }
+    for stdout in [
+        Stream::default(),
+        Stream {
+            total: 3,
+            complete: true,
+            ..Stream::default()
+        },
+        Stream {
+            tail: vec![1],
+            complete: true,
+            ..Stream::default()
+        },
+        Stream {
+            data: vec![0; 1_048_577],
+            total: 1_048_577,
+            complete: true,
+            ..Stream::default()
+        },
+    ] {
+        assert_eq!(
+            saved_stdout(Run { stdout, ..source() }).unwrap_err(),
+            "source_stdout_incomplete"
+        );
+    }
 }
 
 #[derive(Args)]
@@ -279,7 +356,14 @@ pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     let mut input = Vec::new();
-    if options.stdin {
+    let mut source = None;
+    if let Some(id) = options.stdin_from.as_deref() {
+        input = saved_stdout(store::load(root, id)?)?;
+        source = Some(json!({
+            "id":id, "stream":"stdout", "bytes":input.len(),
+            "sha256":crate::search::hash(&input)
+        }));
+    } else if options.stdin {
         const MAX: usize = 8 * 1024 * 1024;
         io::stdin()
             .lock()
@@ -311,6 +395,9 @@ pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
         "elapsed_ms":run.elapsed_ms,"stdin_complete":run.stdin_complete,
         "status":status,"stdout":preview(&run.stdout),"stderr":preview(&run.stderr)
     });
+    if let Some(source) = source {
+        report["stdin_source"] = source;
+    }
     if let Some(framework) = options.framework {
         report["diagnosis"] = diagnosis(&run, framework)?;
     }

@@ -157,8 +157,73 @@ def argument_pipe(f):
     check(counter.read_bytes() == expected_runs, "a rejected request invoked the probe")
 
 
+def saved_stdout(f):
+    # More than the preview, including invalid UTF-8, NUL and CRLF. The tail
+    # exactly fills the portion beyond the prefix, so the full stream survives.
+    payload = INPUT * 11
+    producer = """
+import sys
+with open("producer.bin", "ab") as counter:
+    counter.write(b"x")
+sys.stdout.buffer.write(sys.stdin.buffer.read())
+sys.stderr.buffer.write(b"not part of stdout")
+"""
+    source = f.run(producer, data=payload, keep=31, options=("--tail-bytes", str(len(payload) - 31)))
+    fields("merged", source["stdout"], complete=True, prefix_bytes=len(payload), tail_bytes=0)
+    receiver = """
+import hashlib, json, sys
+with open("receiver.bin", "ab") as counter:
+    counter.write(b"x")
+body = sys.stdin.buffer.read()
+print(json.dumps([sys.argv[1:], len(body), hashlib.sha256(body).hexdigest()]))
+"""
+    digest = hashlib.sha256(payload).hexdigest()
+    options = ["--stdin-from", source["id"]]
+    args = ["-I", "-S", "-c", receiver, "child 参数"]
+    direct = f.run(receiver, args[-1], options=options)
+    # Sash's own stdin supplies argv while the saved stdout supplies child stdin.
+    piped = json.loads(f.invoke("run", "--json", "--no-store", "--args-stdin", *options, "--", PYTHON,
+                                data=codecs.BOM_UTF8 + json.dumps(args).encode()))
+    for result in (direct, piped):
+        fields("receiver", result, code=0, stdin_complete=True)
+        fields("source", result["stdin_source"], id=source["id"], stream="stdout",
+               bytes=len(payload), sha256=digest)
+        check(json.loads(result["stdout"]["preview"]) == [args[-1:], len(payload), digest],
+              "receiver observed different argv or bytes")
+
+    def reject(key, *extra, root=None):
+        result = json.loads(f.invoke("run", "--json", "--stdin-from", key, *extra, "--", PYTHON,
+                                     *args, root=root, expected=3))
+        check("error" in result and not result.get("id"), "rejected input returned a run")
+
+    emit = "import sys; sys.stdout.buffer.write(b'abcd')"
+    partial = f.run(emit, keep=1, options=("--tail-bytes", "2"))
+    fields("omitted byte", partial["stdout"], complete=False, missing_range=[1, 2])
+    reject(partial["id"])
+    reject(f.run(emit + "; sys.exit(9)", code=9)["id"])
+    # A zero exit and intact stdout alone cannot certify a producer that
+    # exited without draining an input larger than the native pipe buffer.
+    short = json.loads(f.invoke("run", "--json", "--stdin", "--", PYTHON, "-I", "-S", "-c", emit,
+                                data=b"x" * (4 * 1024 * 1024)))
+    fields("short input", short, code=0, stdin_complete=False)
+    reject(short["id"])
+    # A zero exit from a receiver that closes the pipe early is not enough
+    # either. Preserve its actual exit code and refuse to forward it again.
+    large = f.run("import sys; sys.stdout.buffer.write(b'x' * 1048576)", keep=1048576)
+    closed = json.loads(f.invoke("run", "--json", "--stdin-from", large["id"], "--", PYTHON,
+                                 "-I", "-S", "-c", "import os; os.close(0)", expected=2))
+    fields("closed stdin", closed, code=0, cli_exit=2, stdin_complete=False, timed_out=False)
+    reject(closed["id"])
+    reject(source["id"], "--stdin")
+    reject(source["id"], root=f.other)
+    check((f.root / "producer.bin").read_bytes() == b"x", "producer was run again")
+    check((f.root / "receiver.bin").read_bytes() == b"xx" and not (f.other / "receiver.bin").exists(),
+          "rejected input launched a receiver")
+
+
 def exercise(f):
     argument_pipe(f)
+    saved_stdout(f)
     old = f.run(PROBE, *ARGV, data=INPUT, options=("--env", "SASH_RUN_FIXTURE=" + VALUE,
                                                  "--cwd", f.cwd))
     counter = f.cwd / "invocations.bin"
@@ -222,7 +287,7 @@ def main():
         parser.error(f"missing executable: {exe}")
     with tempfile.TemporaryDirectory(prefix="sash-run-") as folder:
         exercise(Fixture(exe, Path(folder).resolve()))
-    print("PASS native argv, argument pipe, stdin, dual-stream limits, exit codes, timeout and saved output")
+    print("PASS native argv, argument pipe, stdin, saved stdout, dual-stream limits, exit codes, timeout and saved output")
 
 
 if __name__ == "__main__":
