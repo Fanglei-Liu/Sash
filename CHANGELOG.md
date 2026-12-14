@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.20.0 · 2026-12-14
+
 - Preview a [literal rule](docs/cli.md#preview-a-literal-rule) during
   review. See the proposed count, paths and whole lines to keep before
   making a separate edit decision.

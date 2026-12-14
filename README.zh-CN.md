@@ -107,7 +107,7 @@ INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encodi
 [原生审阅](docs/cli.md#review-all-old-lines-together)按文件和行汇总旧词的所有列号，
 相邻行只展示一次。用原始 ID 生成计划和复查，无需 Node.js。
 
-**源码版** · 任务明确要求全改或按行首保留时，可加
+**0.20.0 新增** · 任务明确要求全改或按行首保留时，可加
 [`--preview-all` 或 `--preview-keep-prefix`](docs/cli.md#preview-a-literal-rule)，
 对照原文确认次数、文件和保留行。[只读 MCP](docs/mcp.md#一次审阅和一次复查)
 也可在修改前取得完整审阅，改后一次取回核验结果和剩余位置。写入仍由宿主单独获准后执行。
