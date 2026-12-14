@@ -426,7 +426,7 @@ test("native review binds the same explicit selection and requests the full rece
 
 test("native receipt represents a verified zero with an explicit empty list", () => {
   const review = reviewQuery(query()).native.inspect(nativeSample());
-  review.select(all());
+  const {check} = review.selectKept(all());
   const report = response(), v = report.verification;
   report.written = [archive,current,local];
   v.counts = [0,6];
@@ -435,8 +435,63 @@ test("native receipt represents a verified zero with an explicit empty list", ()
     protected_occurrences:0,old_count:0,old_locations:[]});
   v.receipt = {changed:[...report.written],remaining:[]};
   assert.deepEqual(review.receipt(report).remaining, []);
+  assert.deepEqual(check(0, report).remaining, []);
   delete v.receipt.remaining;
   assert.throws(() => review.receipt(report));
+});
+
+function keptReport() {
+  const report = response();
+  report.verification.receipt = {changed:[current,local],remaining:[{path:archive,positions:[[2,1],[2,6]]}]};
+  return report;
+}
+
+test("only kept positions are accepted once, using the original private columns", () => {
+  assert.equal(open().selectKept, undefined);
+  const sample = nativeSample(), review = reviewQuery(query()).native.inspect(sample);
+  const choice = exceptArchive(), {args, check} = review.selectKept(choice);
+  assert.deepEqual(args, reviewQuery(query()).native.inspect(nativeSample()).select(exceptArchive()));
+  assert.ok(Object.isFrozen(args));
+  choice.keep[0][1] = 3;
+  sample.review.files[0].rows[0][1].reverse();
+  review.view.files[0].hits.pop();
+  assert.throws(() => review.selectKept(all()), /already selected/);
+  assert.throws(() => review.select(all()), /already selected/);
+  const report = keptReport();
+  assert.deepEqual(check(0, report), review.receipt(report));
+  assert.throws(() => check(0, report), /already used/);
+});
+
+test("same number of remaining OLD hits on different paths, lines or columns is insufficient", () => {
+  for (const [path,line,second] of [[local,2,6],[archive,3,6],[archive,2,7]]) {
+    const review = reviewQuery(query()).native.inspect(nativeSample());
+    const {check} = review.selectKept(exceptArchive());
+    review.view.files[0].hits[1][1] = second;
+    const report = keptReport(), v = report.verification;
+    v.edit_summary.old_locations = [{path,line,column:1},{path,line,column:second}];
+    v.receipt.remaining = [{path, positions:[[line,1],[line,second]]}];
+    assert.deepEqual(review.receipt(report).remaining, v.edit_summary.old_locations);
+    assert.throws(() => check(0, report), /positions differ/);
+    assert.throws(() => check(0, keptReport()), /already used/);
+  }
+});
+
+test("nonzero or missing exit, unrelated baseline and incomplete evidence consume the check", () => {
+  for (const code of [1, null, "0", undefined]) {
+    const {check} = reviewQuery(query()).native.inspect(nativeSample()).selectKept(exceptArchive());
+    assert.throws(() => check(code, keptReport()), /exit/);
+    assert.throws(() => check(0, keptReport()), /already used/);
+  }
+  for (const change of [
+    v => v.baseline_id = v.id, v => delete v.receipt, v => v.index_entries.verdict = "unknown",
+    v => v.replacement.checked_files--, v => v.receipt.remaining[0].positions.pop(),
+  ]) {
+    const {check} = reviewQuery(query()).native.inspect(nativeSample()).selectKept(exceptArchive());
+    const report = keptReport();
+    change(report.verification);
+    assert.throws(() => check(0, report), String(change));
+    assert.throws(() => check(0, keptReport()), /already used/);
+  }
 });
 
 test("native review rejects partial, mismatched and malformed line groups", () => {

@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-14 · Check for only the selected exceptions
+
+The [source example](../examples/review/README.md#require-only-the-protected-positions)
+can compare every remaining path, line and column with the original
+protected positions. A caller can require this condition during
+selection. The host still displays the full command and waits for
+approval. A failed check leaves the original reply available for
+inspection. The CLI, editor, MCP tools and release package are unchanged.
+
 ## 2026-12-14 · Prepare the 0.18.0 Windows preview
 
 We used a local development build to update the package version,
