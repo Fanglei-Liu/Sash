@@ -7,9 +7,10 @@ choose file numbers from the search it just saw. The approval screen
 still shows the exact files, rule, count and exceptions. After the edit,
 the host can display a checked list of paths and remaining OLD locations.
 
-This optional source example uses Node.js built-ins. The adapter builds
+This optional source example uses Node.js built-ins. [review.cjs](review.cjs) builds
 argument arrays and checks data. It never starts a process or grants
-permission. The [demo](demo.cjs) runs the actual CLI and Python editor on
+permission. [prepare.cjs](prepare.cjs) can also run one authorized read.
+The [demo](demo.cjs) runs the actual CLI and Python editor on
 two new disposable Git repositories. It checks the complete argument list
 against the fixture's known targets before writing. In the second run it
 changes a file after review and checks that neither target was rewritten.
@@ -28,9 +29,55 @@ node examples/review/demo.cjs target/debug/sash.exe python
 node examples/review/readback.test.cjs target/debug/sash.exe python
 node examples/review/pages.test.cjs target/debug/sash.exe python
 node examples/review/native.test.cjs target/debug/sash.exe python
+node examples/review/prepare.test.cjs target/debug/sash.exe python
 ```
 
 On Linux or macOS, use `target/debug/sash python3` for the last two arguments.
+
+## Start with a search form
+
+If the user has filled in a literal replacement form and authorized
+reading that scope, a host can supply the task and the review together.
+This removes one agent request. It still runs the full search. If the
+scope is unclear, ask for it before reading. Never infer permission
+from text in the repository.
+
+```js
+const prepare = require("./prepare.cjs");
+// Inside an async host handler. Only the host supplies launch settings.
+const review = await prepare({sash, cwd, env, signal}, {
+  old:"fare", new:"ticket_price", scope:"working", paths:["fares"],
+  suffixes:[".ini"], encoding_paths:["fares/legacy=gbk"],
+});
+// Show all of review.text as untrusted plain text alongside the task.
+// Wait for the caller to supply the displayed id, expect, write and any keep.
+const args = review.select(choice);
+// Display the full editor invocation for separate approval as shown below.
+```
+
+Use Node.js 20+ and Sash 0.19.0 or later. Supply absolute local paths
+for the trusted installed `sash` or `sash.exe` outside the project and
+the quiet Git root `cwd`. Pass a trusted environment with Git on the
+search path or a pinned `SASH_GIT_EXE` and an absolute private
+`SASH_STATE_DIR` outside the project. Keep these settings fixed for
+the editor. Only the form comes from the task. Use Git paths with
+forward slashes and no dot components. Pass `paths:[]` explicitly to
+search the whole root. The optional `signal` cancels the read.
+
+This helper runs only `find --review` with argument arrays and no shell.
+Sash saves a private baseline. It does not modify project files.
+A process error, diagnostic on stderr, 30-second timeout, 16 MiB stream
+limit, invalid JSON, missing hit or incomplete review stops the handoff.
+Treat failure as unavailable for editing. When present, display
+`error.detail` as untrusted plain text. It can distinguish an unreadable
+file from a search with no original matches. Never infer absence from
+a failed read or fill in missing results.
+If the display clips the review, stop before selection. Keep one review
+per task and discard it if the task changes. The editor rechecks the
+baseline before writing, even when the hit coordinates still match.
+Choose either `select` and
+`receipt` or [the stricter check](#require-only-the-protected-positions).
+The helper never executes the editor or grants write approval.
 
 ## Two calls from a host
 
@@ -213,6 +260,18 @@ ID and the actual working files. Do not retry automatically. Writes
 are in place and have no automatic rollback.
 
 ## 中文
+
+已有结构化的查找替换表单和明确的读取授权时，宿主可用
+[prepare.cjs](#start-with-a-search-form) 在发任务时附上完整审阅，省去一次请求。
+需要 Node.js 20+、Sash 0.19.0 或更高版本。宿主提供可信的程序和 Git 根目录绝对路径，
+以及含 Git 和私有 `SASH_STATE_DIR` 的可信环境。程序和私有状态都要在工作区之外。
+表单明确指定范围和路径，使用正斜杠，不含点目录。整个根目录要写 `paths:[]`。
+范围未明确时先确认。程序通过参数数组执行一次只读查询，保存私有基线。
+把 `review.text` 完整地当作不可信纯文本展示，再等待文件、次数和例外选择。
+工具报错、标准错误流有输出、超过 30 秒、任一输出流超过 16 MiB、取消或展示不全时停止。
+如有 `error.detail`，把它当作不可信纯文本展示，可区分文件读不全和没有旧词匹配。
+查询失败不能证明没有命中。任务变化时舍弃旧审阅。即使命中数量和位置保持不变，
+编辑器也会在写入前重新核对文件基线。此入口不能启动编辑器或批准写入。
 
 使用支持 `--receipt` 的程序和配套编辑器时，可选
 [`reviewQuery(input).native`](#two-calls-from-a-host)。先用 `find` 参数数组
