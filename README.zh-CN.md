@@ -101,6 +101,10 @@ sash verify $base.id --exact-replacement --same-index --compact
 
 **隐私** · 查询和匹配片段以明文保存在本机。使用 `--no-store` 跳过保存。详见[范围与存储限制](docs/cli.md)。
 
+**0.14.0 之后的源码版** · 需要跨多页替换时，一次搜索即可取得
+[完整字节区间和预期摘要](docs/cli.md#plan-literal-edits)。写入仍由宿主控制。
+[可运行示例](scripts/plan-demo.py)只改动自行创建的临时仓库。
+
 ## 测试失败后直接查原记录
 
 用[本地执行命令](docs/run.md)启动已授权的程序，分别保留标准输出和错误输出。

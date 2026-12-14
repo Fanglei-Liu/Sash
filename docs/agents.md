@@ -34,6 +34,13 @@ in one host call. Stop on failed preconditions or writes. If you skipped
 edits, [check staging separately](cli.md#check-staging-after-a-stop)
 without claiming anything about working files.
 
+For builds from source after 0.14.0, consider a [byte plan](cli.md#plan-literal-edits)
+when all OLD locations are needed and a host can consume the full JSON.
+Use `find OLD --also NEW --plan --ascii-json` if the rule is settled.
+Use `plan ID --ascii-json` if an earlier search must still match.
+Keep ordinary hits for line review or small edits. An editor with its own
+checked patch facility can already handle many of these cases.
+
 A complete exact pass already checks the selected bytes. With
 `--same-index` it also checks the staged entries across the Git root.
 Inspect additional files or run tests when the task needs evidence

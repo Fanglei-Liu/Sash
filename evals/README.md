@@ -3,6 +3,39 @@
 For full agent sessions, see the [offline paired trial protocol](trials/README.md).
 The checks below cover CLI results and cannot establish agent throughput.
 
+## Collecting byte ranges
+
+Use a source build with [byte plans](../docs/cli.md#plan-literal-edits),
+Python 3.9+ and Git. Run
+`python -B evals/plan_pages.py target/release/sash.exe NEW_REPORT.json`.
+The [Windows results](results/windows-plan-pages.json) use an optimized
+GNU development build after 0.14.0. Its version string still says 0.14.0.
+The published 0.14.0 binary lacks these commands.
+
+| OLD matches | Full pages | Compact then plan | First-call plan |
+| ---: | ---: | ---: | ---: |
+| 48 | 1 call · 32.04 ms | 2 calls · 87.18 ms | 1 call · 54.26 ms |
+| 250 | 3 calls · 50.10 ms | 2 calls · 88.27 ms | 1 call · 54.89 ms |
+| 950 | 10 calls · 120.35 ms | 2 calls · 89.71 ms | 1 call · 55.26 ms |
+| 2,100 | 2,048 recovered | 2,100 recovered | 2,100 recovered |
+
+All methods select OLD with 100 hits per page. Each disposable Git fixture
+includes UTF-8, both UTF-16 byte orders, GBK, existing NEW text and an
+untouched file. The driver independently computes the original ranges
+and reconstructs all complete target images in memory. It checks the
+working files and staged index for unexpected writes. The final row tests
+coverage only. Retention limits apply to displayed hits. Plans use the
+full scan with their own size limits.
+
+Times are medians of six sums of process durations after a warmup, once
+per ordering. Each CLI process runs directly from launch through output
+capture and exit. At 950 occurrences, full pages returned 263,882 bytes
+of ASCII JSON, the first-call plan 12,473. Pages include excerpts.
+The first-call plan checks file and inventory stability. Only the separate
+plan compares against an earlier search. These measurements exclude host
+parsing, setup, independent checks, edits, verification and model decisions.
+They cannot predict a crossover point for other machines or projects.
+
 ## Independent line ranges
 
 Run `python -B evals/read_ranges.py target/release/sash.exe NEW_OUTPUT.json`

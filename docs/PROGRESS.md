@@ -1,5 +1,23 @@
 # Development log
 
+## 2026-12-14 · Collect original byte ranges without paging
+
+An editor that needs every occurrence can spend more time fetching
+saved pages than searching. In [one Windows check](../evals/README.md#collecting-byte-ranges)
+with 950 matches, fetching ten pages took 120.35 ms. A
+[first-call plan](cli.md#plan-literal-edits) took 55.26 ms and included
+an expected hash for each changed file. With 48 or 250 matches the
+page workflow was quicker. Use ordinary hits for context. Use a separate
+plan only when a previous search must still match or a decision depends
+on its hits.
+
+[The design](adr/0006-byte-plans.md) shares the byte projection with exact
+verification. One regression joins two GBK spans into the UTF-8 BOM.
+The resulting bytes would agree with the hash but the file would no
+longer decode under the saved rule. The projection now rejects this
+before the host writes. [Run the isolated example](../scripts/plan-demo.py)
+to check the successful path from a plan through the original ID.
+
 ## 2026-12-14 · Choose the encoding on the first search
 
 In a mixed UTF-16 development task, two agents checked the help before

@@ -28,6 +28,7 @@ pub(crate) fn unsaved(data: &mut serde_json::Value, reason: String) {
     };
     let action = match data["kind"].as_str() {
         Some("run") => "No output was saved. Do not automatically repeat the command.",
+        Some("replacement_plan") => "No plan was issued. Save a fresh baseline before editing.",
         _ if data["verdict"] == "observed" => {
             "Get a saved find ID before editing if you need verification."
         }
