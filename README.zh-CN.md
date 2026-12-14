@@ -8,7 +8,7 @@ Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数�
 
 在 Codex 或 Claude Code 中使用时，可先查看[项目指引](docs/agents.md)或[只读 MCP 接入方式](docs/mcp.md)。
 使用自己的编辑器时，用 `sash guide --agent edits --lang zh` 查看专项指引。
-选用 [0.21.0](docs/releases/v0.21.0.md) 的独立 Windows 编辑器时，
+选用 [0.22.0](docs/releases/v0.22.0.md) 的独立 Windows 编辑器时，
 用 `sash guide --agent writer --lang zh`。两条命令都只打印指引。
 
 ## 快速试用
@@ -63,11 +63,11 @@ sash verify $both.id --expect-all absent,present
 [`sash verify $both.id --exact-replacement`](docs/cli.md#verify-an-exact-replacement)。
 即使原本就有新名称，误删了含旧名称的整行也能被发现。复查不会修改项目文件。
 
-**多项改名** · 如果源码构建的 `sash find --help` 中有 `--pair`，
-可用[一次查询同时核验多项改名](docs/cli.md#verify-several-renames-together)。
+**多项改名** · 从 0.22.0 起，可用[一次查询同时核验多项改名](docs/cli.md#verify-several-renames-together)。
 例如 `sash find --pair A B --pair B C --json` 预期把 `A B` 改为 `B C`，
 只有原有的 B 会变为 C。在 Git 根目录加 [`--review`](docs/cli.md#review-the-original-names-in-a-batch)
-可按行查看各组旧词，每行只列一次。0.21.0 下载版每次只能精确核验一对替换。
+可按行查看各组旧词，每行只列一次。用自己的编辑器对照原文完成整批修改，
+再运行 `sash verify ID --receipt --json`。随包提供的两个编辑器每次只接受一对替换。
 
 有些旧词需要保留，例如其他依赖恰好用了同一版本号。可以在编辑前加
 [`--keep-line 路径:行号`](docs/cli.md#preserve-specific-lines) 重新查询，每个保留行指定一次。
@@ -133,14 +133,14 @@ INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encodi
 [完整字节区间和预期摘要](docs/cli.md#plan-literal-edits)。写入仍由宿主控制。
 [可运行示例](scripts/plan-demo.py)只改动自行创建的临时仓库。
 
-**0.21.0 新增 Windows 编辑器** · 审阅搜索结果后，单独批准确切文件、次数和例外行。
+**Windows 编辑器** · 审阅搜索结果后，单独批准确切文件、次数和例外行。
 独立的 [`sash-edit.exe`](docs/edit-host.md#中文) 在同一进程内生成计划、写入和复查，
 无需 Python。简短回执列出改动路径、全部旧词残留位置和 Git 暂存条目核对结果。
 仍可选用原有 Python 脚本。审批前选定一个编辑器。请先备份并停止其他写入者，
 中断可能留下部分修改，不能为了取回执重复写入。
 
-**源码版** · 遇到带空格、方括号或中文的路径，可核对完整路径后
-[按文件编号选择](docs/edit-host.md#中文)。两个程序须从同一版本构建。
+**按编号审批** · 遇到带空格、方括号或中文的路径，可核对完整路径后
+[按文件编号选择](docs/edit-host.md#中文)。请使用同一份 0.22.0 压缩包里的两个程序。
 0.21.0 下载版仍使用完整路径。
 
 开发 Agent 宿主时，可参考 [Node.js 示例](examples/review/README.md#中文)。
@@ -161,7 +161,7 @@ INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encodi
 
 用[本地执行命令](docs/run.md)启动已授权的程序，分别保留标准输出和错误输出。
 `sash output` 按字节位置读取，`sash diagnose` 定位 pytest 和 Rust 测试中的失败。
-开发版可[直接显示断言原文](docs/run.md#read-a-failing-assertion-directly)，并给出原始流与字节范围。
+从 0.22.0 起可[直接显示断言原文](docs/run.md#read-a-failing-assertion-directly)，并给出原始流与字节范围。
 长日志可在运行前加 [`--focus`](docs/run.md#focus-on-failures-inside-a-long-log)，额外保留中间的失败线索。
 0.14.0 起可把[完整保留的标准输出](docs/run.md#send-saved-stdout-as-bytes)按原始字节交给
 另一个已授权的程序，避免 Windows PowerShell 管道改动编码或换行。

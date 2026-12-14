@@ -239,15 +239,21 @@ def check_focus(exe, base):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path)
+    parser.add_argument("--excerpts-only", action="store_true",
+                        help="Check saved byte ranges and focus without building test projects")
     parser.add_argument("--with-pytest", action="store_true")
     parser.add_argument("--rustc-arg", action="append", default=[],
                         help="Repeat for a non-default test linker, e.g. --rustc-arg=-Clinker=rust-lld")
     options = parser.parse_args()
+    if options.excerpts_only and (options.with_pytest or options.rustc_arg):
+        parser.error("--excerpts-only cannot run framework projects")
     exe = options.exe.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="sash-tests-") as folder:
         base = Path(folder).resolve()
         check_offsets(exe, base)
         check_focus(exe, base)
+        if options.excerpts_only:
+            return
         exercise(exe, base, "rust", options.rustc_arg)
         exercise(exe, base, "rust", options.rustc_arg, terse=True)
         if options.with_pytest:

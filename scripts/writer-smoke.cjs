@@ -86,7 +86,50 @@ async function largeBatch({cwd,env,run,sash}) {
   checkFiles("NEXT");
 }
 
+function pairedReview({cwd,run,sash}) {
+  // B is both a source and a destination. A single-pair writer must
+  // decline this ID even if the requested first pair and count match.
+  const name = "设置 [user].ini";
+  const file = path.join(cwd,name);
+  const index = path.join(cwd,".git/index");
+  const bytes = line => Buffer.from("\ufeff"+line+"\r\n# A B\r\n","utf16le");
+  fs.writeFileSync(file,bytes("local staged content"));
+  run("git",["-c","core.autocrlf=false","add","--",name]);
+  const staged = fs.readFileSync(index);
+  fs.writeFileSync(file,bytes("A B"));
+  const query = JSON.parse(run(sash,["find","--pair","A","B","--pair","B","C",
+    "--scope","tracked","--keep-line",name+":2","--review","--brief","--ascii-json"]));
+  assert.equal(query.kind,"brief_pair_review");
+  assert.equal(query.baseline.planned_replacements,2);
+  assert.equal(query.baseline.exact_ready,true);
+  assert.equal(query.baseline.index_ready,true);
+  assert.deepEqual(query.review.files[0].rows,[
+    [1,[[0,1],[2,3]],"A B"],[2,[[0,3],[2,5]],"# A B"],
+  ]);
+  const stopped = JSON.parse(run(nativeEditor,[query.id,"--replace","A","B","tracked","1",
+    "--keep-line",name+":2","--write",name],1));
+  assert.equal(stopped.phase,"plan");
+  assert.deepEqual(stopped.written,[]);
+  assert.deepEqual(fs.readFileSync(file),bytes("A B"));
+  assert.deepEqual(fs.readFileSync(index),staged);
+
+  const verify = ["verify",query.id,"--receipt","--ascii-json"];
+  fs.writeFileSync(file,bytes("C C"));
+  assert.equal(JSON.parse(run(sash,verify,1)).replacement.verdict,"failed");
+  fs.writeFileSync(file,bytes("B C"));
+  const checked = JSON.parse(run(sash,verify));
+  assert.equal(checked.verdict,"passed");
+  assert.equal(checked.index_entries.verdict,"passed");
+  assert.deepEqual(checked.receipt.remaining,[
+    {path:name,pattern:0,positions:[[2,3]]},
+    {path:name,pattern:2,positions:[[1,1],[2,5]]},
+  ]);
+  assert.deepEqual(fs.readFileSync(index),staged);
+}
+
 async function check() {
+  withCheckout(pairedReview);
+  console.log("PASS paired UTF-16 review, single-pair writer refusal and external edit receipt");
   for (const lang of ["en","zh"]) {
     withCheckout(({cwd,run,sash}) => {
       const a = "config/a.cfg", b = "config/legacy/b.cfg";

@@ -7,7 +7,7 @@ choose file numbers from the search it just saw. The approval screen
 still shows the exact files, rule, count and exceptions. After the edit,
 the host can display a checked list of paths and remaining OLD locations.
 
-The 0.21.0 Windows ZIP includes `review/session.cjs`, `prepare.cjs`,
+The 0.22.0 Windows ZIP includes `review/session.cjs`, `prepare.cjs`,
 `review.cjs` and `paths.cjs` together in the `review` directory. Keep
 them together outside the project. Load the entry point by its trusted
 absolute path. In the snippets, relative imports assume a host alongside
@@ -99,7 +99,7 @@ and index even if the report is missing. Never replay the edit.
 
 ### Windows command length
 
-The source modules check the command before starting a search and before
+The 0.22.0 modules check the command before starting a search and before
 asking for editor approval. Windows limits the [entire command line](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)
 to 32,767 UTF-16 units including the final NUL. Several short paths
 repeated for protected lines can exceed the limit. The host counts the
@@ -479,7 +479,7 @@ are in place and have no automatic rollback.
 
 ## 中文
 
-0.21.0 Windows 压缩包的 `review` 目录包含 `session.cjs`、`prepare.cjs`、
+0.22.0 Windows 压缩包的 `review` 目录包含 `session.cjs`、`prepare.cjs`、
 `review.cjs` 和 `paths.cjs`。将整个目录放在项目之外，按可信绝对路径加载
 `session.cjs`。示例中的相对路径仅适用于与已核验模块同目录的可信宿主。
 测试和演示仍从源码仓库运行。
@@ -507,7 +507,7 @@ are in place and have no automatic rollback.
 
 ### Windows 命令长度
 
-源码版会在启动搜索前及请求编辑审批前检查整条命令的长度。Windows 的上限为
+0.22.0 的模块会在启动搜索前及请求编辑审批前检查整条命令的长度。Windows 的上限为
 32,767 个 UTF-16 单元，包括程序路径、参数、引号、转义、分隔符和末尾的 NUL。
 即使单条路径不长，指定多条保留行时重复列出路径也可能超限。
 遇到 `SASH_WINDOWS_COMMAND_TOO_LONG`，该条命令没有启动，先前成功的查询仍然有效。
@@ -600,7 +600,7 @@ are in place and have no automatic rollback.
 只有退出码为零、结果完整时才能用 `receipt` 取得全部改动文件和剩余位置。无需另开 shell
 或逐页取回结果。超时、输出截断或失败时停止，先检查真实文件。切勿切换模式重复写入。
 
-这是源码中的可选 Node.js 示例。适合多个文件共享较长目录前缀的场景。
+这是随包提供的可选 Node.js 模块。适合多个文件共享较长目录前缀的场景。
 调用方只需逐项选择编号，审批界面仍展示完整的可执行文件、工作目录和参数。
 示例使用 Node.js 内置模块，不改变 CLI、MCP 或 Python 编辑器的权限。
 上方命令用临时 Git 仓库验证正常写入、文件变化后的整批拒写和分页面回读。

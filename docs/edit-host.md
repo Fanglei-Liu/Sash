@@ -8,7 +8,7 @@ that needs judgment, concurrent workspaces, secrets or larger batches.
 Sash itself supplies a read-only plan and the final check. MCP has no
 write tool.
 
-On Windows the [0.21.0 ZIP](install.md) includes a separate
+On Windows the [0.22.0 ZIP](install.md) includes a separate
 [`sash-edit.exe`](#short-windows-receipt) alongside the Python script.
 You can run the native program without Python or Node.js. Choose one
 editor before approval. Neither editor is a fallback after a write.
@@ -201,8 +201,8 @@ the host predicts all remaining positions and checks them against the receipt.
 
 ### Approve numbered files on Windows
 
-For long paths or filenames that are awkward to quote, build the two
-executables together from source. Check for `--numbered` in `sash find --help`
+For long paths or filenames that are awkward to quote, use both executables
+from the same 0.22.0 ZIP or build them together. Check for `--numbered` in `sash find --help`
 and `--write-files` in `sash-edit --help`. The 0.21.0 ZIP lacks these flags.
 Use the [same precautions](#before-using-the-host) as for a path selection.
 
@@ -258,7 +258,7 @@ Use a compatible editor in that case.
 
 ## 中文
 
-Windows 用户可用[同一份已核验的 0.21.0 压缩包](install.md)里的两个程序，
+Windows 用户可用[同一份已核验的 0.22.0 压缩包](install.md)里的两个程序，
 也可[从同一份源码构建](#windows-writer-from-source)。直接运行原生程序无需 Python 和 Node.js。
 把程序和私有状态放在项目之外。先用 `sash.exe` 搜索并完成
 下述审阅。单独批准 `sash-edit.exe` 的完整命令。分项指定词对、范围和次数时须加 `--receipt`。
@@ -275,7 +275,7 @@ Windows 用户可用[同一份已核验的 0.21.0 压缩包](install.md)里的�
 明确要求[替换一遍](../examples/review/README.md#每处原始命中只替换一次)时，
 可信宿主可以提前展示所有预计剩余的位置，并逐一核对回执。
 
-**源码版按编号审批。** 先确认配套程序支持 [两步示例](#approve-numbered-files-on-windows)
+**从 0.22.0 起可按编号审批。** 先确认配套程序支持 [两步示例](#approve-numbered-files-on-windows)
 中的 `--review --numbered` 和 `--write-files`。0.21.0 下载版没有这些参数。
 要求完整的 `numbered_review`，逐项核对 ID、范围、编码、原文、行列、文件编号和实际路径。
 编号从 1 开始，只覆盖命中旧词的文件。即使整份文件都要保留，也不能重新编号。
