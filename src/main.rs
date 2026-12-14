@@ -119,6 +119,9 @@ enum Action {
         /// Group all retained OLD matches by file and line for review (JSON, requires --also NEW)
         #[arg(long, conflicts_with_all = ["plan", "compact", "no_store"])]
         review: bool,
+        /// With --review, shorten the header on success. Keep every OLD row and diagnostic
+        #[arg(long, requires = "review")]
+        brief: bool,
         #[command(flatten)]
         preview: verify::PreviewOptions,
         /// Emit compact JSON with match lines. Use show for full saved coordinates
@@ -206,13 +209,18 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             suffixes,
             plan,
             review,
+            brief,
             preview,
             no_store,
             compact,
         } => {
             let query = query.with_suffixes(suffixes)?;
             if review {
-                return verify::review_with_preview(root, query, preview);
+                let mut data = verify::review_with_preview(root, query, preview)?;
+                if brief {
+                    reply::brief_review(&mut data);
+                }
+                return Ok(data);
             }
             if plan && (no_store || compact) {
                 return Err("plan_requires_storage_and_full_output".into());
@@ -1354,7 +1362,11 @@ fn main() -> ExitCode {
                 .collect();
             let format = CliJson::select(
                 args.iter().any(|s| {
-                    s == "--json" || s == "--compact" || s == "--review" || s == "--receipt"
+                    s == "--json"
+                        || s == "--compact"
+                        || s == "--review"
+                        || s == "--brief"
+                        || s == "--receipt"
                 }),
                 args.iter().any(|s| s == "--ascii-json"),
             );

@@ -71,6 +71,153 @@ fn response(root: &Path, args: &[&str], code: i32) -> Value {
 }
 
 #[test]
+fn brief_review_keeps_every_old_row_and_the_saved_page_size() {
+    let (_dir, root) = repo("🚢OLD OLD\n# OLD\nNEW\n".as_bytes());
+    fs::create_dir(root.join("legacy")).unwrap();
+    fs::write(root.join("legacy/b.ini"), b"\xc2\xa9=OLD\r\n").unwrap();
+    let args = [
+        REVIEW,
+        &[
+            "--scope",
+            "working",
+            "--suffix",
+            ".ini",
+            "--encoding-path",
+            "legacy=gbk",
+            "--context",
+            "1",
+            "--limit",
+            "1",
+            "--preview-keep-prefix",
+            "#",
+            "--ascii-json",
+        ],
+    ]
+    .concat();
+    let full = call(&root, &args, 0);
+    let short = call(&root, &[&args[..], &["--brief"]].concat(), 0);
+    assert_eq!(full["kind"], "search_review");
+    assert_eq!(full["capture_complete"], false);
+    assert_eq!(full["hit_capture_complete"], true);
+    assert_eq!(short["kind"], "brief_review");
+    for field in [
+        "verdict",
+        "complete",
+        "boundary",
+        "baseline",
+        "issues",
+        "files_read",
+        "counts",
+        "review",
+        "preview",
+        "observation",
+    ] {
+        assert_eq!(short[field], full[field], "{field}");
+    }
+    assert_eq!(short["counts"], json!([4, 1]));
+    assert_eq!(
+        short["review"]["files"][0]["rows"][0],
+        json!([1, [2, 6], "🚢OLD OLD"])
+    );
+    assert_eq!(short["review"]["files"][0]["nearby"], json!([[3, "NEW"]]));
+    assert_eq!(
+        short["review"]["files"][1]["rows"],
+        json!([[1, [3], "漏=OLD"]])
+    );
+    assert_eq!(
+        short["query"],
+        json!({
+            "query":"OLD","also":["NEW"],"scope":"working","globs":["*.ini"],
+            "encoding_paths":["legacy=gbk"],"context":1
+        })
+    );
+    assert!(short.to_string().len() < full.to_string().len());
+    let id = short["id"].as_str().unwrap();
+    let page = call(&root, &["show", id, "--page", "2", "--json"], 0);
+    assert_eq!(page["query"], full["query"]);
+    assert_eq!(page["hits"].as_array().unwrap().len(), 1);
+    fs::write(root.join("a.ini"), "🚢NEW NEW\n# OLD\nNEW\n").unwrap();
+    fs::write(root.join("legacy/b.ini"), b"\xc2\xa9=NEW\r\n").unwrap();
+    let receipt = call(
+        &root,
+        &["verify", id, "--receipt", "--keep-line", "a.ini:2"],
+        0,
+    );
+    assert_eq!(
+        receipt["receipt"]["remaining"],
+        json!([{"path":"a.ini","positions":[[2,3]]}])
+    );
+    assert_eq!(receipt["index_entries"]["verdict"], "passed");
+}
+
+#[test]
+fn brief_review_preserves_filters_hints_and_exception_limits() {
+    let (_dir, root) = repo(b"not selected");
+    fs::create_dir(root.join("nested")).unwrap();
+    fs::write(root.join("nested/.env"), b"\x80\r\n\xa2\xe3").unwrap();
+    fs::write(root.join("nested/app.env"), b"OLD").unwrap();
+    let query = [
+        "find",
+        "€",
+        "--also",
+        "x",
+        "--scope",
+        "working",
+        "--path",
+        "nested",
+        "-g",
+        "nested/.env",
+        "--encoding",
+        "nested/.env=gbk",
+        "--review",
+        "--brief",
+    ];
+    let result = call(&root, &query, 0);
+    assert_eq!(result["kind"], "brief_review");
+    assert_eq!(result["hint_code"], "literal_dotfile");
+    assert!(result["hint"].is_string());
+    assert_eq!(result["counts"], json!([2, 0]));
+    assert_eq!(result["query"]["paths"], json!(["nested"]));
+    assert_eq!(result["query"]["globs"], json!(["nested/.env"]));
+    assert_eq!(result["query"]["encoding"], json!(["nested/.env=gbk"]));
+    assert_ne!(result["baseline"]["keep_on_verify"], true);
+}
+
+#[test]
+fn brief_review_falls_back_to_the_diagnostic_report() {
+    let (_dir, root) = repo(b"NEW\n");
+    call(&root, &["find", "OLD", "--brief"], 3);
+    let args = [REVIEW, &["--brief"]].concat();
+    let empty = call(&root, &args, 0);
+    assert_eq!(empty["kind"], "search_review");
+    assert_eq!(empty["baseline"]["reason"], "no_original_matches");
+    let file = root.join("a.ini");
+    fs::write(&file, "# OLD\n").unwrap();
+    let none = response(
+        &root,
+        &[&args[..], &["--preview-keep-prefix", "#"]].concat(),
+        2,
+    );
+    assert_eq!(none["kind"], "search_review");
+    assert_eq!(none["preview"]["unavailable"], "no_edits");
+    assert_eq!(none["review"]["files"][0]["count"], 1);
+    fs::write(&file, [0xff]).unwrap();
+    let gap = call(&root, &args, 2);
+    assert_eq!(gap["kind"], "search_review");
+    assert_eq!(gap["issues"][0]["path"], "a.ini");
+    fs::write(&file, format!("OLD{}", "x".repeat(1500))).unwrap();
+    let clipped = call(&root, &args, 2);
+    assert_eq!(clipped["kind"], "search_review");
+    assert_eq!(clipped["hits"][0]["clipped"], true);
+    let (other, root) = repo(b"OLD");
+    fs::write(other.path().join("state"), "blocked").unwrap();
+    let blocked = call(&root, &args, 2);
+    assert_eq!(blocked["kind"], "search_review");
+    assert!(blocked["storage_error"].is_string());
+    assert_eq!(blocked["hits"][0]["text"], "OLD");
+}
+
+#[test]
 fn preview_counts_occurrences_without_changing_the_saved_query() {
     let text = "🚢Keep OLD OLD\r\n 🚢Keep OLD\r\n🚢keep OLD OLD\r\n";
     let (_dir, root) = repo(text.as_bytes());

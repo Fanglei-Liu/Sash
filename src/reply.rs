@@ -1,6 +1,59 @@
 use serde::{ser::SerializeMap, Serialize, Serializer};
 use serde_json::{json, Value};
 
+/// Only shorten a fresh CLI review after the full search and any preview.
+/// The ordinary response is the fallback, including for zero OLD matches.
+/// Keep the selection, evidence, hints and future query options by default.
+pub(crate) fn brief_review(data: &mut Value) {
+    if data["kind"] != "search_review"
+        || data["verdict"] != "observed"
+        || data["complete"] != true
+        || data["boundary"] != "git_root"
+        || data["issue_count"] != 0
+        || data["hit_capture_complete"] != true
+        || data["baseline"]["exact_ready"] != true
+        || data["baseline"]["index_ready"] != true
+        || !data["id"].is_string()
+        || !data["storage_error"].is_null()
+        || !data["review"]["files"].is_array()
+    {
+        return;
+    }
+    // Review always uses two working-tree literals and only retains OLD.
+    // NEW can contribute to counts even when its locations were not saved.
+    let query = data["query"].as_object_mut().expect("review query");
+    for key in ["regex", "commit", "hit_pattern", "limit"] {
+        query.remove(key);
+    }
+    if query.get("context").and_then(Value::as_u64) == Some(0) {
+        query.remove("context");
+    }
+    for key in ["paths", "encoding"] {
+        if query
+            .get(key)
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+        {
+            query.remove(key);
+        }
+    }
+    data["kind"] = json!("brief_review");
+    let object = data.as_object_mut().expect("review object");
+    for key in [
+        "started_ms",
+        "ended_ms",
+        "total",
+        "retained",
+        "capture_complete",
+        "hit_pattern",
+        "hit_capture_complete",
+        "issues_truncated",
+        "issue_count",
+    ] {
+        object.remove(key);
+    }
+}
+
 /// Project only the outgoing page. The saved query and original hits stay
 /// intact. A confirmed "present" can pass even with unread files, so the
 /// verdict alone is never enough to suppress examples.
