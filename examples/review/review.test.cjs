@@ -1,0 +1,274 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const reviewQuery = require("./review.cjs");
+
+const id = "R" + "aB9".repeat(8);
+const archive = "settings/classic/Last Year.ini";
+const current = "settings/current/Queue & Dock.ini";
+const local = "settings/current/临时.ini";
+const query = () => ({
+  old: "EAST", new: "CENTRAL", scope: "working",
+  paths: ["settings"], globs: ["*.ini"], encoding: ["settings/classic/**/*.ini=gbk"],
+});
+
+function sample() {
+  const {old, new: next, scope, paths, globs, encoding} = query();
+  function hit(path, codec, line, column, text) {
+    return {path, encoding: codec, line, column, text, pattern: 0, clipped: false};
+  }
+  return {
+    schema_version: 1, cli_exit: 0, verdict: "observed", observation: "single_pass",
+    boundary: "git_root", complete: true, id, baseline: {
+      exact_ready: true, index_ready: true, keep_on_verify: true,
+    },
+    query: {query: old, also: [next], scope, paths, globs, encoding,
+      commit: null, regex: false, context: 0, hit_pattern: 0, limit: 100},
+    files_read: 4, counts: [5, 1], total: 6, compact: true, retained: 5,
+    page: 1, has_more: false, hit_pattern: 0, hit_capture_complete: true,
+    capture_complete: false, issues: [], issue_count: 0, issues_truncated: false,
+    hits: [
+      hit(archive, "gbk", 2, 1, "EAST=EAST"),
+      hit(archive, "gbk", 2, 6, "EAST=EAST"),
+      hit(current, "utf-16le", 1, 3, "🚢=EAST"),
+      hit(current, "utf-16le", 4, 1, "EAST"),
+      hit(local, "utf-8", 8, 2, "#EAST"),
+    ],
+  };
+}
+
+function open(doc = sample()) {
+  return reviewQuery(query()).inspect(doc);
+}
+
+const all = () => ({id, expect: 5, write: [1, 2, 3]});
+
+test("builds literal search arguments and groups all OLD hits, including Unicode columns", () => {
+  const review = reviewQuery(query());
+  assert.deepEqual(review.find, [
+    "find", "EAST", "--also", "CENTRAL", "--scope", "working", "--path", "settings",
+    "-g", "*.ini", "--encoding", "settings/classic/**/*.ini=gbk",
+    "--hit-pattern", "0", "--limit", "100", "--compact", "--ascii-json",
+  ]);
+  const {view, select} = review.inspect(sample());
+  assert.equal(view.id, id);
+  assert.equal(view.allowKeep, true);
+  assert.deepEqual(view.files, [
+    {file: 1, path: archive, encoding: "gbk", hits: [[2, 1, "EAST=EAST"], [2, 6, "EAST=EAST"]]},
+    {file: 2, path: current, encoding: "utf-16le", hits: [[1, 3, "🚢=EAST"], [4, 1, "EAST"]]},
+    {file: 3, path: local, encoding: "utf-8", hits: [[8, 2, "#EAST"]]},
+  ]);
+  assert.deepEqual(select(all()), [
+    id, "--old", "EAST", "--new", "CENTRAL", "--scope", "working",
+    "--expect", "5", "--write", archive, current, local,
+  ]);
+});
+
+test("one exception protects every occurrence on the line and may exclude a whole file", () => {
+  const choice = {id, expect: 2, write: [2, 3], keep: [[1, 2], [2, 4]]};
+  assert.deepEqual(open().select(choice), [
+    id, "--old", "EAST", "--new", "CENTRAL", "--scope", "working", "--expect", "2",
+    "--keep-line", archive + ":2", "--keep-line", current + ":4", "--write", current, local,
+  ]);
+  for (const edit of [
+    {expect: 3}, {write: [1, 2, 3]}, {write: [2]}, {write: [1, 3]},
+    {keep: [[1, 2], [1, 2]]}, {keep: [[1, 2], [2, 3]]}, {keep: [[1, 2], [2, 4, 1]]},
+  ]) assert.throws(() => open().select({...choice, ...edit}));
+  const doc = sample();
+  delete doc.baseline.keep_on_verify;
+  assert.throws(() => open(doc).select(choice));
+  assert.doesNotThrow(() => open(doc).select(all()));
+});
+
+test("a selection expands once and cannot be redirected by changing the display or original input", () => {
+  const input = query(), doc = sample(), review = reviewQuery(input);
+  input.old = "other";
+  input.paths[0] = "other";
+  const {view, select} = review.inspect(doc);
+  doc.hits[0].path = "other";
+  doc.id = "R" + "b".repeat(24);
+  view.files.reverse();
+  view.files[2].path = "other";
+  view.files[2].hits.length = 0;
+  assert.throws(() => select({...all(), id: doc.id}));
+  const args = select(all());
+  assert.equal(args[0], id);
+  assert.equal(args[2], "EAST");
+  assert.deepEqual(args.slice(-3), [archive, current, local]);
+  assert.ok(Object.isFrozen(review.find) && Object.isFrozen(args));
+  assert.throws(() => select(all()));
+});
+
+test("requires complete coverage, an exact saved search and one full page of OLD hits", () => {
+  for (const change of [
+    {id: null}, {id: id.slice(1)}, {id: id + "\n"}, {schema_version: 2},
+    {cli_exit: 2}, {verdict: "unknown"}, {boundary: "directory"}, {observation: "rechecked"},
+    {complete: false}, {issue_count: 1}, {issues: [{}]}, {issues_truncated: true},
+    {storage_error: "write failed"}, {page: 2}, {has_more: true}, {retained: 4},
+    {hit_pattern: 1}, {hit_capture_complete: false}, {counts: [4, 2]}, {counts: [5, -1]},
+    {total: 5}, {files_read: 2}, {keep_line_count: 1}, {counts: [5, 1, 0]},
+  ]) assert.throws(() => open({...sample(), ...change}), JSON.stringify(change));
+  for (const key of ["exact_ready", "index_ready"]) {
+    const doc = sample();
+    doc.baseline[key] = false;
+    assert.throws(() => open(doc));
+  }
+});
+
+test("binds the query to exact literals, file filters, encodings and scope", () => {
+  for (const change of [
+    {query: "east"}, {also: ["central"]}, {also: ["CENTRAL", "EXTRA"]}, {scope: "tracked"},
+    {paths: ["Settings"]}, {globs: ["*.cfg"]}, {encoding: []}, {commit: "HEAD"},
+    {context: 2}, {regex: true}, {limit: 99}, {hit_pattern: 1}, {keep_lines: [archive + ":2"]},
+  ]) {
+    const doc = sample();
+    Object.assign(doc.query, change);
+    assert.throws(() => open(doc), JSON.stringify(change));
+  }
+  for (const change of [
+    {old: ""}, {new: "EAST"}, {old: "--json"}, {new: "A\nB"}, {scope: "directory"},
+    {paths: new Array(1)}, {globs: ["--all"]}, {encoding: null}, {unknown: true},
+  ]) assert.throws(() => reviewQuery({...query(), ...change}));
+});
+
+test("rejects clipped, duplicate, invalid or inconsistent coordinates and encodings", () => {
+  for (const change of [
+    {pattern: 1}, {encoding: "latin1"}, {encoding: "utf-8"}, {clipped: true},
+    {line: 0}, {column: 0}, {column: 4}, {text: "🚢=WEST"}, {column: 2.5},
+    {line: 4, column: 1, text: "EAST"},
+  ]) {
+    const doc = sample();
+    Object.assign(doc.hits[2], change);
+    assert.throws(() => open(doc), JSON.stringify(change));
+  }
+});
+
+test("requires exactly the non-overlapping literal columns of each original line", () => {
+  const doc = sample();
+  doc.query.query = "aa";
+  doc.counts = [3, 1];
+  doc.total = 4;
+  doc.retained = 3;
+  doc.hits = [2, 4, 7].map(column => ({
+    ...doc.hits[2], text: "🚢aaaa🚢aaa", column,
+  }));
+  const review = reviewQuery({...query(), old: "aa"});
+  const valid = review.inspect(doc);
+  assert.equal(valid.select({id, expect: 3, write: [1]}).at(-1), current);
+  for (const change of [
+    {column: 3}, {column: 2}, {text: "🚢aaaa🚢aaa "}, {text: "🚢aaaa🚢aaa\n"},
+  ]) {
+    const hits = doc.hits.slice();
+    hits[1] = {...hits[1], ...change};
+    assert.throws(() => review.inspect({...doc, hits}), JSON.stringify(change));
+  }
+  assert.throws(() => review.inspect({
+    ...doc, counts: [2, 1], total: 3, retained: 2, hits: doc.hits.slice(0, 2),
+  }));
+});
+
+test("refuses unsafe Git spellings and preserves case when expanding filenames", () => {
+  for (const name of [
+    "", "-x", "/root", "C:/target", "a\\b", "a//b", "a/./b", "a/../b", "a/b.",
+    "a/b ", "a/.GiT/index", "a/.GitIgnore", "name:stream", "a/*.ini", "a/\0b",
+    "a/\u202eb", "a/\ud800", "a/\nfile",
+  ]) {
+    const doc = sample();
+    doc.hits[4].path = name;
+    assert.throws(() => open(doc), JSON.stringify(name));
+  }
+  const doc = sample();
+  doc.hits[4].path = "settings/current/CASE.ini";
+  assert.equal(open(doc).select(all()).at(-1), "settings/current/CASE.ini");
+});
+
+test("rejects unknown, repeated, missing, fractional and sparse selections", () => {
+  for (const change of [
+    {id: id.toLowerCase()}, {write: []}, {write: [1, 2]}, {write: [1, 2, 3, 1]},
+    {write: [1, 2, 4]}, {write: [1, 2, , 3]}, {keep: new Array(1)}, {keep: [[2, ,]]},
+    {keep: [[, 2]]}, {keep: [[4, 2]]}, {expected: 5}, {expect: 6}, {expect: 4},
+  ]) assert.throws(() => open().select({...all(), ...change}));
+  for (const n of [null, false, "1", 0, -1, NaN, 1.5, Infinity, 2 ** 53]) {
+    assert.throws(() => open().select({...all(), expect: n}));
+    assert.throws(() => open().select({...all(), write: [n, 2, 3]}));
+    assert.throws(() => open().select({...all(), expect: 4, keep: [[2, n]]}));
+  }
+});
+
+test("the CLI omits an empty glob list", () => {
+  const doc = sample();
+  delete doc.query.globs;
+  assert.throws(() => open(doc));
+  const unfiltered = reviewQuery({...query(), globs: []});
+  assert.doesNotThrow(() => unfiltered.inspect(doc));
+  doc.query.globs = null;
+  assert.throws(() => unfiltered.inspect(doc));
+});
+
+test("plain text display escapes directional controls without altering data", () => {
+  const text = "A\u0085\u061c\u200f\u202e\u2066\nB";
+  const display = reviewQuery.display({text});
+  assert.equal(display, '{"text":"A\\u0085\\u061c\\u200f\\u202e\\u2066\\nB"}');
+  assert.equal(JSON.parse(display).text, text);
+  assert.throws(() => reviewQuery({...query(),old:text.slice(0,2)}));
+});
+
+function response() {
+  return {
+    verdict:"passed", phase:"done", reason:null, partial_path:null, baseline_id:id,
+    written:[current,local],
+    verification:{
+      verdict:"passed", cli_exit:0, complete:true, boundary:"git_root", baseline_id:id,
+      id:"R"+"9".repeat(24), index_entries:{verdict:"passed",reason:null}, counts:[2,4],
+      issue_count:0, issues:[], issues_truncated:false,
+      replacement:{verdict:"passed",complete:true,baseline_files_read:4,checked_files:4,
+        original_occurrences:5,verified_replacements:3,confirmed_counts:[2,4],
+        mismatch_count:0,unavailable_count:0},
+      edit_summary:{changed_path_count:2,changed_paths_truncated:false,changed_paths:[current,local],
+        protected_occurrences:2,old_count:2,old_locations_truncated:false,
+        old_locations:[{path:archive,line:2,column:1},{path:archive,line:2,column:6}]},
+    },
+  };
+}
+
+const exceptArchive = () => ({id,expect:3,write:[3,2],keep:[[1,2]]});
+
+test("a receipt includes remaining positions even in a fully protected file", () => {
+  const review = open(), result = response();
+  assert.throws(() => review.receipt(result));
+  review.select(exceptArchive());
+  const receipt = review.receipt(result);
+  assert.deepEqual(receipt.changed, [current,local]);
+  assert.deepEqual(receipt.remaining, result.verification.edit_summary.old_locations);
+  assert.equal(receipt.edits, 3);
+  assert.equal(receipt.indexSame, true);
+  assert.equal(receipt.verificationId, result.verification.id);
+  assert.equal(receipt.id, id);
+  result.verification.edit_summary.old_locations.length = 0;
+  assert.equal(receipt.remaining.length, 2);
+});
+
+test("no receipt for an unrelated, partial, mismatching or truncated write", () => {
+  const review = open();
+  review.select(exceptArchive());
+  for (const [part, changes] of [
+    [r => r, [{written:[archive,current]}, {written:[local,local]}, {partial_path:local},
+      {verdict:"stopped"}, {phase:"verify"}, {baseline_id:"other"}]],
+    [r => r.verification, [{cli_exit:1}, {baseline_id:"other"}, {id}, {storage_error:"blocked"},
+      {issue_count:1}, {issues:[{}]}, {complete:false}, {counts:[1,4]}, {boundary:"directory"},
+      {index_entries:{verdict:"unknown"}}, {index_entries:{verdict:"failed"}}]],
+    [r => r.verification.replacement, [{verdict:"unknown"}, {complete:false}, {checked_files:3},
+      {verified_replacements:4}, {confirmed_counts:[1,4]}, {mismatch_count:1}, {unavailable_count:1}]],
+    [r => r.verification.edit_summary, [{changed_paths_truncated:true}, {old_locations_truncated:true},
+      {changed_paths:[archive,local]}, {protected_occurrences:1}, {old_count:1}, {old_locations:[]},
+      {old_locations:[{path:archive,line:2,column:1},{path:archive,line:2,column:1}]},
+      {old_locations:[{path:archive,line:2,column:1},{path:"other",line:2,column:6}]}]],
+  ]) {
+    for (const change of changes) {
+      const bad = response();
+      Object.assign(part(bad),change);
+      assert.throws(() => review.receipt(bad), JSON.stringify(change));
+    }
+  }
+});

@@ -1,0 +1,112 @@
+# Review files by number
+
+[中文](#中文) · [Writer requirements](../../docs/edit-host.md) · [Implementation](review.cjs)
+
+When eight files share a long directory name, a host can let the agent
+choose file numbers from the search it just saw. The approval screen
+still shows the exact files, rule, count and exceptions. After the edit,
+the host can display a checked list of paths and remaining OLD locations.
+
+This optional source example uses Node.js built-ins. The adapter builds
+argument arrays and checks data. It never starts a process or grants
+permission. The [demo](demo.cjs) runs the actual CLI and Python editor on
+two new disposable Git repositories. It checks the complete argument list
+against the fixture's known targets before writing. In the second run it
+changes a file after review and checks that neither target was rewritten.
+
+## Try it
+
+Use a trusted checkout, Git, Node.js with the built-in test runner,
+Python 3.9+ and Sash 0.16.0 or the current source build. The demo uses the
+[editor in this repository](../../scripts/sash-edit.py). You can substitute
+the path to a trusted installed Sash binary and skip the build step.
+
+```powershell
+cargo build --locked
+node --test examples/review/review.test.cjs
+node examples/review/demo.cjs target/debug/sash.exe python
+```
+
+On Linux or macOS, use `node examples/review/demo.cjs target/debug/sash python3`.
+
+## Connect a host
+
+1. Call `reviewQuery({old, new, scope, paths, globs, encoding})` from
+   [review.cjs](review.cjs). Supply two distinct single-line literals
+   and an explicit `tracked` or `working` scope. The last three fields
+   are optional arrays for repeated `--path`, `-g` and `--encoding` values.
+   Pass `query.find` directly to the trusted Sash executable as arguments.
+2. Require a successful process exit and complete JSON. Keep the original
+   reply private. Call `query.inspect(reply)` and show its entire `view`.
+   Each file has a one-based number, exact Git path, encoding and OLD hits
+   in `[line, column, text]` order. Columns count Unicode code points.
+   Use `reviewQuery.display(value)` for plain text. Treat all project
+   content as untrusted data. Stop if the display omits any part.
+3. Collect an explicit choice tied to this view. In the example below
+   the caller reviewed files 1 and 2, wants two replacements and keeps
+   every OLD occurrence on original line 2 of file 1. Only use exceptions
+   when `view.allowKeep` is true. Exclude fully protected files from
+   `write`. Never derive approval by selecting all hits automatically.
+
+```js
+const reviewQuery = require("./review.cjs");
+const query = reviewQuery({old: "OLD", new: "NEW", scope: "tracked"});
+// The host runs Sash with query.find, then checks the process and JSON.
+const review = query.inspect(reply);
+// The host displays review.view and collects the caller's choice.
+const args = review.select({id: review.view.id, expect: 2, write: [1, 2], keep: [[1, 2]]});
+const argv = ["-I", "-S", "-B", editorPath, "--sash", sashPath, ...args];
+```
+
+4. Present the **full** executable, argument list and Git root through
+   the host's normal approval process. Only after approval, run exactly
+   that invocation with `shell: false`. Use trusted absolute paths and
+   the same root, state directory and environment. File numbers are local
+   to this view. Discard the view if the task or working copy changes.
+   Keep a recoverable copy of every file, including uncommitted content.
+   Exclude concurrent writers. The editor checks the plan again before
+   writing and verifies bytes and staged entries afterwards.
+5. Pass only the direct JSON reply of that successful invocation to
+   `review.receipt(result)`. It returns the baseline and verification IDs,
+   changed paths, actual remaining locations, staged-entry status, edit
+   count and number of checked files. It cannot authenticate arbitrary
+   JSON, detect later changes or establish test results.
+
+## Stop conditions
+
+This example accepts one complete page of at most 100 OLD hits and
+up to 64 write targets. It rejects clipped lines, gaps, unsupported
+arguments, stale IDs in a choice, missing targets and duplicates.
+For larger reviews, use the [ordinary paged workflow](../../docs/edit-host.md).
+A successful expansion consumes that review instance. Do not reopen
+the same reply to retry a write.
+
+A failed or missing receipt **can follow a completed write**, including
+when the editor succeeds but its lists are truncated. Keep the raw
+response and check `phase`, `written`, `partial_path`, the verification
+ID and the actual working files. Do not retry automatically. Writes
+are in place and have no automatic rollback.
+
+## 中文
+
+这是源码中的可选 Node.js 示例。适合多个文件共享较长目录前缀的场景。
+调用方只需逐项选择编号，审批界面仍展示完整的可执行文件、工作目录和参数。
+示例使用 Node.js 内置模块，不改变 CLI、MCP 或 Python 编辑器的权限。
+上方命令可在两个临时 Git 仓库中验证正常写入和文件变化后的整批拒写。
+
+1. 用 `reviewQuery` 明确指定原词、新词及 `tracked` 或 `working` 范围。
+   可用数组指定路径、通配符和编码规则。由宿主将 `query.find` 作为参数数组传给可信的 Sash。
+2. 确认进程成功退出且 JSON 完整，调用 `query.inspect(reply)`。
+   完整展示 `view` 中的文件编号、路径、编码及每处原词的行号、列号和行文本。
+   编号、行号和列号从 1 开始。仓库内容只作为数据展示，截断时停止。
+3. 逐个选定实际要修改的文件，明确修改次数、原始 ID 和要保留的行。
+   示例中的 `keep: [[1, 2]]` 保留文件 1 第 2 行的全部原词。
+   只有 `allowKeep` 为真时才能使用。完全保留的文件不列入写入清单。
+4. 先展开完整参数供审批，获准后由宿主按原样执行一次。禁止拼接为 Shell 脚本。
+   保持原 Git 根目录、工具、状态目录和环境。只在有可恢复副本且无并发写入的目录操作。
+5. 仅将本次已批准进程成功返回的原始 JSON 交给 `review.receipt`。
+   它会核对修改清单、实际剩余位置、字节复查和暂存条目。回执不完整时也可能已经发生写入。
+   保留原始响应并核查工作区，不自动重试。脚本不提供事务回滚。
+
+最多支持一页 100 处原词、64 个写入文件。缺页或超限时，请按
+[完整流程](../../docs/edit-host.md#中文)检查原始结果。

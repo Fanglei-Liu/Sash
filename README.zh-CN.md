@@ -109,6 +109,9 @@ sash verify $base.id --exact-replacement --same-index --compact
 独立的 [Python 宿主脚本](docs/edit-host.md#中文)会检查计划、写入并按原搜索 ID 复查。
 仅在有可恢复副本且无其他写入者的工作区使用。写入中断可能留下部分修改。
 
+开发 Agent 宿主时，可参考源码中的 [Node.js 示例](examples/review/README.md#中文)。
+调用方按编号选择文件，审批时展示完整路径，复查通过后可直接取得改动清单和剩余位置。
+
 ## 测试失败后直接查原记录
 
 用[本地执行命令](docs/run.md)启动已授权的程序，分别保留标准输出和错误输出。

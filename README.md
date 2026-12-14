@@ -128,6 +128,10 @@ approve the exact files and replacement count. A separate
 and verifies them against the original ID. Use only with a recoverable,
 quiet checkout. An interrupted write can leave partial changes.
 
+Building an agent host? The [Node.js example](examples/review/README.md)
+lets a caller select files by number, shows every literal path for approval
+and returns the verified changes and remaining locations. It runs from source.
+
 ## Inspect a failure once
 
 Use [native runs](docs/run.md) for an authorized local process. The CLI captures stdout

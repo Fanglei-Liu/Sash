@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-14 · Review long paths once
+
+Repeated directory names make it easy to mistype an approved file or
+line. The [host example](../examples/review/README.md) groups one full
+page of OLD matches by file. It checks explicit selections against that
+page and expands the full argument array before approval. A separate
+receipt check rejects partial writes and truncated result lists.
+
+The [demo](../examples/review/demo.cjs) runs on two disposable checkouts.
+One keeps an original line, the UTF-16 BOM and staged entries. In the
+second, a file changes after review and the plan refuses the entire edit.
+The editor, CLI and MCP interfaces retain their existing permissions.
+
 ## 2026-12-14 · Report why an edit stopped
 
 On a disposable Windows checkout, a search stopped at a configuration
