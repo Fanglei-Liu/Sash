@@ -84,6 +84,10 @@ sash verify $base.id --exact-replacement --same-index --compact
 开发版还可[单独检查暂存条目](docs/cli.md#check-staging-after-a-stop)。
 0.12.0 及更早版本在检查词是否存在时，可能静默跳过要求的暂存区检查。
 
+补丁应用成功后，文件的换行仍可能改变。开发版会在精确复查失败时尝试
+[定位换行变化](docs/cli.md#diagnose-a-line-ending-mismatch)。如果只转换换行就能匹配
+预期的完整文件摘要，`replacement.mismatches` 中会给出转换方向。文件保持原样。
+
 编辑前看 `hit_capture_complete` 确认旧词位置是否留全，按 `has_more` 取回后续页。
 `counts` 按旧名、新名的顺序给出计数。[精简回复](docs/cli.md#compact-replies)在完整复查
 通过时省略重复的命中行。用新结果 ID 调用 `show` 可取回保留的完整页面。

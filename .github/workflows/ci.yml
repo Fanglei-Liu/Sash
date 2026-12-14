@@ -48,6 +48,9 @@ jobs:
         if: runner.os == 'Windows'
       - run: python3 scripts/run-smoke.py target/debug/sash
         if: runner.os != 'Windows'
+      - name: Compare Git line endings with the exact replacement
+        if: runner.os == 'Windows'
+        run: python -B evals/git_line_endings.py target/debug/sash.exe target/git-line-endings.json
       - run: python -B evals/shell_handoff.py target/debug/sash.exe
         if: runner.os == 'Windows'
       - name: Check binary input from saved stdout in both PowerShell versions

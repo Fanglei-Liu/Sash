@@ -111,7 +111,7 @@ impl Query {
         }
     }
 
-    fn rules(&self) -> Result<Vec<(GlobMatcher, String)>, String> {
+    pub(crate) fn rules(&self) -> Result<Vec<(GlobMatcher, String)>, String> {
         if !(1..=100).contains(&self.limit)
             || self.context > 5
             || self.query.len() > 4096
@@ -146,7 +146,10 @@ fn bare_override(pattern: &str, codec: &str) -> bool {
         && !codec.eq_ignore_ascii_case("auto")
 }
 
-fn codec_for<'a>(rules: &'a [(GlobMatcher, String)], path: &str) -> Result<&'a str, String> {
+pub(crate) fn codec_for<'a>(
+    rules: &'a [(GlobMatcher, String)],
+    path: &str,
+) -> Result<&'a str, String> {
     if let Some((_, codec)) = rules.iter().rev().find(|(glob, _)| glob.is_match(path)) {
         return Ok(codec);
     }

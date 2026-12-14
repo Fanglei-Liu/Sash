@@ -10,7 +10,11 @@ use crate::{
 use selection::Selection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{collections::BTreeSet, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    sync::LazyLock,
+};
 
 #[derive(Debug, Clone, Copy, clap::ValueEnum, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -27,19 +31,21 @@ struct Confirmed {
     counts: Vec<usize>,
     paths: BTreeSet<String>,
     verified_selections: BTreeSet<String>,
+    endings: BTreeMap<String, &'static str>,
 }
 
 fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Confirmed {
-    check_selected(root, s, old, &Selection::default())
+    check_selected(root, s, old, None)
 }
 
 fn check_selected(
     root: &Path,
     s: &mut Snapshot,
     old: &Snapshot,
-    selection: &Selection<'_>,
+    selection: Option<&Selection<'_>>,
 ) -> Confirmed {
     let mut verified_selections = BTreeSet::new();
+    let mut endings = BTreeMap::new();
     let mut gaps: BTreeSet<_> = s.issues.iter().map(|i| i.path.clone()).collect();
     let mut report = |path: &str, reason: &str| {
         if gaps.insert(path.into()) {
@@ -56,20 +62,46 @@ fn check_selected(
             s.auto_utf16.insert(path.clone());
         }
     }
-    let entries: Vec<_> = s.files.iter().collect();
+    // Only exact checks know the expected bytes. Limit diagnostic work to
+    // the same number of candidates as the mismatch sample, in path order.
+    // A selection made at verify time does not have a saved target digest.
+    let mut budget = 20;
+    let rules = LazyLock::new(|| s.query.rules().ok());
+    let entries: Vec<_> = s
+        .files
+        .iter()
+        .map(|(path, file)| {
+            let expected = selection.and_then(|plan| {
+                if budget == 0 || plan.changed_count(path).is_some() {
+                    return None;
+                }
+                let target = expected_digest(old.files.get(path)?).ok()?;
+                if target == file.sha256 {
+                    return None;
+                }
+                budget -= 1;
+                Some(target)
+            });
+            (path, file, expected)
+        })
+        .collect();
     crate::ordered::visit(
         &entries,
         usize::MAX,
-        |&(path, file)| {
+        |&(path, file, expected)| {
             let bytes = scope::read_file(root, path, MAX_FILE).ok()?;
             (search::hash(&bytes) == file.sha256).then(|| {
                 (
                     bytes.is_empty() || bytes.starts_with(&[0xef, 0xbb, 0xbf]),
-                    selection.confirmed(old, path, &bytes, &file.sha256),
+                    selection.is_some_and(|plan| plan.confirmed(old, path, &bytes, &file.sha256)),
+                    expected.and_then(|target| {
+                        let codec = search::codec_for(rules.as_ref()?, path).ok()?;
+                        crate::text::endings::matches_after_conversion(&bytes, codec, target)
+                    }),
                 )
             })
         },
-        |&(path, _), checked| {
+        |&(path, _, _), checked| {
             let prior_utf16 = old.auto_utf16.contains(path);
             match checked {
                 None => {
@@ -78,12 +110,15 @@ fn check_selected(
                         s.auto_utf16.insert(path.clone());
                     }
                 }
-                Some((false, _)) if prior_utf16 && !s.auto_utf16.contains(path) => {
+                Some((false, _, _)) if prior_utf16 && !s.auto_utf16.contains(path) => {
                     report(path, "encoding_changed");
                     s.auto_utf16.insert(path.clone());
                 }
-                Some((_, true)) => {
+                Some((_, true, _)) => {
                     verified_selections.insert(path.clone());
+                }
+                Some((_, _, Some(direction))) => {
+                    endings.insert(path.clone(), direction);
                 }
                 _ => {}
             }
@@ -165,6 +200,7 @@ fn check_selected(
         counts: confirmed,
         paths: last,
         verified_selections,
+        endings,
     }
 }
 
@@ -807,7 +843,7 @@ pub fn exact_with_lines(
     }
     let selection = Selection::new(&old, keep_lines)?;
     let mut now = search::scan_for_storage(root, old.query.clone(), !no_store)?;
-    let confirmed = check_selected(root, &mut now, &old, &selection);
+    let confirmed = check_selected(root, &mut now, &old, Some(&selection));
     let mut mismatches: Vec<(&str, &str)> = Vec::new();
     let mut unavailable: Vec<(&str, &str)> = Vec::new();
     let mut checked_files = 0;
@@ -886,7 +922,15 @@ pub fn exact_with_lines(
     let examples = |rows: &[(&str, &str)]| {
         rows.iter()
             .take(20)
-            .map(|(path, reason)| json!({"path":path,"reason":reason}))
+            .map(|&(path, reason)| {
+                let mut item = json!({"path":path,"reason":reason});
+                if reason == "unexpected_bytes" {
+                    if let Some(direction) = confirmed.endings.get(path) {
+                        item["matches_after_eol_conversion"] = json!(direction);
+                    }
+                }
+                item
+            })
             .collect::<Vec<_>>()
     };
     data["replacement"] = json!({

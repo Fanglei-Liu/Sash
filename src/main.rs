@@ -913,6 +913,20 @@ fn human(d: &Value, zh: bool) {
         for key in ["mismatches", "unavailable"] {
             for item in replacement[key].as_array().into_iter().flatten() {
                 println!("! {}  {}", clean(&item["path"]), clean(&item["reason"]));
+                if let Some(direction) = item["matches_after_eol_conversion"].as_str() {
+                    let change = if direction == "crlf_to_lf" {
+                        "CRLF -> LF"
+                    } else {
+                        "LF -> CRLF"
+                    };
+                    if zh {
+                        println!(
+                            "  仅转换当前文件的换行（{change}）即可匹配预期字节。未修改文件。"
+                        );
+                    } else {
+                        println!("  Converting line endings ({change}) would match the expected bytes. No file written.");
+                    }
+                }
             }
         }
     }

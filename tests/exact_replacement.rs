@@ -87,6 +87,67 @@ fn gap(data: &Value, path: &str) {
 }
 
 #[test]
+fn eol_diagnosis_explains_a_mismatch_without_weakening_the_byte_check() {
+    let ws = Workspace::new();
+    let wide = |s: &str| {
+        s.encode_utf16()
+            .flat_map(u16::to_be_bytes)
+            .collect::<Vec<_>>()
+    };
+    ws.write("a", "\u{feff}OLD\n\n中\n");
+    ws.write("b", "\r\nOLD\r\n");
+    ws.write("c", "OLD\n");
+    ws.write("d", "OLD\n");
+    ws.write("e", wide("\u{feff}OLD\n"));
+    ws.write("f", "untouched\r\n");
+    let base = ws.baseline(0);
+    ws.write("a", "\u{feff}NEW\r\n\n中\r\n");
+    ws.write("b", "\nNEW\r\n");
+    ws.write("c", "NEW!\r\n");
+    ws.write("d", "NEW");
+    ws.write("e", wide("\u{feff}NEW\r\n"));
+    ws.write("f", "untouched\n");
+    let result = ws.verify(&base, 1);
+    assert!(result.get("edit_summary").is_none());
+    let mismatches = result["replacement"]["mismatches"].as_array().unwrap();
+    assert_eq!(mismatches.len(), 6);
+    for (item, (path, direction)) in mismatches.iter().zip([
+        ("a", Some("crlf_to_lf")),
+        ("b", Some("lf_to_crlf")),
+        ("c", None),
+        ("d", None),
+        ("e", Some("crlf_to_lf")),
+        ("f", Some("lf_to_crlf")),
+    ]) {
+        assert_eq!(item["path"], path);
+        assert_eq!(item["reason"], "unexpected_bytes");
+        assert_eq!(item["matches_after_eol_conversion"].as_str(), direction);
+    }
+}
+
+#[test]
+fn one_time_selection_does_not_diagnose_against_the_unselected_projection() {
+    let ws = Workspace::new();
+    ws.write("a", "OLD\nOLD\n");
+    let base = ws.baseline(0);
+    ws.write("a", "NEW\r\nNEW\r\n");
+    let result = ws.call(
+        &[
+            "verify",
+            id(&base),
+            "--exact-replacement",
+            "--keep-line",
+            "a:2",
+        ],
+        1,
+    );
+    assert_eq!(
+        result["replacement"]["mismatches"][0],
+        json!({"path":"a", "reason":"unexpected_bytes"})
+    );
+}
+
+#[test]
 fn globs_preserve_existing_targets_bom_unicode_and_crlf() {
     let ws = Workspace::new();
     ws.write("设置 [1].txt", "\u{feff}值 OLD\r\nNEW OLDOLD\r\n");
