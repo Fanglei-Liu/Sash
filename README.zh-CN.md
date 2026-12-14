@@ -92,7 +92,11 @@ sash verify $base.id --exact-replacement --same-index --compact
 `counts` 按旧名、新名的顺序给出计数。[精简回复](docs/cli.md#compact-replies)在完整复查
 通过时省略重复的命中行。用新结果 ID 调用 `show` 可取回保留的完整页面。
 
-**0.18.0 新增** · 完成已批准的修改后，用原始搜索 ID 运行
+**0.19.0 新增** · 用 `--suffix .ini --encoding-path legacy=gbk` 搜索各级目录的
+INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encoding`
+规则以 `./` 开头时可能漏报，请[核对范围后重新搜索](docs/encoding.md#中文)。
+
+从 0.18.0 起，完成已批准的修改后，用原始搜索 ID 运行
 `sash verify ID --receipt --ascii-json`，并重复指定需要保护的 `--keep-line`。
 [复查回执](docs/cli.md#get-every-verified-location-in-one-response)列出所有改动文件和
 剩余旧词的位置，包括新名称中的旧词。请核对范围、字节和暂存条目的检查结果。

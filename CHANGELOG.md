@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.19.0 · 2026-12-14
+
 - Add [literal suffixes](docs/cli.md#literal-suffixes) and
   [encoding paths](docs/encoding.md#literal-files-and-directories) for
   CLI, read-only MCP and the Node.js review example. Report a coverage
