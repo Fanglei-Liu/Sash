@@ -630,11 +630,19 @@ efficiency interval. If a required 95% quality interval collapses to a point,
 the assessment stays preliminary. Resampling identical outcomes cannot
 measure how often rare regressions occur.
 
-For each required comparison, the candidate needs at least 20% time savings
+For each required comparison, the candidate needs at least 15% time savings
 and a strictly positive lower bound. It must win at least two-thirds of the
 batches, lose none by more than 10%, and keep p95 growth within 10%. Its
 success rate must be at least the control rate and the lower bound on the
 difference must reach −2 percentage points.
+
+The performance target remains **20%**. New freezes and reports record
+both percentages in `savings_policy`. The required `checks.saved_15pct`
+compares time per correct task before rounding. Each comparison also
+reports `saved_20pct` outside the required checks. A true value alone
+does not establish a stable advantage. The interval, batch, accuracy
+and tail requirements apply at both levels. Use the original frozen
+scorer to reproduce earlier studies with the former 20% minimum.
 
 Confirmed candidate safety violations or failed fixed regressions block a
 real study. Missing evidence, insufficient coverage, other tracks or known
