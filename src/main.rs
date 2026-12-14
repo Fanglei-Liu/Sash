@@ -152,7 +152,10 @@ enum Action {
         /// Check only staged entries across the Git root, or combine with --exact-replacement
         #[arg(long)]
         same_index: bool,
-        /// With --exact-replacement and baseline.keep_on_verify, preserve all OLD on this
+        /// Check exact edits and staged entries. Return all changed paths and remaining OLD positions as JSON
+        #[arg(long, conflicts_with_all = ["expect", "pattern", "expect_all", "no_store"])]
+        receipt: bool,
+        /// With --exact-replacement or --receipt and baseline.keep_on_verify, preserve all OLD on this
         /// original root-relative line (one-based) for this check only. Repeat for more lines
         #[arg(long = "keep-line", value_name = "PATH:LINE")]
         keep_lines: Vec<String>,
@@ -218,11 +221,15 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             expect_all,
             exact_replacement,
             same_index,
+            receipt,
             keep_lines,
             pattern,
             no_store,
             ..
         } => {
+            if receipt {
+                return verify::edit_receipt(root, &id, &keep_lines);
+            }
             // An explicit presence condition must never be silently dropped.
             if same_index && (expect.is_some() || !expect_all.is_empty() || pattern.is_some()) {
                 return Err("same_index_requires_exact_replacement".into());
@@ -1236,8 +1243,9 @@ fn main() -> ExitCode {
                 .take_while(|s| s != "--")
                 .collect();
             let format = CliJson::select(
-                args.iter()
-                    .any(|s| s == "--json" || s == "--compact" || s == "--review"),
+                args.iter().any(|s| {
+                    s == "--json" || s == "--compact" || s == "--review" || s == "--receipt"
+                }),
                 args.iter().any(|s| s == "--ascii-json"),
             );
             let mut flags = args.iter().skip_while(|s| {
@@ -1321,7 +1329,9 @@ fn main() -> ExitCode {
     }
     let compact = matches!(
         cli.command,
-        Action::Find { compact: true, .. } | Action::Verify { compact: true, .. }
+        Action::Find { compact: true, .. }
+            | Action::Verify { compact: true, .. }
+            | Action::Verify { receipt: true, .. }
     );
     let review = matches!(cli.command, Action::Find { review: true, .. });
     let format = format.or_else(|| (compact || review).then_some(CliJson::Utf8));

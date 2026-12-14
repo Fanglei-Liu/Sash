@@ -197,6 +197,7 @@ fn generate(
     };
     Ok(json!({
         "schema_version":1,"kind":"replacement_plan","baseline_id":baseline_id,
+        "supports_receipt":true,
         "complete":true,"verdict":"observed","boundary":now.boundary,"scope":now.query.scope,
         "started_ms":now.started_ms,"ended_ms":now.ended_ms,
         "index_entries":{"verdict":"passed"},"old":old.query.query,"new":new,

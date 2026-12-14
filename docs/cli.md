@@ -537,6 +537,44 @@ retained OLD locations using the verification ID.
 Read the overall verdict separately. A staged entry can change even
 when the file bytes pass. Keep the original ID for any further rechecks.
 
+### Get every verified location in one response
+
+After an approved edit, run this **read-only** check from the Git root.
+Use the original search ID and repeat any verification-time
+`--keep-line` choices. Starting with a [native review](#review-all-old-lines-together)
+reserves the hit budget for OLD.
+
+```powershell
+sash verify ID --receipt --ascii-json
+```
+
+`--receipt` requests compact JSON, exact replacement and unchanged
+staged entries together. It requires persistence and conflicts with
+`--no-store`, `--expect`, `--expect-all` and `--pattern`. No edit is
+performed. The ordinary `edit_summary` stays bounded. A successful
+response also includes a `receipt` such as
+
+```json
+{"changed":["config/live.ini"],"remaining":[{"path":"config/old.ini","positions":[[3,5],[3,9]]}]}
+```
+
+- `changed` lists every path whose bytes changed within this selection.
+  `remaining` groups **actual** OLD matches by path, including in files
+  with only protected lines. Each pair is a one-based line and Unicode
+  code point column. An empty array means no OLD matches were found.
+- Require a complete response, exit 0, the approved `baseline_id`, the
+  expected scope, passed verdicts and both arrays. The fresh scan supplies
+  the positions even when a saved text excerpt is clipped. The
+  verification ID still opens the saved pages. The receipt describes
+  the verification interval and cannot detect later changes.
+- If the bytes and index passed but the result could not be saved or
+  some OLD positions were lost, exit 2 returns `receipt_not_saved` or
+  `receipt_incomplete_locations`. The individual checks and normal
+  summary remain available. Inspect them before deciding what to do.
+  The 2,048-hit and 6 MiB detail limits apply. Capturing only NEW
+  can also leave OLD positions unavailable. **Do not repeat a write**
+  to recover a missing receipt.
+
 ### Preserve specific lines
 
 Use this when unrelated occurrences of the same text must stay intact.

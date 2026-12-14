@@ -46,6 +46,8 @@ def arguments():
     parser.add_argument("--scope", action=Once, choices=["tracked", "working"], required=True)
     parser.add_argument("--expect", action=Once, type=int, required=True, help="exact number of replacements")
     parser.add_argument("--keep-line", action="append", default=[], help="additional PATH:LINE for plan and verify")
+    parser.add_argument("--receipt", action="store_true",
+                        help="require all changed paths and remaining OLD positions from verification")
     parser.add_argument("--write", action=Once, nargs="+", required=True, metavar="PATH",
                         help="approve exactly these Git paths, with forward slashes")
     return parser.parse_args()
@@ -76,6 +78,8 @@ def observe(exe, args, command, report):
     flags = [f"--keep-line={line}" for line in args.keep_line]
     if command == "verify":
         flags.extend(["--exact-replacement", "--same-index", "--compact"])
+        if args.receipt:
+            flags.append("--receipt")
     run = subprocess.run([exe, command, args.id, *flags, "--ascii-json"], stdin=subprocess.DEVNULL,
                          capture_output=True, timeout=120)
     doc = json.loads(run.stdout.decode("ascii"))
@@ -194,11 +198,54 @@ def apply(root, args, plan, report):
     report.pop("path", None)
 
 
+def checked_receipt(args, doc, written):
+    """Bind a complete result to this write before exposing it to the caller."""
+    receipt = doc.get("receipt")
+    require(isinstance(receipt, dict) and receipt.keys() == {"changed", "remaining"}
+            and isinstance(doc["id"], str) and re.fullmatch(r"R[a-zA-Z0-9]{24}", doc["id"])
+            and doc["id"] != args.id and doc.get("storage_error") is None
+            and doc["issue_count"] == 0 and doc["issues_truncated"] is False
+            and doc["observation"] == "rechecked", "receipt_incomplete")
+    query, exact, summary = doc["query"], doc["replacement"], doc["edit_summary"]
+    counts = doc["counts"]
+    require(query["query"] == args.old and query["also"] == [args.new]
+            and query["regex"] is False and query["commit"] is None
+            and isinstance(counts, list) and len(counts) == 2 and all(type(n) is int and n >= 0 for n in counts)
+            and exact["confirmed_counts"] == counts and summary["old_count"] == counts[0]
+            and exact["mismatch_count"] == exact["unavailable_count"] == 0, "receipt_mismatch")
+
+    # A fully protected file is absent from written but can still contain OLD.
+    kept = {line.rsplit(":", 1)[0] for line in query.get("keep_lines", []) + args.keep_line}
+    allowed = set(written) | kept
+    require(receipt["changed"] == written and isinstance(receipt["remaining"], list), "receipt_paths")
+    previous = ""
+    locations = []
+    for group in receipt["remaining"]:
+        require(isinstance(group, dict) and group.keys() == {"path", "positions"}, "receipt_group")
+        path, positions = group["path"], group["positions"]
+        require(path in allowed and path > previous and isinstance(positions, list) and positions, "receipt_group")
+        previous = path
+        last = [0, 0]
+        for pair in positions:
+            require(isinstance(pair, list) and len(pair) == 2 and all(type(n) is int and n > 0 for n in pair)
+                    and pair > last, "receipt_position")
+            last = pair
+            locations.append(dict(path=path, line=pair[0], column=pair[1]))
+    require(len(locations) == counts[0], "receipt_count")
+    for key, full in (("changed_paths", written), ("old_locations", locations)):
+        prefix = summary[key]
+        require(isinstance(prefix, list) and full[:len(prefix)] == prefix
+                and summary[key + "_truncated"] is (len(prefix) < len(full)), "receipt_prefix")
+    return receipt
+
+
 def execute(args, report):
     root = Path.cwd().resolve(strict=True)
     exe = validate(args, root)
     report["phase"] = "plan"
     plan = observe(exe, args, "plan", report)
+    if args.receipt:
+        require(plan.get("supports_receipt") is True, "receipt_unsupported")
     report["phase"] = "preflight"
     apply(root, args, plan, report)
     report["phase"] = "verify"
@@ -209,6 +256,8 @@ def execute(args, report):
             and exact["checked_files"] == plan["files_checked"]
             and summary["changed_path_count"] == len(args.write)
             and summary["protected_occurrences"] == plan["protected_occurrences"], "verify_mismatch")
+    if args.receipt:
+        report["verification"]["receipt"] = checked_receipt(args, doc, report["written"])
     report.update(verdict="passed", phase="done")
 
 

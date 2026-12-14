@@ -1,4 +1,4 @@
-//! Review all OLD hits while keeping the ordinary saved search and edit checks.
+//! Review all OLD hits and verify the final locations without fetching extra pages.
 use serde_json::{json, Value};
 use std::{
     env, fs,
@@ -13,30 +13,33 @@ fn repo(bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
     let root = dir.path().canonicalize().unwrap().join("project");
     fs::create_dir(&root).unwrap();
     fs::write(root.join("a.ini"), bytes).unwrap();
-    for args in [&["init", "-q", "--template="][..], &["add", "--", "a.ini"]] {
-        let mut cmd = Command::new("git");
-        for (key, _) in env::vars_os() {
-            if key
-                .to_string_lossy()
-                .to_ascii_uppercase()
-                .starts_with("GIT_")
-            {
-                cmd.env_remove(key);
-            }
-        }
-        let out = cmd
-            .current_dir(&root)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env(
-                "GIT_CONFIG_GLOBAL",
-                if cfg!(windows) { "NUL" } else { "/dev/null" },
-            )
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{out:?}");
-    }
+    git(&root, &["init", "-q", "--template="]);
+    git(&root, &["add", "--", "a.ini"]);
     (dir, root)
+}
+
+fn git(root: &Path, args: &[&str]) {
+    let mut cmd = Command::new("git");
+    for (key, _) in env::vars_os() {
+        if key
+            .to_string_lossy()
+            .to_ascii_uppercase()
+            .starts_with("GIT_")
+        {
+            cmd.env_remove(key);
+        }
+    }
+    let out = cmd
+        .current_dir(root)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
 }
 
 fn call(root: &Path, args: &[&str], code: i32) -> Value {
@@ -54,6 +57,7 @@ fn call(root: &Path, args: &[&str], code: i32) -> Value {
     assert_eq!(d["cli_exit"], code);
     if code != 0 {
         assert!(d.get("review").is_none(), "{args:?}");
+        assert!(d.get("receipt").is_none(), "{args:?}");
     }
     d
 }
@@ -90,6 +94,7 @@ fn review_crosses_page_boundaries_and_preserves_the_original_baseline() {
     assert!(page["hits"][0]["sha256"].is_string());
     let keep = ["--keep-line", "a.ini:101", "--json"];
     let plan = call(&root, &[&["plan", id][..], &keep].concat(), 0);
+    assert_eq!(plan["supports_receipt"], true);
     assert_eq!(plan["planned_replacements"], 99);
     assert_eq!(fs::read(root.join("a.ini")).unwrap(), text.as_bytes());
     assert_eq!(index(), before);
@@ -100,7 +105,199 @@ fn review_crosses_page_boundaries_and_preserves_the_original_baseline() {
     assert_eq!(v["replacement"]["verified_replacements"], 99);
     assert_eq!(v["index_entries"]["verdict"], "passed");
     assert_eq!(v["counts"], json!([2, 100]));
+    assert!(v.get("receipt").is_none());
+    let receipt = call(
+        &root,
+        &[&["verify", id, "--receipt"][..], &keep].concat(),
+        0,
+    );
+    assert_eq!(
+        receipt["receipt"],
+        json!({
+            "changed":["a.ini"],"remaining":[{"path":"a.ini","positions":[[101,3],[101,7]]}]
+        })
+    );
     assert_eq!(index(), before);
+}
+
+#[test]
+fn receipt_lists_new_matches_at_join_boundaries_and_fully_protected_files() {
+    let (_dir, root) = repo("🚢aabbb\r\n".as_bytes());
+    fs::write(root.join("保留.ini"), "ab ab").unwrap();
+    let first = call(
+        &root,
+        &[
+            "find", "ab", "--also", "b", "--scope", "working", "--review", "--limit", "1",
+        ],
+        0,
+    );
+    let id = first["id"].as_str().unwrap();
+    let args = [
+        "verify",
+        id,
+        "--receipt",
+        "--keep-line",
+        "保留.ini:1",
+        "--ascii-json",
+    ];
+    fs::write(root.join("a.ini"), "🚢abbb\r\n").unwrap();
+    let d = call(&root, &args, 0);
+    assert_eq!(
+        d["receipt"],
+        json!({
+            "changed":["a.ini"], "remaining":[
+                {"path":"a.ini","positions":[[1,2]]},
+                {"path":"保留.ini","positions":[[1,1],[1,4]]}
+            ]
+        })
+    );
+    assert_eq!(d["baseline_id"], id);
+    assert_ne!(d["id"], id);
+    assert_eq!(d["compact"], true);
+    assert_eq!(d["hits"], json!([]));
+    let page = call(
+        &root,
+        &["show", d["id"].as_str().unwrap(), "--page", "3", "--json"],
+        0,
+    );
+    assert_eq!(page["hits"][0]["column"], 4);
+    assert_eq!(page["hits"][0]["path"], "保留.ini");
+}
+
+#[test]
+fn receipt_requires_complete_stable_bytes_and_an_unchanged_index() {
+    let (_dir, root) = repo(b"OLD");
+    let first = call(&root, REVIEW, 0);
+    let id = first["id"].as_str().unwrap();
+    let args = ["verify", id, "--receipt"];
+    let wrong = call(&root, &args, 1);
+    assert_eq!(wrong["replacement"]["verdict"], "failed");
+    fs::write(root.join("a.ini"), [0xff]).unwrap();
+    let gap = call(&root, &args, 2);
+    assert_eq!(gap["complete"], false);
+    fs::write(root.join("a.ini"), "NEW").unwrap();
+    let ok = call(&root, &args, 0);
+    assert_eq!(ok["receipt"], json!({"changed":["a.ini"],"remaining":[]}));
+    git(&root, &["add", "--", "a.ini"]);
+    let staged = call(&root, &args, 1);
+    assert_eq!(staged["replacement"]["verdict"], "passed");
+    assert_eq!(staged["index_entries"]["verdict"], "failed");
+}
+
+#[test]
+fn receipt_does_not_truncate_or_conflate_capture_and_verification() {
+    for n in [1024, 1025] {
+        let (_dir, root) = repo("OLD\n".repeat(n).as_bytes());
+        let first = call(
+            &root,
+            &[
+                "find", "OLD", "--also", "OLDOLD", "--review", "--limit", "1",
+            ],
+            0,
+        );
+        let id = first["id"].as_str().unwrap();
+        let mut args = vec![
+            "verify",
+            id,
+            "--receipt",
+            "--same-index",
+            "--exact-replacement",
+            "--compact",
+        ];
+        let after = if n == 1024 {
+            "OLDOLD\n".repeat(n)
+        } else {
+            args.extend(["--keep-line", "a.ini:1"]);
+            format!("OLD\n{}", "OLDOLD\n".repeat(n - 1))
+        };
+        fs::write(root.join("a.ini"), after).unwrap();
+        let d = call(&root, &args, if n == 1024 { 0 } else { 2 });
+        assert_eq!(
+            d["edit_summary"]["old_locations"].as_array().unwrap().len(),
+            20
+        );
+        assert_eq!(d["edit_summary"]["old_locations_truncated"], true);
+        assert_eq!(d["replacement"]["verdict"], "passed");
+        assert_eq!(d["index_entries"]["verdict"], "passed");
+        if n == 1024 {
+            let rows = d["receipt"]["remaining"][0]["positions"]
+                .as_array()
+                .unwrap();
+            assert_eq!(rows.len(), 2048);
+            assert_eq!(rows[2047], json!([1024, 4]));
+            assert_eq!(d["capture_complete"], false);
+        } else {
+            assert_eq!(d["verdict"], "unknown");
+            assert_eq!(d["reason"], "receipt_incomplete_locations");
+            assert_eq!(d["counts"][0], 2049);
+            assert!(d["id"].is_string());
+            assert_eq!(d["hits"].as_array().unwrap().len(), 1);
+            args.retain(|arg| *arg != "--receipt");
+            let plain = call(&root, &args, 0);
+            assert!(plain.get("receipt").is_none());
+        }
+    }
+}
+
+#[test]
+fn receipt_only_needs_old_coordinates_even_when_after_text_is_clipped() {
+    let (_dir, root) = repo(b"OLD");
+    let new = format!("{}OLD", "x".repeat(1300));
+    let first = call(&root, &["find", "OLD", "--also", &new, "--review"], 0);
+    fs::write(root.join("a.ini"), new).unwrap();
+    let id = first["id"].as_str().unwrap();
+    let d = call(&root, &["verify", id, "--receipt"], 0);
+    assert_eq!(
+        d["receipt"]["remaining"][0]["positions"],
+        json!([[1, 1301]])
+    );
+    let p = call(&root, &["show", d["id"].as_str().unwrap(), "--json"], 0);
+    assert_eq!(p["hits"][0]["clipped"], true);
+}
+
+#[test]
+fn capturing_only_new_cannot_prove_missing_old_locations() {
+    let (_dir, root) = repo(b"OLD");
+    let first = call(
+        &root,
+        &[
+            "find",
+            "OLD",
+            "--also",
+            "pre_OLD",
+            "--hit-pattern",
+            "1",
+            "--json",
+        ],
+        0,
+    );
+    fs::write(root.join("a.ini"), "pre_OLD").unwrap();
+    let d = call(
+        &root,
+        &["verify", first["id"].as_str().unwrap(), "--receipt"],
+        2,
+    );
+    assert_eq!(d["reason"], "receipt_incomplete_locations");
+    assert_eq!(d["counts"], json!([1, 1]));
+    assert_eq!(d["hit_capture_complete"], true);
+    assert_eq!(d["replacement"]["verdict"], "passed");
+    assert_eq!(d["index_entries"]["verdict"], "passed");
+}
+
+#[test]
+fn receipt_rejects_unrelated_or_unsaved_checks() {
+    let (_dir, root) = repo(b"OLD");
+    for flags in [
+        &["--expect", "absent"][..],
+        &["--pattern", "0"],
+        &["--expect-all", "absent,present"],
+        &["--no-store"],
+    ] {
+        let args = ["verify", "unused", "--receipt"];
+        let d = call(&root, &[&args[..], flags].concat(), 3);
+        let error = d["error"].as_str().unwrap();
+        assert!(error.contains("--receipt") && error.contains(flags[0]));
+    }
 }
 
 #[test]
