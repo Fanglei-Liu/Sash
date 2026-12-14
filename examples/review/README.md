@@ -17,7 +17,7 @@ changes a file after review and checks that neither target was rewritten.
 ## Try it
 
 Use a trusted checkout, Git, Node.js with the built-in test runner,
-Python 3.9+ and Sash 0.16.0 or the current source build. The demo uses the
+Python 3.9+ and the current source build. The demo uses the
 [editor in this repository](../../scripts/sash-edit.py). You can substitute
 the path to a trusted installed Sash binary and skip the build step.
 
@@ -27,9 +27,40 @@ node --test examples/review/review.test.cjs
 node examples/review/demo.cjs target/debug/sash.exe python
 node examples/review/readback.test.cjs target/debug/sash.exe python
 node examples/review/pages.test.cjs target/debug/sash.exe python
+node examples/review/native.test.cjs target/debug/sash.exe python
 ```
 
 On Linux or macOS, use `target/debug/sash python3` for the last two arguments.
+
+## Two calls from a host
+
+For a CLI and editor that support `--receipt`, select the `native`
+adapter. The [integration test](native.test.cjs) edits 199 occurrences
+and reports 201 actual remaining locations in two host requests. One
+file stays untouched, and the new name still contains the old name.
+
+```js
+const reviewQuery = require("./review.cjs");
+const q = reviewQuery({old:"OLD", new:"NEW", scope:"tracked"}).native;
+// Run the trusted Sash executable with q.find. Check exit 0 and parse all JSON.
+const review = q.inspect(reply);
+// Show review.view. Only use file numbers and counts chosen by the caller.
+const args = review.select(choice);
+const argv = ["-I", "-S", "-B", editorPath, "--sash", sashPath, ...args];
+// Display cwd, Python executable and argv. Wait for approval before running.
+// Check the exit code and keep the complete editor reply.
+const result = review.receipt(report);
+```
+
+The first call uses [native review](../../docs/cli.md#review-all-old-lines-together)
+with no context lines. The second uses the approved editor, which runs
+two separate read-only checks for planning and verification. It requires
+a [full receipt](../../docs/cli.md#get-every-verified-location-in-one-response).
+No saved page requests are needed. Execute argument arrays directly
+with `shell: false`. Stop on a timeout, a clipped display, an incomplete
+reply or a failed check. A failure after a write requires inspection.
+Never switch modes and replay the write. For older tools, choose the
+paged workflow below before starting.
 
 ## Connect a host
 
@@ -150,6 +181,13 @@ ID and the actual working files. Do not retry automatically. Writes
 are in place and have no automatic rollback.
 
 ## 中文
+
+使用支持 `--receipt` 的程序和配套编辑器时，可选
+[`reviewQuery(input).native`](#two-calls-from-a-host)。先用 `find` 参数数组
+一次取得全部原文与位置，再用 `inspect` 核对。确认完整展示后才按下述方式选择文件和保留行，
+向审批人展示展开的命令和目录。第二次调用执行已获准的编辑器，它会另起进程生成计划和复查。
+只有退出码为零、结果完整时才能用 `receipt` 取得全部改动文件和剩余位置。无需另开 shell
+或逐页取回结果。超时、输出截断或失败时停止，先检查真实文件。切勿切换模式重复写入。
 
 这是源码中的可选 Node.js 示例。适合多个文件共享较长目录前缀的场景。
 调用方只需逐项选择编号，审批界面仍展示完整的可执行文件、工作目录和参数。

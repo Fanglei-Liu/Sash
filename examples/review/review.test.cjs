@@ -384,3 +384,109 @@ test("only the verified OLD page can complete a short list of protected location
   summary.old_count = v.counts[0] = v.replacement.confirmed_counts[0] = 2049;
   assert.throws(() => review.readback(report), /retention limit/);
 });
+
+function nativeSample() {
+  const {page, has_more, hits, compact, ...doc} = sample();
+  return {...doc, kind:"search_review", review:{files:[
+    {path:archive, encoding:"gbk", count:2, rows:[[2,[1,6],"EAST=EAST"]]},
+    {path:current, encoding:"utf-16le", count:2, rows:[[1,[3],"🚢=EAST"],[4,[1],"EAST"]]},
+    {path:local, encoding:"utf-8", count:1, rows:[[8,[2],"#EAST"]]},
+  ]}};
+}
+
+test("native review binds the same explicit selection and requests the full receipt", () => {
+  const q = reviewQuery(query()), doc = nativeSample();
+  assert.deepEqual(q.native.find, [
+    "find", "EAST", "--also", "CENTRAL", "--scope", "working", "--path", "settings",
+    "-g", "*.ini", "--encoding", "settings/classic/**/*.ini=gbk",
+    "--limit", "100", "--review", "--ascii-json",
+  ]);
+  const review = q.native.inspect(doc);
+  assert.deepEqual(review.view, open().view);
+  doc.review.files[1].path = "other";
+  review.view.files.reverse();
+  assert.throws(() => review.select({...all(), write:[1,2]}));
+  const args = review.select(exceptArchive());
+  assert.ok(Object.isFrozen(q.native.find) && Object.isFrozen(args));
+  assert.deepEqual(args.slice(-6), ["--keep-line", archive+":2", "--receipt", "--write", local, current]);
+  assert.throws(() => review.select(all()));
+  const report = response(), v = report.verification;
+  assert.throws(() => review.receipt(report));
+  v.receipt = {changed:[current,local], remaining:[{path:archive, positions:[[2,1],[2,6]]}]};
+  const got = review.receipt(report);
+  assert.deepEqual(got.remaining, v.edit_summary.old_locations);
+  assert.deepEqual(got.changed, [current,local]);
+  assert.equal(got.verificationId, v.id);
+  v.edit_summary.changed_paths = [current];
+  v.edit_summary.changed_paths_truncated = true;
+  assert.deepEqual(review.receipt(report), got);
+  v.receipt.changed.reverse();
+  assert.throws(() => review.receipt(report));
+});
+
+test("native receipt represents a verified zero with an explicit empty list", () => {
+  const review = reviewQuery(query()).native.inspect(nativeSample());
+  review.select(all());
+  const report = response(), v = report.verification;
+  report.written = [archive,current,local];
+  v.counts = [0,6];
+  Object.assign(v.replacement, {verified_replacements:5,confirmed_counts:[0,6]});
+  Object.assign(v.edit_summary, {changed_path_count:3,changed_paths:report.written,
+    protected_occurrences:0,old_count:0,old_locations:[]});
+  v.receipt = {changed:[...report.written],remaining:[]};
+  assert.deepEqual(review.receipt(report).remaining, []);
+  delete v.receipt.remaining;
+  assert.throws(() => review.receipt(report));
+});
+
+test("native review rejects partial, mismatched and malformed line groups", () => {
+  const q = reviewQuery(query());
+  assert.throws(() => q.native.inspect(sample()));
+  assert.throws(() => q.inspect(nativeSample()));
+  for (const change of [
+    d => d.kind = "search", d => d.hits = [], d => d.page = 1, d => d.has_more = true,
+    d => d.hit_capture_complete = false, d => d.query.context = 1, d => d.review.files[0].nearby = [[1,"x"]],
+    d => d.baseline.index_ready = false, d => d.query.globs = [], d => d.issues = [{}],
+    d => d.review.files.pop(), d => d.review.files[1].count++,
+    d => d.review.files[2].path = current, d => d.review.files[1].rows.reverse(),
+    d => d.review.files[0].rows[0][1].reverse(), d => d.review.files[0].rows[0][1].pop(),
+    d => d.review.files[1].rows[0][1][0] = 4, d => d.review.files[0].rows[0][1][1] = 1,
+    d => d.review.files[1].rows[1].push("extra"), d => d.review.files[2].rows[0][2] = "#EAST EAST",
+  ]) {
+    const doc = nativeSample();
+    change(doc);
+    assert.throws(() => q.native.inspect(doc), String(change));
+  }
+});
+
+test("native receipt checks the full list against the verified prefix and final counts", () => {
+  const doc = nativeSample(), n = 21;
+  doc.query.also = ["PRE_EAST"];
+  doc.counts = [n,0];
+  doc.total = doc.retained = n;
+  doc.capture_complete = true;
+  doc.review.files = [{path:local, encoding:"utf-8", count:n,
+    rows:Array.from({length:n}, (_,i) => [i+1,[1],"EAST"])}];
+  const review = reviewQuery({...query(),new:"PRE_EAST"}).native.inspect(doc);
+  review.select({id,expect:n,write:[1]});
+  const report = response(), v = report.verification;
+  report.written = [local];
+  v.counts = [n,n];
+  Object.assign(v.replacement, {original_occurrences:n, verified_replacements:n, confirmed_counts:[n,n]});
+  const expected = Array.from({length:n}, (_,i) => ({path:local,line:i+1,column:5}));
+  Object.assign(v.edit_summary, {changed_path_count:1, changed_paths:[local], protected_occurrences:0,
+    old_count:n, old_locations_truncated:true, old_locations:expected.slice(0,20)});
+  v.receipt = {changed:[local], remaining:[{path:local,positions:expected.map(h => [h.line,h.column])}]};
+  assert.deepEqual(review.receipt(report).remaining, expected);
+  for (const change of [
+    r => r.id = id, r => r.index_entries.verdict = "failed", r => r.receipt.changed = [],
+    r => r.receipt.remaining[0].path = current, r => r.edit_summary.old_locations[0].column++,
+    r => r.receipt.remaining[0].positions.pop(), r => r.receipt.remaining[0].positions[20] = [20,5],
+    r => r.receipt.remaining[0].positions[20] = [21,0], r => r.receipt.remaining[0].positions[20] = [21,5,1],
+    r => r.receipt.remaining.push({path:local,positions:[r.receipt.remaining[0].positions.pop()]}),
+  ]) {
+    const bad = JSON.parse(JSON.stringify(report));
+    change(bad.verification);
+    assert.throws(() => review.receipt(bad), String(change));
+  }
+});

@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-14 · Connect native review and verification in a host
+
+The [Node.js example](../examples/review/README.md#two-calls-from-a-host)
+now accepts a complete native review, checks every line and column, and
+expands the caller's choices into a full argument list for approval.
+The approved editor supplies the verified paths and positions in the
+second host request. A [working-tree test](../examples/review/native.test.cjs)
+checks a protected file, an untracked UTF-16 file and an existing staged
+change. The paged adapter remains available for older installations.
+
 ## 2026-12-14 · Report the final positions during verification
 
 A new name can still contain the old name. For example, replacing
