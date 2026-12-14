@@ -225,7 +225,7 @@ tree, keep the default search scope.
 - `tracked` uses Git's index to select names, including dot paths. The bytes come
   from disk, including unstaged edits. Run at the Git root for the whole tree.
 - `working` adds non-ignored, untracked files. Both modes require a trusted Git
-  installation on PATH. A Git listing failure keeps its error and includes
+  installation [selected by the host](#select-a-git-executable). A Git listing failure keeps its error and includes
   a recovery hint. Review directory scope before switching.
   Git may report an untracked nested repository as a single directory.
   A selection that could include its contents reports `untracked_directory`
@@ -266,6 +266,40 @@ tree, keep the default search scope.
 - If the original scan stopped early or directory traversal left membership unknown,
   verification reports `baseline_membership_unknown`. Start over with a narrower
   query. Git paths whose Windows spelling cannot be verified also leave a gap.
+
+### Select a Git executable
+
+By default Sash searches absolute directories on PATH. **Source builds
+after 0.14.0** also accept `SASH_GIT_EXE` from the trusted host environment.
+Use an absolute path to a trusted `git.exe` on Windows or `git` elsewhere,
+outside the workspace. Avoid `..` components. Invalid overrides do not
+fall back to PATH. A failed search can report `invalid_git_executable`.
+Remove the variable to restore default lookup.
+
+On some installations `cmd\git.exe` starts another process.
+[Git for Windows](https://gitforwindows.org/git-wrapper.html) documents
+calling the underlying executable by absolute path. Check the installation
+and local policy first. Leave PATH unchanged. The following PowerShell
+example assumes a verified 64-bit installation at the usual location.
+
+```powershell
+$previous = $env:SASH_GIT_EXE
+try {
+    $env:SASH_GIT_EXE = 'C:\Program Files\Git\mingw64\bin\git.exe'
+    sash find OLD_FLAG --scope working --no-store --ascii-json
+} finally {
+    $env:SASH_GIT_EXE = $previous
+}
+```
+
+Use one consistent host configuration from search through verification.
+The wrapper can prepare the environment differently. Test repository
+discovery, global ignore rules and staged results for your setup.
+See the [Windows measurements](../evals/README.md#git-for-windows-startup).
+This setting selects Sash's internal Git commands, including those in a
+read-only MCP process started with that environment. It does not change
+shell commands, programs passed to `run`, or `doctor`'s PATH inventory.
+Never take an executable path from repository content or a tool reply.
 
 ## Inspect the exact bytes of an existing Git commit
 

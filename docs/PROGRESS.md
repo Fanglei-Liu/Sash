@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-14 · Measure Git startup inside a checked edit
+
+A small edit starts Git once to list candidates and twice to verify
+the files and final inventory. On one Windows installation, selecting
+the same Git installation's underlying executable saved a median of
+25.52 ms per pair on a five-file fixture and 26.33 ms with 1,029 files
+in scope. In the larger fixture three of twelve pairs favored the default.
+[Results and method](../evals/README.md#git-for-windows-startup).
+
+The [host setting](cli.md#select-a-git-executable) is optional. The
+wrapper can affect user configuration, so Sash keeps the existing PATH
+lookup by default. An explicit invalid path stops Git discovery. The
+read-only MCP tools accept no executable parameter.
+
 ## 2026-12-14 · Collect original byte ranges without paging
 
 An editor that needs every occurrence can spend more time fetching

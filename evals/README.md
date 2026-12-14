@@ -3,6 +3,39 @@
 For full agent sessions, see the [offline paired trial protocol](trials/README.md).
 The checks below cover CLI results and cannot establish agent throughput.
 
+## Git for Windows startup
+
+[Git for Windows](https://gitforwindows.org/git-wrapper.html) documents
+two executable entry points. The wrapper on PATH prepares environment
+variables and launches the underlying program. For a controlled host
+using the same installation, try the [explicit executable](../docs/cli.md#select-a-git-executable).
+Keep the wrapper when required by your host.
+
+Run `python -B evals/git_entry.py SASH_EXE DIRECT_GIT_EXE NEW_REPORT.json`
+with Python 3.9+, a source build after 0.14.0, `cmd\git.exe` on PATH and
+the absolute path to its trusted `mingw64\bin\git.exe`. The
+[recorded run](results/windows-git-entry.json) uses a GNU release build
+from development sources and Git 2.55.0.windows.3. The released 0.14.0
+executable does not read this setting. An invalid-path control catches
+builds that ignore the override.
+
+| Files in scope | Default median | Direct median | Median paired saving | Faster pairs |
+| ---: | ---: | ---: | ---: | ---: |
+| 5 | 96.27 ms | 70.68 ms | 25.52 ms | 12/12 |
+| 1,029 | 399.76 ms | 375.49 ms | 26.33 ms | 9/12 |
+
+Each total adds the time for a full `find`, a prepared Python edit of
+48 occurrences and `verify --exact-replacement --same-index --compact`.
+Both CLI processes include startup, output capture and exit. The driver
+excludes JSON parsing, fixture setup, independent checks, model decisions
+and shell startup. Each size has one warmup per method and twelve pairs
+in alternating order. The fixtures include mixed encodings, an ignored
+file, an untracked target and a target with staged and unstaged changes.
+The driver checks the original offsets, file hashes, final bytes and
+unchanged Git index. The small and larger fixtures share the same edit.
+This measures a fixed cost on one machine. Other launch environments
+may use different Git configuration or ignore rules.
+
 ## Collecting byte ranges
 
 Use a source build with [byte plans](../docs/cli.md#plan-literal-edits),
