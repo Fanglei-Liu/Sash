@@ -392,7 +392,7 @@ pub(crate) fn scan_projected(
     retain_hits: bool,
     record: &mut RecordEdit<'_>,
 ) -> Result<Snapshot, String> {
-    // Replaying a baseline needs excerpts only for a new selection of lines.
+    // Replaying a baseline needs excerpts for numbered files or new line exceptions.
     let detail = if retain_hits { MAX_DETAIL } else { 0 };
     scan_with(root, query, true, detail, Some(record))
 }

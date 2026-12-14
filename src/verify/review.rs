@@ -2,6 +2,7 @@
 //! keep their ordinary shape and remain usable for plan, show and verify.
 use super::{scope, search_result, Query, Selection, Snapshot};
 use crate::text::Hit;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -139,8 +140,69 @@ pub fn find_review(root: &Path, query: Query) -> Result<Value, String> {
 
 pub fn review_with_preview(
     root: &Path,
+    query: Query,
+    preview: PreviewOptions,
+) -> Result<Value, String> {
+    review(root, query, preview, false)
+}
+
+/// Only an explicit numbered review can supply file numbers to an editor.
+/// A saved result is evidence of the mapping, never permission to edit.
+pub fn numbered_review(root: &Path, query: Query) -> Result<Value, String> {
+    review(root, query, PreviewOptions::default(), true)
+}
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct Numbered<T> {
+    pub numbered_v1: T,
+}
+
+impl Numbered<Snapshot> {
+    pub(super) fn checked(self) -> Result<Snapshot, String> {
+        let s = self.numbered_v1;
+        s.query.check_saved_encoding()?;
+        if !can_number(&s) {
+            return Err("incompatible_numbered_review".into());
+        }
+        Ok(s)
+    }
+}
+
+pub(super) fn can_number(s: &Snapshot) -> bool {
+    s.query.replacement().is_some()
+        && s.query.hit_pattern == Some(0)
+        && s.query.keep_lines.is_empty()
+        && matches!(s.observation, Some(super::search::Observation::SinglePass))
+        && s.boundary == Some(scope::Boundary::GitRoot)
+        && s.index_sha256.is_some()
+        && s.issues.is_empty()
+        && s.counts.len() == 2
+        && s.counts[0] != 0
+        && s.counts[0] == s.hits.len()
+        && s.hits.iter().all(|e| e.hit.pattern == 0 && !e.hit.clipped)
+        && s.files
+            .values()
+            .all(|f| f.counts.len() == 2 && super::expected_digest(f).is_ok())
+}
+
+// Version 1 numbers only files containing OLD, before any line is kept.
+// Use this exact ordering both for display and for resolving a selection.
+pub(super) fn groups(s: &Snapshot) -> BTreeMap<(&str, &str), Vec<&Hit>> {
+    let mut groups = BTreeMap::new();
+    for entry in &s.hits {
+        groups
+            .entry((entry.path.as_str(), entry.encoding.as_str()))
+            .or_insert_with(Vec::new)
+            .push(&entry.hit);
+    }
+    groups
+}
+
+fn review(
+    root: &Path,
     mut query: Query,
     preview: PreviewOptions,
+    numbered: bool,
 ) -> Result<Value, String> {
     preview.validate()?;
     if query.replacement().is_none() {
@@ -153,7 +215,7 @@ pub fn review_with_preview(
         return Err("review_requires_old_hits_before_line_selection".into());
     }
     query.hit_pattern = Some(0);
-    let (s, mut data) = search_result(root, query, false)?;
+    let (s, mut data) = search_result(root, query, false, numbered)?;
     data["kind"] = json!("search_review");
     if let Some(reason) = refusal(&s, &data) {
         // Keep counts, the diagnostic first page, and any saved ID. A
@@ -166,16 +228,20 @@ pub fn review_with_preview(
     for field in ["page", "has_more", "hits"] {
         object.remove(field);
     }
-    let mut groups = BTreeMap::new();
-    for entry in &s.hits {
-        groups
-            .entry((&entry.path, &entry.encoding))
-            .or_insert_with(Vec::new)
-            .push(&entry.hit);
+    let numbered = numbered && can_number(&s);
+    if numbered {
+        data["kind"] = json!("numbered_review");
     }
-    let files: Vec<_> = groups
+    let files: Vec<_> = groups(&s)
         .into_iter()
-        .map(|((path, encoding), hits)| file_review(path, encoding, &hits))
+        .enumerate()
+        .map(|(i, ((path, encoding), hits))| {
+            let mut file = file_review(path, encoding, &hits);
+            if numbered {
+                file["file"] = json!(i + 1);
+            }
+            file
+        })
         .collect();
     data["review"] = json!({"files": files});
     if preview.requested() {

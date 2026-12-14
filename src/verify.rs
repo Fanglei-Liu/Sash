@@ -9,8 +9,8 @@ use crate::{
     search::{self, Query, Snapshot, MAX_FILE},
     store, text,
 };
-pub use plan::{find_plan, replacement_plan};
-pub use review::{find_review, review_with_preview, PreviewOptions};
+pub use plan::{find_plan, numbered_plan, replacement_plan, NumberedPlan};
+pub use review::{find_review, numbered_review, review_with_preview, PreviewOptions};
 use selection::Selection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -569,6 +569,7 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Stored {
+    Numbered(review::Numbered<Snapshot>),
     Literal { literal_encoding: Snapshot },
     Selective { selective: Snapshot },
     Focused { focused: Snapshot },
@@ -581,6 +582,7 @@ enum Stored {
 
 pub(crate) fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
     match store::load(root, id)? {
+        Stored::Numbered(record) => record.checked(),
         Stored::Literal {
             literal_encoding: s,
         } => {
@@ -674,6 +676,14 @@ fn save_snapshot(root: &Path, s: &Snapshot) -> Result<String, String> {
 
 fn observed(root: &Path, s: &Snapshot, no_store: bool, verdict: &str) -> Result<Value, String> {
     let saved = (!no_store).then(|| save_snapshot(root, s)).transpose();
+    observation(s, verdict, saved)
+}
+
+fn observation(
+    s: &Snapshot,
+    verdict: &str,
+    saved: Result<Option<String>, String>,
+) -> Result<Value, String> {
     let mut data = render(
         s,
         saved.as_ref().ok().and_then(|id| id.as_deref()),
@@ -769,12 +779,22 @@ fn replacement_baseline(s: &Snapshot, saved: bool) -> Value {
 }
 
 pub fn find(root: &Path, query: Query, no_store: bool) -> Result<Value, String> {
-    search_result(root, query, no_store).map(|(_, data)| data)
+    search_result(root, query, no_store, false).map(|(_, data)| data)
 }
 
-fn search_result(root: &Path, query: Query, no_store: bool) -> Result<(Snapshot, Value), String> {
+fn search_result(
+    root: &Path,
+    query: Query,
+    no_store: bool,
+    numbered: bool,
+) -> Result<(Snapshot, Value), String> {
     let s = search::scan_for_storage(root, query, !no_store)?;
-    let mut data = observed(root, &s, no_store, "observed")?;
+    let mut data = if numbered && !no_store && review::can_number(&s) {
+        let saved = store::save(root, &review::Numbered { numbered_v1: &s });
+        observation(&s, "observed", saved.map(Some))?
+    } else {
+        observed(root, &s, no_store, "observed")?
+    };
     if s.query.replacement().is_some() {
         let mut base = replacement_baseline(&s, data["id"].is_string());
         // A stopped search may be the last request. Compare staged entries

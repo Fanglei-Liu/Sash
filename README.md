@@ -159,6 +159,11 @@ remains available. Choose one before approval. Use only with a backed-up,
 quiet checkout. An interrupted write can leave partial changes. Never
 repeat a write to recover a reply.
 
+**From source** · For paths with spaces, brackets or non-ASCII characters,
+[select by file number](docs/edit-host.md#approve-numbered-files-on-windows)
+after checking the complete mapping. This requires matching builds of
+both executables. The 0.21.0 download uses literal paths.
+
 Building an agent host? The [Node.js example](examples/review/README.md)
 can gather saved pages for one review, lets a caller select files by
 number, shows every literal path for approval

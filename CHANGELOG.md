@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `find --review --brief` shortens the header and keeps all OLD rows.
+  With matching Windows builds, use [a numbered review](docs/edit-host.md#approve-numbered-files-on-windows)
+  to approve specific files and line exceptions without repeating paths.
+  Both options leave the original CLI and MCP review formats available.
+
 ## 0.21.0 · 2026-12-15
 
 - The [Windows x64 preview](docs/releases/v0.21.0.md) includes a separate

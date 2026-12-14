@@ -59,6 +59,62 @@ fn require_one_explicit_selection() {
 }
 
 #[test]
+fn numbered_files_are_explicit_and_disjoint_from_literal_paths() {
+    let fields: &[&str] = &["--replace", "A", "B", "tracked", "2"];
+    let numbered = |args: &[&str]| parse(&[&REQUEST[..2], fields, args].concat());
+    let ok = numbered(&[
+        "--keep-row",
+        "2:8",
+        "--keep-row",
+        "2:11",
+        "--write-files",
+        "3",
+        "1",
+    ])
+    .unwrap();
+    assert_eq!(ok.write_files, [3, 1]);
+    assert_eq!(ok.keep_row, [(2, 8), (2, 11)]);
+    assert!(ok.write.is_empty() && ok.keep_line.is_empty());
+    let literal = numbered(&["--keep-line", "1:9", "--write", "1"]).unwrap();
+    assert_eq!(literal.write, ["1"]);
+    assert!(literal.write_files.is_empty());
+    for malformed in [
+        "",
+        "0",
+        "-1",
+        "01",
+        "+1",
+        "１",
+        "1,2",
+        "1.0",
+        "18446744073709551616",
+    ] {
+        assert!(
+            numbered(&["--write-files", malformed]).is_err(),
+            "{malformed}"
+        );
+        for pair in [format!("1:{malformed}"), format!("{malformed}:1")] {
+            assert!(
+                numbered(&["--keep-row", &pair, "--write-files", "1"]).is_err(),
+                "{pair}"
+            );
+        }
+    }
+    for conflict in [
+        &["--write-files"][..],
+        &["--keep-row", "1:2", "--write", "1"],
+        &["--write-files", "1", "--keep-line", "a:3"],
+        &["--write-files", "1", "--write", "a"],
+        &["--write-files", "1", "--write-files", "2"],
+        &["--keep-row", "1:2:3", "--write-files", "1"],
+        &["--keep-row", "1", "--write-files", "1"],
+    ] {
+        assert!(numbered(conflict).is_err(), "{conflict:?}");
+    }
+    assert!(parse(&[&REQUEST[..11], &["--write-files", "1"]].concat()).is_err());
+}
+
+#[test]
 fn short_approval_preserves_the_original_selection() {
     let keep: &[&str] = &["--keep-line", "c:1", "--keep-line", "c:2"];
     let full = parse(&[REQUEST, keep].concat()).unwrap();

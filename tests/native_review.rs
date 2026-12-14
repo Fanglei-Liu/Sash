@@ -71,6 +71,97 @@ fn response(root: &Path, args: &[&str], code: i32) -> Value {
 }
 
 #[test]
+fn numbered_review_groups_only_old_files_and_keeps_saved_pages() {
+    let (_dir, root) = repo(b"OLD\n# OLD OLD\n");
+    fs::write(root.join("0.cfg"), "NEW").unwrap();
+    fs::write(root.join("1"), "OLD").unwrap();
+    fs::write(root.join("费用 [1].ini"), b"\xc2\xa9=OLD\r\n").unwrap();
+    let args = [
+        REVIEW,
+        &[
+            "--scope",
+            "working",
+            "--limit",
+            "1",
+            "--context",
+            "1",
+            "--encoding-path",
+            "费用 [1].ini=gbk",
+            "--ascii-json",
+        ],
+    ]
+    .concat();
+    let standard = call(&root, &[args.as_slice(), &["--brief"]].concat(), 0);
+    let mut d = call(&root, &[args.as_slice(), &["--numbered"]].concat(), 0);
+    assert_eq!(d["kind"], "numbered_review");
+    assert_eq!(d["files_read"], 4);
+    assert_eq!(d["counts"], json!([5, 1]));
+    assert_eq!(d["review"]["files"][2]["rows"], json!([[1, [3], "漏=OLD"]]));
+    assert_eq!(
+        d["review"]["files"][1]["rows"][1],
+        json!([2, [3, 7], "# OLD OLD"])
+    );
+    for (i, path) in ["1", "a.ini", "费用 [1].ini"].iter().enumerate() {
+        let file = d["review"]["files"][i].as_object_mut().unwrap();
+        assert_eq!(file.remove("file"), Some(json!(i + 1)));
+        assert_eq!(file["path"], *path);
+    }
+    for field in [
+        "query",
+        "review",
+        "baseline",
+        "counts",
+        "boundary",
+        "complete",
+        "observation",
+        "issues",
+    ] {
+        assert_eq!(d[field], standard[field], "{field}");
+    }
+    let id = d["id"].as_str().unwrap();
+    let page = call(&root, &["show", id, "--page", "5", "--json"], 0);
+    assert_eq!(page["hits"][0]["path"], "费用 [1].ini");
+    assert_eq!(page["query"]["hit_pattern"], 0);
+    let plan = call(&root, &["plan", id, "--keep-line", "a.ini:2", "--json"], 0);
+    assert_eq!(plan["planned_replacements"], 3);
+    assert_eq!(plan["protected_occurrences"], 2);
+}
+
+#[test]
+fn numbered_review_never_numbers_a_partial_result_or_a_preview() {
+    let (_dir, root) = repo(b"NEW");
+    call(&root, &["find", "OLD", "--numbered"], 3);
+    let args = [REVIEW, &["--numbered"]].concat();
+    for flag in [
+        "--brief",
+        "--preview-all",
+        "--no-store",
+        "--compact",
+        "--plan",
+    ] {
+        call(&root, &[args.as_slice(), &[flag]].concat(), 3);
+    }
+    call(
+        &root,
+        &[args.as_slice(), &["--preview-keep-prefix", "#"]].concat(),
+        3,
+    );
+    let empty = call(&root, &args, 0);
+    assert_eq!(empty["kind"], "search_review");
+    assert_eq!(empty["review"]["files"], json!([]));
+    for bytes in [format!("OLD{}", "x".repeat(1500)).into_bytes(), vec![255]] {
+        fs::write(root.join("a.ini"), bytes).unwrap();
+        let failed = call(&root, &args, 2);
+        assert_eq!(failed["kind"], "search_review");
+    }
+    let (other, root) = repo(b"OLD");
+    fs::write(other.path().join("state"), "blocked").unwrap();
+    let failed = call(&root, &args, 2);
+    assert!(failed["storage_error"].is_string());
+    assert_eq!(failed["kind"], "search_review");
+}
+
+#[test]
 fn brief_review_keeps_every_old_row_and_the_saved_page_size() {
     let (_dir, root) = repo("🚢OLD OLD\n# OLD\nNEW\n".as_bytes());
     fs::create_dir(root.join("legacy")).unwrap();

@@ -5,7 +5,8 @@ use serde_json::{json, Value};
 /// The ordinary response is the fallback, including for zero OLD matches.
 /// Keep the selection, evidence, hints and future query options by default.
 pub(crate) fn brief_review(data: &mut Value) {
-    if data["kind"] != "search_review"
+    let numbered = data["kind"] == "numbered_review";
+    if (!numbered && data["kind"] != "search_review")
         || data["verdict"] != "observed"
         || data["complete"] != true
         || data["boundary"] != "git_root"
@@ -37,7 +38,9 @@ pub(crate) fn brief_review(data: &mut Value) {
             query.remove(key);
         }
     }
-    data["kind"] = json!("brief_review");
+    if !numbered {
+        data["kind"] = json!("brief_review");
+    }
     let object = data.as_object_mut().expect("review object");
     for key in [
         "started_ms",
