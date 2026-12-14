@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Node review host reports [oversized Windows commands](examples/review/README.md#windows-command-length)
+  before a search starts or the host asks to run an editor.
+
 - `find --review --brief` shortens the header and keeps all OLD rows.
   With matching Windows builds, use [a numbered review](docs/edit-host.md#approve-numbered-files-on-windows)
   to approve specific files and line exceptions without repeating paths.

@@ -18,6 +18,74 @@ function sample(guide, exe) {
   return commands[0].split(" ").slice(1);
 }
 
+async function largeBatch({cwd,env,run,sash}) {
+  const dir = "x".repeat(154);
+  const names = Array.from({length:64},(_,i) => dir+"/"+String(i).padStart(2,"0")+".ini");
+  const file = name => path.toNamespacedPath(path.join(cwd,name));
+  const contents = word => Buffer.from("# OLD\r\nkey="+word+"\r\n# OLD\r\n");
+  fs.mkdirSync(file(dir));
+  for (const name of names) fs.writeFileSync(file(name),contents("OLD"));
+  run("git",["-c","core.longpaths=true","-c","core.autocrlf=false","add","--",dir]);
+  const index = fs.readFileSync(file(".git/index"));
+  function checkFiles(word) {
+    for (const name of names) assert.deepEqual(fs.readFileSync(file(name)),contents(word));
+    assert.deepEqual(fs.readFileSync(file(".git/index")),index);
+  }
+
+  // Even without the program and literal arguments, the approved path list
+  // alone exceeds CreateProcessW's limit. Neither host should ask to run it.
+  const exceptions = keys => keys.flatMap(k => [k+":1",k+":3"]);
+  const expanded = [...exceptions(names).flatMap(k => ["--keep-line",k]),"--write",...names];
+  assert.ok(expanded.join(" ").length > 32767);
+  const form = {old:"OLD",new:"NEXT",scope:"tracked",paths:[dir]};
+  const host = {cwd,env,sash,nativeEditor};
+  const write = names.map((_,i) => i+1);
+  const keep = write.flatMap(k => [[k,1],[k,3]]);
+  const tooLong = {code:"SASH_WINDOWS_COMMAND_TOO_LONG"};
+  let requests = 0;
+  const refuse = () => { requests++; return false; };
+  const session = await start({...host,approve:refuse},form);
+  const original = JSON.parse(session.text);
+  await assert.rejects(session.request({id:original.id,expect:64,write,keep}),tooLong);
+  assert.equal(requests,0);
+  checkFiles("OLD");
+  await assert.rejects(start.propose({...host,chooseAndApprove:refuse},form,{keepPrefix:"# "}),tooLong);
+  assert.equal(requests,0);
+  checkFiles("OLD");
+
+  // A separate approval for this fixture only, based on a fresh review.
+  // Check every number, original row and exception against the fixture.
+  const review = JSON.parse(run(sash,["find","OLD","--also","NEXT","--scope","tracked",
+    "--path",dir,"--review","--numbered","--ascii-json"]));
+  assert.equal(review.kind,"numbered_review");
+  assert.equal(review.cli_exit,0);
+  assert.equal(review.verdict,"observed");
+  assert.equal(review.complete,true);
+  assert.equal(review.boundary,"git_root");
+  assert.deepEqual(review.issues,[]);
+  assert.deepEqual(review.query,{query:"OLD",also:["NEXT"],scope:"tracked",paths:[dir]});
+  assert.equal(review.files_read,64);
+  assert.deepEqual(review.counts,[192,0]);
+  assert.ok(review.baseline.exact_ready && review.baseline.index_ready && review.baseline.keep_on_verify);
+  assert.match(review.id,/^R[A-Za-z0-9]{24}$/);
+  assert.notEqual(review.id,original.id);
+  assert.deepEqual(review.review.files,names.map((name,i) => ({
+    file:i+1,path:name,encoding:"utf-8",count:3,rows:[[1,[3],"# OLD"],[2,[5],"key=OLD"],[3,[3],"# OLD"]],
+  })));
+  checkFiles("OLD");
+  const approved = [review.id,"--replace","OLD","NEXT","tracked","64",
+    ...exceptions(write).flatMap(k => ["--keep-row",k]),"--write-files",...write.map(String)];
+  const receipt = JSON.parse(run(nativeEditor,approved));
+  assert.match(receipt.id,/^R[A-Za-z0-9]{24}$/);
+  assert.notEqual(receipt.id,review.id);
+  assert.deepEqual(receipt,{
+    schema_version:1,kind:"edit_receipt",verdict:"passed",baseline_id:review.id,id:receipt.id,
+    scope:"tracked",checked_files:64,edits:64,counts:[128,64],index_entries:"passed",changed:names,
+    remaining:names.map(name => ({path:name,positions:[[1,3],[3,3]]})),
+  });
+  checkFiles("NEXT");
+}
+
 async function check() {
   for (const lang of ["en","zh"]) {
     withCheckout(({cwd,run,sash}) => {
@@ -98,6 +166,8 @@ async function check() {
     assert.deepEqual(fs.readFileSync(path.join(cwd,".git/index")),index);
   });
   console.log("PASS trusted session refusal and approved single pass with the Windows writer");
+  await withCheckout(largeBatch);
+  console.log("PASS oversized Windows approval stopped before callbacks and 64 numbered edits verified");
 }
 
 check().catch(error => {console.error(error); process.exitCode=1;});

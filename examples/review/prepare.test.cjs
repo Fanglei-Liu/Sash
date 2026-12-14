@@ -7,6 +7,15 @@ const test = require("node:test");
 const prepare = require("./prepare.cjs");
 const withCheckout = require("./disposable.cjs");
 
+test("reject an oversized Windows query before starting the CLI",
+  {skip:process.platform !== "win32"}, () =>
+    withCheckout(async ({cwd, env, sash}) => {
+      const old = "私密".repeat(16384);
+      await assert.rejects(prepare({cwd, env, sash},{old,new:"B",scope:"tracked",paths:[]}), e =>
+        e.code === "SASH_WINDOWS_COMMAND_TOO_LONG" && !e.message.includes("私密"));
+      assert.equal(fs.existsSync(env.SASH_STATE_DIR),false);
+    }));
+
 test("read a structured request before asking for edit choices", () =>
   withCheckout(async ({cwd, env, sash, run, python, writer}) => {
     const host = {cwd, env, sash};

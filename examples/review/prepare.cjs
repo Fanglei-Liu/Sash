@@ -4,7 +4,7 @@ const {execFile} = require("node:child_process");
 const {realpath} = require("node:fs/promises");
 const path = require("node:path");
 const reviewQuery = require("./review.cjs");
-const {absolute, outside} = require("./paths.cjs");
+const {absolute, outside, checkWindowsCommand} = require("./paths.cjs");
 
 // A new state directory may not exist yet. Resolve its nearest existing
 // ancestor so aliases (including Windows short names) cannot hide the root.
@@ -60,6 +60,7 @@ async function prepare({sash, cwd, env, signal}, form) {
     encoding:"buffer", timeout:30_000, maxBuffer:16 * 1024 * 1024,
   };
   if (signal?.aborted) throw Error("Sash read interrupted");
+  if (process.platform === "win32") checkWindowsCommand(exe, query.find);
   const doc = await new Promise((resolve, reject) => {
     execFile(exe, query.find, options, (error, stdout, stderr) => {
       // Node process errors can contain the whole command and file content.

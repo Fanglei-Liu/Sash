@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-15 · Detect Windows commands that cannot start
+
+The [Node host](../examples/review/README.md#windows-command-length)
+checks each command before launching a search or requesting write approval.
+The [boundary test](../examples/review/review.test.cjs) runs a real quoted
+command at the Windows limit. The [batch test](../scripts/writer-smoke.cjs)
+checks both approval callbacks on a 64-file selection with 128 protected
+lines. A separate numbered CLI review of the same files verifies the
+edit and every retained location.
+
 ## 2026-12-15 · Keep file numbers stable across a Windows edit
 
 The [numbered review](edit-host.md#approve-numbered-files-on-windows)

@@ -3,6 +3,42 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const reviewQuery = require("./review.cjs");
+const {windowsCommandUnits, checkWindowsCommand} = require("./paths.cjs");
+
+test("count Windows executable, quotes, escapes, UTF-16 and final NUL", () => {
+  const exe = "C:\\Tool Kit\\sash.exe";
+  const base = exe.length + 3;
+  assert.equal(windowsCommandUnits(exe,[]),base);
+  for (const [value,encoded] of [
+    ["",'""'], ["中🚢","中🚢"], ["a b",'"a b"'], ["a\tb",'"a\tb"'],
+    ["tail\\","tail\\"], ["x y\\",'"x y\\\\"'], ['a"b','"a\\"b"'],
+    ['a\\"b','"a\\\\\\"b"'], ["a b\\\\c",'"a b\\\\c"'],
+  ]) {
+    assert.equal(windowsCommandUnits(exe,[value]),base+1+encoded.length,value);
+  }
+  const limit = "x".repeat(32767-base-1);
+  assert.doesNotThrow(() => checkWindowsCommand(exe,[limit]));
+  assert.throws(() => checkWindowsCommand(exe,[limit+"x"]),{code:"SASH_WINDOWS_COMMAND_TOO_LONG"});
+});
+
+test("Windows actually starts the quoted command at the predicted limit",
+  {skip:process.platform !== "win32"}, () => {
+    const {spawnSync} = require("node:child_process");
+    const payload = ["D:\\A B\\", '中🚢\\"b', "", "two words"];
+    const prefix = ["-e","console.log(JSON.stringify(process.argv.slice(1,-1)))","--",...payload];
+    const n = 32767 - windowsCommandUnits(process.execPath,prefix) - 1;
+    const args = [...prefix,"x".repeat(n)];
+    const invoke = argv => spawnSync(process.execPath,argv,{
+      shell:false,windowsHide:true,encoding:"utf8",timeout:15000,
+    });
+    assert.equal(windowsCommandUnits(process.execPath,args),32767);
+    const ok = invoke(args);
+    assert.equal(ok.status,0);
+    assert.deepEqual(JSON.parse(ok.stdout),payload);
+    const overflow = invoke([...prefix,"x".repeat(n+1)]);
+    assert.ok(overflow.error);
+    assert.equal(overflow.status,null);
+});
 
 const id = "R" + "aB9".repeat(8);
 const archive = "settings/classic/Last Year.ini";

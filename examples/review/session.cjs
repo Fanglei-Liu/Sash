@@ -5,7 +5,7 @@
 const {execFile} = require("node:child_process");
 const {realpath,stat} = require("node:fs/promises");
 const path = require("node:path");
-const {absolute,outside} = require("./paths.cjs");
+const {absolute,outside,checkWindowsCommand} = require("./paths.cjs");
 const prepare = require("./prepare.cjs");
 const {display} = require("./review.cjs");
 
@@ -89,6 +89,7 @@ async function openReview({cwd,env,python,editor,nativeEditor,sash,signal,matchP
   function invocation({args,expectedRemaining}) {
     const argv = [...prefix,...args];
     if (signal?.aborted) throw Error("Sash request interrupted");
+    if (process.platform === "win32") checkWindowsCommand(program,argv);
     const conditions = matchPolicy === "replaceOnce"
       ? {requireOnlyKept:false,matchPolicy,expectedRemaining} : {requireOnlyKept:true};
     return {cwd:root,program,argv,search,...conditions};
