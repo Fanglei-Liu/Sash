@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-15 · Check the result of a single pass before writing
+
+Changing `assets//` to `assets/` in `assets///` leaves a match. The
+default session now catches this before approval. When the user wants
+[one pass](../examples/review/README.md#replace-each-original-match-once),
+the host can display and verify those positions. The [tests](../examples/review/review.test.cjs)
+cover adjacent edits, equal counts at different columns and the 2,048
+position limit. The [Windows writer](../examples/review/writer.test.cjs)
+and [Python editor](../examples/review/session.test.cjs) exercise the same policy.
+
 ## 2026-12-15 · Run an approved session with the Windows writer
 
 The [session example](../examples/review/README.md#use-the-windows-writer)

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Detect an OLD match formed across a replacement boundary before the
+  Node.js session asks for approval. For an explicit [single pass](examples/review/README.md#replace-each-original-match-once),
+  preview and verify all remaining OLD positions, including those inside NEW.
+
 - Select a [Windows writer built from source](examples/review/README.md#use-the-windows-writer)
   in the Node.js host. Both approval flows can use the native editor
   without starting Python. They still require a complete verification receipt.
@@ -18,7 +22,7 @@
 - Connect a numbered selection to a single approved editor run in the
   [Node.js source example](examples/review/README.md#run-one-approved-rename).
   The host keeps the original query and state directory across both calls.
-  It checks that OLD remains only at the protected positions.
+  By default it checks that OLD remains only at the protected positions.
 
 ## 0.20.0 · 2026-12-14
 
