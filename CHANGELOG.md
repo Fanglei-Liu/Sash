@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.1 · 2026-12-14
+
+- Reject `--same-index` without `--exact-replacement` even with explicit
+  presence options. Earlier CLI results without `index_entries.verdict`
+  cannot establish unchanged staging. [Recovery steps](docs/cli.md#preserve-staged-entries).
+- Reject raw output combined with either JSON flag, including flags
+  before the subcommand. Previously that order could emit raw bytes.
+- Show how to specify known GBK input on the first search in the
+  [agent guides](docs/agents.md). Add two CLI regression checks.
+
 ## 0.12.0 · 2026-12-14
 
 - Protect selected lines with [`--keep-line`](docs/cli.md#preserve-specific-lines)

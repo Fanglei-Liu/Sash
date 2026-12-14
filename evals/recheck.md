@@ -286,3 +286,33 @@ small. At seed 651 the combined p95 increased from 103.93 to 105.09 ms.
 These are repeated measurements of two synthetic fixtures on a warm
 filesystem. Compare within each run. Host conditions and absolute
 times differ from the earlier release check.
+
+### 0.12.0 release binaries
+
+On 2026-12-14 we repeated the [working-scope comparison](results/windows-0.12.0-working.json)
+with Windows x64 release downloads, seed 417, two warmups and 20
+measured pairs per size. Normalized outcomes matched the previous
+release comparison. Sums include fresh find and verify processes.
+
+| Files | 0.11.1 median ms | 0.12.0 median ms | 0.11.1 p95 ms | 0.12.0 p95 ms | Total time saved | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 | 133.03 | 130.53 | 149.49 | 146.49 | 0.29% | 8/20 |
+| 768 | 462.66 | 431.56 | 507.23 | 516.02 | 4.37% | 18/20 |
+
+The small change at 48 files is inconclusive. At 768 files verification
+time fell by 6.53% in total while the combined p95 increased.
+
+We also ran a separate [static UTF-8 comparison](results/windows-0.12.0-exact.json)
+using [exact_control.py](exact_control.py) with the same pair counts and seed.
+Both arms checked a literal edit and the staged entries. The Python
+helper reads a static inventory once per call. Sash also checks for
+concurrent changes. The sign below compares the sum of both calls per
+pair with Python. Editing and grading were outside the timer.
+
+| Files | Python + Git median ms | Sash median ms | Python + Git p95 ms | Sash p95 ms | Total time saved | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 | 146.70 | 104.46 | 167.20 | 117.36 | 28.94% | 20/20 |
+| 768 | 243.78 | 363.82 | 266.19 | 435.51 | −51.12% | 0/20 |
+
+The larger static task remains a weakness. These are scripted fixtures
+on one machine. Compare times within each table only.
