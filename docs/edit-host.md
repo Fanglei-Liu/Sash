@@ -199,6 +199,43 @@ By default only protected OLD positions may remain. For an explicit
 [single pass](../examples/review/README.md#replace-each-original-match-once),
 the host predicts all remaining positions and checks them against the receipt.
 
+### Approve numbered files on Windows
+
+For long paths or filenames that are awkward to quote, build the two
+executables together from source. Check for `--numbered` in `sash find --help`
+and `--write-files` in `sash-edit --help`. The 0.21.0 ZIP lacks these flags.
+Use the [same precautions](#before-using-the-host) as for a path selection.
+
+```powershell
+C:\Tools\Sash\sash.exe find OLD --also NEW --scope tracked --path config --suffix .ini --review --numbered --ascii-json
+```
+
+Check the ID, [review requirements](cli.md#number-the-files-in-a-review),
+each file number with its exact path, encoding, rows and columns, and
+the replacement count. Suppose file 1 has two hits on its second line
+that must stay, file 2 has one hit to change and file 3 has two to change.
+Require `baseline.keep_on_verify` for exceptions. Show this mapping and the
+complete command together for separate approval. Use the literal path
+form if your approval interface cannot display the mapping.
+
+```powershell
+C:\Tools\Sash\sash-edit.exe ID --replace OLD NEW tracked 3 --keep-row 1:2 --write-files 2 3
+```
+
+Each `--keep-row FILE:LINE` keeps **all** original OLD occurrences on
+that line. Supply one positive decimal number per file to write, even
+when all files change. Keep original numbers after protecting a whole
+file. Use no leading zeros or ranges. An incorrect but valid choice of
+line can change the intended edit. Always check the exact exceptions.
+
+The writer loads the original numbered review, expands the paths and
+checks the original rows again before writing. It rejects ordinary IDs
+for numbered approval and never mixes numeric and literal forms.
+`--write 1` still means the path named `1`. The [short receipt](#short-windows-receipt)
+uses actual paths and includes every remaining OLD position, even if a
+replacement created it. The editor applies a single pass. The Node host's
+additional policy for unexpected OLD positions only applies in that host.
+
 ## Failures and limits
 
 On refusal, inspect `phase`, `reason`, `partial_path`, `written` and
@@ -237,6 +274,15 @@ Windows 用户可用[同一份已核验的 0.21.0 压缩包](install.md)里的�
 可通过 `nativeEditor` 指定原生编辑器。默认只允许在保留位置出现旧词。
 明确要求[替换一遍](../examples/review/README.md#每处原始命中只替换一次)时，
 可信宿主可以提前展示所有预计剩余的位置，并逐一核对回执。
+
+**源码版按编号审批。** 先确认配套程序支持 [两步示例](#approve-numbered-files-on-windows)
+中的 `--review --numbered` 和 `--write-files`。0.21.0 下载版没有这些参数。
+要求完整的 `numbered_review`，逐项核对 ID、范围、编码、原文、行列、文件编号和实际路径。
+编号从 1 开始，只覆盖命中旧词的文件。即使整份文件都要保留，也不能重新编号。
+例外需要 `baseline.keep_on_verify`，每个 `--keep-row 文件编号:原行号` 保留整行的所有旧词。
+写入列表逐一列出文件编号，不能与路径形式混用。核对替换次数和所有保留行，
+同时展示原始映射与完整命令，单独审批。无法一起展示时选用完整路径。
+原生编辑器对原命中替换一遍，按实际路径报告结果，包括新产生的旧词位置。
 
 **Python 脚本的简短回执。** 从 0.21.0 起压缩包已提供此参数。将 Python
 脚本和配套 CLI 放在可信目录中，遵守下方备份、审阅和审批条件。

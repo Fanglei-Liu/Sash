@@ -465,6 +465,22 @@ the report. A preview cannot grant approval. A successful
 whole scope after writing. Use its actual positions instead of requesting
 another edit preview. This option does not affect MCP.
 
+### Number the files in a review
+
+With matching source builds, use `--review --numbered` to get a short
+header and a one-based `file` on each entry of `review.files`. Require
+`kind: "numbered_review"` and the [same checks as for a brief review](#shorten-a-successful-review).
+Keep the ID and the entire original mapping together. Only paths with
+OLD matches receive numbers, including those you may decide to keep
+unchanged. Numbering spans all retained rows, regardless of page size.
+
+Use this option alone with `--review`. It conflicts with `--brief` and
+both preview rules. Zero matches or an incomplete review returns the
+usual diagnostic form without numbers. Stop if the host clips the reply.
+Only this mode saves a numbered record. The matching CLI can still use
+its ID with `show`, `plan` and `verify`, which take literal paths for any
+exceptions. See [Windows approval by number](edit-host.md#approve-numbered-files-on-windows).
+
 ### Preview a literal rule
 
 In 0.20.0 or later, add one optional rule to `--review` when the task

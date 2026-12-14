@@ -38,6 +38,103 @@ function fixture(title, body) {
   }));
 }
 
+fixture("bind file numbers to the original OLD rows across pages and fully kept files", ctx => {
+  const {host, read, write, stage, edit, refuse} = ctx;
+  const names = ["0", "1", "a [费用] & 配送.ini", "b + legacy.ini"];
+  const [other, kept, wide, legacy] = names;
+  const utf16 = word => Buffer.from("\ufeff" + word + " " + word + "\r\n# OLD", "utf16le");
+  const gbk = word => Buffer.concat([Buffer.from([0xc2,0xa9]), Buffer.from("=" + word)]);
+  write(other, "NEW");
+  write(kept, "# OLD OLD");
+  write(wide, "staged");
+  stage();
+  const index = read(".git/index");
+  write(wide, utf16("OLD"));
+  write(legacy, gbk("OLD"));
+  const query = ["find","OLD","--also","NEW","--scope","working","--limit","1",
+    "--encoding-path",legacy+"=gbk","--review","--ascii-json"];
+  const find = (...flags) => JSON.parse(host.run(host.sash,[...query,...flags]));
+  const d = find("--numbered");
+  assert.equal(d.kind,"numbered_review");
+  assert.deepEqual(d.review.files.map(f => [f.file,f.path,f.encoding]),
+    [[1,kept,"utf-8"],[2,wide,"utf-16le"],[3,legacy,"gbk"]]);
+  const replace = [d.id,"--replace","OLD","NEW","working","3"];
+  const keep = ["--keep-row","1:1","--keep-row","2:2"];
+  const args = [...replace,...keep,"--write-files","3","2"];
+  for (const old of [find(),find("--brief")]) {
+    refuse([old.id,...args.slice(1)],names,"plan","numbered_selection_refused");
+  }
+  for (const ids of [["1","2"],["2"],["1","2","3"]]) {
+    refuse([...replace,...keep,"--write-files",...ids],names,"plan","targets_mismatch");
+  }
+  for (const ids of [["2","3","2"],["2","4"]]) {
+    refuse([...replace,...keep,"--write-files",...ids], names,"plan","numbered_selection_refused");
+  }
+  for (const spec of ["2:2","4:1","2:3"]) {
+    refuse([...args,"--keep-row",spec],names,"plan","numbered_selection_refused");
+  }
+  refuse([...args.slice(0,5),"4",...args.slice(6)],names,"plan","count_mismatch");
+  const receipt = edit(args);
+  assert.equal(receipt.baseline_id,d.id);
+  assert.equal(receipt.index_entries,"passed");
+  assert.equal(receipt.edits,3);
+  assert.deepEqual(receipt.changed,[wide,legacy]);
+  assert.deepEqual(receipt.remaining,[
+    {path:kept,positions:[[1,3],[1,7]]},{path:wide,positions:[[2,3]]},
+  ]);
+  assert.deepEqual(read(wide),utf16("NEW"));
+  assert.deepEqual(read(legacy),gbk("NEW"));
+  assert.equal(read(kept).toString(),"# OLD OLD");
+  assert.deepEqual(read(".git/index"),index);
+});
+
+fixture("numbered approval refuses drift without reassigning any file number", ctx => {
+  const {host, write, stage, refuse, file} = ctx;
+  write("z","OLD");
+  write("neighbor","no hit");
+  stage();
+  const find = () => JSON.parse(host.run(host.sash,["find","OLD","--also","NEW",
+    "--scope","working","--review","--numbered"]));
+  const {id} = find();
+  const args = [id,"--replace","OLD","NEW","working","1","--write-files","1"];
+  write("1","OLD");
+  refuse(args,["1","z","neighbor"],"plan","plan_refused");
+  fs.unlinkSync(file("1"));
+  write("neighbor","changed");
+  refuse(args,["z","neighbor"],"plan","plan_refused");
+  stage();
+  write("neighbor","no hit");
+  const report=refuse(args,["z","neighbor"],"plan","plan_refused");
+  assert.equal(report.sash.reason,"staged_entries_changed");
+});
+
+fixture("recheck numbered rows even without exceptions and keep numeric paths literal", ctx => {
+  const {host, write, read, stage, refuse, edit} = ctx;
+  write("1","no hit");
+  write("x","OLD");
+  stage();
+  const find = () => JSON.parse(host.run(host.sash,["find","OLD","--also","NEW",
+    "--scope","tracked","--review","--numbered"]));
+  const {id} = find();
+  const args = [id,"--replace","OLD","NEW","tracked","1"];
+  refuse([...args,"--write","1"],["1","x"],"plan","targets_mismatch");
+  // A damaged excerpt must be detected even though the target hash is intact.
+  const saved = path.join(host.env.SASH_STATE_DIR,"results-v1",id+".json");
+  const doc = JSON.parse(fs.readFileSync(saved,"utf8"));
+  const entry = doc.value.numbered_v1.hits[0];
+  assert.equal(entry.text,"OLD");
+  entry.text = "different";
+  fs.writeFileSync(saved,JSON.stringify(doc));
+  const stale = refuse([...args,"--write-files","1"],["1","x"],"plan","plan_refused");
+  assert.equal(stale.sash.reason,"incompatible_result");
+  const fresh = find();
+  const receipt = edit([fresh.id,...args.slice(1),"--write-files","1"]);
+  assert.deepEqual(receipt.changed,["x"]);
+  assert.deepEqual(receipt.remaining,[]);
+  assert.equal(read("1").toString(),"no hit");
+  assert.equal(read("x").toString(),"NEW");
+});
+
 fixture("approve mixed encodings and verify OLD inside NEW beyond the preview", async ctx => {
   const {host, file, read, write, stage, edit} = ctx;
   const a = "src/a [票] & fare.ini", b = "src/b 保留.ini", c = "src/c.ini";

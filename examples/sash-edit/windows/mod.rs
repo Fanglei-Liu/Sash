@@ -20,6 +20,7 @@ use std::{
     version,
     override_usage = concat!(
         "sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-line <PATH:LINE>]... --write <PATH>...\n",
+        "       sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-row <FILE:LINE>]... --write-files <FILE>...\n",
         "       sash-edit <ID> --old <OLD> --new <NEW> --scope <SCOPE> --expect <COUNT> ",
         "[--keep-line <PATH:LINE>]... --receipt --write <PATH>..."
     ),
@@ -47,8 +48,27 @@ struct Cli {
     #[arg(long)]
     receipt: bool,
     /// Exact allowlist of Git paths with forward slashes
-    #[arg(long, required = true, num_args = 1.., value_name = "PATH", action = clap::ArgAction::Set)]
+    #[arg(long, required_unless_present = "write_files", num_args = 1.., value_name = "PATH", action = clap::ArgAction::Set)]
     write: Vec<String>,
+    /// Keep OLD on one original line of a numbered review (repeatable)
+    #[arg(long, requires = "write_files", conflicts_with = "write", value_name = "FILE:LINE", value_parser = row)]
+    keep_row: Vec<(usize, usize)>,
+    /// Explicit file numbers from this ID's complete --review --numbered output
+    #[arg(long, requires = "replace", conflicts_with_all = ["write", "keep_line"],
+        num_args = 1.., value_name = "FILE", value_parser = positive, action = clap::ArgAction::Set)]
+    write_files: Vec<usize>,
+}
+
+fn positive(s: &str) -> Result<usize, &'static str> {
+    if s.starts_with('0') || !s.bytes().all(|c| c.is_ascii_digit()) {
+        return Err("expected a positive decimal number");
+    }
+    s.parse().map_err(|_| "invalid number")
+}
+
+fn row(s: &str) -> Result<(usize, usize), &'static str> {
+    let (file, line) = s.split_once(':').ok_or("expected FILE:LINE")?;
+    Ok((positive(file)?, positive(line)?))
 }
 
 struct Args {
@@ -60,10 +80,12 @@ struct Args {
     keep_line: Vec<String>,
     brief: bool,
     write: Vec<String>,
+    keep_row: Vec<(usize, usize)>,
+    write_files: Vec<usize>,
 }
 
 impl Cli {
-    // Both spellings authorize the same plan, writes and complete receipt.
+    // All spellings authorize the same plan, writes and complete receipt.
     // Never fill a partial selection from the saved query or another spelling.
     fn selection(self) -> Result<Args, clap::Error> {
         let usage = |message| Self::command().error(clap::error::ErrorKind::InvalidValue, message);
@@ -97,6 +119,18 @@ impl Cli {
                 ));
             }
         };
+        // A path selection must never silently drop a numbered exception.
+        // Check the complete selection even if a parser conflict has relaxed
+        // the requirement for a mutually exclusive flag.
+        if self.write_files.is_empty() {
+            if !self.keep_row.is_empty() || self.write.is_empty() {
+                return Err(usage("supply --write paths or --write-files numbers"));
+            }
+        } else if !brief || !self.write.is_empty() || !self.keep_line.is_empty() {
+            return Err(usage(
+                "use --write-files only with --replace and numbered rows",
+            ));
+        }
         Ok(Args {
             id: self.id,
             old,
@@ -106,6 +140,8 @@ impl Cli {
             brief,
             keep_line: self.keep_line,
             write: self.write,
+            keep_row: self.keep_row,
+            write_files: self.write_files,
         })
     }
 }
@@ -191,9 +227,17 @@ fn refusal(doc: &Value) -> Value {
     info
 }
 
-fn plan(root: &Path, args: &Args, report: &mut Value) -> Result<Plan, &'static str> {
-    let doc =
-        verify::replacement_plan(root, &args.id, &args.keep_line).map_err(|_| "plan_refused")?;
+fn plan(root: &Path, args: &mut Args, report: &mut Value) -> Result<Plan, &'static str> {
+    let doc = if args.write_files.is_empty() {
+        verify::replacement_plan(root, &args.id, &args.keep_line).map_err(|_| "plan_refused")?
+    } else {
+        let selection = verify::numbered_plan(root, &args.id, &args.write_files, &args.keep_row)
+            .map_err(|_| "numbered_selection_refused")?;
+        args.write = selection.write;
+        args.keep_line = selection.keep_lines;
+        validate(args)?;
+        selection.plan
+    };
     if verify::exit(&doc) != 0 {
         report["sash"] = refusal(&doc);
         return Err("plan_refused");
@@ -293,8 +337,12 @@ fn apply(
     Ok(())
 }
 
-fn run(args: &Args, report: &mut Value, written: &mut Vec<String>) -> Result<(), &'static str> {
-    validate(args)?;
+fn run(args: &mut Args, report: &mut Value, written: &mut Vec<String>) -> Result<(), &'static str> {
+    if args.write_files.is_empty() {
+        validate(args)?;
+    } else if !valid_id(&args.id) || !args.write.is_empty() || !args.keep_line.is_empty() {
+        return Err("invalid_selection");
+    }
     let root = Path::new(".").canonicalize().map_err(|_| "invalid_root")?;
     let exe = env::current_exe()
         .and_then(|p| p.canonicalize())
@@ -342,10 +390,10 @@ fn ascii(data: &Value) -> String {
 }
 
 pub(super) fn run_command() -> ExitCode {
-    let args = Cli::parse().selection().unwrap_or_else(|err| err.exit());
+    let mut args = Cli::parse().selection().unwrap_or_else(|err| err.exit());
     let mut report = json!({"verdict":"stopped","phase":"arguments","reason":null,"partial_path":null,"baseline_id":args.id});
     let mut written = Vec::new();
-    let status = match run(&args, &mut report, &mut written) {
+    let status = match run(&mut args, &mut report, &mut written) {
         Ok(()) if args.brief => {
             let brief = receipt::brief(&mut report["verification"], &args.scope);
             println!("{}", ascii(&brief));

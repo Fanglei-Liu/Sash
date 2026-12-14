@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-15 · Keep file numbers stable across a Windows edit
+
+The [numbered review](edit-host.md#approve-numbered-files-on-windows)
+lets an agent select long paths by number. The Windows writer checks
+the [saved mapping](adr/0010-numbered-windows-selection.md) against a fresh scan, including when the caller keeps
+no lines. The [integration tests](../examples/review/writer.test.cjs)
+cover protected files, numeric filenames, damaged rows, scope changes,
+mixed encodings and staged edits. The two-call example requires a
+matching build from source. The 0.21.0 package remains unchanged.
+
 ## 2026-12-15 · Shorten the CLI handoff before an edit
 
 The [brief review](cli.md#shorten-a-successful-review) removes repetitive

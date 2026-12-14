@@ -122,6 +122,9 @@ enum Action {
         /// With --review, shorten the header on success. Keep every OLD row and diagnostic
         #[arg(long, requires = "review")]
         brief: bool,
+        /// With --review, show a short review with explicit file numbers for the Windows writer
+        #[arg(long, requires = "review", conflicts_with_all = ["brief", "preview_all", "preview_keep_prefix", "plan", "no_store", "compact"])]
+        numbered: bool,
         #[command(flatten)]
         preview: verify::PreviewOptions,
         /// Emit compact JSON with match lines. Use show for full saved coordinates
@@ -210,11 +213,17 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             plan,
             review,
             brief,
+            numbered,
             preview,
             no_store,
             compact,
         } => {
             let query = query.with_suffixes(suffixes)?;
+            if numbered {
+                let mut data = verify::numbered_review(root, query)?;
+                reply::brief_review(&mut data);
+                return Ok(data);
+            }
             if review {
                 let mut data = verify::review_with_preview(root, query, preview)?;
                 if brief {
@@ -1366,6 +1375,7 @@ fn main() -> ExitCode {
                         || s == "--compact"
                         || s == "--review"
                         || s == "--brief"
+                        || s == "--numbered"
                         || s == "--receipt"
                 }),
                 args.iter().any(|s| s == "--ascii-json"),

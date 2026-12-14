@@ -6,7 +6,11 @@ use super::{
 };
 use crate::text;
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, fmt::Write, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write,
+    path::Path,
+};
 
 const MAX_EDITS: usize = 65_536;
 const MAX_TARGETS: usize = 1_024;
@@ -28,6 +32,67 @@ struct Changes {
 /// may have only a fraction of the occurrences in its display cache.
 pub fn replacement_plan(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
     let old = baseline(root, id, true)?;
+    replay(root, id, &old, keep_lines, false)
+}
+
+/// Explicit path selection and the independent plan to check against it.
+/// The caller must match the proposed targets, literals, scope and count.
+pub struct NumberedPlan {
+    pub write: Vec<String>,
+    pub keep_lines: Vec<String>,
+    pub plan: Value,
+}
+
+/// Expand file numbers against the saved review only. Never number the
+/// current directory or the smaller set of files left after exceptions.
+pub fn numbered_plan(
+    root: &Path,
+    id: &str,
+    files: &[usize],
+    keep: &[(usize, usize)],
+) -> Result<NumberedPlan, String> {
+    if !(1..=64).contains(&files.len())
+        || keep.len() > 128
+        || files.iter().collect::<BTreeSet<_>>().len() != files.len()
+        || keep.iter().collect::<BTreeSet<_>>().len() != keep.len()
+    {
+        return Err("invalid_selection".into());
+    }
+    let record: super::review::Numbered<Snapshot> = crate::store::load(root, id)?;
+    let old = record.checked()?;
+    let paths: Vec<_> = super::review::groups(&old)
+        .into_keys()
+        .map(|(path, _)| path)
+        .collect();
+    let path = |n: usize| {
+        n.checked_sub(1)
+            .and_then(|i| paths.get(i))
+            .copied()
+            .ok_or("invalid_file_number")
+    };
+    let write = files
+        .iter()
+        .map(|&n| path(n).map(str::to_owned))
+        .collect::<Result<_, _>>()?;
+    let mut keep_lines = Vec::with_capacity(keep.len());
+    for &(n, line) in keep {
+        keep_lines.push(format!("{}:{line}", path(n)?));
+    }
+    let plan = replay(root, id, &old, &keep_lines, true)?;
+    Ok(NumberedPlan {
+        write,
+        keep_lines,
+        plan,
+    })
+}
+
+fn replay(
+    root: &Path,
+    id: &str,
+    old: &Snapshot,
+    keep_lines: &[String],
+    numbered: bool,
+) -> Result<Value, String> {
     if old.query.replacement().is_none() {
         return Err("replacement_requires_two_distinct_working_tree_literals".into());
     }
@@ -40,10 +105,17 @@ pub fn replacement_plan(root: &Path, id: &str, keep_lines: &[String]) -> Result<
     if let Some(issue) = old.issues.first() {
         return Ok(refused(Some(id), "unknown", &issue.path, "baseline_gap"));
     }
-    let selection = Selection::new(&old, keep_lines)?;
+    let selection = Selection::new(old, keep_lines)?;
     let mut query = old.query.clone();
     query.keep_lines.extend_from_slice(keep_lines);
-    generate(root, query, Some((id, &old)), selection, keep_lines)
+    generate(
+        root,
+        query,
+        Some((id, old)),
+        selection,
+        keep_lines,
+        numbered,
+    )
 }
 
 /// Keep an ordinary saved query for show/verify, without requiring an
@@ -52,7 +124,7 @@ pub fn find_plan(root: &Path, query: Query) -> Result<Value, String> {
     if query.replacement().is_none() {
         return Err("replacement_requires_two_distinct_working_tree_literals".into());
     }
-    generate(root, query, None, Selection::default(), &[])
+    generate(root, query, None, Selection::default(), &[], false)
 }
 
 fn generate(
@@ -61,6 +133,7 @@ fn generate(
     prior: Option<(&str, &Snapshot)>,
     selection: Selection<'_>,
     keep_lines: &[String],
+    numbered: bool,
 ) -> Result<Value, String> {
     if query.scope == scope::Scope::Directory {
         return Err("git_root_required".into());
@@ -70,10 +143,11 @@ fn generate(
     let failed = |path: &str, reason: &str| Ok(refused(id, "failed", path, reason));
     let mut edits = BTreeMap::<String, Changes>::new();
     let mut remaining = MAX_EDITS;
+    let check_hits = numbered || !keep_lines.is_empty();
     let mut now = search::scan_projected(
         root,
         query,
-        prior.is_none() || !keep_lines.is_empty(),
+        prior.is_none() || check_hits,
         &mut |path, encoding, range| {
             remaining = remaining.checked_sub(1).ok_or("plan_budget")?;
             if let Some(changes) = edits.get_mut(path) {
@@ -151,11 +225,11 @@ fn generate(
             return unknown(path, "incompatible_projection");
         }
     }
-    // The proof used by verify-time exceptions also depends on saved offsets.
+    // Numbered approvals and verify-time exceptions both depend on saved hits.
     if confirmed.paths.len() != old.files.len()
         || now.counts != old.counts
         || MAX_EDITS - remaining != planned
-        || (!keep_lines.is_empty() && now.hits != old.hits)
+        || (check_hits && now.hits != old.hits)
     {
         return unknown(".", "incompatible_result");
     }
