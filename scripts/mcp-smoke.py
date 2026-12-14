@@ -701,6 +701,10 @@ def simultaneous_edits(exe, base, env):
                hit_capture_complete=True, capture_complete=False)
         fields("paired rows", reviewed["review"]["files"][0],
                rows=[[n, [[0, 1], [2, 3]], "A B"] for n in (1, 2)])
+        later = client.call("sash_find", **{**query, "review": True, "keep_lines": []})
+        fields("deferred pair selection", later["baseline"], keep_on_verify=True,
+               planned_replacements=4)
+        check(not reviewed["baseline"].get("keep_on_verify"), "cannot replace saved choices")
         check(source.read_bytes() == original, "paired search wrote files")
         verify = dict(id=saved["id"], receipt=True)
         source.write_bytes(original.replace(b"A B", b"C C", 1))
@@ -718,6 +722,13 @@ def simultaneous_edits(exe, base, env):
         focused = client.call("sash_verify", id=reviewed["id"], receipt=True)
         fields("source receipt", focused, verdict="passed", receipt=result["receipt"],
                counts=result["counts"], source_count=3, hit_capture_complete=True)
+        chosen = client.call("sash_verify", id=later["id"], receipt=True, keep_lines=[f"{FILE}:2"])
+        fields("deferred pair receipt", chosen, verdict="passed", receipt=result["receipt"])
+        fields("deferred selection", chosen["replacement"], keep_line_source="verify",
+               verified_replacements=2, planned_replacements=2)
+        unchanged = client.call("sash_verify", id=later["id"], receipt=True)
+        fields("original rules", unchanged, verdict="failed")
+        check("receipt" not in unchanged, "reused the last choice")
         check(source.read_bytes() == correct and index.read_bytes() == staged,
               "paired verification changed workspace")
 
@@ -954,6 +965,7 @@ def main():
     print("PASS MCP review, protected lines, staged drift and bounded receipts")
     print("PASS MCP simultaneous literal pairs, historical pages and final source positions")
     print("PASS MCP paired source reviews, receipt and oversized refusal")
+    print("PASS MCP paired line choices without repeating the search")
 
 
 if __name__ == "__main__":

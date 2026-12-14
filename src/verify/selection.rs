@@ -1,17 +1,28 @@
 //! Optional line exceptions chosen from a saved, complete list of OLD hits.
 //! The selection belongs to this assertion only, never to the saved query.
-use super::{expected_digest, search, Snapshot};
+use super::{expected_digest, originals, scope, search, Snapshot};
 use crate::text::{self, Hit};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn eligible(old: &Snapshot) -> bool {
-    if old.query.simultaneous || !old.query.keep_lines.is_empty() || !old.issues.is_empty() {
+    if !old.query.keep_lines.is_empty() || !old.issues.is_empty() {
         return false;
     }
-    let mut count = 0;
+    // Only a successful paired review can defer its line decisions. A
+    // partially retained list must never qualify by its total hit count.
+    if old.query.simultaneous
+        && (!old.query.source_hits_only
+            || old.boundary != Some(scope::Boundary::GitRoot)
+            || old.index_sha256.is_none()
+            || old.counts.iter().step_by(2).any(|&n| n == 0)
+            || old.hits.iter().any(|e| e.hit.clipped))
+    {
+        return false;
+    }
+    let mut counts = vec![0; old.counts.len()];
     let mut first = None;
     let mut multiple_lines = false;
-    for entry in old.hits.iter().filter(|e| e.hit.pattern == 0) {
+    for entry in old.hits.iter().filter(|e| e.hit.pattern.is_multiple_of(2)) {
         match entry.encoding.as_str() {
             "utf-8" | "utf-16le" | "utf-16be" => {}
             "gbk"
@@ -23,9 +34,12 @@ pub(super) fn eligible(old: &Snapshot) -> bool {
         }
         let location = (entry.path.as_str(), entry.hit.line);
         multiple_lines |= *first.get_or_insert(location) != location;
-        count += 1;
+        let Some(n) = counts.get_mut(entry.hit.pattern) else {
+            return false;
+        };
+        *n += 1;
     }
-    multiple_lines && old.counts.first() == Some(&count)
+    multiple_lines && counts.iter().step_by(2).eq(old.counts.iter().step_by(2))
 }
 
 struct FilePlan<'a> {
@@ -38,6 +52,7 @@ struct FilePlan<'a> {
 #[derive(Default)]
 pub(super) struct Selection<'a> {
     files: BTreeMap<String, FilePlan<'a>>,
+    terms: Vec<String>,
     pub protected: usize,
 }
 
@@ -55,6 +70,7 @@ impl<'a> Selection<'a> {
         }
         let mut query = old.query.clone();
         query.keep_lines = lines.to_vec();
+        result.terms = query.terms();
         for (path, lines) in query.kept()? {
             let file = old.files.get(path).ok_or("keep_line_file_unavailable")?;
             let mut plan = FilePlan {
@@ -64,10 +80,11 @@ impl<'a> Selection<'a> {
                 protected: 0,
             };
             let mut missing = plan.lines.clone();
+            let mut counts = vec![0; file.counts.len()];
             for e in old
                 .hits
                 .iter()
-                .filter(|e| e.path == path && e.hit.pattern == 0)
+                .filter(|e| e.path == path && e.hit.pattern.is_multiple_of(2))
             {
                 if file.sha256 != e.sha256
                     || (!plan.encoding.is_empty() && plan.encoding != e.encoding)
@@ -75,6 +92,7 @@ impl<'a> Selection<'a> {
                     return Err("incompatible_result");
                 }
                 plan.encoding = &e.encoding;
+                counts[e.hit.pattern] += 1;
                 plan.hits.push(&e.hit);
                 if plan.lines.contains(&e.hit.line) {
                     missing.remove(&e.hit.line);
@@ -84,13 +102,13 @@ impl<'a> Selection<'a> {
             if !missing.is_empty() {
                 return Err("keep_line_without_match");
             }
-            if plan.hits.len() != file.counts[0] {
+            if !counts.iter().step_by(2).eq(file.counts.iter().step_by(2)) {
                 return Err("incompatible_result");
             }
             result.protected += plan.protected;
             result.files.insert(path.into(), plan);
         }
-        if result.protected >= old.counts[0] {
+        if result.protected >= originals(&old.counts) {
             return Err("no_planned_replacements");
         }
         Ok(result)
@@ -105,17 +123,19 @@ impl<'a> Selection<'a> {
         let Some(plan) = self.files.get(path) else {
             return false;
         };
-        let original = &old.files[path].sha256;
+        let file = &old.files[path];
+        let changes = plan.hits.len() - plan.protected;
+        // Keeping a line can leave only a set of cancelling edits in
+        // this file. Apply the same refusal as a find-time exception.
+        if old.query.simultaneous && changes != 0 && hash == file.sha256 {
+            return false;
+        }
         // Check the selected line numbers even when the entire file stays
         // unchanged. Its digest alone cannot confirm the saved hit metadata.
-        let Some(new) = old.query.replacement() else {
+        let Some(before) = plan.reconstruct(bytes, &self.terms) else {
             return false;
         };
-        let needle = &old.query.query;
-        let Some(before) = plan.reconstruct(bytes, needle, new) else {
-            return false;
-        };
-        if search::hash(&before) != *original {
+        if search::hash(&before) != file.sha256 {
             return false;
         }
         // Reapply the ordinary rule to the authenticated original. This
@@ -123,28 +143,54 @@ impl<'a> Selection<'a> {
         let Ok(source) = text::decoded(&before, plan.encoding) else {
             return false;
         };
-        text::selective_sha256(&source, needle, new, plan.hits.len(), &plan.lines)
-            .is_ok_and(|(expected, n)| expected == hash && n == plan.hits.len() - plan.protected)
+        if old.query.simultaneous {
+            text::project_pairs(
+                &source,
+                &self.terms,
+                &file.counts,
+                Some(&plan.lines),
+                |_, _| Ok(()),
+            )
+            .is_ok_and(|p| p.digest == hash && p.changed == changes)
+        } else {
+            text::selective_sha256(
+                &source,
+                &self.terms[0],
+                &self.terms[1],
+                plan.hits.len(),
+                &plan.lines,
+            )
+            .is_ok_and(|(expected, n)| expected == hash && n == changes)
+        }
     }
 }
 
 impl FilePlan<'_> {
     /// Invert only the specific original intervals. Replacing NEW globally
     /// would also alter pre-existing NEW text and matches at edit boundaries.
-    fn reconstruct(&self, bytes: &[u8], old: &str, new: &str) -> Option<Vec<u8>> {
-        let old = text::literal_bytes(self.encoding, old)?;
-        let new = text::literal_bytes(self.encoding, new)?;
-        let changes = self.hits.len().checked_sub(self.protected)?;
-        let size = bytes
-            .len()
-            .checked_sub(changes.checked_mul(new.len())?)?
-            .checked_add(changes.checked_mul(old.len())?)?;
+    fn reconstruct(&self, bytes: &[u8], terms: &[String]) -> Option<Vec<u8>> {
+        // Unused terms need not be representable in this file's encoding.
+        // Each source index is even. Each corresponding target follows it.
+        let encoded = terms
+            .iter()
+            .map(|s| text::literal_bytes(self.encoding, s))
+            .collect::<Vec<_>>();
+        let literal = |i: usize| encoded.get(i)?.as_deref();
+        let mut size = bytes.len();
+        for hit in &self.hits {
+            if !self.lines.contains(&hit.line) {
+                size = size
+                    .checked_sub(literal(hit.pattern + 1)?.len())?
+                    .checked_add(literal(hit.pattern)?.len())?;
+            }
+        }
         if size > search::MAX_FILE as usize {
             return None;
         }
         let mut before = Vec::with_capacity(size);
         let mut pos: usize = 0;
         for hit in &self.hits {
+            let old = literal(hit.pattern)?;
             if hit.byte_end > size || hit.byte_end.checked_sub(hit.byte_start)? != old.len() {
                 return None;
             }
@@ -152,15 +198,15 @@ impl FilePlan<'_> {
             let start = pos.checked_add(gap)?;
             before.extend_from_slice(bytes.get(pos..start)?);
             let expected = if self.lines.contains(&hit.line) {
-                &old
+                old
             } else {
-                &new
+                literal(hit.pattern + 1)?
             };
             pos = start.checked_add(expected.len())?;
-            if bytes.get(start..pos)? != expected.as_ref() {
+            if bytes.get(start..pos)? != expected {
                 return None;
             }
-            before.extend_from_slice(&old);
+            before.extend_from_slice(old);
         }
         let tail = bytes.get(pos..)?;
         if before.len().checked_add(tail.len())? != size {
@@ -168,5 +214,40 @@ impl FilePlan<'_> {
         }
         before.extend_from_slice(tail);
         Some(before)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paired_inverse_uses_original_byte_ranges_even_when_targets_repeat() {
+        let encode = |s: &str| {
+            s.encode_utf16()
+                .flat_map(u16::to_be_bytes)
+                .collect::<Vec<_>>()
+        };
+        let original = encode("\u{feff}🍐 dog+a\r\ndog a\r\n");
+        let edited = encode("\u{feff}🍐 a+🍐\r\ndog a\r\n");
+        let terms = ["a", "🍐", "dog", "a"].map(String::from);
+        let matches = text::Pattern::compile(&terms, false)
+            .unwrap()
+            .with_sources()
+            .scan(&original, "auto", 0, 10)
+            .unwrap();
+        let mut plan = FilePlan {
+            encoding: &matches.encoding,
+            lines: BTreeSet::from([2]),
+            hits: matches.hits.iter().collect(),
+            protected: 2,
+        };
+        assert_eq!(plan.reconstruct(&edited, &terms), Some(original));
+        assert!(plan
+            .reconstruct(&encode("\u{feff}🍐 🍐+🍐\r\ndog a\r\n"), &terms)
+            .is_none());
+        // A duplicate original offset must not be applied twice.
+        plan.hits.insert(1, plan.hits[0]);
+        assert!(plan.reconstruct(&edited, &terms).is_none());
     }
 }

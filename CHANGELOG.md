@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Choose whole lines from a paired review](docs/cli.md#choose-exceptions-from-a-paired-review)
+  before editing and reuse the same ID to verify the selection in the CLI
+  or read-only MCP. Check `baseline.keep_on_verify` first.
+
 ## 0.22.0 · 2026-12-15
 
 - The [Windows x64 preview](docs/releases/v0.22.0.md) includes these

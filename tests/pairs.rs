@@ -62,6 +62,116 @@ fn call(root: &Path, args: &[&str], code: i32) -> Value {
 }
 
 #[test]
+fn paired_exceptions_chosen_after_review_match_a_fresh_baseline() {
+    let (_temp, root) = repo("partly staged\n");
+    let index = fs::read(root.join(".git/index")).unwrap();
+    let main = root.join("app.ini");
+    let help = root.join("提示.ini");
+    let wide = |s: &str| {
+        s.encode_utf16()
+            .flat_map(u16::to_be_bytes)
+            .collect::<Vec<_>>()
+    };
+    fs::write(&main, "🎞 a bb a\r\na bb\r\nbb").unwrap();
+    fs::write(&help, wide("\u{feff}bb\r\nbb")).unwrap();
+    let query = [
+        "find", "--pair", "a", "long", "--pair", "bb", "a", "--scope", "working", "--review",
+        "--brief",
+    ];
+    let keep = ["--keep-line", "提示.ini:2", "--keep-line", "app.ini:2"];
+    let early = call(&root, &[&query[..], &keep].concat(), 0);
+    let late = call(&root, &query, 0);
+    assert_eq!(late["baseline"]["keep_on_verify"], true);
+    assert_eq!(late["baseline"]["planned_replacements"], 8);
+    assert_eq!(early["baseline"]["planned_replacements"], 5);
+    assert_ne!(early["baseline"]["keep_on_verify"], true);
+    let id = late["id"].as_str().unwrap();
+    let record = root
+        .parent()
+        .unwrap()
+        .join("state/results-v1")
+        .join(format!("{id}.json"));
+    let original = fs::read(&record).unwrap();
+    let check = ["verify", id, "--receipt"];
+    for (lines, reason) in [
+        (vec!["app.ini:1", "app.ini:1"], "duplicate_keep_line"),
+        (vec!["app.ini:90"], "keep_line_without_match"),
+        (
+            vec![
+                "app.ini:1",
+                "app.ini:2",
+                "app.ini:3",
+                "提示.ini:1",
+                "提示.ini:2",
+            ],
+            "no_planned_replacements",
+        ),
+    ] {
+        let args: Vec<_> = check
+            .iter()
+            .copied()
+            .chain(lines.into_iter().flat_map(|line| ["--keep-line", line]))
+            .collect();
+        assert_eq!(call(&root, &args, 3)["error"], reason);
+    }
+    let verify = |exit| call(&root, &[&check[..], &keep].concat(), exit);
+
+    let expected = "🎞 long a long\r\na bb\r\na";
+    fs::write(&main, expected).unwrap();
+    verify(1); // The second source also occurs on its own in another file.
+    fs::write(&help, wide("\u{feff}a\r\nbb")).unwrap();
+    let ok = verify(0);
+    let reference = call(
+        &root,
+        &["verify", early["id"].as_str().unwrap(), "--receipt"],
+        0,
+    );
+    assert_eq!(ok["receipt"], reference["receipt"]);
+    assert_eq!(ok["replacement"]["keep_line_source"], "verify");
+    assert_eq!(ok["replacement"]["planned_replacements"], 5);
+    assert_eq!(ok["replacement"]["verified_replacements"], 5);
+    assert_eq!(ok["edit_summary"]["protected_occurrences"], 3);
+    assert_eq!(ok["index_entries"]["verdict"], "passed");
+    assert_eq!(fs::read(&record).unwrap(), original);
+    call(&root, &check, 1); // No mutation of the original saved rule.
+    assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
+
+    fs::write(&main, expected.replace("a bb\r\n", "a a\r\n")).unwrap();
+    verify(1);
+    fs::write(&main, expected.replace("\r\n", "\n")).unwrap();
+    verify(1);
+    fs::write(&main, expected).unwrap();
+    git(&root, &["add", "--", "app.ini"]);
+    assert_eq!(verify(1)["index_entries"]["verdict"], "failed");
+}
+
+#[test]
+fn an_exception_cannot_hide_an_entire_canceled_edit() {
+    let (_temp, root) = repo("ABC\nA");
+    let saved = call(
+        &root,
+        &["find", "--pair", "A", "AB", "--pair", "BC", "C", "--review"],
+        0,
+    );
+    assert_eq!(saved["baseline"]["keep_on_verify"], true);
+    let id = saved["id"].as_str().unwrap();
+    // The two active changes on the first line would yield the original
+    // bytes. No evidence distinguishes this outcome from skipping the file.
+    let outcome = call(
+        &root,
+        &["verify", id, "--receipt", "--keep-line", "app.ini:2"],
+        1,
+    );
+    assert_ne!(outcome["replacement"]["verdict"], "passed");
+    fs::write(root.join("app.ini"), "ABC\nAB").unwrap();
+    call(
+        &root,
+        &["verify", id, "--receipt", "--keep-line", "app.ini:1"],
+        0,
+    );
+}
+
+#[test]
 fn chain_preserves_both_sources_on_kept_rows_and_checks_the_whole_scope() {
     let (_temp, root) = repo("already staged\n");
     let index = || fs::read(root.join(".git/index")).unwrap();
@@ -347,6 +457,89 @@ fn frequent_destinations_do_not_hide_source_rows_or_final_positions() {
     );
     assert_eq!(single["counts"], json!([2501]));
     assert!(single["query"].get("source_hits_only").is_none());
+}
+
+#[test]
+fn paired_late_choices_need_every_source_and_reversible_gbk_bytes() {
+    let (_temp, root) = repo("partly staged\n");
+    let file = root.join("app.ini");
+    let args = [
+        "find",
+        "--pair",
+        "X",
+        "Y",
+        "--pair",
+        "€",
+        "中",
+        "--encoding",
+        "app.ini=gbk",
+        "--review",
+    ];
+    // Two different byte sequences decode to the same second source.
+    fs::write(&file, b"X\r\n\xa2\xe3\r\n\x80").unwrap();
+    let ambiguous = call(&root, &args, 0);
+    assert_eq!(ambiguous["baseline"]["exact_ready"], true);
+    assert_ne!(ambiguous["baseline"]["keep_on_verify"], true);
+    let id = ambiguous["id"].as_str().unwrap();
+    let refused = call(
+        &root,
+        &["verify", id, "--receipt", "--keep-line", "app.ini:2"],
+        3,
+    );
+    assert_eq!(refused["error"], "keep_on_verify_unavailable");
+
+    // Find-time choices can project directly from the original bytes.
+    let kept = call(
+        &root,
+        &[&args[..], &["--keep-line", "app.ini:2"]].concat(),
+        0,
+    );
+    fs::write(&file, b"Y\r\n\xa2\xe3\r\n\xd6\xd0").unwrap();
+    call(
+        &root,
+        &["verify", kept["id"].as_str().unwrap(), "--receipt"],
+        0,
+    );
+    fs::write(&file, b"X\r\n\xd6\xd0\r\nX").unwrap();
+    let ready = call(
+        &root,
+        &[
+            "find",
+            "--pair",
+            "X",
+            "Y",
+            "--pair",
+            "中",
+            "国",
+            "--encoding",
+            "app.ini=gbk",
+            "--review",
+        ],
+        0,
+    );
+    assert_eq!(ready["baseline"]["keep_on_verify"], true);
+    let id = ready["id"].as_str().unwrap();
+    fs::write(&file, b"Y\r\n\xd6\xd0\r\nY").unwrap();
+    let args = ["verify", id, "--receipt", "--keep-line", "app.ini:2"];
+    let ok = call(&root, &args, 0);
+    assert_eq!(
+        ok["receipt"]["remaining"],
+        json!([{"path":"app.ini","pattern":2,"positions":[[2,1]]}])
+    );
+    let record = root
+        .parent()
+        .unwrap()
+        .join("state/results-v1")
+        .join(format!("{id}.json"));
+    let mut data: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    // A saved result must still contain positions for every pair.
+    let hits = data["value"]["paired_sources_v1"]["hits"]
+        .as_array_mut()
+        .unwrap();
+    assert_eq!(hits.len(), 3);
+    hits.remove(1);
+    fs::write(record, serde_json::to_vec(&data).unwrap()).unwrap();
+    assert_eq!(call(&root, &args, 3)["error"], "keep_on_verify_unavailable");
 }
 
 #[test]
