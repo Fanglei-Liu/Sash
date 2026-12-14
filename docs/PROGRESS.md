@@ -1,5 +1,21 @@
 # Development log
 
+## 2026-12-14 · Report the final positions during verification
+
+A new name can still contain the old name. For example, replacing
+`code` with `item_code` can leave one match per edit. Reading the
+first 20 examples in a successful summary cannot tell a caller where
+every match remains. [`verify --receipt`](cli.md#get-every-verified-location-in-one-response)
+uses the complete set of retained OLD coordinates from that check.
+It also reports the actual changed paths. No further page reads are
+needed on success.
+
+The [tests](../tests/native_review.rs) cover a match formed at an
+edit boundary, a wholly protected file, a changed index and a result
+with 2,049 positions. The last case preserves both individual checks
+but refuses an incomplete list. The optional [editor](edit-host.md)
+checks support before any write and never retries to obtain a receipt.
+
 ## 2026-12-14 · Check the 0.17.0 download and protected lines
 
 All [57 fixed checks](../evals/trials/README.md#windows-0170-receipt)

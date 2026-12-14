@@ -16,7 +16,7 @@ FRESH = "unstaged.txt"
 
 # Instrument only this child. Let Sash plan and verify the real checkout.
 FAULT_DRIVER = """
-import os, runpy, subprocess, sys
+import json, os, runpy, subprocess, sys
 from pathlib import Path
 phase = sys.argv[1]
 del sys.argv[:2]
@@ -24,7 +24,17 @@ events, run, sync = [], subprocess.run, os.fsync
 
 def record(argv, **kwargs):
     events.append(argv[1])
-    return run(argv, **kwargs)
+    result = run(argv, **kwargs)
+    if phase == "plan" and argv[1] == "plan":
+        doc = json.loads(result.stdout)
+        del doc["supports_receipt"]
+        result.stdout = json.dumps(doc).encode()
+    if phase == "duplicate" and argv[1] == "verify":
+        doc = json.loads(result.stdout)
+        positions = doc["receipt"]["remaining"][-1]["positions"]
+        positions[-1] = positions[0]
+        result.stdout = json.dumps(doc).encode()
+    return result
 
 def inject(fd):
     events.append("sync")
@@ -70,8 +80,8 @@ def check(folder, git, exe, script):
     def run_git(*args):
         subprocess.run([git, "-c", "core.autocrlf=false", *args], check=True, **options)
 
-    def baseline(scope, *args):
-        result = subprocess.run([exe, "find", OLD, "--also", NEW, "--scope", scope, *args,
+    def baseline(scope, *args, new=NEW):
+        result = subprocess.run([exe, "find", OLD, "--also", new, "--scope", scope, *args,
                                  "--compact", "--ascii-json"], check=True, **options)
         doc = json.loads(result.stdout.decode("ascii"))
         require(doc["complete"] and doc["baseline"]["index_ready"] and doc["baseline"]["exact_ready"],
@@ -94,11 +104,13 @@ def check(folder, git, exe, script):
         result = subprocess.run(args, **options)
         require(contents() == {**before, **(expected or {})}, f"unexpected disk changes for {args}")
         if fault:
-            events = b"plan sync sync" if fault == "write" else b"plan sync sync sync sync verify"
+            phase = "verify" if fault in ("duplicate", "overflow") else fault
+            events = {"plan": b"plan", "write": b"plan sync sync",
+                      "verify": b"plan" + b" sync" * len(targets) + b" verify"}[phase]
             require(result.returncode == 1 and events in result.stderr.splitlines(),
                     f"unexpected calls {result.stderr!r} {result.stdout!r}")
             doc = json.loads(result.stdout.decode("ascii"))
-            require(doc["verdict"] == "stopped" and doc["phase"] == fault
+            require(doc["verdict"] == "stopped" and doc["phase"] == phase
                     and doc["baseline_id"] == saved, f"wrong failure {doc}")
             return doc
         if expected is None:
@@ -121,6 +133,8 @@ def check(folder, git, exe, script):
                 and proof["replacement"]["verified_replacements"] == count
                 and proof["edit_summary"]["protected_occurrences"] == 1,
                 f"incomplete verification {doc}")
+        require(("receipt" in proof) == ("--receipt" in extra), "wrong receipt mode")
+        return proof
 
     run_git("init", "--quiet", "--template=")
     original = images(OLD)
@@ -151,6 +165,8 @@ def check(folder, git, exe, script):
     edit(saved, targets, old=NEW + "x")
     edit(saved, targets, new=NEW + "x")
     edit(saved, targets, count=7)
+    stopped = edit(saved, targets, extra=("--receipt",), fault="plan")
+    require(stopped["reason"] == "receipt_unsupported" and not stopped["written"], stopped)
 
     # A bad last target must also block earlier files.
     last = repo / targets[-1]
@@ -199,6 +215,52 @@ def check(folder, git, exe, script):
     edit(review["id"], [name], scope="working", count=100, extra=("--keep-line", name + ":202"),
          expected={name: panel.replace(OLD, NEW, 100).encode()})
     print("PASS native review and 100 edits with one protected line")
+
+    # Both summary arrays truncate at 20. NEW contains OLD, so two positions
+    # on each edited UTF-16 line remain, plus a wholly protected file.
+    folder_name = "panels"
+    (repo / folder_name).mkdir()
+    names = [f"{folder_name}/温度-{i:02}.ini" for i in range(21)]
+    kept = f"{folder_name}/保留.ini"
+    (repo / kept).write_bytes(OLD.encode())
+    nested = "新" + OLD
+    before = codecs.BOM_UTF16_LE + ("🚢=" + OLD * 2).encode("utf-16le")
+    after = codecs.BOM_UTF16_LE + ("🚢=" + nested * 2).encode("utf-16le")
+    for name in names:
+        (repo / name).write_bytes(before)
+    saved = baseline("working", "--path", folder_name, "--limit", "1", "--hit-pattern", "0",
+                     "--keep-line", kept + ":1", new=nested)
+    proof = edit(saved, names[::-1], scope="working", new=nested, count=42,
+                 extra=("--receipt",), expected=dict.fromkeys(names, after))
+    groups = [{"path": path, "positions": [[1, 4], [1, 7]]} for path in names]
+    groups.insert(0, {"path": kept, "positions": [[1, 1]]})
+    require(proof["edit_summary"]["changed_paths_truncated"] and proof["edit_summary"]["old_locations_truncated"]
+            and proof["counts"] == [43, 42] and proof["id"] != saved
+            and proof["receipt"] == {"changed": names, "remaining": groups}, proof)
+
+    # Alter only a position beyond the visible prefix. A malformed receipt
+    # cannot invalidate the byte proof or trigger a second write.
+    (repo / names[0]).write_bytes(codecs.BOM_UTF16_LE + (OLD * 22).encode("utf-16le"))
+    saved = baseline("working", "--path", names[0], "--hit-pattern", "0", new=nested)
+    stopped = edit(saved, [names[0]], scope="working", new=nested, count=22,
+                   extra=("--receipt",), fault="duplicate",
+                   expected={names[0]: codecs.BOM_UTF16_LE + (nested * 22).encode("utf-16le")})
+    require(stopped["reason"] == "receipt_position" and "receipt" not in stopped["verification"]
+            and stopped["written"] == [names[0]], stopped)
+
+    # A successful edit can exceed hit retention. Keep the two independent
+    # verdicts but do not offer an incomplete list as a receipt.
+    triple = OLD * 3
+    (repo / names[0]).write_bytes((OLD + "\n").encode() * 683)
+    saved = baseline("working", "--path", names[0], "--hit-pattern", "0", new=triple)
+    stopped = edit(saved, [names[0]], scope="working", new=triple, count=683,
+                   extra=("--receipt",), fault="overflow", expected={names[0]: (triple + "\n").encode() * 683})
+    proof = stopped["verification"]
+    require(stopped["sash"]["reason"] == "receipt_incomplete_locations" and stopped["written"] == [names[0]]
+            and proof["replacement"]["verdict"] == proof["index_entries"]["verdict"] == "passed"
+            and proof["verdict"] == "unknown" and "receipt" not in proof, stopped)
+    print("PASS complete edit receipt, capability check and no retries on unavailable positions")
+
     (repo / ".gitignore").write_bytes(f"# {OLD}\n".encode())
     saved = baseline("working", "--path", ".gitignore")
     edit(saved, [".gitignore"], scope="working", count=1)

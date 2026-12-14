@@ -67,6 +67,23 @@ python -I -S -B C:\Tools\Sash\sash-edit.py ID --scope tracked --old OLD --new NE
   appear inside NEW. An exact pass includes all selected bytes and the
   Git root's staged entries. It makes no claim about behavior or tests.
 
+## Get the full result without another command
+
+With the matching script and CLI, add `--receipt` **before** `--write`
+in the approved invocation above. The script checks
+`supports_receipt=true` on the plan before opening any write target.
+It uses the same verification process and checks the full result against
+the approved files, counts and summary prefixes. No shell or extra
+page request is needed to finish the list.
+
+On success, read [`verification.receipt`](cli.md#get-every-verified-location-in-one-response).
+It lists all changed paths and the actual OLD positions after editing.
+If the check cannot supply every location, the script stops with a
+nonzero exit. The files may already have changed. Inspect `written`,
+`verification` and `sash` before taking any action. A missing receipt
+is never permission to repeat the edit. Older executables still work
+with the original invocation without `--receipt`.
+
 ## Failures and limits
 
 On refusal, inspect `phase`, `reason`, `partial_path`, `written` and
@@ -114,6 +131,14 @@ Use a compatible editor in that case.
    通过后，旧词仍可能出现在新词里。失败时先看 `phase`、`reason`、
    `partial_path` 和 `written`。脚本原地写入，可能部分完成。没有自动
    回滚或重试。输出中断时，核查所有授权文件并按需从备份恢复。
+
+如需在同一轮取全改动路径和剩余位置，在批准的命令中将 `--receipt` 放在
+`--write` 前。脚本会先检查程序是否支持，成功时查看
+[`verification.receipt`](cli.md#get-every-verified-location-in-one-response)。
+`changed` 是实际修改的路径，`remaining` 按文件列出旧词的全部行号和列号，
+从 1 开始，列按 Unicode 码点计算。位置超出留存上限时，即便字节与暂存区检查
+都已通过，脚本也会报告清单不完整。检查 `written`、`verification` 和 `sash`，
+切勿为补清单再次写入。
 
 限 64 个文件，原文件和单个结果各不超过 8 MiB，结果合计至多 64 MiB。
 还受计划及系统命令长度限制。链接、重解析点和重复文件会被拒绝。

@@ -870,6 +870,35 @@ pub fn exact_with_lines(
     same_index: bool,
     keep_lines: &[String],
 ) -> Result<Value, String> {
+    let check = if same_index {
+        EditCheck::BytesAndIndex
+    } else {
+        EditCheck::Bytes
+    };
+    check_edit(root, id, no_store, history, check, keep_lines)
+}
+
+/// Require both checks and an addressable, exhaustive list of OLD locations.
+/// The CLI requests this explicitly. Other clients keep the bounded summary.
+pub fn edit_receipt(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
+    check_edit(root, id, false, true, EditCheck::Receipt, keep_lines)
+}
+
+#[derive(PartialEq)]
+enum EditCheck {
+    Bytes,
+    BytesAndIndex,
+    Receipt,
+}
+
+fn check_edit(
+    root: &Path,
+    id: &str,
+    no_store: bool,
+    history: bool,
+    check: EditCheck,
+    keep_lines: &[String],
+) -> Result<Value, String> {
     let old = baseline(root, id, history)?;
     if old.query.replacement().is_none() {
         return Err("replacement_requires_two_distinct_working_tree_literals".into());
@@ -986,13 +1015,48 @@ pub fn exact_with_lines(
     if verdict == "passed" {
         data["edit_summary"] = edit_summary(&now, &changed, old.counts[0] - verified_replacements);
     }
-    if same_index {
+    if check != EditCheck::Bytes {
         let (index, reason) = compare_index(&old, &now);
         data["index_entries"] = json!({"verdict":index, "reason":reason});
         data["replacement"]["verdict"] = json!(verdict);
         data["verdict"] = json!(combine(verdict, index));
     }
+    if check == EditCheck::Receipt && data["verdict"] == "passed" {
+        add_receipt(&mut data, &now, &changed);
+    }
     Ok(data)
+}
+
+// Locations refer to the freshly verified bytes, including OLD inside NEW or
+// across replacement boundaries. Text excerpts can be clipped independently
+// of their exact coordinates. A missing OLD position invalidates the list.
+fn add_receipt(data: &mut Value, now: &Snapshot, changed: &[&str]) {
+    let mut groups = BTreeMap::<&str, Vec<[usize; 2]>>::new();
+    let mut retained = 0;
+    for entry in &now.hits {
+        if entry.hit.pattern == 0 {
+            groups
+                .entry(&entry.path)
+                .or_default()
+                .push([entry.hit.line, entry.hit.column]);
+            retained += 1;
+        }
+    }
+    if !data["id"].is_string() || retained != now.counts[0] {
+        // Keep both independent verdicts and the bounded edit summary.
+        data["verdict"] = json!("unknown");
+        data["reason"] = if !data["id"].is_string() {
+            json!("receipt_not_saved")
+        } else {
+            json!("receipt_incomplete_locations")
+        };
+        return;
+    }
+    let remaining: Vec<_> = groups
+        .into_iter()
+        .map(|(path, positions)| json!({"path": path, "positions": positions}))
+        .collect();
+    data["receipt"] = json!({"changed": changed, "remaining": remaining});
 }
 
 fn combine(a: &str, b: &str) -> &'static str {
