@@ -60,6 +60,10 @@ sash verify $both.id --expect-all absent,present
 [`sash verify $both.id --exact-replacement`](docs/cli.md#verify-an-exact-replacement)。
 即使原本就有新名称，误删了含旧名称的整行也能被发现。复查不会修改项目文件。
 
+有些旧词需要保留，例如其他依赖恰好用了同一版本号。可以在编辑前加
+[`--keep-line 路径:行号`](docs/cli.md#preserve-specific-lines) 重新查询，每个保留行指定一次。
+核对 `baseline.planned_replacements` 确认计划替换数。搜索计数仍包含所有出现位置。
+
 从 0.10.0 起，编辑前可先看[两项检查](docs/cli.md#verify-an-exact-replacement)。
 即使搜索完整，新文本也可能无法用原编码表示。下例从 Git 根目录出发，
 在 `src` 内递归选择 Rust 文件。[暂存条目检查](docs/cli.md#preserve-staged-entries)覆盖整个仓库。

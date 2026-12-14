@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-14 · 0.12.0 Windows candidate
+
+We used Sash to check the [release edit](cli.md#preserve-specific-lines)
+in this repository. With one line of context, the first search showed
+the package names above the three matching Cargo.lock entries. We
+protected the two unrelated versions in a fresh baseline, edited the
+three files, then checked the bytes and the entire Git index together.
+The counts went from [7, 0] to [2, 5]. All five intended replacements
+matched. We also compared the full files and staged entries independently.
+This is a development example from the project itself.
+
 ## 2026-12-14 · Preserve unrelated versions in an exact edit
 
 The 0.11.1 version string occurs seven times in three release files.
