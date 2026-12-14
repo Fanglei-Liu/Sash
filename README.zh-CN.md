@@ -7,7 +7,9 @@ Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数�
 命令失败后可直接取回上次输出，改名后可区分仍有残留、证据不足和已查完。
 
 在 Codex 或 Claude Code 中使用时，可先查看[项目指引](docs/agents.md)或[只读 MCP 接入方式](docs/mcp.md)。
-从 0.13.0 起，跨文件字面替换可用 `sash guide --agent edits --lang zh` 查看专项指引。
+使用自己的编辑器时，用 `sash guide --agent edits --lang zh` 查看专项指引。
+选用 [0.21.0](docs/releases/v0.21.0.md) 的独立 Windows 编辑器时，
+用 `sash guide --agent writer --lang zh`。两条命令都只打印指引。
 
 ## 快速试用
 
@@ -125,13 +127,14 @@ INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encodi
 [完整字节区间和预期摘要](docs/cli.md#plan-literal-edits)。写入仍由宿主控制。
 [可运行示例](scripts/plan-demo.py)只改动自行创建的临时仓库。
 
-**0.16.0 可选编辑器** · 看过搜索结果后，明确指定允许修改的文件和替换次数。
-独立的 [Python 宿主脚本](docs/edit-host.md#中文)会检查计划、写入并按原搜索 ID 复查。
-仅在有可恢复副本且无其他写入者的工作区使用。写入中断可能留下部分修改。
-当前源码脚本支持[简短回执](docs/edit-host.md#中文)，只列一次改动路径，
-同时给出全部旧词残留位置和 Git 暂存条目核对结果。
+**0.21.0 新增 Windows 编辑器** · 审阅搜索结果后，单独批准确切文件、次数和例外行。
+独立的 [`sash-edit.exe`](docs/edit-host.md#中文) 在同一进程内生成计划、写入和复查，
+无需 Python。简短回执列出改动路径、全部旧词残留位置和 Git 暂存条目核对结果。
+仍可选用原有 Python 脚本。审批前选定一个编辑器。请先备份并停止其他写入者，
+中断可能留下部分修改，不能为了取回执重复写入。
 
-开发 Agent 宿主时，可参考源码中的 [Node.js 示例](examples/review/README.md#中文)。
+开发 Agent 宿主时，可参考 [Node.js 示例](examples/review/README.md#中文)。
+压缩包的 `review/` 目录包含运行所需的模块。
 宿主可先收齐多页命中。调用方按编号选择文件，审批时展示完整路径，复查通过后可直接取得改动清单和剩余位置。
 结果清单被截断时，可只读补全，无需再次写入。已有明确搜索表单和读取授权时，
 宿主也可[在交付任务时附上完整审阅](examples/review/README.md#中文)，省去一次请求。
@@ -141,9 +144,8 @@ INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encodi
 由审批者另行确认具体文件、次数和例外行。
 任务只要求替换一遍时，即使新词内部或拼接处仍有旧词，宿主也能
 [提前列出并逐一核对这些位置](examples/review/README.md#每处原始命中只替换一次)。
-在 Windows 上可[从源码构建原生编辑器](examples/review/README.md#在-windows-会话中使用原生编辑器)，
-在同一进程里生成计划、写入和复查。用 `sash guide --agent writer --lang zh`
-查看[两步操作示例](docs/edit-host.md#中文)。
+在 Windows 上可按可信绝对路径[指定原生编辑器](examples/review/README.md#在-windows-会话中使用原生编辑器)。
+宿主需提供自己的审批界面。
 
 ## 测试失败后直接查原记录
 

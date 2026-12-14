@@ -1,7 +1,7 @@
 # Windows x64 preview · 安装与卸载
 
 Download the ZIP and `SHA256SUMS` from the same [release](https://github.com/Fanglei-Liu/Sash/releases).
-The executable is unsigned. From a clean download directory, verify the hash
+The executables are unsigned. From a clean download directory, verify the hash
 before extracting. If the GitHub CLI is available, also verify the build origin
 using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
 
@@ -9,12 +9,15 @@ using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
 程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
 
 ```powershell
-$zip = 'sash-0.20.0-windows-x86_64.zip'
+$zip = 'sash-0.21.0-windows-x86_64.zip'
 $line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
 if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.20.0
-$env:Path = "$(Resolve-Path .\Sash-0.20.0);$env:Path"
-sash doctor --lang zh
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.21.0
+$tools = (Resolve-Path .\Sash-0.21.0).Path
+$env:Path = "$tools;$env:Path"
+& "$tools\sash.exe" --version
+& "$tools\sash-edit.exe" --version
+& "$tools\sash.exe" doctor --lang zh
 ```
 
 This changes PATH in the current shell only. For a non-UTF-8 pipe into
@@ -28,15 +31,31 @@ Fixed-commit searches require Git 2.45 or newer.
 这只保护 JSON 回传，传给子进程的参数仍需单独核对。Git 范围默认使用 PATH 中的 Git，也可[指定程序](cli.md#select-a-git-executable)。
 固定提交搜索需要 Git 2.45 或更高版本。
 
-The ZIP includes an optional [Python editor](edit-host.md) next to
-`sash.exe`. Keep both outside the project in a trusted directory.
-The script writes files. Use it only after reviewing the instructions,
-with a backup and an isolated Python 3.9+ interpreter. The CLI and MCP
-do not run this script or require Python.
+Extract into a trusted directory outside any projects. Both versions
+should read `0.21.0`. Use absolute paths including the file extension.
+The [Windows writer](edit-host.md#short-windows-receipt) is optional.
+It can write files without Python or Node. Run `sash.exe guide --agent writer`
+for a review and approval example. Keep Git, the private state and the
+two executables fixed across both calls. The optional `sash-edit.py`
+requires isolated Python 3.9+. Choose one editor before approval. Back
+up all current files and use a quiet checkout. Inspect any failure or
+missing reply. Never retry with the other editor.
 
-压缩包中的 `sash-edit.py` 是可选的[编辑脚本](edit-host.md#中文)，会实际写入文件。
-将它和 `sash.exe` 放在项目以外的可信目录。阅读使用条件、备份并审批后，
-用隔离模式运行 Python 3.9 或更新版本。命令行与 MCP 本身都不需要 Python。
+Unattended writing is not enabled. Applications using Node.js 20+ can
+load `review/session.cjs` by trusted absolute path and supply their own
+[approval callbacks](../examples/review/README.md#use-the-windows-writer).
+There is no npm installation. Neither editor is started by a search or MCP.
+
+解压到项目之外的可信目录。两个程序都应显示 `0.21.0`。使用包含扩展名的绝对路径。
+可选的 [Windows 编辑器](edit-host.md#中文)会实际写入，直接调用无需 Python 或 Node。
+先用 `sash.exe guide --agent writer --lang zh` 查看审阅和审批步骤。
+两次调用沿用同一套程序、Git 和私有状态。原有 `sash-edit.py` 需要隔离的 Python 3.9+。
+先备份所有当前内容、停止其他写入者，选定一个编辑器并单独批准完整命令。
+失败或没有收到回复时核查现场，不得换用另一个编辑器重试。
+
+压缩包不会开启自动写入。使用 Node.js 20+ 的应用可按可信绝对路径加载
+`review/session.cjs`，自行接入[审批回调](../examples/review/README.md#在-windows-会话中使用原生编辑器)。
+无需安装 npm 包。搜索和 MCP 都不会启动编辑器。
 
 The [native review](cli.md#review-all-old-lines-together) is part of
 `sash.exe`. Point the agent at its trusted absolute path. Reuse the
@@ -76,6 +95,9 @@ x86_64 MSVC. Linux and macOS run the shared checks from source.
 Use an explicit path to avoid a collision with a pre-existing `sash` utility.
 
 ```sh
-cargo build --release --locked
+cargo build --release --locked --bin sash
 cargo test --locked
 ```
+
+On Windows, append `--example sash-edit` to the build command for the
+optional writer. Windows 上在构建命令末尾加 `--example sash-edit` 可同时构建独立编辑器。

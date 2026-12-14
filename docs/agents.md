@@ -13,7 +13,7 @@ The CLI and MCP never grant permission to use them.
 | --- | --- | --- |
 | Trusted Sash CLI available to PowerShell | `sash guide --agent cli` | Native commands, batch reads, migration checks and saved output |
 | Same CLI, 0.13.0 or later | `sash guide --agent edits` | Literal changes across files while preserving staged entries |
-| CLI and [separate Windows writer](edit-host.md#windows-writer-from-source) from the same build | `sash guide --agent writer` | Review original lines, approve files and verify the result with the write |
+| [Windows CLI and writer](edit-host.md#short-windows-receipt) from the same 0.21.0+ build | `sash guide --agent writer` | Review original lines, approve files and verify the result with the write |
 | Four [MCP tools](mcp.md) connected to this workspace | `sash guide --agent mcp` | Read-only search, pagination, file reads and verification |
 
 Use the [writer instructions](writer.en.md) only with a trusted
@@ -111,7 +111,7 @@ approval of an execution wrapper. The MCP server cannot run commands.
 根据任务选择一份指引。已配好可信的命令行时，一般操作用 `cli`，跨文件字面替换
 从 0.13.0 起可用 `edits`。只接入四个只读工具时用 `mcp`。
 
-已部署支持 `--replace` 的独立 Windows 编辑器时，可用
+已部署配套的 0.21.0 或更新版独立 Windows 编辑器时，可用
 [`sash guide --agent writer --lang zh`](writer.zh-CN.md)。先用可信绝对路径
 运行 `sash.exe --version` 和 `sash-edit.exe --version` 核对版本，
 确保两次调用都能访问工作区外的同一私有状态。先备份并审阅原文，
@@ -139,6 +139,7 @@ approval of an execution wrapper. The MCP server cannot run commands.
 ```powershell
 sash guide --agent cli --lang zh
 sash guide --agent edits --lang zh
+sash guide --agent writer --lang zh
 sash guide --agent mcp --lang zh
 ```
 
