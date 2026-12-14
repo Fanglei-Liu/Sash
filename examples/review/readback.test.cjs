@@ -2,39 +2,16 @@
 
 // Integration check with trusted executables, one edit and read-only recovery.
 const assert = require("node:assert/strict");
-const {spawnSync} = require("node:child_process");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const reviewQuery = require("./review.cjs");
+const withCheckout = require("./disposable.cjs");
 
-const [, , executable, python] = process.argv;
-assert(executable && python, "Usage: node examples/review/readback.test.cjs SASH_EXE PYTHON");
-const sash = fs.realpathSync(executable);
-const writer = fs.realpathSync(path.join(__dirname, "../../scripts/sash-edit.py"));
-const temp = fs.realpathSync(os.tmpdir());
-const base = fs.mkdtempSync(path.join(temp, "sash-readback-"));
-try {
-  const cwd = path.join(base, "project");
-  fs.mkdirSync(cwd);
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GIT|SASH)_/i.test(k)));
-  Object.assign(env, {
-    HOME: base, USERPROFILE: base, XDG_CONFIG_HOME: base, SASH_STATE_DIR: path.join(base, "state"),
-    GIT_CONFIG_GLOBAL: path.join(base, "empty.gitconfig"), GIT_CONFIG_NOSYSTEM: "1", GIT_ATTR_NOSYSTEM: "1",
-    GIT_OPTIONAL_LOCKS: "0", GIT_CEILING_DIRECTORIES: base, GIT_ALLOW_PROTOCOL: "",
-  });
-  fs.writeFileSync(env.GIT_CONFIG_GLOBAL, "");
-  function run(program, argv) {
-    const p = spawnSync(program, argv, {cwd, env, shell: false, timeout: 30000, encoding: "utf8"});
-    if (p.error) throw p.error;
-    assert.equal(p.status, 0, p.stderr || p.stdout);
-    return p.stdout;
-  }
+withCheckout(({cwd, run, sash, writer, python}) => {
   const read = argv => JSON.parse(run(sash, argv));
   const names = Array.from({length: 21}, (_, i) => String(i).padStart(2, "0") + ".ini");
   const lines = i => i < 16 ? 5 : 4;
   const remaining = [];
-  run("git", ["init", "-q", "--template="]);
   names.forEach((name, i) => {
     fs.writeFileSync(path.join(cwd, name), "🚢=OLD\n".repeat(lines(i)));
     for (let line = 1; line <= lines(i); line++) {
@@ -79,8 +56,4 @@ try {
   assert.equal(fs.readFileSync(path.join(cwd, last), "utf8"), "external change\n");
   assert.deepEqual(fs.readFileSync(path.join(cwd, ".git/index")), index);
   console.log("PASS two saved pages, 21 paths, 200 remaining locations and stale page refusal");
-} finally {
-  assert.equal(path.dirname(base), temp);
-  assert.equal(fs.realpathSync(base), base);
-  fs.rmSync(base, {recursive: true, maxRetries: 3});
-}
+});

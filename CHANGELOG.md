@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Add a [host integration example](examples/review/README.md) for
-  reviewing targets by number, expanding every path for approval and
+  collecting saved search pages, reviewing targets by number,
+  expanding every path for approval and
   collecting a checked result from the optional Python editor. Hosts
   can recover shortened lists from that result and saved verification
   pages without repeating the edit.

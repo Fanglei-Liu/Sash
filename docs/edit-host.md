@@ -27,6 +27,9 @@ write tool.
 Hosts that keep the original search in memory can use the
 [Node.js example](../examples/review/README.md) to translate explicit
 file and line selections into the literal arguments below.
+For larger results, [collect the saved pages](../examples/review/README.md#review-more-than-one-page)
+before asking the caller to choose. Both operations can share one
+review even when the host makes extra read-only CLI calls.
 
 First check the **actual** query and results. This matters for
 [fragile shell arguments](run.md#choose-the-argument-source).
@@ -88,6 +91,7 @@ Use a compatible editor in that case.
 
 如果宿主能在内存中保留原始搜索结果，可参考 [Node.js 示例](../examples/review/README.md#中文)，
 将逐项选择的文件和行展开为下述参数，供审批者核对。
+多页时宿主可先按原搜索 ID 收齐全部命中，一次展示后再交给调用方选择。
 
 这个脚本会**实际写入**文件。只在私有、没有其他写入者的 Git 工作区使用。
 先备份当前文件，包括未暂存修改和新文件。保留沙箱，逐次审批完整命令。

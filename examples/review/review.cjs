@@ -74,22 +74,70 @@ function reviewQuery(input) {
     return groups;
   }
 
-  function inspect(doc) {
+  function pageRequests(id, start, last) {
+    return Object.freeze(Array.from({length:last-start+1}, (_,i) => Object.freeze(
+      ["show", id, "--page", String(start+i), "--ascii-json"]
+    )));
+  }
+
+  function savedHits(replies, {id, counts, read, observation, start}) {
+    const total = counts[0], last = Math.ceil(total / 100);
+    requireThat(Array.isArray(replies) && replies.length === last-start+1, "missing or extra page");
+    const hits = [];
+    for (const [i,p] of replies.entries()) {
+      const page = start+i;
+      requireThat(p.schema_version === 1 && p.id === id && p.storage_error == null &&
+        p.verdict === "observed" && p.cli_exit === 0 && p.observation === observation &&
+        p.complete === true && p.issue_count === 0 && same(p.issues, []) &&
+        p.issues_truncated === false && same(p.stale_paths, []) &&
+        p.boundary === "git_root" && p.files_read === read && same(p.counts, counts) &&
+        p.total === total + counts[1] && p.retained === total && p.hit_pattern === 0 &&
+        p.hit_capture_complete === true && p.page === page && p.has_more === (page < last) &&
+        Array.isArray(p.hits) && p.hits.length === Math.min(100, total-(page-1)*100),
+        "stale or incomplete saved page");
+      checkQuery(p);
+      hits.push(...p.hits);
+    }
+    return hits;
+  }
+
+  function collect(doc) {
     const {id, baseline:b, counts, hits, files_read:read} = doc;
     requireThat(doc.schema_version === 1 && doc.cli_exit === 0 && doc.verdict === "observed" &&
       doc.boundary === "git_root" && doc.observation === "single_pass" && doc.complete === true &&
       doc.issue_count === 0 && same(doc.issues,[]) && doc.issues_truncated === false &&
-      doc.storage_error == null && resultId(id) &&
+      doc.storage_error == null && doc.stale_paths === undefined && resultId(id) &&
       b?.exact_ready === true && b.index_ready === true, "search not ready");
     checkQuery(doc);
     requireThat(Array.isArray(hits) && positive(read) && list(counts, count) &&
-      counts.length === 2 && counts[0] > 0 && counts[0] <= 100 && counts[0] === hits.length &&
+      counts.length === 2 && counts[0] > 0 && counts[0] <= 2048 && hits.length === Math.min(counts[0],100) &&
       doc.total === counts[0]+counts[1] && doc.hit_pattern === 0 && doc.hit_capture_complete === true &&
-      doc.retained === hits.length && doc.page === 1 && doc.has_more === false, "incomplete hit list");
+      doc.retained === counts[0] && doc.page === 1 && doc.has_more === (counts[0]>100), "incomplete hit list");
+    const allowKeep = b.keep_on_verify === true;
+    const pages = pageRequests(id, 2, Math.ceil(counts[0] / 100));
+    const confirmed = [...counts], first = hits.map(h => ({...h}));
+    let finished = false;
+    function finish(replies) {
+      requireThat(!finished, "already collected");
+      const rest = savedHits(replies, {id, counts:confirmed, read, observation:"single_pass", start:2});
+      // OLD can occur on both sides of a page break in the very same line.
+      const review = buildReview(id, read, confirmed, allowKeep, first.concat(rest));
+      finished = true;
+      return review;
+    }
+    return {pages, finish};
+  }
+
+  function inspect(doc) {
+    const pending = collect(doc);
+    requireThat(!pending.pages.length, "incomplete hit list");
+    return pending.finish([]);
+  }
+
+  function buildReview(id, read, counts, allowKeep, hits) {
     const groups = groupHits(hits);
     const files = [...groups.values()];
     requireThat(files.length <= read, "file count");
-    const allowKeep = b.keep_on_verify === true;
     const view = {id,old,new:next,scope,paths,globs,encoding,read,counts,allowKeep,files};
     const snapshot = JSON.stringify(view);
     const original = counts[0];
@@ -103,10 +151,12 @@ function reviewQuery(input) {
       requireThat(choice.id === id && positive(expect) && list(write,validFile) && write.length > 0 &&
         write.length <= 64 && new Set(write).size === write.length, "invalid selection");
       requireThat(list(keep,p => Array.isArray(p) && p.length === 2 && validFile(p[0]) && positive(p[1])) &&
+        keep.length <= 128 &&
         (!keep.length || allowKeep), "invalid exceptions");
       const retained = new Set();
       for (const [n,line] of keep) {
         const f = files[n-1], key = f.path+":"+line;
+        requireThat(encodeURIComponent(f.path).replace(/%../g,"x").length <= 4096, "exception path too long");
         requireThat(!retained.has(key) && f.hits.some(h => h[0] === line),"unknown or duplicate exception");
         retained.add(key);
       }
@@ -186,27 +236,13 @@ function reviewQuery(input) {
       const {result,prefix,counts:confirmed,shortHits} = checkedEdit(report);
       const total = confirmed[0];
       requireThat(total <= 2048, "outside hit retention limit");
-      const n = shortHits ? Math.ceil(total / 100) : 0;
-      const pages = Object.freeze(Array.from({length:n}, (_,i) => Object.freeze(
-        ["show", result.verificationId, "--page", String(i+1), "--ascii-json"]
-      )));
+      const pages = pageRequests(result.verificationId, 1, shortHits ? Math.ceil(total / 100) : 0);
       function finish(replies) {
-        requireThat(Array.isArray(replies) && replies.length === n, "missing or extra page");
-        const hits = [];
-        for (const [i,p] of replies.entries()) {
-          requireThat(p.schema_version === 1 && p.id === result.verificationId &&
-            p.verdict === "observed" && p.cli_exit === 0 && p.observation === "rechecked" &&
-            p.complete === true && p.issue_count === 0 && same(p.issues, []) &&
-            p.issues_truncated === false && same(p.stale_paths, []) &&
-            p.boundary === "git_root" && p.files_read === read && same(p.counts, confirmed) &&
-            p.total === total + confirmed[1] && p.retained === total && p.hit_pattern === 0 &&
-            p.hit_capture_complete === true && p.page === i+1 && p.has_more === (i+1 < n) &&
-            Array.isArray(p.hits) && p.hits.length === Math.min(100, total-i*100),
-            "stale or incomplete verification page");
-          checkQuery(p);
-          hits.push(...p.hits);
-        }
+        requireThat(Array.isArray(replies) && replies.length === pages.length, "missing or extra page");
         if (shortHits) {
+          const hits = savedHits(replies, {
+            id:result.verificationId, counts:confirmed, read, observation:"rechecked", start:1,
+          });
           groupHits(hits);
           const remaining = locations(hits);
           requireThat(prefix.every((h,i) => h.path === remaining[i].path &&
@@ -221,7 +257,7 @@ function reviewQuery(input) {
     // The caller may format its own copy without mutating the lookup table.
     return {view:JSON.parse(snapshot),select,receipt,readback};
   }
-  return {find:Object.freeze(find),inspect};
+  return {find:Object.freeze(find),inspect,collect};
 }
 
 // Render as plain text only. Keep untrusted excerpts separate from instructions.
