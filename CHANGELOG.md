@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.0 · 2026-12-14
+
 - Allow a trusted host to [select Git by absolute path](docs/cli.md#select-a-git-executable)
   with `SASH_GIT_EXE`. The default PATH search stays unchanged.
 

@@ -269,8 +269,8 @@ tree, keep the default search scope.
 
 ### Select a Git executable
 
-By default Sash searches absolute directories on PATH. **Source builds
-after 0.14.0** also accept `SASH_GIT_EXE` from the trusted host environment.
+By default Sash searches absolute directories on PATH. From version 0.15.0
+Sash also accepts `SASH_GIT_EXE` from the trusted host environment.
 Use an absolute path to a trusted `git.exe` on Windows or `git` elsewhere,
 outside the workspace. Avoid `..` components. Invalid overrides do not
 fall back to PATH. A failed search can report `invalid_git_executable`.
@@ -637,7 +637,7 @@ rejects an extended result to avoid interpreting it as a simple literal.
 
 ## Plan literal edits
 
-**Unreleased CLI feature.** Build from source for these commands. Use a
+**Available in the CLI from 0.15.0.** Use a
 regular `find` when you need to inspect the matching lines. One page of
 full hits is often faster. When the target scope and rule are already
 known, a plan gives a host all the original byte ranges without paging.

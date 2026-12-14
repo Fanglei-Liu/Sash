@@ -12,7 +12,7 @@ the project, register a server or grant permission.
 
 For a project focused on literal replacements with unchanged staging,
 try the shorter [English](edits.en.md) or [Chinese](edits.zh-CN.md)
-instructions with version 0.14.0. For 0.13.0 use the
+instructions with 0.14.0 or later. For 0.13.0 use the
 guide printed by the installed binary. Adjust the sample
 path, suffix and encoding to the task. Omit the encoding rule for UTF-8
 or UTF-16 with a BOM. Both UTF-16 byte orders can appear in one search.
@@ -34,7 +34,7 @@ in one host call. Stop on failed preconditions or writes. If you skipped
 edits, [check staging separately](cli.md#check-staging-after-a-stop)
 without claiming anything about working files.
 
-For builds from source after 0.14.0, consider a [byte plan](cli.md#plan-literal-edits)
+In 0.15.0 or later, consider a [byte plan](cli.md#plan-literal-edits)
 when all OLD locations are needed and a host can consume the full JSON.
 Use `find OLD --also NEW --plan --ascii-json` if the rule is settled.
 Use `plan ID --ascii-json` if an earlier search must still match.
@@ -96,7 +96,11 @@ approval of an execution wrapper. The MCP server cannot run commands.
 根据任务选择一份指引。已配好可信的命令行时，一般操作用 `cli`，跨文件字面替换
 从 0.13.0 起可用 `edits`。只接入四个只读工具时用 `mcp`。
 
-若项目经常做字面替换且需要保持暂存区不变，可在 0.14.0 中单独使用
+从 0.15.0 起，对已知规则的大批量替换，如果宿主能处理完整 JSON，
+可用 [`find OLD --also NEW --plan --ascii-json`](cli.md#plan-literal-edits) 直接取得字节区间。
+需要沿用先前搜索时用 `plan ID --ascii-json`。先看上下文或只改少数位置时，普通搜索更合适。
+
+若项目经常做字面替换且需要保持暂存区不变，可在 0.14.0 或更新版本单独使用
 [中文短指引](edits.zh-CN.md)或[英文短指引](edits.en.md)。0.13.0 请用已安装程序打印的指引。按题目替换示例中的路径、
 后缀和编码规则。UTF-8 或带 BOM 的 UTF-16 可省略编码规则。一次检索可处理两种 UTF-16 字节序。
 已知是无 BOM 的 UTF-16 时，需指定字节序。示例假设 `config/legacy` 各层的 `.cfg` 都用 GBK。

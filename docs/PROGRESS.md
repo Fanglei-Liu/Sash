@@ -1,5 +1,20 @@
 # Development log
 
+## 2026-12-14 · Prepare the Windows 0.15.0 preview
+
+[The preview](releases/v0.15.0.md) adds read-only byte plans and an
+optional Git executable setting for trusted hosts. To prepare it we
+ran the development build on the two Cargo files and the install guide.
+A single plan covered five version changes. The host checked the three
+original files and target images before writing. Exact verification
+against that ID passed with unchanged staged entries before further
+documentation edits.
+
+The archive check now exercises the packaged executable on an isolated
+UTF-8, UTF-16 and GBK replacement, including a protected line. The
+[local measurements](../evals/README.md#collecting-byte-ranges) describe
+specific inputs and process costs. Full agent trials remain open.
+
 ## 2026-12-14 · Measure Git startup inside a checked edit
 
 A small edit starts Git once to list candidates and twice to verify

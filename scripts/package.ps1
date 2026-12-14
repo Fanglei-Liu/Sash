@@ -217,13 +217,15 @@ try {
     foreach ($name in @('README.md', 'README.zh-CN.md')) {
         $document = [IO.File]::ReadAllText((Join-Path $root $name))
         $sourceUrl = "https://github.com/Fanglei-Liu/Sash/blob/v$version/"
-        $document = $document -creplace '\]\((?=docs/|evals/|CONTRIBUTING\.md|SECURITY\.md|CHANGELOG\.md)', "]($sourceUrl"
+        $document = $document -creplace '\]\((?=docs/|evals/|scripts/|CONTRIBUTING\.md|SECURITY\.md|CHANGELOG\.md)', "]($sourceUrl"
         [IO.File]::WriteAllText((Join-Path $payload $name), $document, [Text.UTF8Encoding]::new($false))
     }
     Copy-Item -LiteralPath $binary -Destination $payload
     $archive = Join-Path $scratch $zipName
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive)
     Test-SashArchive $archive $scratch $version
+    & python -I -B (Join-Path $PSScriptRoot 'plan-demo.py') (Join-Path $scratch 'unpacked/sash.exe')
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged mixed-encoding plan or verification failed.' }
     & python -B (Join-Path $PSScriptRoot 'doctor-handoff.py') (Join-Path $scratch 'unpacked/sash.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Packaged shell handoff check failed.' }
     & python -X utf8 -B (Join-Path $root 'evals/json_handoff.py') (Join-Path $scratch 'unpacked/sash.exe') --ascii-json

@@ -9,23 +9,23 @@ using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
 程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
 
 ```powershell
-$zip = 'sash-0.14.0-windows-x86_64.zip'
+$zip = 'sash-0.15.0-windows-x86_64.zip'
 $line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
 if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.14.0
-$env:Path = "$(Resolve-Path .\Sash-0.14.0);$env:Path"
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.15.0
+$env:Path = "$(Resolve-Path .\Sash-0.15.0);$env:Path"
 sash doctor --lang zh
 ```
 
 This changes PATH in the current shell only. For a non-UTF-8 pipe into
 `ConvertFrom-Json`, use [`--ascii-json`](cli.md#reading-an-observation).
 It leaves the shell configuration alone. Check `Get-Command sash` if an alias wins.
-Git scopes need Git on PATH. Directory scans need no Git installation.
+Git scopes use [Git on PATH or an explicit executable](cli.md#select-a-git-executable). Directory scans need no Git installation.
 Fixed-commit searches require Git 2.45 or newer.
 
 上述 PATH 只在当前会话生效。若 PowerShell 管道按非 UTF-8 编码读回 JSON，
 可直接用 `sash read '文档.txt' --ascii-json | ConvertFrom-Json`，无需修改终端配置。
-这只保护 JSON 回传，传给子进程的参数仍需单独核对。Git 范围要求 PATH 中有 Git。
+这只保护 JSON 回传，传给子进程的参数仍需单独核对。Git 范围默认使用 PATH 中的 Git，也可[指定程序](cli.md#select-a-git-executable)。
 固定提交搜索需要 Git 2.45 或更高版本。
 
 ## Upgrade, rollback and removal · 升级、回退与清理
