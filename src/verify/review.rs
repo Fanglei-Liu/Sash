@@ -1,11 +1,148 @@
 //! A complete, read-only projection of the original OLD hits. Saved pages
 //! keep their ordinary shape and remain usable for plan, show and verify.
-use super::{scope, search_result, Query, Snapshot};
+use super::{scope, search_result, Query, Selection, Snapshot};
 use crate::text::Hit;
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
-pub fn find_review(root: &Path, mut query: Query) -> Result<Value, String> {
+/// Display choices only. Never store a suggested rule in the search or plan.
+#[derive(Debug, Default, clap::Args)]
+pub struct PreviewOptions {
+    /// With --review, suggest replacing every OLD. No selection or approval
+    #[arg(long, requires = "review", conflicts_with = "preview_keep_prefix")]
+    pub preview_all: bool,
+    /// With --review, suggest retaining OLD on lines starting with this exact text
+    #[arg(long, requires = "review", value_name = "TEXT")]
+    pub preview_keep_prefix: Option<String>,
+}
+
+fn visible(v: &str) -> bool {
+    !v.is_empty() && !v.chars().any(|c| c.is_control() ||
+        matches!(c,'\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+}
+
+impl PreviewOptions {
+    pub fn requested(&self) -> bool {
+        self.preview_all || self.preview_keep_prefix.is_some()
+    }
+
+    fn validate(&self) -> Result<(), &'static str> {
+        if let Some(prefix) = &self.preview_keep_prefix {
+            if self.preview_all {
+                return Err("conflicting_preview_rules");
+            }
+            if prefix.len() > 4096 || !visible(prefix) {
+                return Err("invalid_preview_prefix");
+            }
+        }
+        Ok(())
+    }
+
+    fn attach(&self, s: &Snapshot, data: &mut Value) {
+        let prefix = self.preview_keep_prefix.as_deref();
+        let rule = match prefix {
+            Some(p) => json!({"keep_prefix":p}),
+            None => json!({"all":true}),
+        };
+        data["preview"] = match suggestion(s, prefix) {
+            Ok((expect, write, keep)) => {
+                json!({"rule":rule,"expect":expect,"write":write,"keep_lines":keep})
+            }
+            Err(reason) => {
+                data["verdict"] = json!("unknown");
+                data["reason"] = json!(reason);
+                json!({"rule":rule,"unavailable":reason})
+            }
+        };
+    }
+}
+
+// Only count complete, uncut OLD lines. The same line may contain many hits.
+// Reuse the real verify-time selection rules, including the GBK round-trip guard.
+fn suggestion<'a>(
+    s: &'a Snapshot,
+    prefix: Option<&str>,
+) -> Result<(usize, Vec<&'a str>, Vec<String>), &'static str> {
+    // A readable query can still produce an unusable edit, for example
+    // a control character in NEW or a literal parsed as a writer option.
+    if [&s.query.query, &s.query.also[0]]
+        .iter()
+        .any(|v| !visible(v) || v.starts_with('-'))
+    {
+        return Err("unsupported_preview_literal");
+    }
+    let mut keep = Vec::new();
+    if let Some(prefix) = prefix {
+        let mut seen = BTreeSet::new();
+        let mut editable = false;
+        for e in &s.hits {
+            if !e.hit.text.starts_with(prefix) {
+                editable = true;
+            } else if seen.insert((&e.path, e.hit.line)) {
+                if keep.len() == 128 {
+                    return Err("too_many_exceptions");
+                }
+                keep.push(format!("{}:{}", e.path, e.hit.line));
+            }
+        }
+        if keep.is_empty() {
+            return Err("prefix_not_found");
+        }
+        if !editable {
+            return Err("no_edits");
+        }
+    }
+    let selection = Selection::new(s, &keep).map_err(|reason| match reason {
+        "no_planned_replacements" => "no_edits",
+        "keep_on_verify_unavailable" => "exceptions_unavailable",
+        other => other,
+    })?;
+    let expect = s.counts[0] - selection.protected;
+    if expect == 0 {
+        return Err("no_edits");
+    }
+    let mut write = Vec::new();
+    for (path, file) in &s.files {
+        if file.counts[0] == 0 {
+            continue;
+        }
+        if !visible(path)
+            || path.starts_with('-')
+            || path.contains(['\\', ':', '*', '?', '"', '<', '>', '|'])
+        {
+            return Err("unsupported_preview_path");
+        }
+        if selection.changed_count(path).unwrap_or(file.counts[0]) > 0 {
+            if s.query.scope == scope::Scope::Working
+                && path
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|p| p.eq_ignore_ascii_case(".gitignore"))
+            {
+                return Err("working_ignore_rule");
+            }
+            if write.len() == 64 {
+                return Err("too_many_targets");
+            }
+            write.push(path.as_str());
+        }
+    }
+    Ok((expect, write, keep))
+}
+
+pub fn find_review(root: &Path, query: Query) -> Result<Value, String> {
+    review_with_preview(root, query, PreviewOptions::default())
+}
+
+pub fn review_with_preview(
+    root: &Path,
+    mut query: Query,
+    preview: PreviewOptions,
+) -> Result<Value, String> {
+    preview.validate()?;
     if query.replacement().is_none() {
         return Err("replacement_requires_two_distinct_working_tree_literals".into());
     }
@@ -41,6 +178,9 @@ pub fn find_review(root: &Path, mut query: Query) -> Result<Value, String> {
         .map(|((path, encoding), hits)| file_review(path, encoding, &hits))
         .collect();
     data["review"] = json!({"files": files});
+    if preview.requested() {
+        preview.attach(&s, &mut data);
+    }
     Ok(data)
 }
 

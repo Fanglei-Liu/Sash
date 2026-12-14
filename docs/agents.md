@@ -17,8 +17,11 @@ This is a separate installation and permission from the read-only tools.
 
 For a project focused on literal replacements with unchanged staging,
 try the shorter [English](edits.en.md) or [Chinese](edits.zh-CN.md)
-instructions with 0.19.0 or later. For previous releases use the
-guide printed by the installed binary. Adjust the sample
+instructions from a matching source build. The new
+[selection preview](cli.md#preview-a-literal-rule) and
+[MCP review and receipt](mcp.md#review-a-literal-change-and-get-a-receipt)
+are absent from 0.19.0. For a release use the guide printed by the
+installed binary. Adjust the sample
 path, suffix and encoding to the task. Omit the encoding rule for UTF-8
 or UTF-16 with a BOM. Both UTF-16 byte orders can appear in one search.
 For a known BOM-less UTF-16 file, specify its byte order.
@@ -105,8 +108,9 @@ approval of an execution wrapper. The MCP server cannot run commands.
 可用 [`find OLD --also NEW --plan --ascii-json`](cli.md#plan-literal-edits) 直接取得字节区间。
 需要沿用先前搜索时用 `plan ID --ascii-json`。先看上下文或只改少数位置时，普通搜索更合适。
 
-若项目经常做字面替换且需要保持暂存区不变，可在 0.19.0 或更新版本单独使用
-[中文短指引](edits.zh-CN.md)或[英文短指引](edits.en.md)。旧版请用已安装程序打印的指引。按题目替换示例中的路径、
+若项目经常做字面替换且需要保持暂存区不变，源码版可单独使用
+[中文短指引](edits.zh-CN.md)或[英文短指引](edits.en.md)。0.19.0 尚无选择预览和
+[MCP 审阅与回执](mcp.md#一次审阅和一次复查)。下载版请用已安装程序打印的指引。按题目替换示例中的路径、
 后缀和编码规则。UTF-8 或带 BOM 的 UTF-16 可省略编码规则。一次检索可处理两种 UTF-16 字节序。
 已知是无 BOM 的 UTF-16 时，需指定字节序。示例假设 `config/legacy` 各层的 `.cfg` 都用 GBK。
 只覆盖直属文件时将 `--encoding-path config/legacy=gbk` 换成

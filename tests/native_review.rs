@@ -43,6 +43,15 @@ fn git(root: &Path, args: &[&str]) {
 }
 
 fn call(root: &Path, args: &[&str], code: i32) -> Value {
+    let d = response(root, args, code);
+    if code != 0 {
+        assert!(d.get("review").is_none(), "{args:?}");
+        assert!(d.get("preview").is_none(), "{args:?}");
+    }
+    d
+}
+
+fn response(root: &Path, args: &[&str], code: i32) -> Value {
     let out = Command::new(env!("CARGO_BIN_EXE_sash"))
         .current_dir(root)
         .env("SASH_STATE_DIR", root.parent().unwrap().join("state"))
@@ -56,10 +65,157 @@ fn call(root: &Path, args: &[&str], code: i32) -> Value {
     let d: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(d["cli_exit"], code);
     if code != 0 {
-        assert!(d.get("review").is_none(), "{args:?}");
         assert!(d.get("receipt").is_none(), "{args:?}");
     }
     d
+}
+
+#[test]
+fn preview_counts_occurrences_without_changing_the_saved_query() {
+    let text = "🚢Keep OLD OLD\r\n 🚢Keep OLD\r\n🚢keep OLD OLD\r\n";
+    let (_dir, root) = repo(text.as_bytes());
+    fs::write(root.join("保留.ini"), "🚢KeepMore OLD\n").unwrap();
+    fs::write(root.join("b.ini"), "OLD\n").unwrap();
+    let args = [
+        REVIEW,
+        &["--scope", "working", "--limit", "1", "--ascii-json"],
+    ]
+    .concat();
+    let plain = call(&root, &args, 0);
+    assert!(plain.get("preview").is_none());
+    let all = call(&root, &[&args[..], &["--preview-all"]].concat(), 0);
+    assert_eq!(
+        all["preview"],
+        json!({
+            "rule":{"all":true},"expect":7,"write":["a.ini","b.ini","保留.ini"],"keep_lines":[]
+        })
+    );
+    let selected = call(
+        &root,
+        &[&args[..], &["--preview-keep-prefix", "🚢Keep"]].concat(),
+        0,
+    );
+    assert_eq!(
+        selected["preview"],
+        json!({
+            "rule":{"keep_prefix":"🚢Keep"},"expect":4,"write":["a.ini","b.ini"],
+            "keep_lines":["a.ini:1","保留.ini:1"]
+        })
+    );
+    for d in [&all, &selected] {
+        assert_eq!(d["review"], plain["review"]);
+        assert_eq!(d["query"], plain["query"]);
+        assert_eq!(d["verdict"], "observed");
+    }
+    let id = selected["id"].as_str().unwrap();
+    let page = call(&root, &["show", id, "--page", "2", "--json"], 0);
+    assert_eq!(page["query"], plain["query"]);
+    assert_eq!(page["hits"][0]["line"], 1);
+    assert!(page.get("preview").is_none());
+    // Choose a different rule. The suggestion must not protect any lines itself.
+    for path in ["a.ini", "b.ini", "保留.ini"] {
+        let file = root.join(path);
+        let content = fs::read_to_string(&file).unwrap();
+        fs::write(file, content.replace("OLD", "NEW")).unwrap();
+    }
+    let verified = call(&root, &["verify", id, "--receipt"], 0);
+    assert_eq!(verified["replacement"]["verified_replacements"], 7);
+    assert_eq!(verified["receipt"]["remaining"], json!([]));
+}
+
+#[test]
+fn unavailable_preview_preserves_review_without_selection_fields() {
+    let (_dir, root) = repo(b"OLD\nOLD\n");
+    let refusal = |prefix: Option<&str>, reason: &str| {
+        let mut args = [REVIEW, &["--scope", "working"]].concat();
+        let rule = if let Some(prefix) = prefix {
+            args.extend(["--preview-keep-prefix", prefix]);
+            json!({"keep_prefix":prefix})
+        } else {
+            args.push("--preview-all");
+            json!({"all":true})
+        };
+        let d = response(&root, &args, 2);
+        assert_eq!(d["verdict"], "unknown");
+        assert!(d["review"]["files"].is_array());
+        assert_eq!(d["preview"], json!({"rule":rule,"unavailable":reason}));
+    };
+    refusal(Some("#"), "prefix_not_found");
+    refusal(Some("OLD"), "no_edits");
+    let file = root.join("a.ini");
+    fs::write(&file, "OLD OLD\n").unwrap();
+    refusal(Some("OLD"), "no_edits");
+    fs::write(root.join(".gitignore"), "# OLD\n").unwrap();
+    refusal(None, "working_ignore_rule");
+    fs::write(root.join(".gitignore"), "# NEW\n").unwrap();
+    fs::write(&file, "NEW\n").unwrap();
+    refusal(None, "no_edits");
+    fs::write(&file, "# OLD\n".repeat(129) + "OLD\n").unwrap();
+    refusal(Some("#"), "too_many_exceptions");
+    for i in 0..64 {
+        fs::write(root.join(format!("b{i}.ini")), "OLD").unwrap();
+    }
+    refusal(None, "too_many_targets");
+    fs::write(file, [0xff]).unwrap();
+    let gap = call(&root, &[REVIEW, &["--preview-all"]].concat(), 2);
+    assert_eq!(gap["complete"], false);
+    assert_eq!(gap["issues"][0]["path"], "a.ini");
+}
+
+#[test]
+fn preview_rejects_unusable_literals_without_hiding_the_original() {
+    let (_dir, root) = repo(b"OLD\n");
+    // BEL already prevents a byte-exact baseline, even without a preview.
+    let invalid = call(
+        &root,
+        &[
+            "find",
+            "OLD",
+            "--also",
+            "N\u{7}EW",
+            "--review",
+            "--preview-all",
+        ],
+        2,
+    );
+    assert_eq!(invalid["reason"], "review_baseline_unavailable");
+    for new in ["N\tEW", "N\u{202e}EW", "-NEW"] {
+        let d = response(
+            &root,
+            &[
+                "find",
+                "OLD",
+                &format!("--also={new}"),
+                "--review",
+                "--preview-all",
+            ],
+            2,
+        );
+        assert_eq!(d["review"]["files"][0]["count"], 1);
+        assert_eq!(d["preview"]["unavailable"], "unsupported_preview_literal");
+        assert!(d["preview"].get("write").is_none());
+    }
+}
+
+#[test]
+fn preview_requires_one_explicit_rule_and_a_review() {
+    let (_dir, root) = repo(b"OLD");
+    for flags in [&["--preview-all"][..], &["--preview-keep-prefix", "#"]] {
+        call(&root, &[&REVIEW[..4], flags, &["--ascii-json"]].concat(), 3);
+        call(&root, &[REVIEW, flags, flags].concat(), 3);
+    }
+    call(
+        &root,
+        &[REVIEW, &["--preview-all", "--preview-keep-prefix", "#"]].concat(),
+        3,
+    );
+    for prefix in ["", "a\nb", "#\u{7}", "a\u{202e}b", "\u{2068}"] {
+        call(
+            &root,
+            &[REVIEW, &["--preview-keep-prefix", prefix]].concat(),
+            3,
+        );
+    }
 }
 
 #[test]
@@ -437,6 +593,14 @@ fn gbk_aliases_need_a_fresh_baseline_to_protect_one_line() {
     assert_eq!(verified["index_entries"]["verdict"], "passed");
     fs::write(&file, b"x\r\n\x80").unwrap();
     call(&root, &verify, 1);
+    fs::write(&file, b"#\x80\r\n\xa2\xe3").unwrap();
+    let d = response(
+        &root,
+        &[&query[..], &["--review", "--preview-keep-prefix", "#"]].concat(),
+        2,
+    );
+    assert_eq!(d["preview"]["unavailable"], "exceptions_unavailable");
+    assert_eq!(d["review"]["files"][0]["count"], 2);
 }
 
 #[test]

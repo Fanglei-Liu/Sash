@@ -125,6 +125,13 @@ The [native review](docs/cli.md#review-all-old-lines-together) groups
 all OLD columns by file and line and shows adjacent text once.
 Use the saved ID for planning and verification. No Node.js required.
 
+**From source** · If the task specifies a literal rule, add
+[`--preview-all` or `--preview-keep-prefix`](docs/cli.md#preview-a-literal-rule)
+to see the count, files and exceptions alongside the original lines.
+[Read-only MCP](docs/mcp.md#review-a-literal-change-and-get-a-receipt)
+can now return the entire review before an edit and a receipt after it.
+The host still needs approval to write.
+
 In 0.13.0 or later, a byte-exact pass includes
 [`edit_summary`](docs/cli.md#report-the-changed-files). Check its truncation
 flags before reporting changed paths and remaining old names.

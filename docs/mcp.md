@@ -125,6 +125,44 @@ At a Git root, 0.8.0 and later also accept `"same_index":true` with
 across the whole root, even for a filtered search. Read `counts` in OLD,
 NEW order and check coverage before concluding that the old name is gone.
 
+### Review a literal change and get a receipt
+
+In a source build, check that `tools/list` advertises `review` on
+`sash_find` and `receipt` on `sash_verify`. Both tools remain read-only.
+For example, to replace OLD in tracked INI files under `config` and
+leave every line starting with `# legacy ` untouched, call `sash_find` with
+
+```json
+{"query":"OLD","also":["NEW"],"paths":["config"],"suffixes":[".ini"],"review":true,"preview_keep_prefix":"# legacy "}
+```
+
+Use `preview_all:true` only for an explicit replace-all instruction.
+Omit both preview fields to decide from the original rows. Omit
+`compact` and `keep_lines` during review. Require a complete, observed
+Git-root result and a saved ID. Check the scope, both baseline readiness
+flags and all [original rows and proposed edits](cli.md#preview-a-literal-rule).
+The rule is only a suggestion. The host handles approval and editing.
+
+If the only approved exception was line 2, call `sash_verify` with
+
+```json
+{"id":"RESULT_ID","receipt":true,"keep_lines":["config/app.ini:2"]}
+```
+
+Omit `keep_lines` for a full replacement. Omit `expect`, `expect_all` and
+`pattern`. A [receipt](cli.md#get-every-verified-location-in-one-response)
+requires a complete byte check and unchanged staged entries. Use
+`receipt.changed` and `receipt.remaining` only with a passed verdict.
+OLD can occur inside NEW or across a new boundary.
+
+If a review or receipt exceeds 64 KiB of structured data or 127 KiB
+including the escaped text copy, Sash drops it whole. Expect
+`display_limited`, `verdict=unknown` and `review_response_too_large` or
+`receipt_response_too_large`. Inspect saved pages with `sash_show` and the
+returned `id`. Before editing, a smaller search `limit` can make individual
+pages fit. After editing, inspect the two independent checks and summary
+flags. Never repeat a write to recover missing output.
+
 ### Check staging alone
 
 Version 0.14.0 also accepts `{"id":"RESULT_ID","same_index":true}`
@@ -221,6 +259,21 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 用宿主编辑器改完后，向 `sash_verify` 传入原来的 `id` 和
 `"expect_all":["absent","present"]`。出现 `unknown` 时检查未读路径，
 不要据此断定旧名称已经清空。
+
+### 一次审阅和一次复查
+
+源码版在原有四个只读工具内提供[完整示例](#review-a-literal-change-and-get-a-receipt)。
+先从 `tools/list` 确认支持新参数。在 Git 根目录对两个不同字面量用 `sash_find`
+加 `"review":true`，省略 `compact` 和 `keep_lines`。只有任务明确要求全改或
+保留固定行首时，才加 `"preview_all":true` 或 `"preview_keep_prefix":"# legacy "`。
+行首从第 1 列开始，区分大小写和空格。先核对范围、完整性、原文、次数和例外。
+建议不会保存为选择，也不授予写权限。前缀未命中时停下核对，不能自动改成全替换。
+
+宿主按授权修改后，向 `sash_verify` 传原 ID、`"receipt":true` 和已确认的
+`keep_lines`（如有）。通过后从 `receipt.changed` 和 `receipt.remaining` 读取改动路径
+和所有剩余旧词位置。响应超限时整份审阅或回执都会省去，返回 `unknown`。
+此时按返回的 `id` 查看已保存的页面，检查字节和暂存条目的独立结论。
+切勿按不完整的建议修改，也不要为补取回执重写文件。
 
 ### 单独核对暂存条目
 

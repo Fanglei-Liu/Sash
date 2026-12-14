@@ -15,9 +15,12 @@ from threading import Timer
 
 PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
-    "sash_find": {"query", "also", "hit_pattern", "keep_lines", "regex", "scope", "paths", "globs", "suffixes", "encoding", "encoding_paths", "context", "limit", "compact"},
+    "sash_find": {"query", "also", "hit_pattern", "keep_lines", "regex", "scope", "paths",
+                  "globs", "suffixes", "encoding", "encoding_paths", "context", "limit", "compact",
+                  "review", "preview_all", "preview_keep_prefix"},
     "sash_show": {"id", "page"},
-    "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "same_index", "keep_lines", "compact"},
+    "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "same_index",
+                    "keep_lines", "compact", "receipt"},
     "sash_read": {"paths", "start", "lines", "encoding", "ranges", "if_unchanged"},
 }
 FILE = "设置 [v2].txt"
@@ -89,11 +92,10 @@ class Client:
         check(not listing.get("nextCursor"), "unexpected additional tools page")
         check(sorted(t["name"] for t in tools) == sorted(TOOLS), "expected four tools")
         terms = {
-            "sash_find": ("also", "tracked", "working", "directory", "sash_verify"),
+            "sash_find": ("also", "tracked", "working", "directory", "sash_verify", "review"),
             "sash_show": ("original", "stale_paths", "sash_read"),
-            "sash_verify": ('expect_all=["absent","present"]', "exact_replacement",
-                            "keep_lines", "baseline.keep_on_verify", "edit_summary", "unknown",
-                            "same_index", "staged entries"),
+            "sash_verify": ("expect_all", "exact_replacement", "keep_lines", "same_index",
+                            "receipt", "unknown"),
             "sash_read": ("16", "relative", "sha256"),
         }
         for tool in tools:
@@ -104,6 +106,8 @@ class Client:
             schema = tool["inputSchema"]
             fields(name, schema, type="object", additionalProperties=False)
             check(set(schema["properties"]) == TOOLS[name], f"{name}: unexpected inputs")
+            for option in TOOLS[name] & {"review", "preview_all", "receipt"}:
+                fields(option, schema["properties"][option], type="boolean", default=False)
             if name == "sash_find":
                 props = schema["properties"]
                 check("UTF-16 BOM" in props["encoding"]["description"]
@@ -399,6 +403,11 @@ def boundaries(exe, base, env):
                 error = client.request("tools/call", {"name": name, "arguments": {"id": record["id"]}})
                 fields(name, error, isError=True)
                 fields(name, error["structuredContent"], error="commit_history_requires_cli")
+        error = client.request("tools/call", {"name": "sash_verify", "arguments": {
+            "id": literal_commit["id"], "receipt": True,
+        }})
+        fields("historical receipt", error, isError=True)
+        fields("historical receipt", error["structuredContent"], error="commit_history_requires_cli")
         selected = client.call("sash_find", query="OLD", also=["NEW"], hit_pattern=1, compact=True)
         fields("selected working rows", selected, counts=[1, 1], total=2, complete=True,
                retained=1, hit_pattern=1, hit_capture_complete=True, capture_complete=False)
@@ -589,11 +598,120 @@ def verify_line_selection(client, literal, plan, summary):
         }}, reject=True)
 
 
+def review_and_receipt(exe, base, env):
+    root = base / "review"
+    repository(root, env, ORIGINAL)
+    source, index = root / FILE, root / ".git/index"
+    staged = index.read_bytes()
+    search = dict(query="OLD", also=["OLD_NEW"], limit=1, paths=[FILE])
+    with session(exe, root, env) as client:
+        def review(**options):
+            return client.call("sash_find", **search, review=True, **options)
+
+        plain = review()
+        fields("all pages", plain, kind="search_review", verdict="observed", complete=True,
+               counts=[2, 0], hit_pattern=0, hit_capture_complete=True)
+        check({"preview", "page", "hits", "has_more"}.isdisjoint(plain), "unexpected review fields")
+        fields("original rows", plain["review"], files=[
+            dict(path=FILE, encoding="utf-8", count=2, rows=[[2, [3], "🙂 OLD"], [3, [4], "第二 OLD"]])
+        ])
+        fields("all edits", review(preview_all=True)["preview"], rule={"all": True},
+               expect=2, write=[FILE], keep_lines=[])
+        selected = review(preview_keep_prefix="第二")
+        fields("same evidence", selected, review=plain["review"])
+        keep = [f"{FILE}:3"]
+        fields("one protected line", selected["preview"], rule={"keep_prefix": "第二"},
+               expect=1, write=[FILE], keep_lines=keep)
+        page = client.call("sash_show", id=selected["id"], page=2)
+        fields("saved original", page["hits"][0], line=3, column=4, text="第二 OLD")
+        verify = dict(id=selected["id"], receipt=True, keep_lines=keep)
+        for invalid in (dict(preview_all=True), dict(preview_keep_prefix="第二"),
+                        dict(review=True, compact=True), dict(review=True, preview_keep_prefix=""),
+                        dict(review=True, preview_keep_prefix="a\tb"),
+                        dict(review=True, preview_all=True, preview_keep_prefix="第二")):
+            client.request("tools/call", {"name": "sash_find", "arguments": {
+                **search, **invalid,
+            }}, reject=True)
+        for invalid in (dict(expect="absent"), dict(expect_all=["absent", "present"]), dict(pattern=0)):
+            client.request("tools/call", {"name": "sash_verify", "arguments": {
+                **verify, **invalid,
+            }}, reject=True)
+        check(source.read_bytes() == ORIGINAL and index.read_bytes() == staged, "preview wrote files")
+
+        # The caller edits one line. OLD is still present in the new literal too.
+        edited = ORIGINAL.replace(b"OLD", b"OLD_NEW", 1)
+        source.write_bytes(edited)
+        result = client.call("sash_verify", **verify)
+        fields("receipt", result, verdict="passed", baseline_id=selected["id"], compact=True,
+               hits=[], counts=[2, 1], keep_line_count=1)
+        fields("checked replacement", result["replacement"], verdict="passed", verified_replacements=1)
+        fields("checked index", result["index_entries"], verdict="passed")
+        fields("actual OLD positions", result["receipt"], changed=[FILE],
+               remaining=[dict(path=FILE, positions=[[2, 3], [3, 4]])])
+        fields("saved after", client.call("sash_show", id=result["id"], page=2)["hits"][0],
+               line=3, column=4)
+        check(source.read_bytes() == edited and index.read_bytes() == staged, "verification wrote files")
+
+        # Stage a change outside the selected path without modifying the edit.
+        subprocess.run(["git", "add", "-f", "--", "untracked.txt"], cwd=root, env=env,
+                       check=True, timeout=20)
+        drift = client.call("sash_verify", **verify)
+        fields("staged drift", drift, verdict="failed")
+        fields("correct bytes", drift["replacement"], verdict="passed")
+        fields("other staged path", drift["index_entries"], verdict="failed")
+        check("receipt" not in drift, "verified edit despite staged drift")
+        source.write_bytes(b"\xff\x80\n")
+        incomplete = review(preview_all=True)
+        fields("unreadable review", incomplete, verdict="unknown", complete=False,
+               reason="review_incomplete_search")
+        check(incomplete["issues"] and {"preview", "review"}.isdisjoint(incomplete),
+              "unreadable search supplied a preview")
+
+        # Long but unclipped lines overflow the full review, not a saved page.
+        source.write_bytes((b'OLD ' + b'"' * 800 + b'\n') * 100)
+        large = review(preview_all=True)
+        fields("oversized review", large, verdict="unknown", reason="review_response_too_large",
+               display_limited=True, counts=[100, 0])
+        check({"preview", "review"}.isdisjoint(large), "partial review returned")
+        fields("oversized review query", large["query"], query="OLD", limit=1)
+        fields("last original", client.call("sash_show", id=large["id"], page=100)["hits"][0],
+               line=100, clipped=False)
+
+
+def oversized_receipt(exe, base, env):
+    # Long names occur in both changed and remaining. Keep each path short on Windows.
+    root = base / "wide"
+    repository(root, env, b"no matches")
+    folder = root / "src"
+    folder.mkdir()
+    names = [folder / (f"{n:03}-" + "文" * 67) for n in range(170)]
+    for path in names:
+        path.write_bytes(b"OLD")
+    with session(exe, root, env) as client:
+        before = client.call("sash_find", query="OLD", also=["OLD_NEW"], scope="working",
+                             paths=["src"], hit_pattern=0, limit=1)
+        fields("wide baseline", before, complete=True, counts=[len(names), 0])
+        for path in names:
+            path.write_bytes(b"OLD_NEW")
+        after = client.call("sash_verify", id=before["id"], receipt=True)
+        fields("oversized receipt", after, verdict="unknown", reason="receipt_response_too_large",
+               display_limited=True, baseline_id=before["id"], counts=[len(names), len(names)])
+        check("receipt" not in after, "partial receipt returned")
+        fields("wide bytes", after["replacement"], verdict="passed", verified_replacements=len(names))
+        fields("wide index", after["index_entries"], verdict="passed")
+        fields("wide summary", after["edit_summary"], changed_path_count=len(names),
+               changed_paths_truncated=True, old_count=len(names), old_locations_truncated=True)
+        page = client.call("sash_show", id=after["id"], page=len(names))
+        fields("last verified", page["hits"][0], path="src/" + names[-1].name, text="OLD_NEW")
+
+
 def exercise(exe, base):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
     env.update(SASH_STATE_DIR=str(base / "state"), GIT_CONFIG_GLOBAL=os.devnull,
                GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
     boundaries(exe, base, env)
+    review_and_receipt(exe, base, env)
+    oversized_receipt(exe, base, env)
     root, other = base / "示例 workspace", base / "other"
     repository(root, env, ORIGINAL)
     repository(other, env, b"unrelated\n")
@@ -739,7 +857,7 @@ def exercise(exe, base):
 
         source.write_bytes((b'OLD ' + b'"' * 800 + b'\n') * 100)
         large = client.call("sash_find", query="OLD", limit=100)
-        fields("oversized page", large, total=100, display_limited=True, complete=True)
+        fields("oversized page", large, total=100, display_limited=True, complete=True, has_more=False)
         check(large["omitted_hits"] + len(large["hits"]) == 100, "lost hit accounting")
         # Every replacement still contains OLD. Trimming the page should
         # preserve the separately bounded summary, including its examples.
@@ -782,6 +900,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="sash-mcp-") as folder:
         exercise(exe, Path(folder).resolve())
     print("PASS CLI and MCP boundaries, four read-only tools, workspace isolation, paging and verification")
+    print("PASS MCP review, protected lines, staged drift and bounded receipts")
 
 
 if __name__ == "__main__":
