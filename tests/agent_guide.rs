@@ -39,7 +39,9 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                 };
                 assert_eq!(guide, expected);
                 assert!(guide.contains("--exact-replacement --same-index"));
-                assert!(guide.contains("edit_summary"));
+                assert!(
+                    guide.contains("edit_summary") && guide.contains("baseline.keep_on_verify")
+                );
                 continue;
             }
             for term in [

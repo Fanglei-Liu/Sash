@@ -322,7 +322,12 @@ pub(crate) struct Decoded<'a> {
     text: Cow<'a, str>,
 }
 
-fn decoded<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, String> {
+pub(crate) fn literal_bytes<'a>(encoding: &str, literal: &'a str) -> Option<Cow<'a, [u8]>> {
+    let (codec, _) = Encoding::detect(&[], encoding).ok()?;
+    codec.replacement_bytes(literal).ok()
+}
+
+pub(crate) fn decoded<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, String> {
     let (codec, skip) = Encoding::detect(raw, encoding)?;
     let text = codec.decode(&raw[skip..])?;
     if text

@@ -1,10 +1,12 @@
 //! A verification performs a fresh scan. Showing a page never changes the observation.
+mod selection;
 use crate::{
     filters::Globs,
     scope::{self, Issue},
     search::{self, Query, Snapshot, MAX_FILE},
     store,
 };
+use selection::Selection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, path::Path};
@@ -23,9 +25,20 @@ fn same(root: &Path, path: &str, digest: &str) -> bool {
 struct Confirmed {
     counts: Vec<usize>,
     paths: BTreeSet<String>,
+    verified_selections: BTreeSet<String>,
 }
 
 fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Confirmed {
+    check_selected(root, s, old, &Selection::default())
+}
+
+fn check_selected(
+    root: &Path,
+    s: &mut Snapshot,
+    old: &Snapshot,
+    selection: &Selection<'_>,
+) -> Confirmed {
+    let mut verified_selections = BTreeSet::new();
     let mut gaps: BTreeSet<_> = s.issues.iter().map(|i| i.path.clone()).collect();
     let mut report = |path: &str, reason: &str| {
         if gaps.insert(path.into()) {
@@ -48,8 +61,12 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Confirmed {
         usize::MAX,
         |&(path, file)| {
             let bytes = scope::read_file(root, path, MAX_FILE).ok()?;
-            (search::hash(&bytes) == file.sha256)
-                .then(|| bytes.is_empty() || bytes.starts_with(&[0xef, 0xbb, 0xbf]))
+            (search::hash(&bytes) == file.sha256).then(|| {
+                (
+                    bytes.is_empty() || bytes.starts_with(&[0xef, 0xbb, 0xbf]),
+                    selection.confirmed(old, path, &bytes, &file.sha256),
+                )
+            })
         },
         |&(path, _), checked| {
             let prior_utf16 = old.auto_utf16.contains(path);
@@ -60,9 +77,12 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Confirmed {
                         s.auto_utf16.insert(path.clone());
                     }
                 }
-                Some(false) if prior_utf16 && !s.auto_utf16.contains(path) => {
+                Some((false, _)) if prior_utf16 && !s.auto_utf16.contains(path) => {
                     report(path, "encoding_changed");
                     s.auto_utf16.insert(path.clone());
+                }
+                Some((_, true)) => {
+                    verified_selections.insert(path.clone());
                 }
                 _ => {}
             }
@@ -143,6 +163,7 @@ fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Confirmed {
     Confirmed {
         counts: confirmed,
         paths: last,
+        verified_selections,
     }
 }
 
@@ -593,6 +614,9 @@ fn replacement_baseline(s: &Snapshot, saved: bool) -> Value {
             .then_some("baseline_index_unavailable")
     };
     let mut data = json!({"exact_ready":gap.is_none(),"index_ready":index.is_none()});
+    if gap.is_none() && selection::eligible(s) {
+        data["keep_on_verify"] = json!(true);
+    }
     if !s.query.keep_lines.is_empty() {
         data["planned_replacements"] = json!(planned.ok());
     }
@@ -733,6 +757,19 @@ pub fn exact_replacement(
     history: bool,
     same_index: bool,
 ) -> Result<Value, String> {
+    exact_with_lines(root, id, no_store, history, same_index, &[])
+}
+
+/// A line choice here applies only to this assertion. Keep both the original
+/// search and the newly saved observation free of retroactive query changes.
+pub fn exact_with_lines(
+    root: &Path,
+    id: &str,
+    no_store: bool,
+    history: bool,
+    same_index: bool,
+    keep_lines: &[String],
+) -> Result<Value, String> {
     let old = baseline(root, id, history)?;
     if old.query.replacement().is_none() {
         return Err("replacement_requires_two_distinct_working_tree_literals".into());
@@ -740,8 +777,9 @@ pub fn exact_replacement(
     if old.counts.len() != 2 || old.files.values().any(|f| f.counts.len() != 2) {
         return Err("incompatible_result".into());
     }
+    let selection = Selection::new(&old, keep_lines)?;
     let mut now = search::scan_for_storage(root, old.query.clone(), !no_store)?;
-    let confirmed = check_current(root, &mut now, &old);
+    let confirmed = check_selected(root, &mut now, &old, &selection);
     let mut mismatches: Vec<(&str, &str)> = Vec::new();
     let mut unavailable: Vec<(&str, &str)> = Vec::new();
     let mut checked_files = 0;
@@ -755,7 +793,7 @@ pub fn exact_replacement(
     for issue in &old.issues {
         unavailable.push((&issue.path, "baseline_gap"));
     }
-    let planned = planned_count(&old);
+    let planned = planned_count(&old).map(|n| n - selection.protected);
     if old.counts[0] == 0 {
         unavailable.push((".", "no_original_matches"));
     } else if let Err((path, reason)) = planned {
@@ -790,9 +828,16 @@ pub fn exact_replacement(
             }
         };
         checked_files += 1;
-        if now.files[path].sha256 == expected {
-            verified_replacements += before.planned.unwrap_or(before.counts[0]);
-            if before.sha256 != expected {
+        let current = &now.files[path].sha256;
+        let chosen = selection.changed_count(path);
+        let matches = if chosen.is_some() {
+            confirmed.verified_selections.contains(path)
+        } else {
+            current == expected
+        };
+        if matches {
+            verified_replacements += chosen.or(before.planned).unwrap_or(before.counts[0]);
+            if *current != before.sha256 {
                 changed.push(path.as_str());
             }
         } else {
@@ -823,8 +868,12 @@ pub fn exact_replacement(
         "mismatch_count":mismatches.len(), "mismatches":examples(&mismatches),
         "unavailable_count":unavailable.len(), "unavailable":examples(&unavailable),
     });
-    if !old.query.keep_lines.is_empty() {
+    if !old.query.keep_lines.is_empty() || !keep_lines.is_empty() {
         data["replacement"]["planned_replacements"] = json!(planned.ok());
+    }
+    if !keep_lines.is_empty() {
+        data["keep_line_count"] = json!(keep_lines.len());
+        data["replacement"]["keep_line_source"] = json!("verify");
     }
     if verdict == "passed" {
         data["edit_summary"] = edit_summary(&now, &changed, old.counts[0] - verified_replacements);

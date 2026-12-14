@@ -127,6 +127,10 @@ enum Action {
         /// With --exact-replacement only, require unchanged staged entries across the Git root
         #[arg(long)]
         same_index: bool,
+        /// With --exact-replacement and baseline.keep_on_verify, preserve all OLD on this
+        /// original root-relative line (one-based) for this check only. Repeat for more lines
+        #[arg(long = "keep-line", value_name = "PATH:LINE")]
+        keep_lines: Vec<String>,
         /// Emit compact JSON without repeating matches on a complete, saved pass
         #[arg(long)]
         compact: bool,
@@ -160,6 +164,7 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             expect_all,
             exact_replacement,
             same_index,
+            keep_lines,
             pattern,
             no_store,
             ..
@@ -168,8 +173,11 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             if same_index && !exact_replacement {
                 return Err("same_index_requires_exact_replacement".into());
             }
+            if !keep_lines.is_empty() && !exact_replacement {
+                return Err("keep_line_requires_exact_replacement".into());
+            }
             if exact_replacement {
-                verify::exact_replacement(root, &id, no_store, true, same_index)
+                verify::exact_with_lines(root, &id, no_store, true, same_index, &keep_lines)
             } else if expect_all.is_empty() {
                 verify::verify(root, &id, expect, no_store, pattern, true)
             } else {
@@ -205,6 +213,24 @@ fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
             "仅在精确替换时用 --exact-replacement --same-index。--expect-all 只检查词是否存在。"
         } else {
             "Use --exact-replacement --same-index for a literal swap. --expect-all only checks presence."
+        })
+    } else if reason == "keep_line_requires_exact_replacement" {
+        Some(if zh {
+            "仅当原查询的 baseline.keep_on_verify 为 true 时，才可用 verify ID --exact-replacement --keep-line 路径:行号。"
+        } else {
+            "Use verify ID --exact-replacement --keep-line PATH:LINE only when the original search reports baseline.keep_on_verify=true."
+        })
+    } else if reason == "keep_lines_already_saved" {
+        Some(if zh {
+            "原查询已指定保留行。复查原方案时请沿用该 ID 并省略 --keep-line。"
+        } else {
+            "The original search already specified lines to keep. Reuse its ID without --keep-line to check that plan."
+        })
+    } else if reason == "keep_on_verify_unavailable" {
+        Some(if zh {
+            "此基线不支持复查时选择保留行。需在编辑前用 find --keep-line 指定。"
+        } else {
+            "This baseline cannot select lines at verification time. Specify --keep-line in find before editing."
         })
     } else if reason == "invalid_glob" {
         Some(if zh {
@@ -270,17 +296,18 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             expect_all,
             exact_replacement,
             same_index,
+            keep_lines,
             pattern,
             ..
         } => {
-            if same_index && !exact_replacement {
+            if (same_index || !keep_lines.is_empty()) && !exact_replacement {
                 return Err("conflicting_expectations".into());
             }
             if exact_replacement {
                 if expect.is_some() || expect_all.is_some() || pattern.is_some() {
                     return Err("conflicting_expectations".into());
                 }
-                verify::exact_replacement(root, &id, false, false, same_index)?
+                verify::exact_with_lines(root, &id, false, false, same_index, &keep_lines)?
             } else if let Some(all) = expect_all {
                 if expect.is_some() || pattern.is_some() {
                     return Err("conflicting_expectations".into());
@@ -766,8 +793,23 @@ fn human(d: &Value, zh: bool) {
         } else {
             println!("Requested preservation on {lines} lines. Counts include all matches.");
         }
+        if d["replacement"]["keep_line_source"] == "verify" {
+            let original = clean(&d["baseline_id"]);
+            if zh {
+                println!("所选行仅用于本次复查。再次核对时请沿用原始 ID {original} 并重新指定 --keep-line。");
+            } else {
+                println!("Lines selected for this check only. Reuse the original ID {original} and repeat --keep-line to recheck.");
+            }
+        }
     }
     if let Some(base) = d.get("baseline") {
+        if base["keep_on_verify"] == true {
+            if zh {
+                println!("如需保留原行上的全部旧词，复查时可用 --exact-replacement --keep-line 路径:行号。");
+            } else {
+                println!("To keep all OLD on an original line, verify with --exact-replacement --keep-line PATH:LINE.");
+            }
+        }
         if let Some(n) = base["planned_replacements"].as_u64() {
             println!(
                 "{} {n}",

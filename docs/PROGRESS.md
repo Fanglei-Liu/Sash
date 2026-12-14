@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-14 · Choose exceptions from the original hits
+
+The development CLI and read-only MCP can [verify a selection](cli.md#choose-protected-lines-at-verification)
+without repeating an eligible search. Check the original lines before
+editing. The [design](adr/0003-protected-lines.md) keeps saved searches
+unchanged and validates the old and new bytes. On a [48-file fixture](../evals/README.md#choosing-lines-after-the-search),
+the command count fell from three to two. The time saved applies to
+that workflow on a warm filesystem. Agent time remains unmeasured.
+
 ## 2026-12-14 · Windows 0.13.0 download
 
 The [published archive](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.13.0)

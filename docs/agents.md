@@ -16,6 +16,9 @@ instructions on their own with CLI 0.12.1 or later. Adjust the sample
 path, suffix and encoding to the task. Skip the encoding rule on a
 UTF-8 tree. For a selective edit, confirm that every old occurrence on
 a protected line should stay. [See the limits](cli.md#preserve-specific-lines).
+If a development build reports `baseline.keep_on_verify=true`, decide
+from the original hits and add `--keep-line` to the exact check. Otherwise
+set it on `find` before editing.
 Check every target before the first write. The same string can begin
 at a different column on each line. Match on character boundaries using
 the file's encoding. A recheck cannot undo partial writes.
@@ -78,6 +81,8 @@ approval of an execution wrapper. The MCP server cannot run commands.
 在 0.12.1 及后续版本中，若项目经常做字面替换且需要保持暂存区不变，可单独试用
 [中文短指引](edits.zh-CN.md)或[英文短指引](edits.en.md)。按题目替换示例中的路径、
 后缀和编码规则。纯 UTF-8 项目省略编码规则。保留一行前，确认该行全部旧词都应保留。
+若开发版返回 `baseline.keep_on_verify=true`，可根据原位置确定保留行，精确复查时加
+`--keep-line`。否则须在编辑前用 `find --keep-line` 指定。
 写入前先检查全部目标，按原文字面匹配。各行的列号可能不同，复查无法撤销部分写入。
 复查通过且证据完整时，指定文件字节和全仓暂存条目已经核对。如需判断实际行为，另跑相应测试。
 

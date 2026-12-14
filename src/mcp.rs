@@ -41,6 +41,7 @@ pub enum Action {
         expect_all: Option<Vec<Expect>>,
         exact_replacement: bool,
         same_index: bool,
+        keep_lines: Vec<String>,
         pattern: Option<usize>,
         compact: bool,
     },
@@ -134,12 +135,15 @@ struct Verify {
     /// One condition per term, e.g. ["absent", "present"]. Omit expect and pattern.
     #[serde(default)]
     expect_all: Option<Vec<Expect>>,
-    /// Check raw bytes after replacing OLD with NEW except on saved keep_lines. Omit expect, expect_all and pattern.
+    /// Check raw bytes after replacing OLD with NEW except on protected lines. Omit expect, expect_all and pattern.
     #[serde(default)]
     exact_replacement: bool,
     /// With exact_replacement, also require unchanged staged entries across the Git root.
     #[serde(default)]
     same_index: bool,
+    /// With exact_replacement and baseline.keep_on_verify, keep every OLD on each original root-relative path:line (one-based) for this call only. Cannot change saved keep_lines.
+    #[serde(default)]
+    keep_lines: Vec<String>,
     /// Zero-based index when choosing one of several patterns.
     #[serde(default)]
     pattern: Option<usize>,
@@ -177,6 +181,10 @@ fn failure(reason: &str) -> CallToolResult {
         data["hint"] = json!("Check Git on PATH and the workspace. A separate sash_find with scope=directory can include ignored files.");
     } else if reason == "invalid_glob" {
         data["hint"] = json!("Use relative globs with forward slashes, e.g. globs=[\"src/*.rs\"]. Negated globs are unsupported.");
+    } else if reason == "keep_lines_already_saved" {
+        data["hint"] = json!("Reuse the original id without keep_lines to check the selection already saved by sash_find.");
+    } else if reason == "keep_on_verify_unavailable" {
+        data["hint"] = json!("This baseline cannot select lines at verification time. Specify keep_lines in sash_find before editing.");
     }
     CallToolResult::structured_error(data)
 }
@@ -263,7 +271,7 @@ impl Sash {
     }
 
     #[tool(
-        description = "Recheck by id. For OLD then NEW use expect_all=[\"absent\",\"present\"] for presence or exact_replacement=true for byte-exact edits. See edit_summary for paths and remaining OLD. Inspect verdict and issues. An unknown result cannot confirm removal.",
+        description = "Recheck the original id. Use expect_all=[\"absent\",\"present\"] for OLD/NEW presence or exact_replacement=true for bytes. Use keep_lines only if baseline.keep_on_verify. Inspect edit_summary, verdict and issues. An unknown result cannot confirm removal.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -277,6 +285,7 @@ impl Sash {
             expect_all: args.expect_all,
             exact_replacement: args.exact_replacement,
             same_index: args.same_index,
+            keep_lines: args.keep_lines,
             pattern: args.pattern,
             compact: args.compact,
         })

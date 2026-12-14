@@ -3,6 +3,29 @@
 For full agent sessions, see the [offline paired trial protocol](trials/README.md).
 The checks below cover CLI results and cannot establish agent throughput.
 
+## Choosing lines after the search
+
+Run `python -B evals/selected_lines.py target/release/sash.exe NEW_OUTPUT.json`
+with a development build that supports `verify --keep-line`. The
+[Windows x64 GNU run](results/windows-dev-selected-lines.json) uses one
+executable, 48 UTF-8 files, eight changes, and two historical lines to keep.
+Each approach sees identical input and edits. One warmup precedes two
+rounds of all six orders, shuffled with seed 417. Each call starts a fresh
+process. Times include compact ASCII JSON output and exclude writing and
+grading. Checks include the original and final index, file bytes, changed
+paths, remaining positions, planned changes and verdicts.
+
+| How the agent selects lines | CLI calls | Median time (ms) | Total over 12 runs (ms) | Median stdout (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| Known before the first search | 2 | 104.30 | 1264.31 | 3744 |
+| Inspect hits and repeat the search | 3 | 137.87 | 1723.42 | 5792 |
+| Inspect hits and pass lines to verification | 2 | 103.95 | 1260.40 | 3593 |
+
+Passing the lines to verification cut total CLI time by 26.87% against
+repeating the search. The two-call paths had similar times. Keep using
+the first path when the plan must be fixed before editing. This single
+warm fixture measures neither model decisions nor end-to-end task time.
+
 ## Native argument handoff
 
 Run `python -B evals/shell_handoff.py target/release/sash.exe` on Windows

@@ -17,7 +17,7 @@ PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
     "sash_find": {"query", "also", "hit_pattern", "keep_lines", "regex", "scope", "paths", "globs", "encoding", "context", "limit", "compact"},
     "sash_show": {"id", "page"},
-    "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "same_index", "compact"},
+    "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "same_index", "keep_lines", "compact"},
     "sash_read": {"paths", "start", "lines", "encoding"},
 }
 FILE = "设置 [v2].txt"
@@ -91,7 +91,8 @@ class Client:
         terms = {
             "sash_find": ("also", "tracked", "working", "directory", "sash_verify"),
             "sash_show": ("original", "stale_paths", "sash_read"),
-            "sash_verify": ('expect_all=["absent","present"]', "exact_replacement", "edit_summary", "unknown"),
+            "sash_verify": ('expect_all=["absent","present"]', "exact_replacement",
+                            "keep_lines", "baseline.keep_on_verify", "edit_summary", "unknown"),
             "sash_read": ("16", "relative", "sha256"),
         }
         for tool in tools:
@@ -439,6 +440,36 @@ def read_pages(client, outside):
         check(item["issue"], "denied read lacks a reason")
 
 
+def verify_line_selection(client, literal, plan, summary):
+    # Only the first OLD is on the initial page. The saved second hit is enough
+    # to protect line 3 without repeating the search or changing either ID.
+    fields("selection available", literal["baseline"], keep_on_verify=True)
+    options = dict(id=literal["id"], exact_replacement=True, same_index=True, compact=True)
+    keep = [f"{FILE}:3"]
+    passed = client.call("sash_verify", **options, keep_lines=keep)
+    fields("one-time selection", passed, verdict="passed", baseline_id=literal["id"],
+           compact=True, hits=[], counts=[1, 1], keep_line_count=1, edit_summary=summary)
+    fields("one-time bytes", passed["replacement"], verdict="passed", keep_line_source="verify",
+           planned_replacements=1, verified_replacements=1)
+    fields("one-time index", passed["index_entries"], verdict="passed")
+    for key in (literal["id"], passed["id"]):
+        page = client.call("sash_show", id=key, page=2)
+        check(not page["query"].get("keep_lines") and "keep_line_count" not in page,
+              "verification-time lines persisted in a saved query")
+
+    wrong = client.call("sash_verify", **options, keep_lines=[f"{FILE}:2"])
+    fields("right counts, wrong line", wrong, verdict="failed", compact=False, counts=[1, 1])
+    fields("wrong line", wrong["replacement"], verdict="failed", mismatch_count=1)
+    check("edit_summary" not in wrong, "wrong protected line reported verified edits")
+    for extra in ({}, {"pattern": 0}, {"expect": "present"}, {"expect_all": ["present", "present"]},
+                  {"exact_replacement": True, "expect": "absent"},
+                  {"exact_replacement": True, "keep_lines": ["../outside.txt:1"]},
+                  {"exact_replacement": True, "id": plan["id"], "keep_lines": [f"{FILE}:2"]}):
+        client.request("tools/call", {"name": "sash_verify", "arguments": {
+            "id": literal["id"], "keep_lines": keep, **extra,
+        }}, reject=True)
+
+
 def exercise(exe, base):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
     env.update(SASH_STATE_DIR=str(base / "state"), GIT_CONFIG_GLOBAL=os.devnull,
@@ -502,6 +533,7 @@ def exercise(exe, base):
         full = client.call("sash_verify", id=plan["id"], exact_replacement=True, same_index=True)
         fields("full selective edit", full, verdict="passed", edit_summary=saved["edit_summary"])
         check(not saved["hits"] and full["hits"], "selective edit lost the full hit")
+        verify_line_selection(client, literal, plan, saved["edit_summary"])
         fields("OLD is still present", client.call("sash_verify", id=plan["id"], pattern=0),
                confirmed=1, verdict="failed")
         def exact():
