@@ -128,6 +128,9 @@ avoids the extra process.
   `--keep-bytes`. Later bytes are drained and counted. The first preview shows at most
   2,048 bytes per stream. Pages return 1 to 65,536 bytes. `--raw` writes
   exact bytes to a binary pipe or file. Use a binary-safe receiving program.
+  Choose one of raw bytes or JSON. Through 0.12.0, putting a JSON flag
+  before `output` could still emit raw bytes when mixed with `--raw`.
+  The fixed CLI rejects both orders before reading the page.
 - Saved stdout and stderr can contain secrets. Records share the [local
   plaintext store](cli.md) with search results. Use `--no-store` to avoid
   saving and check `storage_error` before attempting retrieval. An absent

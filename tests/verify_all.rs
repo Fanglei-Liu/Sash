@@ -59,6 +59,32 @@ fn id(data: &Value) -> &str {
 }
 
 #[test]
+fn same_index_never_degrades_to_a_presence_check() {
+    let ws = Workspace::new();
+    for presence in [
+        &[][..],
+        &["--expect", "absent"],
+        &["--pattern", "0"],
+        &["--expect-all", "absent,present"],
+    ] {
+        for options in [
+            [&["--same-index"][..], presence],
+            [presence, &["--same-index"][..]],
+        ] {
+            let mut args = vec!["verify", "invalid"];
+            args.extend(options.concat());
+            let error = ws.call(&args, 3);
+            assert_eq!(error["error"], "same_index_requires_exact_replacement");
+            assert!(error["hint"]
+                .as_str()
+                .unwrap()
+                .contains("--exact-replacement"));
+            assert!(error.get("verdict").is_none() && error.get("id").is_none());
+        }
+    }
+}
+
+#[test]
 fn selected_locations_survive_dense_earlier_matches_and_rechecks() {
     let ws = Workspace::new();
     ws.write("a", "NEW\n".repeat(2100));

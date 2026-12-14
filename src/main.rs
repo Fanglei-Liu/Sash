@@ -120,8 +120,8 @@ enum Action {
         /// Check that only literal OLD to NEW substitutions changed the selected file bytes
         #[arg(long, conflicts_with_all = ["expect", "pattern", "expect_all"])]
         exact_replacement: bool,
-        /// Also require unchanged staged entries across the Git root
-        #[arg(long, requires = "exact_replacement")]
+        /// With --exact-replacement only, require unchanged staged entries across the Git root
+        #[arg(long)]
         same_index: bool,
         /// Emit compact JSON without repeating matches on a complete, saved pass
         #[arg(long)]
@@ -160,6 +160,10 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             no_store,
             ..
         } => {
+            // A conflicting presence option can waive a clap 'requires' rule.
+            if same_index && !exact_replacement {
+                return Err("same_index_requires_exact_replacement".into());
+            }
             if exact_replacement {
                 verify::exact_replacement(root, &id, no_store, true, same_index)
             } else if expect_all.is_empty() {
@@ -192,7 +196,13 @@ fn git_listing_failed(error: &str) -> bool {
 }
 
 fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
-    if reason == "invalid_glob" {
+    if reason == "same_index_requires_exact_replacement" {
+        Some(if zh {
+            "仅在精确替换时用 --exact-replacement --same-index。--expect-all 只检查词是否存在。"
+        } else {
+            "Use --exact-replacement --same-index for a literal swap. --expect-all only checks presence."
+        })
+    } else if reason == "invalid_glob" {
         Some(if zh {
             "请用相对路径和正斜杠，例如 -g 'src/*.rs'。不支持 ! 排除规则。"
         } else {
@@ -950,6 +960,17 @@ fn main() -> ExitCode {
     };
     let zh = cli.lang == Language::Zh;
     let format = CliJson::select(cli.json, cli.ascii_json);
+    // Global format flags before the subcommand can bypass clap's local
+    // conflicts. Refuse before output() can write any retained bytes.
+    if let (Some(format), Action::Output(page)) = (format, &cli.command) {
+        if page.is_raw() {
+            format.print(
+                json!({"schema_version":1,"error":"--raw conflicts with --json and --ascii-json"}),
+                3,
+            );
+            return ExitCode::from(3);
+        }
+    }
     match cli.command {
         Action::Guide { agent } => {
             // Keep the excerpt portable. Never copy local paths or repository

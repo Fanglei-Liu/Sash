@@ -119,6 +119,14 @@ def exercise(exe, base):
         require(page == invoke(*request, "--json"), f"{name} page changed")
         require(bytes.fromhex(page["hex"]) == invoke(*request, "--raw", raw=True)
                 == footer.rjust(KEEP, fill), f"{name} tail changed")
+    for flag in ("--json", "--ascii-json"):
+        for args in [(flag, "output", key, "--raw"), ("output", key, "--raw", flag)]:
+            error = invoke(*args, status=3)
+            require("--raw" in error["error"] and "hex" not in error and "id" not in error,
+                    "mixed a raw page with JSON")
+    observations["raw_format_conflict"] = (
+        "A valid saved run rejected raw output with either JSON flag before or after "
+        "the subcommand. Each response was a single JSON error with exit 3.")
     evidence = record["diagnosis"]
     fields(evidence, outcome="unknown")
     require(any(f["name"] == TEST for f in evidence["tail_evidence"]["failures"]),

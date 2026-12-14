@@ -387,6 +387,14 @@ In 0.8.0 or later, start at the Git root. Keep the editor's changes
 unstaged and include `--same-index` with `--exact-replacement` to check
 both requirements in one call.
 
+**Upgrade advice.** Through 0.12.0, combining `--same-index` with
+`--expect`, `--expect-all` or `--pattern` could silently skip the index
+check. A prior pass without `index_entries.verdict` gives no evidence
+about staging. For an exact literal edit, repeat the command below with
+the original pre-edit ID. If that baseline is gone, a fresh search
+cannot reconstruct the previous index. The fixed CLI rejects these
+combinations with exit 3. Read-only MCP already rejected them.
+
 ```powershell
 $base = sash find QUEUE_DEPTH --also QUEUE_LIMIT --scope working --path modules -g '*.env' --compact | ConvertFrom-Json
 if (!$base.baseline.exact_ready -or !$base.baseline.index_ready) { throw 'Check the baseline first.' }

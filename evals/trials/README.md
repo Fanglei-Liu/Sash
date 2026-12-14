@@ -115,12 +115,14 @@ shows the shape of a single entry.
 }
 ~~~
 
-List the 55 required IDs from the pinned [scoring program](trial.py).
+List the 57 required IDs from the pinned [scoring program](trial.py).
 Two checks added after 0.9.1 cover Git directory markers in working scope
 and readiness for exact replacements in mixed encodings. A third check
 after 0.11.0 exercises selected locations with nested terms, a stale
 untracked page and an edit in a file with only destination matches.
-Earlier receipts cover 52 or 54 checks and need fresh observations.
+Two checks after 0.12.0 exercise staged changes with incompatible presence
+options and raw output with global JSON flags. Earlier receipts cover
+52, 54 or 55 checks and need fresh observations.
 
 ~~~sh
 python -B -c "import trial; print(*sorted(trial.REQUIRED_CHECKS))"
@@ -139,6 +141,38 @@ incomplete suite leaves a real study preliminary. A `failed` or
 blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
+
+### Windows 0.12.0 receipt
+
+The [Windows release](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.12.0)
+from commit `075e79a8b76f9524ba083d4c1a418e879e2a9dc5` passed
+[55 fixed checks](../results/windows-0.12.0-regressions/reviewed.json).
+The [52 local checks](../results/windows-0.12.0-regressions/receipt.json),
+the [build job](https://github.com/Fanglei-Liu/Sash/actions/runs/49197933809/job/151348321994)
+and the [host check](../results/windows-0.12.0-regressions/host.json)
+identify the same Windows executable. Two reads recovered the same ten
+hidden bytes after the host clipped the response. The child ran once.
+
+The first main-branch Windows job reported a PermissionError during
+the lifecycle checks. The available log did not identify the operation.
+Five local repetitions of both lifecycle cases passed, as did the
+[rerun](https://github.com/Fanglei-Liu/Sash/actions/runs/49197133315)
+and the published binary checks.
+
+Version 0.12.0 fails both newer CLI checks. To reproduce this historical
+merge from the root of **tag v0.12.0**, set `$exe` to the
+extracted program. Use a fresh output directory and compare both files
+to the published [observations](../results/windows-0.12.0-regressions/observations.json)
+and receipt.
+
+~~~powershell
+$dir = 'evals/results/windows-0.12.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+The [PowerShell JSON](../json_handoff.py), [saved log](../output_pages.py)
+and [protected edit](../../tests/selective_cases.rs) tests run separately.
+These examples do not add independent agent tasks to the fixed suite.
 
 ### Windows 0.11.1 receipt
 

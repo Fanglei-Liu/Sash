@@ -89,6 +89,10 @@ $base | Select-Object id, counts, hit_capture_complete, has_more, hits | Convert
 sash verify $base.id --exact-replacement --same-index --compact
 ```
 
+Use `--same-index` only with `--exact-replacement`. Check
+[`index_entries.verdict`](docs/cli.md#preserve-staged-entries).
+Through 0.12.0 a presence check could silently skip the requested index check.
+
 Before editing, check `hit_capture_complete` and read any remaining pages.
 Read `counts` in old, new order. [Compact replies](docs/cli.md#compact-replies)
 avoid repeating matches on a clean pass. Use the returned ID with `show`

@@ -78,6 +78,10 @@ $base | Select-Object id, counts, hit_capture_complete, has_more, hits | Convert
 sash verify $base.id --exact-replacement --same-index --compact
 ```
 
+`--same-index` 仅配合 `--exact-replacement` 使用，核对
+[`index_entries.verdict`](docs/cli.md#preserve-staged-entries)。
+0.12.0 及更早版本在检查词是否存在时，可能静默跳过要求的暂存区检查。
+
 编辑前看 `hit_capture_complete` 确认旧词位置是否留全，按 `has_more` 取回后续页。
 `counts` 按旧名、新名的顺序给出计数。[精简回复](docs/cli.md#compact-replies)在完整复查
 通过时省略重复的命中行。用新结果 ID 调用 `show` 可取回保留的完整页面。

@@ -1,5 +1,48 @@
 # Development log
 
+## 2026-12-14 · Two CLI checks missed by the 0.12.0 suite
+
+A Windows Codex session asked for both presence and unchanged staging.
+The CLI reported a pass for presence alone. The agent then made a
+separate exact check and the final files and index were correct. A
+[new control](../evals/trials/search_checks.py) deliberately stages an
+unrelated change. Now the mixed command exits 3 without a verdict, and
+the exact check fails on staging even when the replacement passes.
+
+An argument-order review also found that `sash --json output ID --raw`
+could emit bytes from a saved process. The
+[process check](../evals/trials/process_checks.py) exercises both JSON
+flags in both positions on a saved run. The fixed suite now has 57
+checks. See the [historical 55](../evals/trials/README.md#windows-0120-receipt).
+
+### Four development tasks on Windows
+
+We tried four synthetic changes in isolated Git workspaces, once per
+condition, with Codex CLI 0.177.4 and GPT-6.2 Sol at medium reasoning.
+The first condition used the host alone, the second included Windows
+guidance for Git, Python and rg, and the third offered Sash 0.12.0 and
+its CLI guide. Agents chose their own tools. Each cell reports elapsed
+seconds and shell commands, including the input-count guard in elapsed time.
+
+| Change | Host | Windows guidance | Sash guide |
+| --- | ---: | ---: | ---: |
+| Rename a Rust function | 31.00 / 14 | 20.98 / 2 | 25.44 / 10 |
+| Update one package version | 27.19 / 13 | 52.41 / 4 | Interrupted after 4 commands |
+| Edit mixed-encoding profiles | 64.30 / 15 | 27.61 / 2 | 61.92 / 14 |
+| Update module settings | 24.08 / 6 | 21.11 / 2 | Interrupted before first command |
+
+The local evaluation bridge reported a file error twice in the Sash
+condition. We kept both incomplete runs without replacements. All ten
+finished runs passed independent file and Git checks and a review of
+their reports. These results cannot establish reliability or speed.
+Network time for input counting alone varied substantially. Even on the
+two tasks with all results, Windows guidance used fewer commands and
+finished earlier than Sash. In the profiles task, the agent missed a
+known encoding on its first search and repeated checks. The revised
+guide puts encoding next to scope and separates exact verification from
+presence. Next, test whether the first search and one exact recheck
+can supply enough evidence without extra inspection.
+
 ## 2026-12-14 · 0.12.0 Windows candidate
 
 We used Sash to check the [release edit](cli.md#preserve-specific-lines)
