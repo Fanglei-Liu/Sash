@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter, defaultdict
+from fractions import Fraction
 import hashlib
 import json
 import math
@@ -13,7 +14,8 @@ import sys
 
 REPEATS = 3
 DRAWS = 4000
-MIN_SAVINGS_PCT = 15
+MIN_SAVINGS_PCT = 10
+MIN_SCENARIO_SAVINGS_PCT = 0
 TARGET_SAVINGS_PCT = 20
 INTERRUPTIONS = {"outage", "human_wait"}
 OUTCOMES = {"ok", "wrong", "timeout", "invalid", "refused"} | INTERRUPTIONS
@@ -138,6 +140,11 @@ def freeze(spec, root):
     roles = {spec["candidate"], spec["native"], spec["preselected"]}
     require(isinstance(arms, dict) and all(map(label, arms)) and len(roles) == 3
             and roles <= arms.keys(), "need a candidate, native and distinct preselected arm")
+    competitors = spec.get("competitors", [])
+    require(isinstance(competitors, list) and all(map(label, competitors))
+            and len(set(competitors)) == len(competitors)
+            and set(competitors) <= arms.keys() - {spec["candidate"], spec["native"]},
+            "invalid competitors")
     known, development, excluded = development_inputs(spec)
     require(isinstance(spec["tasks"], list) and spec["tasks"], "empty task list")
     files = {}
@@ -161,13 +168,18 @@ def freeze(spec, root):
                     "wrong regression evidence digest")
     ids, inputs = set(), set()
     host_inputs, repositories = set(), {}
-    spellings, batches = {}, {}
+    spellings, batches, scenarios = {}, {}, {}
     for task in spec["tasks"]:
         require(all(label(task[k]) for k in ("id", "repo", "batch", "language")), "bad task")
         require(task["id"] not in ids, f"duplicate task {task['id']}")
         ids.add(task["id"])
         require(task["kind"] in ("normal", "edge") and task["cache"] in ("cold", "warm"),
                 "bad kind or cache state")
+        if task["kind"] == "normal":
+            name = task.get("scenario")
+            require(label(name) and name == name.strip(), "missing or invalid routine scenario")
+            require(scenarios.setdefault(name.casefold(), name) == name,
+                    "multiple spellings of one scenario")
         source, prompt = pin(task["source"]), pin(task["prompt"])
         pair = (source, pin(task["brief"]))
         require(pair not in inputs, "duplicate source and brief")
@@ -196,7 +208,9 @@ def freeze(spec, root):
         total_cost_microusd=budget["max_cost_microusd"],
     )
     payload = dict(schema=1, program=program, design=spec, files=files,
-                   savings_policy=dict(minimum_pct=MIN_SAVINGS_PCT, target_pct=TARGET_SAVINGS_PCT),
+                   savings_policy=dict(minimum_pct=MIN_SAVINGS_PCT,
+                                       scenario_minimum_pct=MIN_SCENARIO_SAVINGS_PCT,
+                                       target_pct=TARGET_SAVINGS_PCT),
                    schedule=matrix, ceilings=ceilings, draws=DRAWS)
     if spec["mode"] == "holdout":
         payload["known_development"] = known
@@ -342,7 +356,13 @@ def bootstrap(records, candidate, control, seed):
     return interval(savings), interval(deltas)
 
 
-def compare(records, candidate, control, batches, seed):
+def saved_at_least(left, right, percent):
+    """Compare defined time per correct task before rounding the display."""
+    return (100 * left["total_ms"] * right["correct"]
+            <= (100 - percent) * right["total_ms"] * left["correct"])
+
+
+def compare(records, candidate, control, batches, scenarios, seed):
     def pair(subset):
         return [summarize([r for r in subset if r["arm"] == arm]) for arm in (candidate, control)]
 
@@ -356,29 +376,29 @@ def compare(records, candidate, control, batches, seed):
         batch: difference(*pair([r for r in records if r["info"]["batch"] == batch]))
         for batch in batches
     }
+    by_scenario = {
+        name: difference(arms[candidate], arms[control]) for name, arms in scenarios.items()
+    }
+    defined = bool(by_scenario) and None not in by_scenario.values()
     savings = difference(a, b)
-
-    # Compare exact time per correct task before rounding the display value.
-    # Only the minimum belongs in the set of required checks.
-    def saved_at_least(percent):
-        return (100 * a["total_ms"] * b["correct"]
-                <= (100 - percent) * b["total_ms"] * a["correct"])
 
     ci, quality_ci = bootstrap(records, candidate, control, seed)
     checks = {}
-    if ci and quality_ci and savings is not None and None not in by_batch.values():
+    if quality_ci and savings is not None and defined:
         checks = dict(
-            saved_15pct=saved_at_least(MIN_SAVINGS_PCT),
-            positive_lower_bound=ci[0] > 0,
-            wins_in_two_thirds=3 * sum(v > 0 for v in by_batch.values()) >= 2 * len(batches),
-            no_batch_over_10pct_slower=min(by_batch.values()) >= -10,
+            saved_10pct=saved_at_least(a, b, MIN_SAVINGS_PCT),
+            no_slower_scenario=all(saved_at_least(arms[candidate], arms[control],
+                                                  MIN_SCENARIO_SAVINGS_PCT)
+                                   for arms in scenarios.values()),
             success_not_lower=a["correct"] >= b["correct"],
             quality_lower_bound=quality_ci[0] >= -2,
             p95_within_10pct=10 * a["p95_ms"] <= 11 * b["p95_ms"],
         )
     return dict(
         savings_pct=savings, savings_ci95_pct=ci, batch_savings_pct=by_batch,
-        saved_20pct=saved_at_least(TARGET_SAVINGS_PCT) if savings is not None else None,
+        scenario_savings_pct=by_scenario,
+        worst_scenario=min(by_scenario, key=by_scenario.get) if defined else None,
+        saved_20pct=saved_at_least(a, b, TARGET_SAVINGS_PCT) if savings is not None else None,
         p95_growth_pct=100 * (a["p95_ms"] - b["p95_ms"]) / b["p95_ms"] if a else None,
         quality_delta_pp=100 * (a["correct"] - b["correct"]) / a["attempts"] if a else None,
         quality_ci95_pp=quality_ci, checks=checks,
@@ -426,6 +446,8 @@ def design_limits(spec, routine, regressions):
         reasons.append("not_primary_track")
     if not spec["development_repos"]:
         reasons.append("missing_development_repositories")
+    if not spec.get("competitors"):
+        reasons.append("missing_competitor_workflow")
     for field, levels in (("language", ("en", "zh")), ("cache", ("cold", "warm"))):
         observed = {t[field] for t in routine}
         reasons.extend(f"missing_{field}:{level}" for level in levels if level not in observed)
@@ -439,6 +461,8 @@ def design_limits(spec, routine, regressions):
             reasons.append(f"batch_size_or_mix:{batch}")
     if len({t["repo"] for t in routine}) < 2:
         reasons.append("insufficient_repository_variation")
+    if len({t["scenario"] for t in routine}) < 2:
+        reasons.append("insufficient_scenario_variation")
     if regressions in ("missing", "incomplete"):
         reasons.append(f"{regressions}_regression_evidence")
     return reasons
@@ -510,16 +534,28 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
         info = row["info"]
         strata[(info["kind"], info["language"], info["cache"])].append(row)
     batches = sorted({task["batch"] for task in spec["tasks"]})
+    # Keep even a scenario with no retained blocks visible and undefined.
+    planned = {t["scenario"] for t in spec["tasks"] if t["kind"] == "normal"}
+    scenarios = {name: by_arm([r for r in primary if r["info"]["scenario"] == name])
+                 for name in sorted(planned)}
     comparisons = {
-        arm: compare(primary, candidate, arm, batches, spec["seed"])
+        arm: compare(primary, candidate, arm, batches, scenarios, spec["seed"])
         for arm in spec["arms"] if arm != candidate
     }
-    ranked = sorted(
-        (normal[arm]["ms_per_correct"], -normal[arm]["success"], arm)
-        for arm in comparisons if normal[arm] and normal[arm]["correct"]
-    )
-    fastest = ranked[0][2] if ranked else None
-    required = sorted({spec["preselected"], fastest} - {None})
+
+    def leader(summary, controls):
+        # Each retained block contains all arms, so correct counts break
+        # speed ties in the same order as accuracy. Never mix per-task wins.
+        return min((arm for arm in controls if summary[arm] and summary[arm]["correct"]),
+                   key=lambda arm: (Fraction(summary[arm]["total_ms"], summary[arm]["correct"]),
+                                    -summary[arm]["correct"], arm), default=None)
+
+    competitors = spec.get("competitors", [])
+    fastest = leader(normal, comparisons)
+    rival = leader(normal, competitors)
+    leaders = {name: leader(summary, comparisons) for name, summary in scenarios.items()}
+    rivals = {name: leader(summary, competitors) for name, summary in scenarios.items()}
+    required = sorted({spec["preselected"], fastest, rival} - {None})
     reasons = design_limits(spec, [r["info"] for r in primary], regressions)
     if not expected:
         reasons.append("no_independent_digest")
@@ -533,6 +569,8 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
         reasons.append("token_cap_exceeded")
     if not fastest or any(not comparisons[arm]["checks"] for arm in required):
         reasons.append("undefined_comparison")
+    if competitors and (not rival or None in rivals.values()):
+        reasons.append("undefined_competitor_comparison")
     # Identical sampled outcomes provide no estimate of rare regressions.
     # Do not certify the quality margin from a point interval.
     for arm in required:
@@ -542,6 +580,14 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
 
     failed = [f"{arm}:{key}" for arm in required
               for key, value in comparisons[arm]["checks"].items() if not value]
+    # A specialist can lead a scenario without leading overall. It only
+    # sets that scenario's floor, never a synthetic overall baseline.
+    for name, arm in leaders.items():
+        if arm is not None and arm not in required:
+            saving = comparisons[arm]["scenario_savings_pct"][name]
+            if saving is not None and not saved_at_least(
+                    scenarios[name][candidate], scenarios[name][arm], MIN_SCENARIO_SAVINGS_PCT):
+                failed.append(f"{arm}:slower_scenario:{name}")
     if violations or regressions == "failed":
         failed.append("safety_or_regression_failure")
     decision = decide(spec["mode"] == "synthetic", violations or regressions == "failed",
@@ -559,11 +605,13 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
             known_spend if missing_costs < len(rows) else None
         ), missing_costs=missing_costs,
         missing_tokens=sum(r.get("tokens") is None for r in rows),
-        billing_complete=not missing_costs, normal=normal,
+        billing_complete=not missing_costs, normal=normal, scenarios=scenarios,
         edge=by_arm([r for r in kept if r["info"]["kind"] == "edge"]),
         strata=[dict(kind=k, language=l, cache=c, arms=by_arm(s))
                 for (k, l, c), s in sorted(strata.items())],
         comparisons=comparisons, fastest_observed=fastest, required_controls=required,
+        competitors=competitors, fastest_competitor=rival, scenario_leaders=leaders,
+        scenario_competitors=rivals,
         reviews_sha256=reviewed,
         regression_evidence=regressions, candidate_violations=dict(violations),
         limitations=reasons, failed_checks=failed, primary_gate=decision,

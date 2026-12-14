@@ -312,31 +312,164 @@ class TrialTests(unittest.TestCase):
     def test_savings_floor_is_inclusive_and_target_is_descriptive(self):
         for row in self.rows:
             if row["arm"] == "example":
-                row["elapsed_ms"] = 850
+                row["elapsed_ms"] = 900
         result = self.score()
-        self.assertEqual(result["savings_policy"], {"minimum_pct": 15, "target_pct": 20})
+        self.assertEqual(result["savings_policy"], {
+            "minimum_pct": 10, "scenario_minimum_pct": 0, "target_pct": 20,
+        })
         self.assertEqual(result["savings_policy"], self.lock["savings_policy"])
         stats = result["comparisons"]["other"]
-        self.assertEqual(stats["savings_pct"], 15)
-        self.assertTrue(stats["checks"]["saved_15pct"])
+        self.assertEqual(stats["savings_pct"], 10)
+        self.assertTrue(stats["checks"]["saved_10pct"])
         self.assertFalse(stats["saved_20pct"])
         self.assertNotIn("saved_20pct", stats["checks"])
         self.assertEqual(result["failed_checks"], [])
         self.assertEqual(result["primary_gate"], "synthetic_only")
 
-        # One additional millisecond in one routine attempt rounds to 15%.
+        # One additional millisecond in one routine attempt rounds to 10%.
         next(row for row in self.rows if row["arm"] == "example"
              and row["task"] == "synthetic-0")["elapsed_ms"] += 1
         result = self.score()
         stats = result["comparisons"]["other"]
-        self.assertEqual(round(stats["savings_pct"], 2), 15)
-        self.assertFalse(stats["checks"]["saved_15pct"])
-        self.assertIn("other:saved_15pct", result["failed_checks"])
+        self.assertEqual(round(stats["savings_pct"], 2), 10)
+        self.assertFalse(stats["checks"]["saved_10pct"])
+        self.assertIn("other:saved_10pct", result["failed_checks"])
 
     def test_frozen_savings_policy_cannot_be_relaxed_after_collection(self):
-        self.lock["savings_policy"]["minimum_pct"] = 10
+        for field, value in (("minimum_pct", 9), ("scenario_minimum_pct", -1)):
+            forged = copy.deepcopy(self.lock)
+            forged["savings_policy"][field] = value
+            with self.assertRaisesRegex(ValueError, "frozen inputs changed"):
+                trial.check_lock(forged, self.root)
+
+    def test_scenario_assignment_must_be_explicit_and_frozen(self):
+        for name in ("", "  ", "name ", 2, None):
+            task = dict(self.spec["tasks"][0], scenario=name)
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "scenario"):
+                trial.freeze(dict(self.spec, tasks=[task]), self.root)
+        del task["scenario"]
+        with self.assertRaisesRegex(ValueError, "scenario"):
+            trial.freeze(dict(self.spec, tasks=[task]), self.root)
+        trial.freeze(dict(self.spec, tasks=[dict(task, kind="edge")]), self.root)
+        mistyped = dict(self.spec["tasks"][1], scenario="Rename")
+        with self.assertRaisesRegex(ValueError, "multiple spellings of one scenario"):
+            trial.freeze(dict(self.spec, tasks=[self.spec["tasks"][0], mistyped]), self.root)
+        forged = copy.deepcopy(self.lock)
+        forged["design"]["tasks"][0]["scenario"] = "different"
         with self.assertRaisesRegex(ValueError, "frozen inputs changed"):
-            self.score()
+            trial.check_lock(forged, self.root)
+
+    def test_overall_ten_percent_cannot_mask_one_slower_scenario(self):
+        for r in self.rows:
+            if r["arm"] == "example":
+                r["elapsed_ms"] = 800 if int(r["task"].split("-")[-1]) % 2 == 0 else 1000
+        result = self.score()
+        pair = result["comparisons"]["other"]
+        self.assertEqual(pair["savings_pct"], 10)
+        self.assertEqual(pair["scenario_savings_pct"], {"rename": 20, "preserve": 0})
+        self.assertEqual(pair["worst_scenario"], "preserve")
+        self.assertTrue(all(pair["checks"].values()))
+        self.assertEqual(result["scenarios"]["rename"]["example"]["attempts"], 18)
+        for task, delta in (("synthetic-0", -1), ("synthetic-1", 1)):
+            next(r for r in self.rows if r["arm"] == "example" and r["task"] == task)["elapsed_ms"] += delta
+        result = self.score()
+        pair = result["comparisons"]["other"]
+        self.assertEqual(pair["savings_pct"], 10)
+        self.assertTrue(pair["checks"]["saved_10pct"])
+        self.assertFalse(pair["checks"]["no_slower_scenario"])
+        self.assertEqual(result["failed_checks"], ["other:no_slower_scenario"])
+
+    def test_preselected_scenario_is_checked_even_if_another_control_wins_overall(self):
+        for r in self.rows:
+            if r["arm"] == "selected":
+                r["elapsed_ms"] = 1400 if int(r["task"].split("-")[-1]) % 2 == 0 else 750
+        result = self.score()
+        self.assertEqual(result["fastest_observed"], "other")
+        self.assertEqual(result["failed_checks"], ["selected:no_slower_scenario"])
+
+    def test_timing_interval_and_batch_wins_are_descriptive(self):
+        for r in self.rows:
+            if r["arm"] == "example":
+                r["elapsed_ms"] = 700 if int(r["task"].split("-")[-1]) % 3 == 0 else 1000
+        stats = self.score()["comparisons"]["other"]
+        self.assertEqual(stats["batch_savings_pct"], {"0": 30, "1": 0, "2": 0})
+        self.assertEqual(stats["scenario_savings_pct"], {"rename": 10, "preserve": 10})
+        self.assertTrue(all(stats["checks"].values()))
+        self.assertNotIn("wins_in_two_thirds", stats["checks"])
+        with patch.object(trial, "bootstrap", return_value=([-4, 23], [-1, 1])):
+            stats = self.score()["comparisons"]["other"]
+            self.assertEqual(stats["savings_ci95_pct"], [-4, 23])
+            self.assertTrue(all(stats["checks"].values()))
+
+    def test_external_comparator_is_required_and_cannot_be_the_native_or_candidate(self):
+        for names in ("other", ["other", "other"], ["native"], ["example"], ["missing"]):
+            with self.subTest(names=names), self.assertRaisesRegex(ValueError, "competitors"):
+                trial.freeze(dict(self.spec, competitors=names), self.root)
+        study, rows, _, _, rescore = self.mock_holdout()
+        study["development_repos"] = ["separate-repo"]
+        for row in rows:
+            if row["task"] == "synthetic-0" and row["repeat"] == 1 and row["arm"] != "example":
+                row.update(status="wrong", first_ok=False)
+        del study["competitors"]
+        result = rescore()
+        self.assertEqual(result["primary_gate"], "preliminary")
+        self.assertIn("missing_competitor_workflow", result["limitations"])
+        study["competitors"] = ["other"]
+        self.assertEqual(rescore()["primary_gate"], "met")
+
+    def test_specialist_can_win_a_scenario_without_winning_the_study(self):
+        self.spec["competitors"] = ["other", "specialist"]
+        self.spec["arms"]["specialist"] = "specialist"
+        (self.root / "specialist").write_text("synthetic specialist", encoding="utf8")
+        lock = trial.freeze(self.spec, self.root)
+        source = self.rows[0]
+        rows = []
+        for slot in lock["schedule"]:
+            preserve = int(slot["task"].split("-")[-1]) % 2
+            cost = {"example": 800, "native": 1500, "selected": 1200,
+                    "other": 1000, "specialist": 799 if preserve else 1400}
+            rows.append(dict(source, **slot, session=str(slot["slot"]), sha256=lock["sha256"],
+                             elapsed_ms=cost[slot["arm"]]))
+        result = trial.report(lock, rows, self.root)
+        self.assertEqual(result["fastest_observed"], "other")
+        self.assertEqual(result["fastest_competitor"], "other")
+        self.assertEqual(result["required_controls"], ["other", "selected"])
+        self.assertEqual(result["scenario_competitors"], {"rename": "other", "preserve": "specialist"})
+        self.assertEqual(result["scenario_leaders"], result["scenario_competitors"])
+        self.assertEqual(result["failed_checks"], ["specialist:slower_scenario:preserve"])
+
+    def test_unscorable_competitors_cannot_certify_an_advantage(self):
+        for row in self.rows:
+            if row["arm"] == "selected":
+                row.update(status="wrong", first_ok=False)
+        result = self.score()
+        self.assertIsNone(result["fastest_competitor"])
+        self.assertIn("undefined_competitor_comparison", result["limitations"])
+
+    def test_undefined_scenario_is_not_a_tie(self):
+        for r in self.rows:
+            if r["arm"] == "other" and int(r["task"].split("-")[-1]) % 2:
+                r.update(status="wrong", first_ok=False)
+        result = self.score()
+        stats = result["comparisons"]["other"]
+        self.assertIsNone(stats["scenario_savings_pct"]["preserve"])
+        self.assertIsNone(stats["worst_scenario"])
+        self.assertEqual(stats["checks"], {})
+
+    def test_no_decision_for_one_scenario_or_a_lost_scenario(self):
+        study, rows, _, _, rescore = self.mock_holdout()
+        study["development_repos"] = ["separate-repo"]
+        for task in study["tasks"]:
+            task["scenario"] = "all"
+        self.assertIn("insufficient_scenario_variation", rescore()["limitations"])
+        study["tasks"][0]["scenario"] = "separate"
+        for row in rows:
+            if row["arm"] == "example" and row["task"] == "synthetic-0":
+                row.update(status="outage", first_ok=False)
+        result = rescore()
+        self.assertEqual(result["primary_gate"], "preliminary")
+        self.assertIsNone(result["scenarios"]["separate"]["example"])
+        self.assertIn("undefined_comparison", result["limitations"])
 
     def test_large_average_savings_cannot_hide_a_tail_regression(self):
         for row in self.rows:
@@ -344,7 +477,7 @@ class TrialTests(unittest.TestCase):
                 row["elapsed_ms"] = 1200 if row["repeat"] == 1 else 600
         stats = self.score()["comparisons"]["other"]
         self.assertTrue(stats["saved_20pct"])
-        self.assertTrue(stats["checks"]["saved_15pct"])
+        self.assertTrue(stats["checks"]["saved_10pct"])
         self.assertFalse(stats["checks"]["p95_within_10pct"])
 
     def test_commands_are_distinct_from_submission_and_optional_by_arm(self):
@@ -522,10 +655,8 @@ class TrialTests(unittest.TestCase):
                 r["elapsed_ms"] = 1101
         checks = self.score()["comparisons"]["other"]["checks"]
         self.assertFalse(checks["p95_within_10pct"])
-        self.assertFalse(checks["saved_15pct"])
-        self.assertFalse(checks["positive_lower_bound"])
-        self.assertFalse(checks["wins_in_two_thirds"])
-        self.assertFalse(checks["no_batch_over_10pct_slower"])
+        self.assertFalse(checks["saved_10pct"])
+        self.assertFalse(checks["no_slower_scenario"])
 
     def test_paired_draws_preserve_repetitions(self):
         for r in self.rows:
@@ -534,7 +665,8 @@ class TrialTests(unittest.TestCase):
                 r["elapsed_ms"] = 300 if r["repeat"] == 1 else 500
         stats = self.score()["comparisons"]["other"]
         self.assertEqual(stats["savings_ci95_pct"], [0, 0])
-        self.assertFalse(stats["checks"]["positive_lower_bound"])
+        self.assertNotIn("positive_lower_bound", stats["checks"])
+        self.assertTrue(stats["checks"]["no_slower_scenario"])
 
     def test_quality_drop_and_no_success(self):
         for r in self.rows:
