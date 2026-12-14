@@ -12,7 +12,7 @@ using the same installation, try the [explicit executable](../docs/cli.md#select
 Keep the wrapper when required by your host.
 
 Run `python -B evals/git_entry.py SASH_EXE DIRECT_GIT_EXE NEW_REPORT.json`
-with Python 3.9+, a source build after 0.14.0, `cmd\git.exe` on PATH and
+with Python 3.9+, Sash 0.15.0 or later, `cmd\git.exe` on PATH and
 the absolute path to its trusted `mingw64\bin\git.exe`. The
 [recorded run](results/windows-git-entry.json) uses a GNU release build
 from development sources and Git 2.55.0.windows.3. The released 0.14.0
@@ -38,7 +38,7 @@ may use different Git configuration or ignore rules.
 
 ## Collecting byte ranges
 
-Use a source build with [byte plans](../docs/cli.md#plan-literal-edits),
+Use Sash 0.15.0 or later with [byte plans](../docs/cli.md#plan-literal-edits),
 Python 3.9+ and Git. Run
 `python -B evals/plan_pages.py target/release/sash.exe NEW_REPORT.json`.
 The [Windows results](results/windows-plan-pages.json) use an optimized
