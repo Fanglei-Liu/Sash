@@ -785,6 +785,19 @@ fn run_header(d: &Value, zh: bool) {
     }
 }
 
+fn show_evidence(diag: &Value, zh: bool) {
+    for row in diag["evidence"].as_array().into_iter().flatten() {
+        println!(
+            "  {} {} @{} +{}  {}",
+            if zh { "日志原文" } else { "Log" },
+            clean(&row["stream"]),
+            row["offset"],
+            row["length"],
+            clean(&row["text"])
+        );
+    }
+}
+
 fn human(d: &Value, zh: bool) {
     if d["kind"] == "replacement_plan" {
         if d["complete"] != true {
@@ -879,6 +892,7 @@ fn human(d: &Value, zh: bool) {
             clean(&diag["outcome"]),
             clean(&diag["summary"])
         );
+        show_evidence(diag, zh);
         for failure in diag["failures"].as_array().into_iter().flatten() {
             println!(
                 "  {}  {}  {}",
@@ -900,6 +914,7 @@ fn human(d: &Value, zh: bool) {
                 },
                 clean(&tail["summary"])
             );
+            show_evidence(tail, zh);
             for failure in tail["failures"].as_array().into_iter().flatten() {
                 println!(
                     "  {}  {}  {}",

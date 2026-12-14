@@ -188,6 +188,8 @@ by its trusted absolute path. The host supplies the approval UI.
 Use [native runs](docs/run.md) for an authorized local process. The CLI captures stdout
 and stderr separately. Ask for a byte range with `sash output` or use `sash diagnose`
 for pytest and Rust test logs. Reading stored output never starts the program again.
+Development builds can [quote failing assertions](docs/run.md#read-a-failing-assertion-directly)
+with their original stream and byte range.
 
 Version 0.14.0 can [send saved stdout as bytes](docs/run.md#send-saved-stdout-as-bytes)
 to a separately approved program. This also works when a Windows PowerShell

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Inspect [failure excerpts](docs/run.md#read-a-failing-assertion-directly)
+  with exact stream offsets in pytest and Rust diagnostics.
+
 - The Node review host reports [oversized Windows commands](examples/review/README.md#windows-command-length)
   before a search starts or the host asks to run an editor.
 

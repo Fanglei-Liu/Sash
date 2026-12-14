@@ -116,6 +116,10 @@ impl Serialize for DecisionFirst<'_> {
             "status",
             "code",
             "timed_out",
+            "framework",
+            "outcome",
+            "stage",
+            "unconfirmed",
             "observation",
             "boundary",
             "complete",
@@ -161,6 +165,7 @@ impl Serialize for DecisionFirst<'_> {
             "issues_truncated",
             "issues",
             "stale_paths",
+            "diagnosis",
             "text",
         ];
         let mut map = serializer.serialize_map(Some(object.len()))?;
@@ -168,6 +173,9 @@ impl Serialize for DecisionFirst<'_> {
             if let Some(value) = object.get(key) {
                 if key == "edit_summary" {
                     map.serialize_entry(key, &EditSummary(value))?;
+                } else if key == "diagnosis" {
+                    // A clipped JSON view should show uncertainty before child text.
+                    map.serialize_entry(key, &DecisionFirst(value))?;
                 } else {
                     map.serialize_entry(key, value)?;
                 }
