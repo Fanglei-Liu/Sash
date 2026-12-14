@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-15 · Keep a rename in one host session
+
+The optional [Node.js session](../examples/review/README.md#run-one-approved-rename)
+reuses the reviewed literals, file names and launch settings. A caller
+returns the original ID, file numbers, edit count and any protected
+lines. The trusted host sees the entire command for approval. The
+[tests](../examples/review/session.test.cjs) check refusal, simultaneous
+requests, drift during approval and a new match across an edit boundary.
+The last case preserves evidence of the completed write and fails the
+position check. The example makes no timing claim.
+
 ## 2026-12-15 · Verify the 0.20.0 download
 
 The [published Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.20.0)

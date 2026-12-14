@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Connect a numbered selection to a single approved editor run in the
+  [Node.js source example](examples/review/README.md#run-one-approved-rename).
+  The host keeps the original query and state directory across both calls.
+  It checks that OLD remains only at the protected positions.
+
 ## 0.20.0 · 2026-12-14
 
 - Preview a [literal rule](docs/cli.md#preview-a-literal-rule) during
