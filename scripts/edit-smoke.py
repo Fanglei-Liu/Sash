@@ -180,6 +180,25 @@ def check(folder, git, exe, script):
     saved = baseline("working", "--path", FRESH)
     edit(saved, [FRESH], scope="working", count=1, extra=("--keep-line", FRESH + ":1"),
          expected={FRESH: f"{OLD}\n{NEW}\r\n".encode()})
+    # Use one native review for 101 matches, then pass its unchanged ID
+    # to the packaged writer. Only the line under [archive] stays intact.
+    name = "panel.ini"
+    panel = f"[live]\n{OLD}\n" * 100 + f"[archive]\n{OLD}\n"
+    (repo / name).write_bytes(panel.encode())
+    before = contents()
+    result = subprocess.run([exe, "find", OLD, "--also", NEW, "--scope", "working",
+                             "--path", name, "--limit", "100", "--context", "1",
+                             "--review", "--ascii-json"], check=True, **options)
+    review = json.loads(result.stdout.decode("ascii"))
+    file, = review["review"]["files"]
+    require(review["cli_exit"] == 0 and review["counts"] == [101, 0] and review["complete"]
+            and review["baseline"]["keep_on_verify"] and file["path"] == name
+            and file["rows"] == [[i, [1], OLD] for i in range(2, 203, 2)]
+            and file["nearby"] == [[i, "[live]"] for i in range(1, 201, 2)] + [[201, "[archive]"]]
+            and contents() == before, "incomplete or mutating native review")
+    edit(review["id"], [name], scope="working", count=100, extra=("--keep-line", name + ":202"),
+         expected={name: panel.replace(OLD, NEW, 100).encode()})
+    print("PASS native review and 100 edits with one protected line")
     (repo / ".gitignore").write_bytes(f"# {OLD}\n".encode())
     saved = baseline("working", "--path", ".gitignore")
     edit(saved, [".gitignore"], scope="working", count=1)

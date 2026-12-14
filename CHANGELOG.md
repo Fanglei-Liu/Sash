@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.17.0 · 2026-12-14
+
 - Add [`find --review`](docs/cli.md#review-all-old-lines-together)
   for a native, read-only view of all OLD lines, columns and optional
   context from one saved scan. Refuse incomplete views and keep the

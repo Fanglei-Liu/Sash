@@ -9,11 +9,11 @@ using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
 程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
 
 ```powershell
-$zip = 'sash-0.16.0-windows-x86_64.zip'
+$zip = 'sash-0.17.0-windows-x86_64.zip'
 $line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
 if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.16.0
-$env:Path = "$(Resolve-Path .\Sash-0.16.0);$env:Path"
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.17.0
+$env:Path = "$(Resolve-Path .\Sash-0.17.0);$env:Path"
 sash doctor --lang zh
 ```
 
@@ -37,6 +37,13 @@ do not run this script or require Python.
 压缩包中的 `sash-edit.py` 是可选的[编辑脚本](edit-host.md#中文)，会实际写入文件。
 将它和 `sash.exe` 放在项目以外的可信目录。阅读使用条件、备份并审批后，
 用隔离模式运行 Python 3.9 或更新版本。命令行与 MCP 本身都不需要 Python。
+
+The [native review](cli.md#review-all-old-lines-together) is part of
+`sash.exe`. Point the agent at its trusted absolute path. Reuse the
+same installation across projects, keeping result state private.
+
+[原生审阅](cli.md#review-all-old-lines-together)已包含在 `sash.exe` 中。
+建议让 Agent 使用可信的绝对路径。不同项目可复用同一份程序，各自保管结果。
 
 ## Upgrade, rollback and removal · 升级、回退与清理
 

@@ -105,7 +105,7 @@ Read `counts` in old, new order. [Compact replies](docs/cli.md#compact-replies)
 avoid repeating matches on a clean pass. Use the returned ID with `show`
 for the full retained page.
 
-**From source** · For repeated lines across many pages, try
+**New in 0.17.0** · For repeated lines across many pages, try
 `sash find OLD --also NEW --review --context 1 --ascii-json`.
 The [native review](docs/cli.md#review-all-old-lines-together) groups
 all OLD columns by file and line and shows adjacent text once.

@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-14 · Prepare the Windows 0.17.0 preview
+
+For this [preview](releases/v0.17.0.md), we used native review on
+the two Cargo files and the installation guide. A one-hit saved page
+size still yielded all five version occurrences in one response.
+The optional editor changed those five positions. An independent
+comparison checked all three files and the original staged entries.
+
+The package check uses the extracted executable to review 101
+settings with their section headers. It passes that same ID to
+the extracted editor, protects the archive section and checks the
+other 100 changes. Both packaged READMEs link to the host example
+in the corresponding source tag.
+
 ## 2026-12-14 · Review a repeated setting in one CLI call
 
 The same setting can appear under several section names. With
