@@ -53,7 +53,7 @@ pub struct Query {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[arg(short = 'g', long = "glob")]
     pub globs: Vec<String>,
-    /// Root-relative GLOB=ENCODING, e.g. '**/*.ini=gbk' at any depth. Last match wins
+    /// Default UTF-8. Detect UTF-8 and UTF-16 BOMs. Root-relative GLOB=ENCODING, e.g. '**/*.ini=gbk' at any depth. Last match wins
     #[arg(long = "encoding")]
     pub encoding: Vec<String>,
     /// Adjacent lines to retain, from 0 through 5

@@ -104,6 +104,12 @@ class Client:
             schema = tool["inputSchema"]
             fields(name, schema, type="object", additionalProperties=False)
             check(set(schema["properties"]) == TOOLS[name], f"{name}: unexpected inputs")
+            if name == "sash_find":
+                props = schema["properties"]
+                check("UTF-16 BOM" in props["encoding"]["description"]
+                      and "gbk" in props["encoding"]["description"], "missing BOM or GBK guidance")
+                check(props["limit"]["default"] == 10
+                      and "1 through 100" in props["limit"]["description"], "missing page limits")
             fields(name, tool["annotations"], readOnlyHint=True, destructiveHint=False,
                    openWorldHint=False)
 

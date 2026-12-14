@@ -160,7 +160,8 @@ These [57 checks](../results/windows-0.14.0-regressions/reviewed.json)
 cover fixed behaviors. They do not measure end-to-end agent speed.
 To reproduce the merge, set `$exe` to the verified binary. From this
 checkout use a fresh destination and compare both output files against
-the published receipt and [observations](../results/windows-0.14.0-regressions/observations.json).
+[`reviewed.json`](../results/windows-0.14.0-regressions/reviewed.json) and
+[`observations.json`](../results/windows-0.14.0-regressions/observations.json).
 
 ~~~powershell
 $dir = 'evals/results/windows-0.14.0-regressions'

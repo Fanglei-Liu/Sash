@@ -56,8 +56,8 @@ reader occupies each position twice and follows each other reader twice.
 Fresh process time includes launch, exit and output capture. Persistent
 time runs from writing a request to receiving a line. Both persistent
 readers reopen the files. Python receives a three-byte trigger for a
-fixed request. MCP receives 286 bytes of arguments and protocol fields,
-and returns text and structured content. Its startup includes initialization
+fixed request. MCP receives 286 or 287 bytes including the request ID
+and framing. It returns text and structured content. Its startup includes initialization
 and tool discovery. These differences prevent isolating protocol overhead.
 
 This small warm-file test excludes writing the scripts, deciding what to
