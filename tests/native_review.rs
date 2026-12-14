@@ -1,0 +1,220 @@
+//! Review all OLD hits while keeping the ordinary saved search and edit checks.
+use serde_json::{json, Value};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+const REVIEW: &[&str] = &["find", "OLD", "--also", "NEW", "--review"];
+
+fn repo(bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap().join("project");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("a.ini"), bytes).unwrap();
+    for args in [&["init", "-q", "--template="][..], &["add", "--", "a.ini"]] {
+        let mut cmd = Command::new("git");
+        for (key, _) in env::vars_os() {
+            if key
+                .to_string_lossy()
+                .to_ascii_uppercase()
+                .starts_with("GIT_")
+            {
+                cmd.env_remove(key);
+            }
+        }
+        let out = cmd
+            .current_dir(&root)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    (dir, root)
+}
+
+fn call(root: &Path, args: &[&str], code: i32) -> Value {
+    let out = Command::new(env!("CARGO_BIN_EXE_sash"))
+        .current_dir(root)
+        .env("SASH_STATE_DIR", root.parent().unwrap().join("state"))
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(code), "{args:?}: {out:?}");
+    if args.contains(&"--ascii-json") {
+        assert!(out.stdout.is_ascii());
+    }
+    let d: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(d["cli_exit"], code);
+    if code != 0 {
+        assert!(d.get("review").is_none(), "{args:?}");
+    }
+    d
+}
+
+#[test]
+fn review_crosses_page_boundaries_and_preserves_the_original_baseline() {
+    let text = "OLD\n".repeat(99) + "north\n🚢=OLD OLD\r\nsouth\nNEW\n";
+    let (_dir, root) = repo(text.as_bytes());
+    let index = || fs::read(root.join(".git/index")).unwrap();
+    let before = index();
+    let args = ["--limit", "100", "--context", "1", "--ascii-json"];
+    let d = call(&root, &[REVIEW, &args].concat(), 0);
+    assert_eq!(d["counts"], json!([101, 1]));
+    assert_eq!(d["query"]["hit_pattern"], 0);
+    assert_eq!(d["hit_capture_complete"], true);
+    assert_eq!(d["capture_complete"], false);
+    assert_eq!(d["baseline"]["exact_ready"], true);
+    assert_eq!(d["baseline"]["index_ready"], true);
+    assert_eq!(d["baseline"]["keep_on_verify"], true);
+    for key in ["hits", "page", "has_more"] {
+        assert!(d.get(key).is_none());
+    }
+    let f = &d["review"]["files"][0];
+    assert_eq!(f["path"], "a.ini");
+    assert_eq!(f["encoding"], "utf-8");
+    assert_eq!(f["count"], 101);
+    assert_eq!(f["rows"].as_array().unwrap().len(), 100);
+    assert_eq!(f["rows"][99], json!([101, [3, 7], "🚢=OLD OLD"]));
+    assert_eq!(f["nearby"], json!([[100, "north"], [102, "south"]]));
+
+    let id = d["id"].as_str().unwrap();
+    let page = call(&root, &["show", id, "--page", "2", "--json"], 0);
+    assert_eq!(page["hits"][0]["column"], 7);
+    assert!(page["hits"][0]["sha256"].is_string());
+    let keep = ["--keep-line", "a.ini:101", "--json"];
+    let plan = call(&root, &[&["plan", id][..], &keep].concat(), 0);
+    assert_eq!(plan["planned_replacements"], 99);
+    assert_eq!(fs::read(root.join("a.ini")).unwrap(), text.as_bytes());
+    assert_eq!(index(), before);
+
+    fs::write(root.join("a.ini"), text.replacen("OLD", "NEW", 99)).unwrap();
+    let verify = ["verify", id, "--exact-replacement", "--same-index"];
+    let v = call(&root, &[&verify[..], &keep].concat(), 0);
+    assert_eq!(v["replacement"]["verified_replacements"], 99);
+    assert_eq!(v["index_entries"]["verdict"], "passed");
+    assert_eq!(v["counts"], json!([2, 100]));
+    assert_eq!(index(), before);
+}
+
+#[test]
+fn empty_and_full_review_are_distinct_from_incomplete_capture() {
+    let (_dir, root) = repo(b"NEW");
+    let empty = call(&root, REVIEW, 0);
+    assert_eq!(empty["review"]["files"], json!([]));
+    assert_eq!(empty["baseline"]["exact_ready"], false);
+    let file = root.join("a.ini");
+    fs::write(&file, "OLD\n".repeat(2048)).unwrap();
+    let d = call(&root, &[REVIEW, &["--limit", "1"]].concat(), 0);
+    let f = &d["review"]["files"][0];
+    assert_eq!(f["rows"].as_array().unwrap().len(), 2048);
+    assert_eq!(f["rows"][2047], json!([2048, [1], "OLD"]));
+    assert!(f.get("nearby").is_none());
+    fs::write(&file, "OLD\n".repeat(2049)).unwrap();
+    let short = call(&root, REVIEW, 2);
+    assert_eq!(short["counts"], json!([2049, 0]));
+    assert_eq!(short["retained"], 2048);
+    assert_eq!(short["hit_capture_complete"], false);
+}
+
+#[test]
+fn keep_evidence_when_a_review_cannot_be_completed() {
+    let (_dir, root) = repo(b"OLD");
+    let file = root.join("a.ini");
+    fs::write(&file, format!("OLD{}", "x".repeat(1500))).unwrap();
+    let clipped = call(&root, REVIEW, 2);
+    assert_eq!(clipped["hits"][0]["clipped"], true);
+    fs::write(&file, format!("OLD\n{}", "x".repeat(1500))).unwrap();
+    let context = call(&root, &[REVIEW, &["--context", "1"]].concat(), 2);
+    assert_eq!(context["hits"][0]["clipped"], true);
+    assert_eq!(call(&root, REVIEW, 0)["review"]["files"][0]["count"], 1);
+    fs::write(file, [0xff]).unwrap();
+    let gap = call(&root, REVIEW, 2);
+    assert_eq!(gap["complete"], false);
+    assert_eq!(gap["issues"][0]["path"], "a.ini");
+
+    let (dir, root) = repo(b"OLD");
+    fs::write(dir.path().join("state"), "blocked").unwrap();
+    let blocked = call(&root, REVIEW, 2);
+    assert!(blocked["storage_error"].is_string());
+    assert_eq!(blocked["hits"][0]["text"], "OLD");
+}
+
+#[test]
+fn review_retains_distinct_gbk_bytes_and_context_across_files() {
+    let input = b"[archive]\r\n\x80=OLD\r\n[live]\r\n\xa2\xe3=OLD\r\n";
+    let (_dir, root) = repo(input);
+    let second = root.join("b.ini");
+    let utf16 = |s: &str| {
+        s.encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>()
+    };
+    fs::write(&second, utf16("\u{feff}[remote]\n🚢OLD")).unwrap();
+    fs::write(root.join("elsewhere.md"), "OLD").unwrap();
+    let args = [
+        "--scope",
+        "working",
+        "-g",
+        "*.ini",
+        "--encoding",
+        "a.ini=gbk",
+        "--context",
+        "1",
+        "--ascii-json",
+    ];
+    let d = call(&root, &[REVIEW, &args].concat(), 0);
+    assert_eq!(d["counts"], json!([3, 0]));
+    assert_eq!(
+        d["review"]["files"],
+        json!([
+            {"path":"a.ini","encoding":"gbk","count":2,
+             "rows":[[2,[3],"€=OLD"], [4,[3],"€=OLD"]],"nearby":[[1,"[archive]"],[3,"[live]"]]},
+            {"path":"b.ini","encoding":"utf-16le","count":1,
+             "rows":[[2,[2],"🚢OLD"]],"nearby":[[1,"[remote]"]]}
+        ])
+    );
+    assert_eq!(d["baseline"]["keep_on_verify"], true);
+    let args = [
+        "verify",
+        d["id"].as_str().unwrap(),
+        "--keep-line",
+        "a.ini:2",
+        "--exact-replacement",
+        "--same-index",
+        "--json",
+    ];
+    let first = root.join("a.ini");
+    let edited = b"[archive]\r\n\x80=OLD\r\n[live]\r\n\xa2\xe3=NEW\r\n";
+    fs::write(&first, edited).unwrap();
+    fs::write(second, utf16("\u{feff}[remote]\n🚢NEW")).unwrap();
+    let verified = call(&root, &args, 0);
+    assert_eq!(verified["counts"], json!([1, 2]));
+    assert_eq!(verified["replacement"]["verified_replacements"], 2);
+    // The displayed text is unchanged after this re-encoding. The bytes differ.
+    fs::write(first, b"[archive]\r\n\x80=OLD\r\n[live]\r\n\x80=NEW\r\n").unwrap();
+    assert_eq!(call(&root, &args, 1)["replacement"]["mismatch_count"], 1);
+}
+
+#[test]
+fn incompatible_modes_never_issue_a_review() {
+    let (_dir, root) = repo(b"OLD");
+    for args in [
+        &["--plan"][..],
+        &["--compact"],
+        &["--no-store"],
+        &["--regex"],
+        &["--scope", "directory"],
+        &["--hit-pattern", "1"],
+        &["--keep-line", "a.ini:1"],
+    ] {
+        let d = call(&root, &[REVIEW, args].concat(), 3);
+        assert!(d["error"].is_string());
+    }
+}

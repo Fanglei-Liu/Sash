@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add [`find --review`](docs/cli.md#review-all-old-lines-together)
+  for a native, read-only view of all OLD lines, columns and optional
+  context from one saved scan. Refuse incomplete views and keep the
+  original diagnostics and saved page format.
 - Add a [host integration example](examples/review/README.md) for
   collecting saved search pages, reviewing targets by number,
   expanding every path for approval and

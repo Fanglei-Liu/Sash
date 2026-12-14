@@ -1,6 +1,7 @@
 //! File checks perform a fresh scan. Staging alone needs only Git entries.
 //! Showing a page never changes the observation.
 mod plan;
+mod review;
 mod selection;
 use crate::{
     filters::Globs,
@@ -9,6 +10,7 @@ use crate::{
     store, text,
 };
 pub use plan::{find_plan, replacement_plan};
+pub use review::find_review;
 use selection::Selection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -687,6 +689,10 @@ fn replacement_baseline(s: &Snapshot, saved: bool) -> Value {
 }
 
 pub fn find(root: &Path, query: Query, no_store: bool) -> Result<Value, String> {
+    search_result(root, query, no_store).map(|(_, data)| data)
+}
+
+fn search_result(root: &Path, query: Query, no_store: bool) -> Result<(Snapshot, Value), String> {
     let s = search::scan_for_storage(root, query, !no_store)?;
     let mut data = observed(root, &s, no_store, "observed")?;
     if s.query.replacement().is_some() {
@@ -698,7 +704,7 @@ pub fn find(root: &Path, query: Query, no_store: bool) -> Result<Value, String> 
         }
         data["baseline"] = base;
     }
-    Ok(data)
+    Ok((s, data))
 }
 
 pub fn show(root: &Path, id: &str, page: usize, history: bool) -> Result<Value, String> {
