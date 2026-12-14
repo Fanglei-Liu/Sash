@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-14 · Verify the 0.18.0 download
+
+We verified all three published build attestations and compared the
+extracted executable with the tested Windows build. All
+[57 fixed checks](../evals/trials/README.md#windows-0180-receipt)
+passed. The downloaded CLI and editor also passed the separate
+edit and read-only MCP checks. The optional host example ran from
+the source tree. The release package has not changed.
+
+A separate replay read the same GBK review in 0.16, 0.17 and 0.18.
+All three opened the new verification page and rejected a misplaced
+edit with the correct replacement count. These compatibility checks
+do not measure agent task time.
+
 ## 2026-12-14 · Check for only the selected exceptions
 
 The [source example](../examples/review/README.md#require-only-the-protected-positions)
