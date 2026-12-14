@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Group small verification results in batches of eight for large scans.
+  Each file is still checked independently. The initial read keeps its
+  original byte budget, and the final Git inventory runs after the reread.
+
 - Size the optional editor's two source reads to the open file. Keep
   the 8 MiB cap and check for unexpected growth before writing.
 

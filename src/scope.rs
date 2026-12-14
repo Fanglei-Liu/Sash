@@ -719,9 +719,8 @@ fn git_files(
     }
     // Keep reporting path problems beyond the byte budget without requesting
     // data access. Enumeration-only callers always take this branch.
-    crate::ordered::visit(
+    crate::ordered::visit_all(
         &candidates[visited..],
-        usize::MAX,
         |path| {
             #[cfg(windows)]
             if verbatim_drive(root) && base.as_deref().is_ok_and(|base| base == root) {
@@ -737,12 +736,9 @@ fn git_files(
             });
             file.map(|_| ())
         },
-        |path, checked| {
-            match checked {
-                Ok(()) => listing.files.push(path.clone()),
-                Err(reason) => listing.issue(path, &reason),
-            }
-            usize::MAX
+        |path, checked| match checked {
+            Ok(()) => listing.files.push(path.clone()),
+            Err(reason) => listing.issue(path, &reason),
         },
     );
     Ok(())
