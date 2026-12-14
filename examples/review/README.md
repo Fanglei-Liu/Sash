@@ -25,9 +25,10 @@ the path to a trusted installed Sash binary and skip the build step.
 cargo build --locked
 node --test examples/review/review.test.cjs
 node examples/review/demo.cjs target/debug/sash.exe python
+node examples/review/readback.test.cjs target/debug/sash.exe python
 ```
 
-On Linux or macOS, use `node examples/review/demo.cjs target/debug/sash python3`.
+On Linux or macOS, use `target/debug/sash python3` for the last two arguments.
 
 ## Connect a host
 
@@ -72,6 +73,38 @@ const argv = ["-I", "-S", "-B", editorPath, "--sash", sashPath, ...args];
    count and number of checked files. It cannot authenticate arbitrary
    JSON, detect later changes or establish test results.
 
+## Recover a shortened result
+
+The default `receipt` rejects shortened lists. Each verification list
+can reach its limit at 20 entries or 4 KiB of UTF-8 JSON. Long paths
+can fill that budget even on a small edit.
+
+For a successful editor process with a passing exact and staged-entry
+check, the host can explicitly request the full historical result.
+
+```js
+const pending = review.readback(result);
+// Run only these read-only argument arrays with the same Sash and Git root.
+// Check every exit status and keep each complete JSON reply in order.
+const receipt = pending.finish(replies);
+```
+
+- When only paths are shortened, `pending.pages` is empty. Use
+  `pending.finish([])`. The full list comes from the editor's actual
+  writes, checked against the approved paths, verified count and
+  visible prefix. There is no second command.
+- When OLD locations are shortened, `pending.pages` contains one
+  `show` invocation per 100 locations, using the **verification ID**.
+  The host must supply every page, starting at 1. The adapter checks
+  the query, counts, visible locations and coordinates across pages.
+  It rejects stale paths, clipped lines and incomplete capture.
+  At most 2,048 hits can be saved. Byte limits may apply earlier.
+
+Each `show` checks freshness only for files on its page. The receipt
+describes the completed verification. To check the current working
+tree again, use the original baseline and the same replacement rules.
+Never rerun the editor to recover an answer.
+
 ## Stop conditions
 
 This example accepts one complete page of at most 100 OLD hits and
@@ -92,7 +125,7 @@ are in place and have no automatic rollback.
 这是源码中的可选 Node.js 示例。适合多个文件共享较长目录前缀的场景。
 调用方只需逐项选择编号，审批界面仍展示完整的可执行文件、工作目录和参数。
 示例使用 Node.js 内置模块，不改变 CLI、MCP 或 Python 编辑器的权限。
-上方命令可在两个临时 Git 仓库中验证正常写入和文件变化后的整批拒写。
+上方命令用临时 Git 仓库验证正常写入、文件变化后的整批拒写和分页面回读。
 
 1. 用 `reviewQuery` 明确指定原词、新词及 `tracked` 或 `working` 范围。
    可用数组指定路径、通配符和编码规则。由宿主将 `query.find` 作为参数数组传给可信的 Sash。
@@ -107,6 +140,20 @@ are in place and have no automatic rollback.
 5. 仅将本次已批准进程成功返回的原始 JSON 交给 `review.receipt`。
    它会核对修改清单、实际剩余位置、字节复查和暂存条目。回执不完整时也可能已经发生写入。
    保留原始响应并核查工作区，不自动重试。脚本不提供事务回滚。
+
+默认回执拒绝截断的清单。每份清单最多 20 项、4 KiB，长路径可能提前耗尽额度。
+仅对成功退出且精确复查和暂存检查均通过的原始结果，可以显式调用
+`const pending = review.readback(result)`。
+
+- 仅路径截断时，`pending.pages` 为空。调用 `pending.finish([])`，从实际写入记录取回完整清单，
+  逐项核对审批范围、复查数量及已显示的前缀。无需额外命令。
+- 剩余位置截断时，按顺序将 `pending.pages` 内的各组参数交给原目录下同一可信 Sash。
+  每 100 处用**验证 ID** 回读一页。确认进程成功并保留完整 JSON，再调用
+  `pending.finish(replies)`。缺页、过期、查询不符或行文本被截断时停止。
+  最多保存 2,048 处，字节限制可能更早生效。
+
+`show` 仅检查当页涉及的文件是否过期。回执记录复查当时的结果。
+若需核对当前工作树，请用原始基线和相同规则重新验证，切勿重跑写入。
 
 最多支持一页 100 处原词、64 个写入文件。缺页或超限时，请按
 [完整流程](../../docs/edit-host.md#中文)检查原始结果。
