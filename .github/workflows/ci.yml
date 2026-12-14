@@ -53,6 +53,14 @@ jobs:
       - run: python3 -I -B scripts/edit-smoke.py target/debug/sash
         if: runner.os != 'Windows'
       - run: node --test examples/review/review.test.cjs
+      - name: Check the separate Windows writer and its verification receipt
+        if: runner.os == 'Windows'
+        run: |
+          cargo test --locked --example sash-edit
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --example sash-edit
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node examples/review/writer.test.cjs target/debug/sash.exe target/debug/examples/sash-edit.exe
       - run: node examples/review/demo.cjs target/debug/sash.exe python
         if: runner.os == 'Windows'
       - run: node examples/review/demo.cjs target/debug/sash python3

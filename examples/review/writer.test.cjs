@@ -1,0 +1,154 @@
+"use strict";
+
+// node examples/review/writer.test.cjs target/debug/sash.exe target/debug/examples/sash-edit.exe
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const withCheckout = require("./disposable.cjs");
+const prepare = require("./prepare.cjs");
+const reviewQuery = require("./review.cjs");
+
+// The shared fixture uses argv[3] for Python. Here the second tool runs directly.
+const writer = fs.realpathSync(process.argv[3]);
+function fixture(title, body) {
+  test(title, () => withCheckout(host => {
+    const file = name => path.join(host.cwd, name);
+    const read = name => fs.readFileSync(file(name));
+    const write = (name, data) => fs.writeFileSync(file(name), data);
+    const stage = () => host.run("git", ["-c", "core.autocrlf=false", "add", "--", "."]);
+    const edit = (args, status = 0) => {
+      const wire = host.run(writer, args, status);
+      assert.doesNotMatch(wire, /[^\x00-\x7f]/);
+      return JSON.parse(wire);
+    };
+    function refuse(args, names, phase, reason) {
+      const snapshot = () => [...names, ".git/index"].map(read);
+      const before = snapshot();
+      const report = edit(args, 1);
+      assert.deepEqual(snapshot(), before);
+      assert.deepEqual([report.verdict, report.phase, report.reason], ["stopped", phase, reason]);
+      assert.deepEqual(report.written, []);
+      assert.equal(report.partial_path, null);
+      assert.equal(report.verification, undefined);
+      return report;
+    }
+    return body({host, file, read, write, stage, edit, refuse});
+  }));
+}
+
+fixture("approve mixed encodings and verify OLD inside NEW beyond the preview", async ctx => {
+  const {host, file, read, write, stage, edit} = ctx;
+  const a = "src/a [票] & fare.ini", b = "src/b 保留.ini", c = "src/c.ini";
+  const wide = word => Buffer.from("\ufeff# 漏\r\n" + ("🚢=" + word + "\r\n").repeat(21), "utf16le");
+  const legacy = suffix => {
+    const word = Buffer.from([0xc2, 0xa9, ...Buffer.from(suffix)]); // GBK 漏 plus ASCII suffix
+    return Buffer.concat([word, Buffer.from("/"), word]);
+  };
+  const kept = Buffer.from("# 漏 漏\n");
+  fs.mkdirSync(file("src"));
+  write(a, "staged version");
+  write(b, kept);
+  stage();
+  const index = read(".git/index");
+  write(a, wide("漏"));
+  write(c, legacy("")); // untracked
+  const review = await prepare(host, {old:"漏", new:"漏2", scope:"working", paths:["src"],
+    encoding_paths:[c + "=gbk"]});
+  const {id, files} = JSON.parse(review.text);
+  assert.deepEqual(files.map(f => f.encoding), ["utf-16le", "utf-8", "gbk"]);
+  const rule = {keepPrefix:"# "};
+  assert.deepEqual(review.preview(rule), {rule, expect:23, write:[1,3], keep:[[1,1],[2,1]]});
+  const args = review.select({id, expect:23, write:[3,1], keep:[[1,1],[2,1]]});
+  assert.deepEqual([a,b,c].map(read), [wide("漏"), kept, legacy("")]);
+  const report = edit(args);
+  const receipt = review.receipt(report);
+  assert.equal(report.verification.edit_summary.old_locations_truncated, true);
+  assert.equal(report.verification.query, undefined);
+  assert.equal(report.verification.hits, undefined);
+  assert.deepEqual(receipt.changed, [a,c]);
+  assert.deepEqual(receipt.remaining, [
+    {path:a,line:1,column:3},
+    ...Array.from({length:21}, (_, i) => ({path:a,line:i+2,column:3})),
+    {path:b,line:1,column:3}, {path:b,line:1,column:5},
+    {path:c,line:1,column:1}, {path:c,line:1,column:4},
+  ]);
+  assert.deepEqual([a,b,c].map(read), [wide("漏2"), kept, legacy("2")]);
+  assert.deepEqual(read(".git/index"), index);
+});
+
+const form = {old:"OLD", new:"NEW", scope:"tracked", paths:[]};
+fixture("truncate shorter replacements and refuse a replay", async ({host, read, write, stage, edit, refuse}) => {
+  const names = ["a.txt", "b.txt"];
+  const images = word => [Buffer.from("🚢=" + word), Buffer.from("\ufeff" + word + "\r\n", "utf16le").swap16()];
+  images("OLD").forEach((data, i) => write(names[i], data));
+  stage();
+  const index = read(".git/index");
+  const review = await prepare(host, {...form, new:"X"});
+  const {id} = JSON.parse(review.text);
+  const {args, check} = review.selectKept({id, expect:2, write:[1,2]});
+  assert.deepEqual(check(0, edit(args)).remaining, []);
+  assert.deepEqual(names.map(read), images("X"));
+  assert.deepEqual(read(".git/index"), index);
+  assert.equal(refuse(args, names, "plan", "plan_refused").sash.reason, "changed_since_search");
+});
+
+for (const failure of ["wrong target", "wrong count", "worktree drift", "index drift", "hard link"]) {
+  fixture("stop before the first write on " + failure, async ({host, file, write, stage, refuse}) => {
+    const names = ["a.txt", "b.txt", "other.txt"];
+    write("a.txt", "OLD");
+    write("b.txt", "OLD\n");
+    write("other.txt", "no hits");
+    stage();
+    const review = await prepare(host, form);
+    const {id} = JSON.parse(review.text);
+    const args = [...review.select({id, expect:2, write:[1,2]})];
+    if (failure === "wrong target") {
+      args[args.length - 1] = "other.txt";
+      refuse(args, names, "plan", "targets_mismatch");
+    } else if (failure === "wrong count") {
+      args[args.indexOf("--expect") + 1] = "1";
+      refuse(args, names, "plan", "count_mismatch");
+    } else if (failure === "hard link") {
+      fs.linkSync(file("b.txt"), file("alias.txt"));
+      refuse(args, [...names, "alias.txt"], "preflight", "unsafe_file");
+    } else {
+      write("other.txt", "changed elsewhere");
+      if (failure === "index drift") {
+        stage();
+        write("other.txt", "no hits");
+      }
+      const report = refuse(args, names, "plan", "plan_refused");
+      assert.equal(report.sash.reason, failure === "index drift" ? "staged_entries_changed" : "changed_since_search");
+    }
+  });
+}
+
+fixture("both review and writer reject working ignore rules", ({host, write, stage, refuse}) => {
+  write(".gitignore", "# OLD\n");
+  stage();
+  const query = reviewQuery({...form, scope:"working"}).native;
+  const doc = JSON.parse(host.run(host.sash, query.find));
+  assert.throws(() => query.inspect(doc), /invalid path/);
+  refuse([doc.id, "--old", "OLD", "--new", "NEW", "--scope", "working",
+    "--expect", "1", "--receipt", "--write", ".gitignore"], [".gitignore"], "arguments", "invalid_path");
+});
+
+fixture("missing locations after a write never authorize a retry", async ({host, read, write, stage, edit}) => {
+  write("one", "OLD\n".repeat(700));
+  stage();
+  const index = read(".git/index");
+  const review = await prepare(host, {...form, new:"OLDOLDOLD"});
+  const {id} = JSON.parse(review.text);
+  const args = review.select({id, expect:700, write:[1]});
+  const report = edit(args, 1);
+  assert.equal(report.verdict, "stopped");
+  assert.equal(report.phase, "verify");
+  assert.deepEqual(report.written, ["one"]);
+  assert.equal(report.sash.reason, "receipt_incomplete_locations");
+  assert.equal(report.verification.receipt, undefined);
+  assert.equal(report.verification.replacement.verdict, "passed");
+  assert.throws(() => review.receipt(report));
+  assert.equal(read("one").toString(), "OLDOLDOLD\n".repeat(700));
+  assert.deepEqual(read(".git/index"), index);
+});
