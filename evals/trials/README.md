@@ -142,6 +142,31 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.14.0 receipt
+
+We verified the three [release assets](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.14.0)
+against the release workflow, tag and commit `bd06daf68111258bed718d819f4ea14a76745f4e`.
+The executable SHA-256 was `540964f19308f2ac27e0d9ba2867aac44b6d62e9b06b5b9789d5555781059e73`.
+
+- The [downloaded executable](../results/windows-0.14.0-regressions/receipt.json)
+  passed 54 local checks.
+- The [release job](https://github.com/Fanglei-Liu/Sash/actions/runs/49222251926/job/151426349314)
+  exercised [a junction and symlinks](../results/windows-0.14.0-regressions/links.json)
+  on the same executable.
+- With [actual host clipping](../results/windows-0.14.0-regressions/host.json)
+  we recovered the hidden bytes twice. The original child ran once.
+
+These [57 checks](../results/windows-0.14.0-regressions/reviewed.json)
+cover fixed behaviors. They do not measure end-to-end agent speed.
+To reproduce the merge, set `$exe` to the verified binary. From this
+checkout use a fresh destination and compare both output files against
+the published receipt and [observations](../results/windows-0.14.0-regressions/observations.json).
+
+~~~powershell
+$dir = 'evals/results/windows-0.14.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
 ### Windows 0.13.0 receipt
 
 We checked the [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.13.0)

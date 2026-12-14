@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-14 · Windows download and reader comparison
+
+The [0.14.0 review](../evals/trials/README.md#windows-0140-receipt)
+combines 54 local checks, two release-host link checks and recovery
+from a clipped command. We also compared [prepared readers](../evals/README.md#prepared-range-readers)
+with fresh and persistent processes. Choosing a process model matters
+even for four small ranges.
+
+The [edit guide](edits.en.md) now distinguishes looking up locations
+from preparing a byte edit. When a caller needs each hit's hash and
+offsets, requesting full hits up front can avoid a follow-up page.
+Recheck all target bytes before writing.
+
 ## 2026-12-14 · Windows 0.14.0 preview
 
 For this [preview](releases/v0.14.0.md) we used one guarded read to
