@@ -137,7 +137,15 @@ def exercise(exe, folder):
                  "--encoding", "text/a.ini=gbk", "--encoding", "text/c.ini=utf-16le")
     require(found["counts"] == [3, 0] and [h["path"] for h in found["hits"]] == list(codecs),
             "mixed encodings")
-    require(found["baseline"] == dict(exact_ready=True, index_ready=True), "ready baseline")
+    ready = dict(exact_ready=True, index_ready=True)
+    if "keep_on_verify" in found["baseline"]:
+        ready["keep_on_verify"] = True
+    else:
+        # Releases through 0.15.0 required all GBK exceptions up front.
+        version = run(exe, ["--version"]).decode("ascii").strip().split()
+        require(len(version) == 2 and version[0] == "sash"
+                and tuple(map(int, version[1].split("."))) <= (0, 15, 0), "missing GBK selection")
+    require(found["baseline"] == ready, "ready baseline")
     blocked = sash("find", "旧", "--also", "🙂", "--path", "text",
                    "--encoding", "text/a.ini=gbk", "--encoding", "text/c.ini=utf-16le")
     require(blocked["baseline"] == dict(exact_ready=False, index_ready=True,
@@ -159,6 +167,16 @@ def exercise(exe, folder):
     checks["bomless_utf16le"] = "An explicit UTF-16LE rule found line 2 column 4 without a BOM."
     checks["raw_offsets"] = "All three byte ranges and file hashes matched the original bytes."
     verify = ("verify", found["id"], "--exact-replacement", "--same-index")
+    if ready.get("keep_on_verify"):
+        # Exercise the advertised choice. Only the original GBK row stays.
+        put("text/a.ini", originals["text/a.ini"])
+        chosen = sash(*verify, "--keep-line", "text/a.ini:2")
+        require(chosen["counts"] == [1, 2] and chosen["replacement"]["verified_replacements"] == 2
+                and chosen["index_entries"]["verdict"] == "passed"
+                and chosen["edit_summary"]["protected_occurrences"] == 1, "GBK keep line")
+        require(sash(*verify, "--keep-line", "text/b.ini:2", code=1)["counts"] == [1, 2],
+                "wrong protected row at equal counts")
+        put("text/a.ini", originals["text/a.ini"].replace("旧".encode("gbk"), "新".encode("gbk")))
     good = sash(*verify)
     changed = repo / "text/b.ini"
     changed.write_bytes(changed.read_bytes().replace(b"\r\n", b"\n", 1))
@@ -266,7 +284,7 @@ def exercise(exe, folder):
                     "--scope", "working", "--encoding", "b.txt=gbk", "--limit", "1")
     key = selected["id"]
     require(selected["counts"] == [2, 2052] and selected["files_read"] == 3
-            and selected["baseline"] == dict(exact_ready=True, index_ready=True)
+            and selected["baseline"] == ready
             and selected["hit_pattern"] == 0 and selected["retained"] == 2
             and selected["hit_capture_complete"] and not selected["capture_complete"]
             and selected["has_more"] and selected["hits"][0]["path"] == "b.txt",

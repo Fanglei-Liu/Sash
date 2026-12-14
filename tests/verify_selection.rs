@@ -263,12 +263,116 @@ fn selection_requires_saved_complete_eligible_old_locations() {
     fs::write(&file, "OLD OLD\n").unwrap();
     reject(&[], 0);
     fs::write(&file, b"\xd6\xd0OLD\nNEW\nOLD\n").unwrap();
-    reject(&["--encoding", "app=gbk"], 0);
+    reject(&["--encoding", "app=gbk", "--hit-pattern", "1"], 0);
     fs::write(&file, "OLD\n".repeat(2050)).unwrap();
     reject(&[], 0);
     fs::write(&file, "OLD\nNEW\nOLD\n").unwrap();
     fs::write(root.join("broken"), [0xff]).unwrap();
     reject(&[], 2);
+}
+
+#[test]
+fn gbk_line_choice_requires_evidence_for_old_only() {
+    let (_temp, root) = workspace();
+    let file = root.join("app");
+    // Both euro spellings are outside OLD. Only the two unprotected 中 become 中国.
+    let before = b"\x80\xd6\xd0\r\n\xa2\xe3\xd6\xd0\r\n\xd6\xd0";
+    let after = b"\x80\xd6\xd0\xb9\xfa\r\n\xa2\xe3\xd6\xd0\r\n\xd6\xd0\xb9\xfa";
+    fs::write(&file, before).unwrap();
+    let first = call(
+        &root,
+        &[
+            "find",
+            "中",
+            "--also",
+            "中国",
+            "--scope",
+            "directory",
+            "--encoding",
+            "app=gbk",
+        ],
+        0,
+    );
+    assert_eq!(first["baseline"]["keep_on_verify"], true);
+    let id = first["id"].as_str().unwrap();
+    let check = |code| {
+        call(
+            &root,
+            &["verify", id, "--exact-replacement", "--keep-line", "app:2"],
+            code,
+        )
+    };
+    fs::write(&file, after).unwrap();
+    let ok = check(0);
+    assert_eq!(ok["counts"], json!([3, 2]));
+    assert_eq!(ok["edit_summary"]["protected_occurrences"], 1);
+    assert_eq!(ok["replacement"]["verified_replacements"], 2);
+    // Swapping the euro spellings preserves decoded text, counts and byte length.
+    fs::write(
+        &file,
+        b"\xa2\xe3\xd6\xd0\xb9\xfa\r\n\x80\xd6\xd0\r\n\xd6\xd0\xb9\xfa",
+    )
+    .unwrap();
+    let wrong = check(1);
+    assert_eq!(wrong["counts"], ok["counts"]);
+    assert!(wrong.get("edit_summary").is_none());
+
+    // Simulate a saved search from before the round-trip check existed.
+    fs::write(&file, after).unwrap();
+    let record = root
+        .parent()
+        .unwrap()
+        .join("state/results-v1")
+        .join(format!("{id}.json"));
+    let mut state: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    let saved = state["value"]["extended"]["files"]["app"]
+        .as_object_mut()
+        .unwrap();
+    assert_eq!(saved.remove("gbk_old_roundtrips"), Some(json!(true)));
+    fs::write(record, serde_json::to_vec(&state).unwrap()).unwrap();
+    assert_eq!(check(3)["error"], "keep_on_verify_unavailable");
+    // Ordinary exact verification still has the full projected digest.
+    fs::write(
+        &file,
+        b"\x80\xd6\xd0\xb9\xfa\r\n\xa2\xe3\xd6\xd0\xb9\xfa\r\n\xd6\xd0\xb9\xfa",
+    )
+    .unwrap();
+    assert_eq!(
+        call(&root, &["verify", id, "--exact-replacement"], 0)["verdict"],
+        "passed"
+    );
+}
+
+#[test]
+fn one_noncanonical_gbk_old_disables_late_selection_in_either_order() {
+    let (_temp, root) = workspace();
+    for raw in [b"\x80\n\xa2\xe3", b"\xa2\xe3\n\x80"] {
+        fs::write(root.join("app"), raw).unwrap();
+        let first = call(
+            &root,
+            &[
+                "find",
+                "€",
+                "--also",
+                "x",
+                "--scope",
+                "directory",
+                "--encoding",
+                "app=gbk",
+            ],
+            0,
+        );
+        assert_eq!(first["counts"], json!([2, 0]));
+        assert_eq!(first["baseline"]["exact_ready"], true);
+        assert_ne!(first["baseline"]["keep_on_verify"], true);
+        let id = first["id"].as_str().unwrap();
+        let err = call(
+            &root,
+            &["verify", id, "--exact-replacement", "--keep-line", "app:1"],
+            3,
+        );
+        assert_eq!(err["error"], "keep_on_verify_unavailable");
+    }
 }
 
 #[test]

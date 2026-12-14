@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Allow a [one-time line choice](docs/cli.md#preserve-specific-lines)
+  after a fresh GBK search when every original OLD match round-trips.
+  Older GBK records retain their original restrictions.
 - Add an optional [Python editing host](docs/edit-host.md). It requires
   an explicit file list and replacement count. The Sash executable and
   MCP tools retain their existing permissions.

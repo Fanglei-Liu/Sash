@@ -536,11 +536,17 @@ the decision in advance, use `find --keep-line` instead. A saved
 selection cannot be changed at verification.
 
 This shortcut requires a complete saved baseline with all original OLD
-positions retained in UTF-8 or UTF-16 files and hits on at least two
-distinct file and line pairs. Page through hits as needed.
-If the flag is missing, supply the lines to `find` before editing.
-This includes GBK matches, where the same text may have different byte
-representations. See the [verification design](adr/0003-protected-lines.md).
+positions retained and hits on at least two distinct file and line pairs.
+Page through hits as needed. If the flag is missing, supply the lines to
+`find` before editing.
+
+Through 0.15.0 this requires UTF-8 or UTF-16 for every OLD hit.
+On the development branch a fresh search also checks whether encoding OLD
+as GBK reproduces **every** original GBK match byte for byte. If so, you
+can select protected lines from that search in `plan` and `verify`.
+Mixed byte spellings of OLD or a GBK baseline saved without this check
+still require the up-front choice. Different spellings outside the matches
+are preserved. See the [verification design](adr/0003-protected-lines.md).
 
 ### Preserve staged entries
 

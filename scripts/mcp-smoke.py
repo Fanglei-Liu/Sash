@@ -580,6 +580,19 @@ def exercise(exe, base):
         result(legacy, "observed", 1)
         fields("legacy", legacy["hits"][0], path="untracked.txt", line=1, column=3,
                byte_start=3, byte_end=6, text="旧 OLD")
+        legacy_path = root / "untracked.txt"
+        original = legacy_path.read_bytes()
+        legacy_path.write_bytes("旧\r\n;旧".encode("gbk"))
+        swap = client.call("sash_find", query="旧", also=["新项"], scope="working",
+                           paths=["untracked.txt"], encoding=["untracked.txt=gbk"], limit=1)
+        fields("GBK late selection", swap["baseline"], keep_on_verify=True)
+        legacy_path.write_bytes("新项\r\n;旧".encode("gbk"))
+        checked = client.call("sash_verify", id=swap["id"], exact_replacement=True,
+                              same_index=True, keep_lines=["untracked.txt:2"], compact=True)
+        fields("verified GBK edit", checked, verdict="passed", counts=[1, 1])
+        fields("GBK protected row", checked["edit_summary"], protected_occurrences=1)
+        fields("GBK staging", checked["index_entries"], verdict="passed")
+        legacy_path.write_bytes(original)
         # Omitting scope must exclude untracked.txt, even after the migration.
         first = client.call("sash_find", query="OLD", context=1, limit=1)
         short = client.call("sash_find", query="OLD", context=1, limit=1, compact=True)

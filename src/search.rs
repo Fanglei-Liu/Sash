@@ -188,6 +188,9 @@ pub struct File {
     // Present only for a file with validated kept rows. Zero is meaningful.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub planned: Option<usize>,
+    // Evidence for reversing OLD intervals only. Missing on legacy records.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gbk_old_roundtrips: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -291,6 +294,7 @@ fn scan_with(
     let mut projection_bytes = MAX_SCAN;
     let mut projection_count = 4_000_000usize;
     let mut after_budget = MAX_SCAN;
+    let gbk_old = std::cell::LazyCell::new(|| text::literal_bytes("gbk", &query.query));
     let mut consume = |path: &str, raw: Result<&[u8], String>| {
         let result = raw.and_then(|raw| {
             let codec = codec_for(&rules, path)?;
@@ -324,6 +328,7 @@ fn scan_with(
                 hits.push(entry);
             }
             let mut planned = None;
+            let mut gbk_old_roundtrips = false;
             let mut after_bytes = raw.len();
             let replacement = query
                 .replacement()
@@ -337,13 +342,26 @@ fn scan_with(
                     projection_bytes -= bytes;
                     projection_count -= n;
                     let lines = kept.get(path);
+                    // GBK can decode distinct byte sequences to the same text.
+                    // Compare every original interval during the full projection,
+                    // including matches beyond the first display page.
+                    let encoded = if result.encoding == "gbk" && kept.is_empty() {
+                        gbk_old.as_deref()
+                    } else {
+                        None
+                    };
+                    let mut reversible = encoded.is_some();
                     let projection =
                         text::project(&source, &query.query, new, n, lines, |range| {
+                            if reversible && raw.get(range[0]..range[1]) != encoded {
+                                reversible = false;
+                            }
                             if let Some(emit) = record.as_mut() {
                                 emit(path, &result.encoding, range)?;
                             }
                             Ok(())
                         })?;
+                    gbk_old_roundtrips = reversible;
                     planned = lines.map(|_| projection.changed);
                     after_bytes = projection.bytes;
                     Ok(projection.digest)
@@ -357,6 +375,7 @@ fn scan_with(
             }
             Ok(File {
                 planned,
+                gbk_old_roundtrips,
                 replacement,
                 sha256,
                 count: result.total,
