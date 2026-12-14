@@ -166,7 +166,9 @@ def exercise(exe, folder):
     require(good["replacement"]["verified_replacements"] == 3
             and good["counts"] == bad["counts"] == [0, 3]
             and bad["index_entries"]["verdict"] == "passed"
-            and bad["replacement"]["mismatches"] == [dict(path="text/b.ini", reason="unexpected_bytes")],
+            and bad["replacement"]["mismatches"] in (
+                [dict(path="text/b.ini", reason="unexpected_bytes")],  # older releases
+                [dict(path="text/b.ini", reason="unexpected_bytes", matches_after_eol_conversion="lf_to_crlf")]),
             "crlf")
     checks["crlf"] = "Exact replacement passed, then rejected a single CRLF change at equal counts."
     put("ambiguous/x.ini", b"\xc2\xa9")

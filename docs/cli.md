@@ -348,6 +348,30 @@ correct substitution can leave the old text present. If other edits are
 intentional, choose the presence checks below. Neither operation checks
 permissions, working files outside the selection or application behavior.
 
+### Diagnose a line ending mismatch
+
+Development builds add an optional field to an `unexpected_bytes`
+example in `replacement.mismatches`. A line ending change still fails
+the exact check. The field describes a transformation of the **current**
+file that would reproduce the expected SHA-256.
+
+| `matches_after_eol_conversion` | Operation tested in memory |
+| --- | --- |
+| `crlf_to_lf` | Replace each CRLF pair with LF |
+| `lf_to_crlf` | Insert CR before each LF that has no preceding CR |
+
+The check keeps the BOM, encoding and final newline state. It operates
+on whole code units, including in UTF-16. It never writes the file or
+claims to identify which program changed it. Inspect the original
+selection and the project's line ending policy before changing anything.
+After correcting an unintended change, verify against the original ID.
+
+Sash tries at most 20 files with a mismatched saved digest. Files with
+exceptions chosen only during verification have no saved digest for that
+choice. Missing hints are inconclusive. A file with mixed endings might
+need a different correction on each line. See the
+[Git patch checks](../evals/README.md#git-patches-and-line-endings).
+
 ### Report the changed files
 
 Starting in 0.13.0, when `replacement.verdict` is `passed`, the

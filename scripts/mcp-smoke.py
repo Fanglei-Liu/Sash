@@ -603,7 +603,7 @@ def exercise(exe, base):
         changed = exact()
         fields("line endings", changed, verdict="failed", counts=[0, 2])
         fields("unexpected change", changed["replacement"]["mismatches"][0],
-               path=FILE, reason="unexpected_bytes")
+               path=FILE, reason="unexpected_bytes", matches_after_eol_conversion="lf_to_crlf")
         source.write_bytes(UPDATED)
         both = client.call("sash_verify", id=terms["id"], expect_all=["absent", "present"])
         fields("combined", both, verdict="passed", counts=[0, 2])

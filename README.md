@@ -96,6 +96,10 @@ Use `--same-index` with `--exact-replacement` to check both the edit and
 builds can also [check staging alone](docs/cli.md#check-staging-after-a-stop).
 Through 0.12.0 a presence check could silently skip the requested index check.
 
+If a patch applied but the bytes differ, development builds can
+[identify a line ending change](docs/cli.md#diagnose-a-line-ending-mismatch)
+in the same failed check. Review the file before retrying.
+
 Before editing, check `hit_capture_complete` and read any remaining pages.
 Read `counts` in old, new order. [Compact replies](docs/cli.md#compact-replies)
 avoid repeating matches on a clean pass. Use the returned ID with `show`

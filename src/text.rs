@@ -1,5 +1,7 @@
 //! Strict, line-oriented search. Display excerpts never determine offsets.
 
+pub(crate) mod endings;
+
 use std::{
     borrow::Cow,
     collections::{BTreeSet, BinaryHeap},

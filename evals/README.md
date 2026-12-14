@@ -3,6 +3,32 @@
 For full agent sessions, see the [offline paired trial protocol](trials/README.md).
 The checks below cover CLI results and cannot establish agent throughput.
 
+## Git patches and line endings
+
+Run `python -B evals/git_line_endings.py target/release/sash.exe NEW_OUTPUT.json`
+with a development build and Git. Each disposable repository starts with
+known bytes, an unrelated partially staged file and a saved two-term
+search. A fixed patch arrives through raw stdin. The harness checks the
+working files and index before and after verification. It independently
+computes possible line ending conversions from the actual bytes.
+
+| [Windows run](results/windows-dev-git-line-endings.json) with Git 2.55.0.windows.3 | Cases | Sash verdict |
+| --- | ---: | --- |
+| Expected bytes | 16 | Passed |
+| Matching after a line ending conversion only | 2 | Failed, direction reported |
+| Undecodable UTF-16 after conversion | 2 | Unknown |
+
+All 20 patches passed Git's applicability check and applied successfully.
+The five settings cover `core.autocrlf` and per-repository attributes.
+This fixture deliberately sets policy **after** staging the original
+bytes. It tests [Git's conversion behavior](https://git-scm.com/docs/gitattributes)
+against an additional requirement to preserve every unrelated byte.
+The script allows other Git versions to reject patches. Separate controls
+force each conversion direction and an additional unrelated byte change.
+They require a hint only when that conversion reproduces the exact bytes.
+This measures detection after writing. It does not predict the prevalence
+of these cases, repair files or measure agent time.
+
 ## Native byte transport
 
 On Windows, run `python -B evals/byte_handoff.py target/release/sash.exe NEW_OUTPUT.json`

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Explain line ending changes](docs/cli.md#diagnose-a-line-ending-mismatch)
+  in failed CLI and MCP exact checks. A hint requires the full transformed
+  file to match the expected digest. The verdict stays failed.
+
 - Forward a successful run's complete stdout to a new CLI process with
   [`run --stdin-from ID`](docs/run.md#send-saved-stdout-as-bytes). Compare the
   reported SHA-256 with a digest from the receiver without rerunning the producer.

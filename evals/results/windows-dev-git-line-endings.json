@@ -1,0 +1,273 @@
+{
+  "schema": 1,
+  "system": "Windows",
+  "python": "3.9.7",
+  "script_sha256": "907ad307144daa724b632cae428b9f6067e6854a4d2ea1c17fd818e7a64350ca",
+  "executable_sha256": "b30b1e1e27e4fdd2af98e5e59eb6371112111c95d364f92ff778224602a4754c",
+  "git_sha256": "7b7971dd13f0c3a284e538601f2f9770b3a87dfaccb5fb52d68141c67ed22364",
+  "controls": {
+    "exact_lf": {
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    "crlf_to_lf": {
+      "disk": "eol_only",
+      "matches_after_eol_conversion": "crlf_to_lf",
+      "verdict": "failed",
+      "index": "passed"
+    },
+    "extra_byte_lf": {
+      "disk": "other_bytes",
+      "verdict": "failed",
+      "index": "passed"
+    },
+    "exact_crlf": {
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    "lf_to_crlf": {
+      "disk": "eol_only",
+      "matches_after_eol_conversion": "lf_to_crlf",
+      "verdict": "failed",
+      "index": "passed"
+    },
+    "extra_byte_crlf": {
+      "disk": "other_bytes",
+      "verdict": "failed",
+      "index": "passed"
+    }
+  },
+  "rows": [
+    {
+      "codec": "utf-8",
+      "line_end": "lf",
+      "autocrlf": "false",
+      "attribute_eol": null,
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-8",
+      "line_end": "lf",
+      "autocrlf": "true",
+      "attribute_eol": null,
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "eol_only",
+      "matches_after_eol_conversion": "crlf_to_lf",
+      "verdict": "failed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-8",
+      "line_end": "lf",
+      "autocrlf": "input",
+      "attribute_eol": null,
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-8",
+      "line_end": "lf",
+      "autocrlf": "false",
+      "attribute_eol": "crlf",
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "eol_only",
+      "matches_after_eol_conversion": "crlf_to_lf",
+      "verdict": "failed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-8",
+      "line_end": "lf",
+      "autocrlf": "true",
+      "attribute_eol": "lf",
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-8",
+      "line_end": "crlf",
+      "autocrlf": "false",
+      "attribute_eol": null,
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-8",
+      "line_end": "crlf",
+      "autocrlf": "true",
+      "attribute_eol": null,
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-8",
+      "line_end": "crlf",
+      "autocrlf": "input",
+      "attribute_eol": null,
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-8",
+      "line_end": "crlf",
+      "autocrlf": "false",
+      "attribute_eol": "crlf",
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-8",
+      "line_end": "crlf",
+      "autocrlf": "true",
+      "attribute_eol": "lf",
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-16-le",
+      "line_end": "lf",
+      "autocrlf": "false",
+      "attribute_eol": null,
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-16-le",
+      "line_end": "lf",
+      "autocrlf": "true",
+      "attribute_eol": null,
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-16-le",
+      "line_end": "lf",
+      "autocrlf": "input",
+      "attribute_eol": null,
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-16-le",
+      "line_end": "lf",
+      "autocrlf": "false",
+      "attribute_eol": "crlf",
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "undecodable",
+      "verdict": "unknown",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-16-le",
+      "line_end": "lf",
+      "autocrlf": "true",
+      "attribute_eol": "lf",
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-16-be",
+      "line_end": "lf",
+      "autocrlf": "false",
+      "attribute_eol": null,
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-16-be",
+      "line_end": "lf",
+      "autocrlf": "true",
+      "attribute_eol": null,
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-16-be",
+      "line_end": "lf",
+      "autocrlf": "input",
+      "attribute_eol": null,
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-16-be",
+      "line_end": "lf",
+      "autocrlf": "false",
+      "attribute_eol": "crlf",
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "undecodable",
+      "verdict": "unknown",
+      "index": "passed"
+    },
+    {
+      "codec": "utf-16-be",
+      "line_end": "lf",
+      "autocrlf": "true",
+      "attribute_eol": "lf",
+      "check_exit": 0,
+      "apply_exit": 0,
+      "disk": "exact",
+      "verdict": "passed",
+      "index": "passed"
+    }
+  ],
+  "scope": "Fixed patch via stdin, one file per fresh repository. No timing or agent measurements.",
+  "applied": 20,
+  "verdicts": {
+    "passed": 16,
+    "failed": 2,
+    "unknown": 2
+  }
+}

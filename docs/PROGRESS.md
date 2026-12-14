@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-14 · Explain a failed byte check
+
+If converting only the current file's line endings would reproduce all
+expected bytes, [exact verification](cli.md#diagnose-a-line-ending-mismatch)
+now reports the direction. The file still fails. The diagnostic reuses
+the existing second read and never changes workspace bytes. The
+[Git fixture](../evals/README.md#git-patches-and-line-endings) covers
+successful patch applications with differing bytes and unreadable text.
+
 ## 2026-12-14 · Reuse stdout without a text conversion
 
 The development CLI can [send retained bytes](run.md#send-saved-stdout-as-bytes)
