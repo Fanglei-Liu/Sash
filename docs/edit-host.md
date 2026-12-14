@@ -87,6 +87,51 @@ nonzero exit. The files may already have changed. Inspect `written`,
 is never permission to repeat the edit. Older executables still work
 with the original invocation without `--receipt`.
 
+## Short receipt from source
+
+For a desktop agent, the current **source script** can return just the
+verified result of an approved edit. The 0.20.0 ZIP predates this option.
+Install the reviewed script beside a trusted Sash 0.20.0 executable in
+the external directory above. Follow the [same prerequisites](#before-using-the-host).
+The CLI and MCP remain read-only for this operation.
+
+1. At the Git root, read the original OLD rows. Use `working` in both
+   commands to include nonignored new files. Check the actual query,
+   counts, coverage, `baseline.exact_ready` and `baseline.index_ready`.
+   Stop on errors, gaps or clipped output.
+
+   ```powershell
+   C:\Tools\Sash\sash.exe find OLD --also NEW --scope tracked --path config --suffix .ini --review --ascii-json
+   ```
+
+2. Only after confirming the original ID, literal pair, scope, exact
+   replacement count and **every target** with the approver, run the
+   editor once. This example **writes three replacements** across two
+   files. If `baseline.keep_on_verify` permits it, insert a separate
+   `--keep-line PATH:LINE` before `--write` per protected line and
+   exclude its hits from the count.
+
+   ```powershell
+   python -I -S -B C:\Tools\Sash\sash-edit.py ID --replace OLD NEW tracked 3 --write config/a.ini config/b.ini
+   ```
+
+3. Require exit 0, a complete JSON object with `kind=edit_receipt`,
+   `verdict=passed`, the original `baseline_id` and a new verification
+   `id`. Check `scope`, `checked_files`, `edits` and both final `counts`.
+   The editor has already verified exact bytes and compared all staged
+   entries with the original search (`index_entries=passed`). Report the
+   paths in `changed` and every group in `remaining`. Each group has a
+   `path` and one-based Unicode `positions` as `[line,column]` pairs.
+   Read the actual positions even on success. NEW may itself contain OLD.
+
+`--replace OLD NEW SCOPE COUNT` includes the receipt requirement. Do
+not combine it with the separate approval flags or `--receipt`. Use
+the separate flags for values such as `--old=-flag`. Clients that
+consume `verification.receipt` should keep their original invocation.
+Failures retain the [full diagnostics](#failures-and-limits) when
+available. Inspect the files before any further action. Never retry
+just to get a reply.
+
 ## Windows writer from source
 
 Use the same review, backup, sandbox and approval steps above. Build the
@@ -151,6 +196,21 @@ Windows 用户还可以[从源码构建独立的编辑程序](#windows-writer-fr
 需要工作区根目录及各级父目录的列目录权限。权限不足时停止。最多另指定 128 条保留行。
 由宿主设置超时，要求退出码为零、无诊断、完整 JSON 和通过核对的回执。
 超时、异常或缺失回执都要先检查现场，不能换用脚本重试。发布包尚未包含此示例。
+
+**源码脚本的简短回执。** 0.20.0 压缩包尚未提供此参数。将当前源码中的
+Python 脚本安装在可信的 0.20.0 程序旁边，遵守下方备份、审阅和审批条件。
+可直接参考[两条命令](#short-receipt-from-source)。首次用 `--review --ascii-json`
+核对所有旧词原文、范围、命中次数及基线。第二次用原 ID、
+`--replace OLD NEW SCOPE COUNT`、可选的 `--keep-line PATH:LINE` 和
+`--write` 后逐个列出的全部目标。范围为 `tracked` 或 `working`。
+这会实际写入，次数只计要替换的位置。不要再添加单独的词对、范围、次数或回执参数。
+
+要求退出码为零、完整 JSON、`kind=edit_receipt`、`verdict=passed`、
+`baseline_id` 与原 ID 一致且复查 `id` 不同。核对 `scope`、`checked_files`、
+`edits`、写后 `counts` 和 `index_entries=passed`。脚本已经逐字节复查并
+对比全仓库暂存条目。用 `changed` 列出改动文件，按 `remaining` 中每个
+`path` 的 `positions` 列出全部残留位置。行号与 Unicode 字符列号从 1 开始。
+失败时仍查看详细报告，缺失或截断时检查现场，不能为了获取回执重复写入。
 
 如果宿主能在内存中保留原始搜索结果，可参考 [Node.js 示例](../examples/review/README.md#中文)，
 将逐项选择的文件和行展开为下述参数，供审批者核对。

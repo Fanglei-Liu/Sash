@@ -154,6 +154,8 @@ approve the exact files and replacement count. A separate
 [Python host](docs/edit-host.md) checks the plan, writes those files
 and verifies them against the original ID. Use only with a recoverable,
 quiet checkout. An interrupted write can leave partial changes.
+With the current source script you can [request a short receipt](docs/edit-host.md#short-receipt-from-source)
+with one list of changed paths, all remaining OLD positions and the Git index check.
 
 Building an agent host? The [Node.js example](examples/review/README.md)
 can gather saved pages for one review, lets a caller select files by

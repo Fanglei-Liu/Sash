@@ -41,16 +41,32 @@ def arguments():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("id", help="original two-literal find ID from this checkout")
     parser.add_argument("--sash", action=Once, type=Path, help="absolute path, defaults to sibling " + EXE)
-    parser.add_argument("--old", action=Once, required=True)
-    parser.add_argument("--new", action=Once, required=True)
-    parser.add_argument("--scope", action=Once, choices=["tracked", "working"], required=True)
-    parser.add_argument("--expect", action=Once, type=int, required=True, help="exact number of replacements")
+    parser.add_argument("--replace", action=Once, nargs=4, metavar=("OLD", "NEW", "SCOPE", "COUNT"),
+                        help="approve a literal change in tracked or working scope and get a short "
+                             "receipt with every remaining OLD position and the Git index check")
+    parser.add_argument("--old", action=Once)
+    parser.add_argument("--new", action=Once)
+    parser.add_argument("--scope", action=Once, choices=["tracked", "working"])
+    parser.add_argument("--expect", action=Once, type=int, help="exact number of replacements")
     parser.add_argument("--keep-line", action="append", default=[], help="additional PATH:LINE for plan and verify")
     parser.add_argument("--receipt", action="store_true",
                         help="require all changed paths and remaining OLD positions from verification")
     parser.add_argument("--write", action=Once, nargs="+", required=True, metavar="PATH",
                         help="approve exactly these Git paths, with forward slashes")
-    return parser.parse_args()
+    args = parser.parse_args()
+    separate = (args.old, args.new, args.scope, args.expect)
+    if args.replace is None:
+        if None in separate:
+            parser.error("supply --old, --new, --scope and --expect together, or use --replace")
+    else:
+        if args.receipt or any(value is not None for value in separate):
+            parser.error("--replace already includes --old, --new, --scope, --expect and --receipt")
+        args.old, args.new, args.scope, count = args.replace
+        if args.scope not in ("tracked", "working") or not re.fullmatch(r"[1-9][0-9]{0,4}", count):
+            parser.error("--replace requires OLD NEW, tracked or working, and a positive count up to 65536")
+        args.expect = int(count)
+        args.receipt = True
+    return args
 
 
 def validate(args, root):
@@ -263,6 +279,17 @@ def execute(args, report):
     report.update(verdict="passed", phase="done")
 
 
+def brief_receipt(args, report):
+    """Project only a successful, checked receipt. Keep failures intact."""
+    verified = report["verification"]
+    exact = verified["replacement"]
+    return dict(schema_version=1, kind="edit_receipt", verdict=report["verdict"],
+                baseline_id=report["baseline_id"], id=verified["id"], scope=args.scope,
+                checked_files=exact["checked_files"], edits=exact["verified_replacements"],
+                counts=verified["counts"], index_entries=verified["index_entries"]["verdict"],
+                **verified["receipt"])
+
+
 def main():
     args = arguments()
     report = dict(verdict="stopped", phase="arguments", reason=None, partial_path=None,
@@ -274,7 +301,8 @@ def main():
     except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError,
             KeyboardInterrupt) as error:
         report["reason"] = type(error).__name__
-    print(json.dumps(report, ensure_ascii=True, separators=(",", ":")))
+    output = brief_receipt(args, report) if args.replace and report["verdict"] == "passed" else report
+    print(json.dumps(output, ensure_ascii=True, separators=(",", ":")))
     return 0 if report["verdict"] == "passed" else 1
 
 

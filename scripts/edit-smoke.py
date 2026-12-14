@@ -4,6 +4,7 @@ import codecs
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -93,12 +94,21 @@ def check(folder, git, exe, script):
         return {p.relative_to(repo).as_posix(): None if p.is_dir() else p.read_bytes()
                 for p in repo.rglob("*")}
 
-    def edit(saved, targets, *, scope="tracked", old=OLD, new=NEW, count=8, extra=(),
+    def edit(saved, targets, *, scope="tracked", old=OLD, new=NEW, count=8, extra=(), replace=False,
              expected=None, usage=False, flags=("-I", "-S"), fault=None):
         before = contents()
         driver = ["-c", FAULT_DRIVER, fault] if fault else []
-        args = [sys.executable, *flags, "-B", *driver, script, saved, "--sash", exe,
-                "--old", old, "--new", new, "--scope", scope, "--expect", str(count), *extra]
+        args = [sys.executable, *flags, "-B", *driver, script]
+        if saved is not None:
+            args.append(saved)
+        args.extend(["--sash", exe])
+        if replace:
+            args.extend(["--replace", old, new, scope])
+            if count is not None:
+                args.append(str(count))
+        else:
+            args.extend(["--old", old, "--new", new, "--scope", scope, "--expect", str(count)])
+        args.extend(extra)
         if targets is not None:
             args.extend(["--write", *targets])
         result = subprocess.run(args, **options)
@@ -125,6 +135,9 @@ def check(folder, git, exe, script):
 
         require(result.returncode == 0, f"host edit failed {result.stdout!r} {result.stderr!r}")
         doc = json.loads(result.stdout.decode("ascii"))
+        if replace:
+            require(re.fullmatch(r"R[a-zA-Z0-9]{24}", doc["id"]) and doc["id"] != saved, doc)
+            return doc
         proof = doc["verification"]
         require(doc["verdict"] == proof["verdict"] == proof["replacement"]["verdict"] == "passed"
                 and doc["baseline_id"] == proof["baseline_id"] == saved
@@ -168,6 +181,22 @@ def check(folder, git, exe, script):
     stopped = edit(saved, targets, extra=("--receipt",), fault="plan")
     require(stopped["reason"] == "receipt_unsupported" and not stopped["written"], stopped)
 
+    # Shortening the rule cannot drop an approval field or allow a second source for it.
+    for extra in (("--old", OLD), ("--new", NEW), ("--scope", "tracked"), ("--expect", "8"),
+                  ("--receipt",), ("--replace", OLD, NEW, "tracked", "8")):
+        edit(saved, targets, replace=True, extra=extra, usage=True)
+    edit(None, targets, replace=True, usage=True)
+    edit(saved, None, replace=True, usage=True)
+    for invalid in (None, "many", 0):
+        edit(saved, targets, replace=True, count=invalid, usage=True)
+    edit(saved, targets, replace=True, scope="directory", usage=True)
+    edit(saved, targets, replace=True, count=7)
+    edit(saved, targets, replace=True, scope="working")
+    edit(saved, targets, replace=True, old=NEW, new=OLD)
+    edit(saved, targets[:-1], replace=True)
+    stopped = edit(saved, targets, replace=True, fault="plan")
+    require(stopped["reason"] == "receipt_unsupported" and not stopped["written"], stopped)
+
     # A bad last target must also block earlier files.
     last = repo / targets[-1]
     last.write_bytes(original[last.name] + b"!")
@@ -182,6 +211,7 @@ def check(folder, git, exe, script):
     # Change only the index, restore the working bytes, then retry on a fresh ID.
     run_git("add", "--", "src")
     edit(saved, targets)
+    edit(saved, targets, replace=True)
     print("PASS exact authorization, file drift, hard links and stage-only drift")
     (repo / TEXT).write_bytes(b"staged\r\n")
     run_git("add", "--", "src")
@@ -192,6 +222,14 @@ def check(folder, git, exe, script):
     edit(saved, targets, expected=expected)
     edit(saved, targets)  # Replaying this same approval must stop.
     print("PASS four encodings, mixed newlines, saved exception and unchanged partial staging")
+
+    # Start again with the staged change still present and just one tracked target.
+    (repo / TEXT).write_bytes(original[TEXT] + b"\r\nworking")
+    saved = baseline("tracked", "--path", "src")
+    brief = edit(saved, [TEXT], replace=True, count=2, expected={TEXT: expected[TEXT]})
+    require(brief == dict(schema_version=1, kind="edit_receipt", verdict="passed",
+                          baseline_id=saved, id=brief["id"], scope="tracked", checked_files=1,
+                          edits=2, counts=[0, 3], index_entries="passed", changed=[TEXT], remaining=[]), brief)
 
     saved = baseline("working", "--path", FRESH)
     edit(saved, [FRESH], scope="working", count=1, extra=("--keep-line", FRESH + ":1"),
@@ -249,15 +287,28 @@ def check(folder, git, exe, script):
             and proof["counts"] == [43, 42] and proof["id"] != saved
             and proof["receipt"] == {"changed": names, "remaining": groups}, proof)
 
+    # Select the wholly protected file after review this time. Keep all 43
+    # positions, including new matches in the replacement, past both summary limits.
+    for name in names:
+        (repo / name).write_bytes(before)
+    saved = baseline("working", "--path", folder_name, "--hit-pattern", "0", new=nested)
+    brief = edit(saved, names[::-1], scope="working", new=nested, count=42, replace=True,
+                 extra=("--keep-line", kept + ":1"), expected=dict.fromkeys(names, after))
+    require(brief == dict(schema_version=1, kind="edit_receipt", verdict="passed",
+                          baseline_id=saved, id=brief["id"], scope="working", checked_files=22,
+                          edits=42, counts=[43, 42], index_entries="passed", changed=names, remaining=groups), brief)
+
     # Alter only a position beyond the visible prefix. A malformed receipt
     # cannot invalidate the byte proof or trigger a second write.
-    (repo / names[0]).write_bytes(codecs.BOM_UTF16_LE + (OLD * 22).encode("utf-16le"))
-    saved = baseline("working", "--path", names[0], "--hit-pattern", "0", new=nested)
-    stopped = edit(saved, [names[0]], scope="working", new=nested, count=22,
-                   extra=("--receipt",), fault="duplicate",
-                   expected={names[0]: codecs.BOM_UTF16_LE + (nested * 22).encode("utf-16le")})
-    require(stopped["reason"] == "receipt_position" and "receipt" not in stopped["verification"]
-            and stopped["written"] == [names[0]], stopped)
+    for replace in (False, True):
+        (repo / names[0]).write_bytes(codecs.BOM_UTF16_LE + (OLD * 22).encode("utf-16le"))
+        saved = baseline("working", "--path", names[0], "--hit-pattern", "0", new=nested)
+        stopped = edit(saved, [names[0]], scope="working", new=nested, count=22, replace=replace,
+                       extra=() if replace else ("--receipt",), fault="duplicate",
+                       expected={names[0]: codecs.BOM_UTF16_LE + (nested * 22).encode("utf-16le")})
+        require(stopped["reason"] == "receipt_position" and "receipt" not in stopped["verification"]
+                and stopped["written"] == [names[0]] and stopped["partial_path"] is None, stopped)
+    print("PASS --replace requires full approval and returns every checked position")
 
     # A successful edit can exceed hit retention. Keep the two independent
     # verdicts but do not offer an incomplete list as a receipt.
@@ -279,15 +330,16 @@ def check(folder, git, exe, script):
 
     for name, data in original.items():
         (repo / name).write_bytes(data)
-    saved = baseline("tracked", "--encoding", "z.ini=gbk", "--keep-line", "history.txt:1")
     ordered = sorted(targets)
     after = images(NEW)
     partial = {name: after[name] for name in ordered[:2]}
-    doc = edit(saved, targets, fault="write", expected=partial)
-    require(doc["reason"] == "OSError" and doc["written"] == ordered[:1]
-            and doc["partial_path"] == ordered[1] and "verification" not in doc, doc)
-    for name in partial:
-        (repo / name).write_bytes(original[name])
+    for replace in (False, True):
+        saved = baseline("tracked", "--encoding", "z.ini=gbk", "--keep-line", "history.txt:1")
+        doc = edit(saved, targets, replace=replace, fault="write", expected=partial)
+        require(doc["reason"] == "OSError" and doc["written"] == ordered[:1]
+                and doc["partial_path"] == ordered[1] and "verification" not in doc, doc)
+        for name in partial:
+            (repo / name).write_bytes(original[name])
     saved = baseline("tracked", "--encoding", "z.ini=gbk", "--keep-line", "history.txt:1")
     doc = edit(saved, targets, fault="verify", expected={**after, "history.txt": b"external edit"})
     proof = doc["verification"]
