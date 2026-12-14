@@ -97,6 +97,21 @@ is still spent. Other errors can occur after a write.
 Keep the parsed `error.report` privately when present. Check the files
 and index even if the report is missing. Never replay the edit.
 
+### Windows command length
+
+The source modules check the command before starting a search and before
+asking for editor approval. Windows limits the [entire command line](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw)
+to 32,767 UTF-16 units including the final NUL. Several short paths
+repeated for protected lines can exceed the limit. The host counts the
+executable, arguments, separators and [Windows quoting used by Node](https://github.com/libuv/libuv/blob/v1.x/src/win/process.c).
+
+If the host throws `SASH_WINDOWS_COMMAND_TOO_LONG`, it has not launched
+that command. A successful earlier search still exists. For a long edit
+list, consider the separate [numbered Windows CLI](../../docs/edit-host.md#approve-numbered-files-on-windows)
+with a new, complete review and its own approval. The session never
+switches writers or splits a batch. Keep the original scope. Other launch
+or receipt errors still require inspecting the working files and index.
+
 ### Replace each original match once
 
 If the task explicitly calls for one literal pass, the trusted host can
@@ -489,6 +504,16 @@ are in place and have no automatic rollback.
 如果预计替换边界会拼出旧词，会在审批和写入前停止。已校验的选择随即失效。
 其他错误依然可能发生在写入后。请私下保留可用的
 `error.report`，核对磁盘和暂存区。回执丢失也不能重复写入。
+
+### Windows 命令长度
+
+源码版会在启动搜索前及请求编辑审批前检查整条命令的长度。Windows 的上限为
+32,767 个 UTF-16 单元，包括程序路径、参数、引号、转义、分隔符和末尾的 NUL。
+即使单条路径不长，指定多条保留行时重复列出路径也可能超限。
+遇到 `SASH_WINDOWS_COMMAND_TOO_LONG`，该条命令没有启动，先前成功的查询仍然有效。
+编辑列表过长时可用[按编号选择的 Windows 命令](../../docs/edit-host.md#中文)
+重新完整审阅并单独批准。会话不会自动改换编辑器或拆分写入批次。
+其他启动错误或缺失回执仍需先检查工作树与暂存状态。
 
 ### 每处原始命中只替换一次
 
