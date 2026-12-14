@@ -105,7 +105,7 @@ sash verify $base.id --exact-replacement --same-index --compact
 [完整字节区间和预期摘要](docs/cli.md#plan-literal-edits)。写入仍由宿主控制。
 [可运行示例](scripts/plan-demo.py)只改动自行创建的临时仓库。
 
-**开发分支可选编辑器** · 看过搜索结果后，明确指定允许修改的文件和替换次数。
+**0.16.0 可选编辑器** · 看过搜索结果后，明确指定允许修改的文件和替换次数。
 独立的 [Python 宿主脚本](docs/edit-host.md#中文)会检查计划、写入并按原搜索 ID 复查。
 仅在有可恢复副本且无其他写入者的工作区使用。写入中断可能留下部分修改。
 

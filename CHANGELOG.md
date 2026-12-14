@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.0 · 2026-12-14
+
 - Allow a [one-time line choice](docs/cli.md#preserve-specific-lines)
   after a fresh GBK search when every original OLD match round-trips.
   Older GBK records retain their original restrictions.

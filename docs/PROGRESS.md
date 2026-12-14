@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-14 · Prepare the Windows 0.16.0 preview
+
+For this [preview](releases/v0.16.0.md) we reviewed a search for five
+version references in the two Cargo files and the install guide. A
+separate copy of the editor used that ID and an explicit list of three
+files. Verification passed. We also compared the resulting bytes with
+an independent projection and checked the full staged entries before
+making the remaining documentation changes.
+
+The archive smoke test runs the optional script and executable from
+the extracted ZIP. An existing editor remains a good choice for simple
+changes. No independent study has established a speed advantage for
+the host.
+
 ## 2026-12-14 · Review GBK exceptions on the original search
 
 In a mixed-encoding migration, a caller may need to read the old lines

@@ -9,11 +9,11 @@ using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
 程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
 
 ```powershell
-$zip = 'sash-0.15.0-windows-x86_64.zip'
+$zip = 'sash-0.16.0-windows-x86_64.zip'
 $line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
 if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.15.0
-$env:Path = "$(Resolve-Path .\Sash-0.15.0);$env:Path"
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.16.0
+$env:Path = "$(Resolve-Path .\Sash-0.16.0);$env:Path"
 sash doctor --lang zh
 ```
 
@@ -27,6 +27,16 @@ Fixed-commit searches require Git 2.45 or newer.
 可直接用 `sash read '文档.txt' --ascii-json | ConvertFrom-Json`，无需修改终端配置。
 这只保护 JSON 回传，传给子进程的参数仍需单独核对。Git 范围默认使用 PATH 中的 Git，也可[指定程序](cli.md#select-a-git-executable)。
 固定提交搜索需要 Git 2.45 或更高版本。
+
+The ZIP includes an optional [Python editor](edit-host.md) next to
+`sash.exe`. Keep both outside the project in a trusted directory.
+The script writes files. Use it only after reviewing the instructions,
+with a backup and an isolated Python 3.9+ interpreter. The CLI and MCP
+do not run this script or require Python.
+
+压缩包中的 `sash-edit.py` 是可选的[编辑脚本](edit-host.md#中文)，会实际写入文件。
+将它和 `sash.exe` 放在项目以外的可信目录。阅读使用条件、备份并审批后，
+用隔离模式运行 Python 3.9 或更新版本。命令行与 MCP 本身都不需要 Python。
 
 ## Upgrade, rollback and removal · 升级、回退与清理
 
