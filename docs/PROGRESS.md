@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-15 · Shorten the CLI handoff before an edit
+
+The [brief review](cli.md#shorten-a-successful-review) removes repetitive
+search metadata from a complete, saved review with OLD matches. The
+[regression tests](../tests/native_review.rs) compare all original rows,
+surrounding context, encoding rules, counts and the preview with the full
+form. They also read a saved page and verify the edit against the same ID.
+Both [writer examples](../scripts/writer-smoke.cjs) now use the short
+form. Incomplete results still include the full diagnostics.
+
 ## 2026-12-15 · Verify the downloaded writer and its instructions
 
 The [0.21.0 receipt](../evals/trials/README.md#windows-0210-receipt)

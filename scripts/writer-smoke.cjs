@@ -33,6 +33,10 @@ async function check() {
       fs.writeFileSync(p(b),gbk("OLD"));
       const guide = run(sash,["guide","--agent","writer","--lang",lang]);
       const result = JSON.parse(run(sash,sample(guide,"sash.exe")));
+      assert.equal(result.kind,"brief_review");
+      assert.equal(result.verdict,"observed");
+      assert.deepEqual(result.issues,[]);
+      assert.deepEqual(result.query.encoding_paths,["config/legacy=gbk"]);
       assert.equal(result.complete,true);
       assert.equal(result.boundary,"git_root");
       assert.deepEqual(result.counts,[3,0]);

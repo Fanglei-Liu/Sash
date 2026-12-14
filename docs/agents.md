@@ -21,6 +21,9 @@ Use the [writer instructions](writer.en.md) only with a trusted
 `sash.exe --version` and `sash-edit.exe --version`. Both tools need the
 same private state outside the repository. Stop on a missing reply.
 The successful receipt includes the exact check and the Git index check.
+Use the guide emitted by your installed CLI. The source guide uses
+[`--review --brief`](cli.md#shorten-a-successful-review). The 0.21.0 ZIP
+emits its own guide for full reviews.
 
 For a project focused on literal replacements with unchanged staging,
 try the shorter [English](edits.en.md) or [Chinese](edits.zh-CN.md)
@@ -116,6 +119,9 @@ approval of an execution wrapper. The MCP server cannot run commands.
 运行 `sash.exe --version` 和 `sash-edit.exe --version` 核对版本，
 确保两次调用都能访问工作区外的同一私有状态。先备份并审阅原文，
 单独批准完整写入命令。成功回执已包含字节和暂存条目复查。没有回执时检查现场，勿重写。
+请使用已安装版本输出的指引。源码指引使用
+[`--review --brief`](cli.md#shorten-a-successful-review)，
+0.21.0 下载版的指引使用完整审阅格式。
 
 从 0.15.0 起，对已知规则的大批量替换，如果宿主能处理完整 JSON，
 可用 [`find OLD --also NEW --plan --ascii-json`](cli.md#plan-literal-edits) 直接取得字节区间。

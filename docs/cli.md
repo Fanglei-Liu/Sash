@@ -439,6 +439,32 @@ can preserve the exact bytes of the protected line. Check the new
 hits, baseline, planned count and staging. Use the new ID for the
 [approval and byte checks](edit-host.md) before any write.
 
+### Shorten a successful review
+
+In a source build with `--brief` in `find --help`, add it to `--review`
+to reduce the text a CLI client must read before choosing lines.
+The 0.21.0 ZIP still uses the full form.
+
+```powershell
+sash find OLD --also NEW --scope working --path config --suffix .ini --review --brief --ascii-json
+```
+
+Require exit 0, intact JSON and `kind: "brief_review"`. Check the ID,
+`observed` verdict, Git root boundary, scope, terms, file filters, encoding
+rules, `complete`, empty issues, counts and baseline flags. Check every
+original row as above. This form retains all the matching lines, context,
+preview if requested, and any selection hints. It omits timestamps,
+aggregate capture fields, empty path and encoding arrays, zero context,
+page size and the fixed literal-search settings. It retains positions for
+OLD and counts both terms. No file or saved result format changes.
+
+Without a complete editable review, the command returns the ordinary
+`search_review` report, including when no OLD matches. Stop and inspect
+the report. A preview cannot grant approval. A successful
+[editor receipt](edit-host.md#short-windows-receipt) already checks the
+whole scope after writing. Use its actual positions instead of requesting
+another edit preview. This option does not affect MCP.
+
 ### Preview a literal rule
 
 In 0.20.0 or later, add one optional rule to `--review` when the task

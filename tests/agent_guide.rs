@@ -187,7 +187,8 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                 assert_eq!(guide, expected);
                 for term in [
                     "sash.exe find",
-                    "--review --ascii-json",
+                    "--review --brief --ascii-json",
+                    "brief_review",
                     "review.files",
                     "baseline.exact_ready",
                     "baseline.index_ready",
