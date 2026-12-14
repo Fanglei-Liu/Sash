@@ -370,7 +370,7 @@ IDs with this option. Omit it to keep the usual shared hit list.
 
 ### Review all OLD lines together
 
-On a source build with `--review`, an agent can inspect the entire
+Since 0.17.0, `--review` lets an agent inspect the entire
 OLD selection in one read-only CLI invocation. Use two different
 single-line literals from the Git root. For example, a section name
 above a setting can help identify which line should stay unchanged.

@@ -52,6 +52,13 @@ function Test-SashArchive {
 
     $unpacked = Join-Path $Scratch 'unpacked'
     [IO.Compression.ZipFile]::ExtractToDirectory($Archive, $unpacked)
+    foreach ($name in @('README.md', 'README.zh-CN.md')) {
+        $guide = [IO.File]::ReadAllText((Join-Path $unpacked $name))
+        $review = "https://github.com/Fanglei-Liu/Sash/blob/v$Version/examples/review/README.md"
+        if (!$guide.Contains($review) -or $guide.Contains('](examples/')) {
+            throw "The packaged $name does not link to the versioned host example."
+        }
+    }
     $example = @{
         Executable = Join-Path $unpacked 'sash.exe'
         Workspace = Join-Path $Scratch '示例 workspace'
@@ -217,7 +224,7 @@ try {
     foreach ($name in @('README.md', 'README.zh-CN.md')) {
         $document = [IO.File]::ReadAllText((Join-Path $root $name))
         $sourceUrl = "https://github.com/Fanglei-Liu/Sash/blob/v$version/"
-        $document = $document -creplace '\]\((?=docs/|evals/|scripts/|CONTRIBUTING\.md|SECURITY\.md|CHANGELOG\.md)', "]($sourceUrl"
+        $document = $document -creplace '\]\((?=docs/|evals/|examples/|scripts/|CONTRIBUTING\.md|SECURITY\.md|CHANGELOG\.md)', "]($sourceUrl"
         [IO.File]::WriteAllText((Join-Path $payload $name), $document, [Text.UTF8Encoding]::new($false))
     }
     Copy-Item -LiteralPath $binary -Destination $payload
