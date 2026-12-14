@@ -61,6 +61,10 @@ jobs:
         if: runner.os == 'Windows'
       - run: node examples/review/pages.test.cjs target/debug/sash python3
         if: runner.os != 'Windows'
+      - run: node examples/review/native.test.cjs target/debug/sash.exe python
+        if: runner.os == 'Windows'
+      - run: node examples/review/native.test.cjs target/debug/sash python3
+        if: runner.os != 'Windows'
       - run: python scripts/mcp-smoke.py target/debug/sash.exe
         if: runner.os == 'Windows'
       - run: python3 scripts/mcp-smoke.py target/debug/sash

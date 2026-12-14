@@ -26,9 +26,9 @@ function reviewQuery(input) {
   const paths = literals(input.paths === undefined ? [] : input.paths);
   const globs = literals(input.globs === undefined ? [] : input.globs);
   const encoding = literals(input.encoding === undefined ? [] : input.encoding);
-  const find = ["find", old, "--also", next, "--scope", scope, ...options("--path", paths),
-    ...options("-g", globs), ...options("--encoding", encoding),
-    "--hit-pattern","0","--limit","100","--compact","--ascii-json"];
+  const args = ["find", old, "--also", next, "--scope", scope, ...options("--path", paths),
+    ...options("-g", globs), ...options("--encoding", encoding)];
+  const find = [...args, "--hit-pattern","0","--limit","100","--compact","--ascii-json"];
 
   function checkQuery(doc) {
     const q = doc.query;
@@ -101,19 +101,26 @@ function reviewQuery(input) {
     return hits;
   }
 
-  function collect(doc) {
-    const {id, baseline:b, counts, hits, files_read:read} = doc;
+  function searchHeader(doc) {
+    const {id, baseline:b, counts, files_read:read} = doc;
     requireThat(doc.schema_version === 1 && doc.cli_exit === 0 && doc.verdict === "observed" &&
       doc.boundary === "git_root" && doc.observation === "single_pass" && doc.complete === true &&
       doc.issue_count === 0 && same(doc.issues,[]) && doc.issues_truncated === false &&
       doc.storage_error == null && doc.stale_paths === undefined && resultId(id) &&
       b?.exact_ready === true && b.index_ready === true, "search not ready");
     checkQuery(doc);
-    requireThat(Array.isArray(hits) && positive(read) && list(counts, count) &&
-      counts.length === 2 && counts[0] > 0 && counts[0] <= 2048 && hits.length === Math.min(counts[0],100) &&
+    requireThat(positive(read) && list(counts, count) &&
+      counts.length === 2 && counts[0] > 0 && counts[0] <= 2048 &&
       doc.total === counts[0]+counts[1] && doc.hit_pattern === 0 && doc.hit_capture_complete === true &&
-      doc.retained === counts[0] && doc.page === 1 && doc.has_more === (counts[0]>100), "incomplete hit list");
-    const allowKeep = b.keep_on_verify === true;
+      doc.retained === counts[0], "incomplete hit list");
+    return {id, read, counts, allowKeep:b.keep_on_verify === true};
+  }
+
+  function collect(doc) {
+    const {id, read, counts, allowKeep} = searchHeader(doc);
+    const {hits} = doc;
+    requireThat(Array.isArray(hits) && hits.length === Math.min(counts[0],100) &&
+      doc.page === 1 && doc.has_more === (counts[0]>100), "incomplete hit list");
     const pages = pageRequests(id, 2, Math.ceil(counts[0] / 100));
     const confirmed = [...counts], first = hits.map(h => ({...h}));
     let finished = false;
@@ -134,7 +141,40 @@ function reviewQuery(input) {
     return pending.finish([]);
   }
 
-  function buildReview(id, read, counts, allowKeep, hits) {
+  // Native review is exhaustive. Reuse the same literal, encoding and
+  // approval checks without assembling or requesting any saved pages.
+  function inspectNative(doc) {
+    const {id,read,counts,allowKeep} = searchHeader(doc);
+    const files = doc.review?.files;
+    requireThat(doc.kind === "search_review" && doc.hits === undefined && doc.page === undefined &&
+      doc.has_more === undefined && Array.isArray(files) && files.length <= read, "expected native review");
+    const seen = new Set(), hits = [];
+    for (const file of files) {
+      keys(file, ["path","encoding","count","rows"]);
+      const {path,encoding,rows} = file;
+      requireThat(!seen.has(path) && positive(file.count) && Array.isArray(rows), "invalid file");
+      seen.add(path);
+      const start = hits.length;
+      let last = 0;
+      for (const row of rows) {
+        requireThat(Array.isArray(row) && row.length === 3, "invalid row");
+        const [line,cols,text] = row;
+        requireThat(positive(line) && line > last && Array.isArray(cols) && cols.length, "invalid line");
+        last = line;
+        let previous = 0;
+        for (const column of cols) {
+          requireThat(positive(column) && column > previous && hits.length < counts[0], "invalid column");
+          previous = column;
+          hits.push({path,encoding,line,column,text,pattern:0,clipped:false});
+        }
+      }
+      requireThat(hits.length - start === file.count, "file count");
+    }
+    requireThat(hits.length === counts[0], "incomplete review");
+    return buildReview(id, read, [...counts], allowKeep, hits, true);
+  }
+
+  function buildReview(id, read, counts, allowKeep, hits, native = false) {
     const groups = groupHits(hits);
     const files = [...groups.values()];
     requireThat(files.length <= read, "file count");
@@ -169,7 +209,7 @@ function reviewQuery(input) {
       }
       requireThat(edits === expect,"wrong edit count");
       const argv = [id,"--old",old,"--new",next,"--scope",scope,"--expect",String(expect),
-        ...options("--keep-line",[...retained]),"--write",...approved];
+        ...options("--keep-line",[...retained]),...(native ? ["--receipt"] : []),"--write",...approved];
       selection = {edits, approved};
       return Object.freeze(argv);
     }
@@ -225,9 +265,35 @@ function reviewQuery(input) {
     }
 
     function receipt(report) {
-      const {result,prefix,shortPaths,shortHits} = checkedEdit(report);
-      requireThat(!shortPaths && !shortHits, "summary incomplete");
-      return {...result, remaining:prefix};
+      const {result,prefix,shortPaths,shortHits,counts:confirmed} = checkedEdit(report);
+      if (!native) {
+        requireThat(!shortPaths && !shortHits, "summary incomplete");
+        return {...result, remaining:prefix};
+      }
+      const full = report.verification.receipt;
+      keys(full, ["changed","remaining"]);
+      requireThat(same(full.changed,result.changed) && Array.isArray(full.remaining) &&
+        confirmed[0] <= 2048, "missing receipt");
+      const paths = new Set(), rows = [];
+      for (const group of full.remaining) {
+        keys(group, ["path","positions"]);
+        const {path,positions} = group;
+        requireThat(!paths.has(path) && Array.isArray(positions) && positions.length, "invalid group");
+        paths.add(path);
+        let last = [0,0];
+        for (const pair of positions) {
+          requireThat(Array.isArray(pair) && pair.length === 2 &&
+            (pair[0] > last[0] || (pair[0] === last[0] && pair[1] > last[1])) &&
+            rows.length < confirmed[0], "invalid position");
+          last = pair;
+          rows.push({path,line:pair[0],column:pair[1]});
+        }
+      }
+      const remaining = locations(rows);
+      requireThat(remaining.length === confirmed[0] && prefix.every((h,i) =>
+        h.path === remaining[i].path && h.line === remaining[i].line &&
+        h.column === remaining[i].column), "location mismatch");
+      return {...result, remaining};
     }
 
     // Opt in to recovering a historical result. Never issue another edit.
@@ -255,9 +321,14 @@ function reviewQuery(input) {
     }
 
     // The caller may format its own copy without mutating the lookup table.
-    return {view:JSON.parse(snapshot),select,receipt,readback};
+    const actions = {view:JSON.parse(snapshot),select,receipt};
+    return native ? actions : {...actions,readback};
   }
-  return {find:Object.freeze(find),inspect,collect};
+  const native = Object.freeze({
+    find:Object.freeze([...args,"--limit","100","--review","--ascii-json"]),
+    inspect:inspectNative,
+  });
+  return {find:Object.freeze(find),inspect,collect,native};
 }
 
 // Render as plain text only. Keep untrusted excerpts separate from instructions.

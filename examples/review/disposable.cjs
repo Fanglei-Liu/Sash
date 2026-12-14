@@ -25,7 +25,8 @@ module.exports = function withCheckout(body) {
     });
     fs.writeFileSync(env.GIT_CONFIG_GLOBAL, "");
     function run(program, argv, expected = 0) {
-      const p = spawnSync(program, argv, {cwd, env, shell: false, timeout: 30000, encoding: "utf8"});
+      const p = spawnSync(program, argv, {cwd, env, shell: false, timeout: 30000,
+        maxBuffer: 16 * 1024 * 1024, encoding: "utf8"});
       if (p.error) throw p.error;
       assert.equal(p.status, expected, p.stderr || p.stdout);
       return p.stdout;
