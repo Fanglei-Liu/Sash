@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Allow a trusted host to [select Git by absolute path](docs/cli.md#select-a-git-executable)
+  with `SASH_GIT_EXE`. The default PATH search stays unchanged.
+
 - Add [read-only byte plans](docs/cli.md#plan-literal-edits) to the CLI.
   Use `find OLD --also NEW --plan` for known edits across many lines, or
   `plan ID` to recheck a saved search before the host edits. Withhold the

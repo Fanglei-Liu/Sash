@@ -382,16 +382,47 @@ fn directory(root: &Path, filters: &[String], globs: &Globs, listing: &mut Listi
     }
 }
 
-pub(crate) fn git_command(root: &Path) -> Result<Command, String> {
-    // Never use the Windows current-directory lookup or a repository-local Git.
+fn git_executable(root: &Path) -> Result<PathBuf, String> {
+    let name = if cfg!(windows) { "git.exe" } else { "git" };
+    // Only a trusted launcher may select an installation. No project file
+    // or MCP request participates. Never fall back if the selection fails.
+    if let Some(value) = env::var_os("SASH_GIT_EXE") {
+        let invalid = || "invalid_git_executable".to_owned();
+        let path = Path::new(&value);
+        let named_git = |p: &Path| {
+            p.file_name().is_some_and(|n| {
+                if cfg!(windows) {
+                    n.eq_ignore_ascii_case(std::ffi::OsStr::new(name))
+                } else {
+                    n == name
+                }
+            })
+        };
+        if !path.is_absolute()
+            || !named_git(path)
+            || path.components().any(|p| p == Component::ParentDir)
+        {
+            return Err(invalid());
+        }
+        let exe = path.canonicalize().map_err(|_| invalid())?;
+        let workspace = root.canonicalize().map_err(|_| invalid())?;
+        if !exe.is_file() || !named_git(&exe) || exe.starts_with(workspace) {
+            return Err(invalid());
+        }
+        return Ok(exe);
+    }
+    // Never use the Windows current-directory lookup or a workspace-local Git.
     let search = env::var_os("PATH").unwrap_or_default();
-    let executable = env::split_paths(&search)
+    env::split_paths(&search)
         .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(if cfg!(windows) { "git.exe" } else { "git" }))
+        .map(|dir| dir.join(name))
         .filter_map(|path| path.canonicalize().ok())
         .find(|path| path.is_file() && !path.starts_with(root))
-        .ok_or("git_not_found")?;
-    let mut command = Command::new(executable);
+        .ok_or_else(|| "git_not_found".into())
+}
+
+pub(crate) fn git_command(root: &Path) -> Result<Command, String> {
+    let mut command = Command::new(git_executable(root)?);
     for (key, _) in env::vars_os() {
         if key
             .to_string_lossy()

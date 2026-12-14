@@ -318,6 +318,12 @@ fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
         } else {
             "Use relative patterns with forward slashes, e.g. -g 'src/*.rs'. Negated globs are unsupported."
         })
+    } else if reason == "invalid_git_executable" {
+        Some(if zh {
+            "请在宿主中将 SASH_GIT_EXE 设为工作区外可信 Git 程序的绝对路径，或取消该变量以恢复 PATH 查找。"
+        } else {
+            "Set SASH_GIT_EXE in the host to an absolute path to trusted Git outside the workspace, or unset it to resume PATH lookup."
+        })
     } else if git_listing_failed(reason) {
         Some(if zh {
             "请检查 PATH 中的 Git 和当前工作区。若要单独查目录，可在 find 时明确选择 --scope directory，范围可能包含被 Git 忽略的文件。"
