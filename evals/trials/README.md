@@ -142,6 +142,33 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.16.0 receipt
+
+We checked the three [downloaded assets](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.16.0)
+against the release workflow, tag and source revision `8b0f405d1c2926e27ee6e29d42b3f59c16129ba6`.
+The ZIP SHA-256 is `2db487f7a582acfdc31daf33e3fee23a2d1be5c0570bb3f6ed95f34c9208b650`.
+The executable SHA-256 is `7d5edfb091c1e33c5769793a5abf947efa58372b0c742e97aac3cb7a2d059e51`.
+
+- The [local collector](../results/windows-0.16.0-regressions/receipt.json) checked 54 cases.
+- The Windows [packaging job](https://github.com/Fanglei-Liu/Sash/actions/runs/49240165806/job/151484482975)
+  exercised [a junction and symbolic links](../results/windows-0.16.0-regressions/links.json) with that executable.
+- The [host observation](../results/windows-0.16.0-regressions/host.json) confirms that
+  the caller recovered the hidden marker twice without relaunching the child.
+
+The packaged editor SHA-256 was `d32e60eae9514a5406c3aaea99608b94ee8079406191fcee8da82c9a3e135140`.
+It matched the source script. The [editing tests](../../scripts/edit-smoke.py)
+ran separately against that script and executable. Those tests and the
+[read-only MCP smoke test](../../scripts/mcp-smoke.py) add no cases to the receipt.
+
+Reproduce the [57 checks](../results/windows-0.16.0-regressions/reviewed.json)
+by merging the evidence with the verified executable and a fresh output
+directory. Compare both generated files with the committed bundle.
+
+~~~powershell
+$dir = 'evals/results/windows-0.16.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
 ### Windows 0.15.0 receipt
 
 We checked the three [downloaded assets](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.15.0)

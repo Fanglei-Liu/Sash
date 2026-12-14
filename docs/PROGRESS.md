@@ -1,5 +1,21 @@
 # Development log
 
+## 2026-12-14 · Verify the 0.16.0 Windows download
+
+All three [published files](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.16.0)
+matched their build attestations. The extracted editor matched the
+reviewed source. The [57 fixed checks](../evals/trials/README.md#windows-0160-receipt)
+passed on the released executable. Two reads recovered the clipped
+marker with one child invocation.
+
+We also ran the packaged editor on disposable working copies. It
+preserved a partially staged file, handled a protected line in a new
+file and stopped after a simulated sync failure. A later change to
+another file failed verification. The GBK tests exercised a choice
+made after the original search and rejected a different protected
+line at the same match counts. These checks cover behavior. They
+cannot establish how fast an agent will complete a real task.
+
 ## 2026-12-14 · Prepare the Windows 0.16.0 preview
 
 For this [preview](releases/v0.16.0.md) we reviewed a search for five
