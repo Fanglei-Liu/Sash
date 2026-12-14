@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- [Choose lines to keep](docs/cli.md#choose-protected-lines-at-verification)
+  from the first search when it reports `baseline.keep_on_verify=true`.
+  Pass `--keep-line` to an exact check or `keep_lines` to `sash_verify`.
+  The choice applies to that check only.
+
 ## 0.13.0 · 2026-12-14
 
 - Print a focused cross-file edit guide from the binary with

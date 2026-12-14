@@ -1,0 +1,342 @@
+//! A keep list chosen after find applies to the original lines for one check only.
+use serde_json::{json, Value};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+fn workspace() -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap().join("work");
+    fs::create_dir(&root).unwrap();
+    (temp, root)
+}
+
+fn call(root: &Path, args: &[&str], code: i32) -> Value {
+    let output = Command::new(env!("CARGO_BIN_EXE_sash"))
+        .current_dir(root)
+        .env("SASH_STATE_DIR", root.parent().unwrap().join("state"))
+        .args(args)
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(code), "{args:?}: {output:?}");
+    let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(data["cli_exit"], code);
+    if code == 3 {
+        assert!(data["error"].is_string() && !data["id"].is_string());
+    }
+    data
+}
+
+fn git(root: &Path, args: &[&str]) {
+    let mut git = Command::new("git");
+    for (key, _) in env::vars_os() {
+        if key
+            .to_string_lossy()
+            .to_ascii_uppercase()
+            .starts_with("GIT_")
+        {
+            git.env_remove(key);
+        }
+    }
+    let output = git
+        .current_dir(root)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{args:?}: {output:?}");
+}
+
+#[test]
+fn overlapping_terms_across_pages_use_the_original_positions_once() {
+    let (_temp, root) = workspace();
+    let file = root.join("app");
+    fs::write(&file, "🙂 abc\r\nab ab\r\nab\r\nab").unwrap();
+    git(&root, &["init", "-q", "--template="]);
+    git(&root, &["add", "--", "app"]);
+    let first = call(&root, &["find", "ab", "--also", "abc", "--limit", "1"], 0);
+    assert_eq!(first["baseline"]["keep_on_verify"], true);
+    assert_eq!(first["counts"], json!([5, 1]));
+    assert_eq!(first["has_more"], true);
+    let id = first["id"].as_str().unwrap();
+    let results = root.parent().unwrap().join("state/results-v1");
+    let record = results.join(format!("{id}.json"));
+    let saved = fs::read(&record).unwrap();
+    let check = |code| {
+        call(
+            &root,
+            &[
+                "verify",
+                id,
+                "--exact-replacement",
+                "--keep-line",
+                "app:1",
+                "--keep-line",
+                "app:2",
+                "--same-index",
+                "--compact",
+            ],
+            code,
+        )
+    };
+    let expected = "🙂 abc\r\nab ab\r\nabc\r\nabc";
+    fs::write(&file, expected).unwrap();
+    let ok = check(0);
+    assert_eq!(ok["replacement"]["keep_line_source"], "verify");
+    assert_eq!(ok["replacement"]["planned_replacements"], 2);
+    assert_eq!(ok["replacement"]["verified_replacements"], 2);
+    assert_eq!(ok["keep_line_count"], 2);
+    assert_eq!(ok["edit_summary"]["protected_occurrences"], 3);
+    assert_eq!(ok["edit_summary"]["old_count"], 5);
+    assert_eq!(ok["edit_summary"]["changed_paths"], json!(["app"]));
+    assert_eq!(ok["index_entries"]["verdict"], "passed");
+    assert_eq!(fs::read_to_string(&file).unwrap(), expected);
+    assert_eq!(fs::read_dir(&results).unwrap().count(), 2);
+
+    let next = ok["id"].as_str().unwrap();
+    assert_ne!(id, next);
+    let page = call(&root, &["show", next], 0);
+    assert_eq!(page["query"], first["query"]);
+    assert!(page.get("keep_line_count").is_none());
+    // Neither saved ID inherits the temporary exceptions.
+    for source in [id, next] {
+        let plain = call(
+            &root,
+            &["verify", source, "--exact-replacement", "--no-store"],
+            1,
+        );
+        assert!(plain.get("edit_summary").is_none());
+    }
+    assert_eq!(fs::read_dir(&results).unwrap().count(), 2);
+
+    fs::write(&file, "🙂 abc\r\nab abc\r\nab\r\nabc").unwrap();
+    let wrong = check(1);
+    assert_eq!(wrong["counts"], ok["counts"]);
+    assert_eq!(wrong["replacement"]["verdict"], "failed");
+    assert!(wrong.get("edit_summary").is_none());
+
+    fs::write(&file, expected).unwrap();
+    git(&root, &["add", "--", "app"]);
+    let staged = check(1);
+    assert_eq!(staged["replacement"]["verdict"], "passed");
+    assert_eq!(staged["index_entries"]["verdict"], "failed");
+    assert_eq!(staged["edit_summary"], ok["edit_summary"]);
+    assert_eq!(fs::read(record).unwrap(), saved);
+}
+
+#[test]
+fn changing_width_keeps_boms_endianness_and_multibyte_offsets() {
+    let (_temp, root) = workspace();
+    let write = |text: &str| {
+        fs::write(root.join("a"), text).unwrap();
+        for (name, le) in [("b", true), ("c", false)] {
+            let raw: Vec<u8> = text
+                .encode_utf16()
+                .flat_map(|n| if le { n.to_le_bytes() } else { n.to_be_bytes() })
+                .collect();
+            fs::write(root.join(name), raw).unwrap();
+        }
+    };
+    write("\u{feff}🙂钟钟\r\n保留钟\r\n钟");
+    let first = call(
+        &root,
+        &[
+            "find",
+            "钟",
+            "--also",
+            "🔔铃声",
+            "--scope",
+            "directory",
+            "--hit-pattern",
+            "0",
+        ],
+        0,
+    );
+    assert_eq!(first["baseline"]["keep_on_verify"], true);
+    let check = |code| {
+        call(
+            &root,
+            &[
+                "verify",
+                first["id"].as_str().unwrap(),
+                "--exact-replacement",
+                "--keep-line",
+                "a:2",
+                "--keep-line",
+                "b:2",
+                "--keep-line",
+                "c:2",
+                "--no-store",
+            ],
+            code,
+        )
+    };
+    write("\u{feff}🙂🔔铃声🔔铃声\r\n保留钟\r\n🔔铃声");
+    let ok = check(0);
+    assert_eq!(ok["counts"], json!([3, 9]));
+    assert_eq!(ok["replacement"]["verified_replacements"], 9);
+    assert_eq!(ok["edit_summary"]["changed_paths"], json!(["a", "b", "c"]));
+    assert_eq!(ok["edit_summary"]["old_locations"][2]["column"], 3);
+    fs::remove_file(root.join("c")).unwrap();
+    let missing = check(2);
+    assert_eq!(missing["verdict"], "unknown");
+    assert!(missing.get("edit_summary").is_none());
+    // Both UTF-16 files decode to the same text, but their bytes are different.
+    fs::copy(root.join("b"), root.join("c")).unwrap();
+    let wrong = check(1);
+    assert_eq!(wrong["counts"], ok["counts"]);
+    assert!(wrong.get("edit_summary").is_none());
+}
+
+#[test]
+fn shortened_replacements_can_leave_new_old_matches_at_boundaries() {
+    let (_temp, root) = workspace();
+    let frozen = root.join("frozen");
+    fs::write(&frozen, "ab\r\n").unwrap();
+    fs::write(root.join("src"), "abb\nab").unwrap();
+    fs::write(root.join("other"), "ab").unwrap();
+    let first = call(
+        &root,
+        &[
+            "find",
+            "ab",
+            "--also",
+            "a",
+            "--scope",
+            "directory",
+            "--hit-pattern",
+            "0",
+        ],
+        0,
+    );
+    assert_eq!(first["capture_complete"], false);
+    assert_eq!(first["baseline"]["keep_on_verify"], true);
+    let args = [
+        "verify",
+        first["id"].as_str().unwrap(),
+        "--exact-replacement",
+        "--keep-line",
+        "frozen:1",
+        "--keep-line",
+        "src:2",
+    ];
+    fs::write(root.join("src"), "ab\nab").unwrap();
+    fs::write(root.join("other"), "a").unwrap();
+    let ok = call(&root, &args, 0);
+    assert_eq!(ok["edit_summary"]["changed_paths"], json!(["other", "src"]));
+    assert_eq!(ok["edit_summary"]["protected_occurrences"], 2);
+    assert_eq!(ok["edit_summary"]["old_count"], 3);
+    fs::write(&frozen, "ab\n").unwrap();
+    assert!(call(&root, &args, 1).get("edit_summary").is_none());
+}
+
+#[test]
+fn selection_requires_saved_complete_eligible_old_locations() {
+    let (_temp, root) = workspace();
+    let file = root.join("app");
+    fs::write(&file, "OLD\nNEW\nOLD\n").unwrap();
+    let reject = |extra: &[&str], code| {
+        let mut args = vec!["find", "OLD", "--also", "NEW", "--scope", "directory"];
+        args.extend_from_slice(extra);
+        let first = call(&root, &args, code);
+        assert_ne!(first["baseline"]["keep_on_verify"], true);
+        if let Some(id) = first["id"].as_str() {
+            call(
+                &root,
+                &["verify", id, "--exact-replacement", "--keep-line", "app:3"],
+                3,
+            );
+        } else {
+            assert!(extra.contains(&"--no-store"));
+        }
+    };
+    reject(&["--no-store"], 0);
+    reject(&["--keep-line", "app:1"], 0);
+    reject(&["--hit-pattern", "1"], 0);
+    fs::write(&file, "OLD OLD\n").unwrap();
+    reject(&[], 0);
+    fs::write(&file, b"\xd6\xd0OLD\nNEW\nOLD\n").unwrap();
+    reject(&["--encoding", "app=gbk"], 0);
+    fs::write(&file, "OLD\n".repeat(2050)).unwrap();
+    reject(&[], 0);
+    fs::write(&file, "OLD\nNEW\nOLD\n").unwrap();
+    fs::write(root.join("broken"), [0xff]).unwrap();
+    reject(&[], 2);
+}
+
+#[test]
+fn protected_file_digest_alone_cannot_confirm_a_damaged_line_number() {
+    let (_temp, root) = workspace();
+    fs::write(root.join("a"), "OLD\nother\n").unwrap();
+    fs::write(root.join("b"), "OLD\n").unwrap();
+    let first = call(
+        &root,
+        &["find", "OLD", "--also", "NEW", "--scope", "directory"],
+        0,
+    );
+    assert_eq!(first["baseline"]["keep_on_verify"], true);
+    let id = first["id"].as_str().unwrap();
+    let record = root
+        .parent()
+        .unwrap()
+        .join("state/results-v1")
+        .join(format!("{id}.json"));
+    fs::write(root.join("b"), "NEW\n").unwrap();
+    let check = |line, code| {
+        call(
+            &root,
+            &["verify", id, "--exact-replacement", "--keep-line", line],
+            code,
+        )
+    };
+    assert_eq!(check("a:1", 0)["verdict"], "passed");
+    let mut state: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    let hit = &mut state["value"]["extended"]["hits"][0];
+    assert_eq!(hit["path"], "a");
+    hit["line"] = json!(2);
+    fs::write(record, serde_json::to_vec(&state).unwrap()).unwrap();
+    assert_eq!(check("a:2", 1)["verdict"], "failed");
+}
+
+#[test]
+fn invalid_choices_and_presence_flags_never_fall_back_to_another_check() {
+    let (_temp, root) = workspace();
+    fs::write(root.join("app"), "OLD\nother\nOLD").unwrap();
+    let first = call(
+        &root,
+        &["find", "OLD", "--also", "NEW", "--scope", "directory"],
+        0,
+    );
+    let id = first["id"].as_str().unwrap();
+    // A line that now contains OLD did not necessarily contain it at find time.
+    fs::write(root.join("app"), "NEW\nOLD\nNEW").unwrap();
+    for bad in ["app", "app:0", "app:2", "app:4", "missing:1", "../app:1"] {
+        call(
+            &root,
+            &["verify", id, "--exact-replacement", "--keep-line", bad],
+            3,
+        );
+    }
+    for extra in [
+        &[][..],
+        &["--expect", "present"],
+        &["--pattern", "0"],
+        &["--expect-all", "absent,present"],
+        &["--exact-replacement", "--expect", "absent"],
+        &["--exact-replacement", "--pattern", "0"],
+        &["--exact-replacement", "--expect-all", "present,present"],
+        &["--exact-replacement", "--keep-line", "app:1"],
+        &["--exact-replacement", "--keep-line", "app:3"],
+    ] {
+        let mut args = vec!["verify", id, "--keep-line", "app:1"];
+        args.extend_from_slice(extra);
+        call(&root, &args, 3);
+    }
+}

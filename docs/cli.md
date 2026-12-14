@@ -377,8 +377,10 @@ when the file bytes pass. Keep the original ID for any further rechecks.
 Use this when unrelated occurrences of the same text must stay intact.
 For example, if `Cargo.lock` has three OLD versions but the two under
 other package names must stay, inspect the names and line numbers first.
-Use the actual lines from that checkout. Start a **new** baseline before
-editing. In 0.12.0 or later the following example protects lines 7 and 11.
+Use the actual lines from that checkout. To save the decision before
+editing, start a **new** baseline. In 0.12.0 or later the following
+example protects lines 7 and 11. Development builds can also
+[reuse the first search](#choose-protected-lines-at-verification).
 
 ```powershell
 $base = sash find 0.11.1 --also 0.12.0 --path Cargo.lock --keep-line Cargo.lock:7 --keep-line Cargo.lock:11 --context 1 --json | ConvertFrom-Json
@@ -406,6 +408,36 @@ with `sash_verify` and `"exact_replacement":true`. The response retains
 `original_occurrences` includes every OLD in the selection. Earlier
 versions reject these IDs. Omit the option to require all occurrences
 to change.
+
+### Choose protected lines at verification
+
+Development builds only. If the first search returns
+`baseline.keep_on_verify=true`, inspect the original hits and decide
+which lines to leave alone **before writing**. You can now skip the
+second search. For example, suppose only one of three versions belongs
+to the target package and the other two are on lines 7 and 11.
+
+```powershell
+$base = sash find 0.11.1 --also 0.12.0 --path Cargo.lock --context 1 --json | ConvertFrom-Json
+if (!$base.baseline.keep_on_verify -or !$base.baseline.index_ready) { throw 'Check the baseline before editing.' }
+$base.hits
+# Confirm package names, counts and positions. Edit only the target with the host.
+sash verify $base.id --exact-replacement --same-index --keep-line Cargo.lock:7 --keep-line Cargo.lock:11 --json
+```
+
+The same path, line and occurrence rules apply. Check
+`replacement.keep_line_source` for `verify` and check the planned and
+verified counts. This assertion applies once. Repeat the original ID and
+flags for another check. Neither saved search gains exceptions. To bind
+the decision in advance, use `find --keep-line` instead. A saved
+selection cannot be changed at verification.
+
+This shortcut requires a complete saved baseline with all original OLD
+positions retained in UTF-8 or UTF-16 files and hits on at least two
+distinct file and line pairs. Page through hits as needed.
+If the flag is missing, supply the lines to `find` before editing.
+This includes GBK matches, where the same text may have different byte
+representations. See the [verification design](adr/0003-protected-lines.md).
 
 ### Preserve staged entries
 

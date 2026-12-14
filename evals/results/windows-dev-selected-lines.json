@@ -1,0 +1,596 @@
+{
+  "schema": 1,
+  "seed": 417,
+  "files": 48,
+  "executable_sha256": "69d027560d0fdeef270d28d2980d252bee45a5cad4326667a3e27563324ca1dd",
+  "scripts": {
+    "selected_lines.py": "86326c64202e2da1a541c637f4e4a64f0b04ef4f7a20065f0e50be3754f85e87",
+    "paired_recheck.py": "91c5599c53000046344f559e38c4e2bad4560576d6de34774e3607f24268091e",
+    "strict_recheck.py": "6fa738d09a6afcea1acab6cb5c91726385dbdaa0f096c5f4ea641759811f1e48"
+  },
+  "system": "Windows",
+  "machine": "AMD64",
+  "python": "3.9.7",
+  "timing": "Warm filesystem. Fresh CLI wall ns including stdout. Excludes edits and grading.",
+  "summary": {
+    "known": {
+      "median_ns": 104304700.0,
+      "total_ns": 1264310600,
+      "calls": 2,
+      "median_bytes": 3744.0
+    },
+    "repeat": {
+      "median_ns": 137869050.0,
+      "total_ns": 1723419800,
+      "calls": 3,
+      "median_bytes": 5792.0
+    },
+    "verify": {
+      "median_ns": 103945100.0,
+      "total_ns": 1260396400,
+      "calls": 2,
+      "median_bytes": 3593.0
+    }
+  },
+  "runs": [
+    {
+      "phase": "warmup",
+      "order": [
+        "known",
+        "repeat",
+        "verify"
+      ],
+      "known": {
+        "elapsed_ns": [
+          37933500,
+          70724200
+        ],
+        "stdout_bytes": [
+          2149,
+          1595
+        ],
+        "total_ns": 108657700
+      },
+      "repeat": {
+        "elapsed_ns": [
+          40280400,
+          34180800,
+          67915700
+        ],
+        "stdout_bytes": [
+          2048,
+          2149,
+          1595
+        ],
+        "total_ns": 142376900
+      },
+      "verify": {
+        "elapsed_ns": [
+          35685900,
+          66781700
+        ],
+        "stdout_bytes": [
+          2048,
+          1545
+        ],
+        "total_ns": 102467600
+      }
+    },
+    {
+      "phase": "sample",
+      "order": [
+        "repeat",
+        "verify",
+        "known"
+      ],
+      "repeat": {
+        "elapsed_ns": [
+          38072500,
+          36263500,
+          109514400
+        ],
+        "stdout_bytes": [
+          2048,
+          2149,
+          1595
+        ],
+        "total_ns": 183850400
+      },
+      "verify": {
+        "elapsed_ns": [
+          35958900,
+          71163300
+        ],
+        "stdout_bytes": [
+          2048,
+          1545
+        ],
+        "total_ns": 107122200
+      },
+      "known": {
+        "elapsed_ns": [
+          34696300,
+          65987100
+        ],
+        "stdout_bytes": [
+          2149,
+          1595
+        ],
+        "total_ns": 100683400
+      }
+    },
+    {
+      "phase": "sample",
+      "order": [
+        "verify",
+        "known",
+        "repeat"
+      ],
+      "verify": {
+        "elapsed_ns": [
+          35392000,
+          65171900
+        ],
+        "stdout_bytes": [
+          2048,
+          1545
+        ],
+        "total_ns": 100563900
+      },
+      "known": {
+        "elapsed_ns": [
+          34936100,
+          68273700
+        ],
+        "stdout_bytes": [
+          2149,
+          1595
+        ],
+        "total_ns": 103209800
+      },
+      "repeat": {
+        "elapsed_ns": [
+          35536600,
+          34321300,
+          66864100
+        ],
+        "stdout_bytes": [
+          2048,
+          2149,
+          1595
+        ],
+        "total_ns": 136722000
+      }
+    },
+    {
+      "phase": "sample",
+      "order": [
+        "known",
+        "verify",
+        "repeat"
+      ],
+      "known": {
+        "elapsed_ns": [
+          36192700,
+          66886600
+        ],
+        "stdout_bytes": [
+          2149,
+          1595
+        ],
+        "total_ns": 103079300
+      },
+      "verify": {
+        "elapsed_ns": [
+          40554800,
+          64551900
+        ],
+        "stdout_bytes": [
+          2048,
+          1545
+        ],
+        "total_ns": 105106700
+      },
+      "repeat": {
+        "elapsed_ns": [
+          35155100,
+          52504800,
+          67465300
+        ],
+        "stdout_bytes": [
+          2048,
+          2149,
+          1595
+        ],
+        "total_ns": 155125200
+      }
+    },
+    {
+      "phase": "sample",
+      "order": [
+        "repeat",
+        "known",
+        "verify"
+      ],
+      "repeat": {
+        "elapsed_ns": [
+          35164600,
+          33839300,
+          66159600
+        ],
+        "stdout_bytes": [
+          2048,
+          2149,
+          1595
+        ],
+        "total_ns": 135163500
+      },
+      "known": {
+        "elapsed_ns": [
+          36594000,
+          68796800
+        ],
+        "stdout_bytes": [
+          2149,
+          1595
+        ],
+        "total_ns": 105390800
+      },
+      "verify": {
+        "elapsed_ns": [
+          35696300,
+          65528100
+        ],
+        "stdout_bytes": [
+          2048,
+          1545
+        ],
+        "total_ns": 101224400
+      }
+    },
+    {
+      "phase": "sample",
+      "order": [
+        "repeat",
+        "known",
+        "verify"
+      ],
+      "repeat": {
+        "elapsed_ns": [
+          36774400,
+          34154500,
+          67164300
+        ],
+        "stdout_bytes": [
+          2048,
+          2149,
+          1595
+        ],
+        "total_ns": 138093200
+      },
+      "known": {
+        "elapsed_ns": [
+          34948800,
+          66464600
+        ],
+        "stdout_bytes": [
+          2149,
+          1595
+        ],
+        "total_ns": 101413400
+      },
+      "verify": {
+        "elapsed_ns": [
+          35740300,
+          68692800
+        ],
+        "stdout_bytes": [
+          2048,
+          1545
+        ],
+        "total_ns": 104433100
+      }
+    },
+    {
+      "phase": "sample",
+      "order": [
+        "verify",
+        "repeat",
+        "known"
+      ],
+      "verify": {
+        "elapsed_ns": [
+          35772400,
+          68773900
+        ],
+        "stdout_bytes": [
+          2048,
+          1545
+        ],
+        "total_ns": 104546300
+      },
+      "repeat": {
+        "elapsed_ns": [
+          34823900,
+          35628200,
+          66131600
+        ],
+        "stdout_bytes": [
+          2048,
+          2149,
+          1595
+        ],
+        "total_ns": 136583700
+      },
+      "known": {
+        "elapsed_ns": [
+          36517400,
+          68403200
+        ],
+        "stdout_bytes": [
+          2149,
+          1595
+        ],
+        "total_ns": 104920600
+      }
+    },
+    {
+      "phase": "sample",
+      "order": [
+        "verify",
+        "repeat",
+        "known"
+      ],
+      "verify": {
+        "elapsed_ns": [
+          37053000,
+          67078600
+        ],
+        "stdout_bytes": [
+          2048,
+          1545
+        ],
+        "total_ns": 104131600
+      },
+      "repeat": {
+        "elapsed_ns": [
+          36042000,
+          34115900,
+          70426100
+        ],
+        "stdout_bytes": [
+          2048,
+          2149,
+          1595
+        ],
+        "total_ns": 140584000
+      },
+      "known": {
+        "elapsed_ns": [
+          38630800,
+          72198600
+        ],
+        "stdout_bytes": [
+          2149,
+          1595
+        ],
+        "total_ns": 110829400
+      }
+    },
+    {
+      "phase": "sample",
+      "order": [
+        "verify",
+        "known",
+        "repeat"
+      ],
+      "verify": {
+        "elapsed_ns": [
+          48768000,
+          75853200
+        ],
+        "stdout_bytes": [
+          2048,
+          1545
+        ],
+        "total_ns": 124621200
+      },
+      "known": {
+        "elapsed_ns": [
+          41765000,
+          69019200
+        ],
+        "stdout_bytes": [
+          2149,
+          1595
+        ],
+        "total_ns": 110784200
+      },
+      "repeat": {
+        "elapsed_ns": [
+          39291300,
+          36409200,
+          73989900
+        ],
+        "stdout_bytes": [
+          2048,
+          2149,
+          1595
+        ],
+        "total_ns": 149690400
+      }
+    },
+    {
+      "phase": "sample",
+      "order": [
+        "known",
+        "repeat",
+        "verify"
+      ],
+      "known": {
+        "elapsed_ns": [
+          35716000,
+          65221000
+        ],
+        "stdout_bytes": [
+          2149,
+          1595
+        ],
+        "total_ns": 100937000
+      },
+      "repeat": {
+        "elapsed_ns": [
+          34775000,
+          34536300,
+          65742300
+        ],
+        "stdout_bytes": [
+          2048,
+          2149,
+          1595
+        ],
+        "total_ns": 135053600
+      },
+      "verify": {
+        "elapsed_ns": [
+          34428900,
+          68222300
+        ],
+        "stdout_bytes": [
+          2048,
+          1545
+        ],
+        "total_ns": 102651200
+      }
+    },
+    {
+      "phase": "sample",
+      "order": [
+        "known",
+        "repeat",
+        "verify"
+      ],
+      "known": {
+        "elapsed_ns": [
+          36468700,
+          67447800
+        ],
+        "stdout_bytes": [
+          2149,
+          1595
+        ],
+        "total_ns": 103916500
+      },
+      "repeat": {
+        "elapsed_ns": [
+          35960500,
+          33576500,
+          66182300
+        ],
+        "stdout_bytes": [
+          2048,
+          2149,
+          1595
+        ],
+        "total_ns": 135719300
+      },
+      "verify": {
+        "elapsed_ns": [
+          34688700,
+          66987700
+        ],
+        "stdout_bytes": [
+          2048,
+          1545
+        ],
+        "total_ns": 101676400
+      }
+    },
+    {
+      "phase": "sample",
+      "order": [
+        "known",
+        "verify",
+        "repeat"
+      ],
+      "known": {
+        "elapsed_ns": [
+          48665200,
+          65788100
+        ],
+        "stdout_bytes": [
+          2149,
+          1595
+        ],
+        "total_ns": 114453300
+      },
+      "verify": {
+        "elapsed_ns": [
+          35395900,
+          65164900
+        ],
+        "stdout_bytes": [
+          2048,
+          1545
+        ],
+        "total_ns": 100560800
+      },
+      "repeat": {
+        "elapsed_ns": [
+          34997200,
+          34558100,
+          69634300
+        ],
+        "stdout_bytes": [
+          2048,
+          2149,
+          1595
+        ],
+        "total_ns": 139189600
+      }
+    },
+    {
+      "phase": "sample",
+      "order": [
+        "repeat",
+        "verify",
+        "known"
+      ],
+      "repeat": {
+        "elapsed_ns": [
+          35493900,
+          34396900,
+          67754100
+        ],
+        "stdout_bytes": [
+          2048,
+          2149,
+          1595
+        ],
+        "total_ns": 137644900
+      },
+      "verify": {
+        "elapsed_ns": [
+          36354100,
+          67404500
+        ],
+        "stdout_bytes": [
+          2048,
+          1545
+        ],
+        "total_ns": 103758600
+      },
+      "known": {
+        "elapsed_ns": [
+          36268200,
+          68424700
+        ],
+        "stdout_bytes": [
+          2149,
+          1595
+        ],
+        "total_ns": 104692900
+      }
+    }
+  ]
+}

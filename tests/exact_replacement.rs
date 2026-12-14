@@ -110,7 +110,8 @@ fn globs_preserve_existing_targets_bom_unicode_and_crlf() {
     assert_eq!(
         first["baseline"],
         json!({
-            "exact_ready":true, "index_ready":false, "index_reason":"git_root_required"
+            "exact_ready":true, "index_ready":false, "index_reason":"git_root_required",
+            "keep_on_verify":true
         })
     );
     ws.write("设置 [1].txt", "\u{feff}值 NEW\r\nNEW NEWNEW\r\n");

@@ -96,6 +96,12 @@ when checking the expected bytes. Review the lines and
 `baseline.planned_replacements` before editing. Counts and presence
 checks still include these occurrences.
 
+Development builds also accept `"keep_lines":["src/app.ini:3"]` on
+`sash_verify` with `"exact_replacement":true` when the original
+`sash_find` reports `baseline.keep_on_verify=true`. Decide from the
+original hits before writing. Repeat the original ID and lines on each
+check. [This selection applies once](cli.md#choose-protected-lines-at-verification).
+
 Version 0.10.0 also returns `baseline` on a two-literal working-tree
 `sash_find`. Check `baseline.exact_ready` before editing. For a staged entry
 check, also require `baseline.index_ready`. A complete search alone says
@@ -161,6 +167,10 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 从 0.12.0 起，可在编辑前用 `sash_find` 的 `"keep_lines":["src/app.ini:3"]` 指定保留
 第三行的全部旧词。位置从 1 开始，路径相对工作区根目录。核对上下文和
 `baseline.planned_replacements`，确认数量符合预期。搜索和存在性检查仍包含这些旧词。
+开发版中，如果首次 `sash_find` 返回 `baseline.keep_on_verify=true`，可以在写入前
+根据原位置选好保留行，复查时将 `"keep_lines":["src/app.ini:3"]` 与
+`"exact_replacement":true` 一同交给 `sash_verify`。仅当次生效，再次复查须重复原 ID 和保留行。
+没有该标记时，仍在编辑前用 `sash_find` 指定保留行。
 从 0.8.0 起，在 Git 根目录还可同时加 `"same_index":true`，比较整个仓库的
 暂存条目，包含搜索范围之外的条目。查看 `index_entries.verdict` 和 `replacement.verdict`。
 复查的 `counts` 已按旧名、新名顺序给出数量，确认覆盖完整后即可判断是否有残留。
