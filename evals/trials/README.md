@@ -142,6 +142,28 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.13.0 receipt
+
+We checked the [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.13.0)
+from commit `ff4cd574e701be6558f9feabf0218e484d69e9d2` against
+[57 fixed checks](../results/windows-0.13.0-regressions/reviewed.json).
+The [local run](../results/windows-0.13.0-regressions/receipt.json)
+contributes 54. The [release job](https://github.com/Fanglei-Liu/Sash/actions/runs/49208472272/job/151382334578)
+contributes [two filesystem checks](../results/windows-0.13.0-regressions/links.json).
+The [host observation](../results/windows-0.13.0-regressions/host.json)
+covers recovery from clipped output with no second invocation.
+All three refer to executable SHA-256 `c53dde660426cbc2271a9d800bf4d21655f5ab303a95a2fd01082f342bbdc2b1`.
+
+To reproduce the scoring with the downloaded executable in `$exe`,
+use a fresh output directory and the scripts at tag v0.13.0. Compare the
+result with the [observations](../results/windows-0.13.0-regressions/observations.json)
+and reviewed receipt.
+
+~~~powershell
+$dir = 'evals/results/windows-0.13.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
 ### Windows 0.12.1 receipt
 
 The [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.12.1)
