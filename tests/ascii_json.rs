@@ -19,7 +19,9 @@ fn check(root: &Path, args: &[&str], expected: i32) -> Value {
 #[test]
 fn unicode_survives_compact_search_saved_pages_and_recheck() {
     let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("work");
+    // macOS can present a temporary directory through a symlink. The result
+    // store requires the actual path, including for the sibling state folder.
+    let root = temp.path().canonicalize().unwrap().join("work");
     fs::create_dir(&root).unwrap();
     let name = "文档🦀.txt";
     let old = "值🦀";
@@ -38,7 +40,7 @@ fn unicode_survives_compact_search_saved_pages_and_recheck() {
         ],
         0,
     );
-    assert_eq!(hit["compact"], true);
+    assert_eq!(hit["compact"], true, "{hit}");
     assert_eq!(hit["hits"][0]["path"], name);
     let id = hit["id"].as_str().unwrap();
     let page = check(&root, &["--ascii-json", "show", id], 0);
