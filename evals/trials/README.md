@@ -164,6 +164,47 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.22.0 receipt
+
+The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.22.0)
+has three downloads. GitHub attestations for the archive, dependency
+report and checksums identify the tag, release workflow and commit
+`0bd4219f261b5371fe3cd31bb761cd503e8355f5`.
+
+| Download or extracted file | SHA-256 |
+| --- | --- |
+| ZIP | `8addac254858461893dff12d9abefe9ef41e3a852a085fb43a456bebd7e42a86` |
+| sash.exe | `8ab8829ce9ac64f5957efd159f89e7781b502e94b0b9599bf436aa9c9c4963d6` |
+| sash-edit.exe | `42a186e43cb2c3c973c05c5525c91c2e452f702dd19e0c380f9ef8bac7c6ac00` |
+
+The local [collector](../results/windows-0.22.0-regressions/receipt.json)
+recorded 54 cases. The [release job](https://github.com/Fanglei-Liu/Sash/actions/runs/49405372551/job/152066005012)
+provided the [two link observations](../results/windows-0.22.0-regressions/links.json)
+for the same CLI digest. The [host check](../results/windows-0.22.0-regressions/host.json)
+recovered an omitted marker twice from a clipped reply. The child
+invocation count remained one.
+
+To reproduce the [combined 57 checks](../results/windows-0.22.0-regressions/reviewed.json),
+set `$exe` to the verified CLI. Use a fresh directory for each merge
+and compare both generated files to the saved results.
+
+~~~powershell
+$dir = 'evals/results/windows-0.22.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+The [writer check](../../scripts/writer-smoke.cjs) also exercised a
+UTF-16 paired review, a refusal to write just the first pair, and
+a successful external edit. The [log checks](../../scripts/test-diagnosis.py)
+read saved middle ranges and rejected reads inside gaps. These separate
+tests do not measure the time an agent needs to complete a task.
+
+Ordinary GBK searches and receipts worked in both directions between
+0.21.0 and 0.22.0 on the same checkout. The old reader refused new
+paired and numbered IDs. It also missed two retained excerpts in a
+focused log that 0.22.0 could still read. Keep the matching reader
+and [state directory](../../docs/install.md) available when rolling back.
+
 ### Windows 0.21.0 receipt
 
 We checked the origin of the [0.21.0 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.21.0)
