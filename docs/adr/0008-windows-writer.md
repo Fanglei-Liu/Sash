@@ -21,7 +21,8 @@ target identities, writes through existing handles and calls
 
 The example never grants permission, launches the Python editor or
 registers a tool. The CLI and MCP do not invoke it. Shipping a second
-executable in a release would require a separate packaging decision.
+executable in a release requires a separate packaging decision.
+[ADR 9](0009-package-windows-writer.md) records that decision for 0.21.0.
 
 ## Which work stays
 

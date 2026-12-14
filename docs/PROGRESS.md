@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Prepare the Windows 0.21.0 preview
+
+The [ZIP](releases/v0.21.0.md) pairs the CLI and separate Windows editor.
+The build checks both versions and runs both writer guides after extraction.
+It then loads the extracted Node.js session for a declined request and
+an approved edit. The [packaging decision](adr/0009-package-windows-writer.md)
+keeps the Python script available, preserves explicit approval and adds
+no automatic writer selection or MCP write tool.
+
 ## 2026-12-15 · Review the search and get a verified Windows edit in two calls
 
 The native writer accepts the same short approval fields as the Python

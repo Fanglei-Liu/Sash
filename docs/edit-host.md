@@ -8,15 +8,20 @@ that needs judgment, concurrent workspaces, secrets or larger batches.
 Sash itself supplies a read-only plan and the final check. MCP has no
 write tool.
 
-On Windows you can also build a [separate native writer](#windows-writer-from-source)
-for an approved selection. The release ZIP still uses the Python script.
+On Windows the [0.21.0 ZIP](install.md) includes a separate
+[`sash-edit.exe`](#short-windows-receipt) alongside the Python script.
+You can run the native program without Python or Node.js. Choose one
+editor before approval. Neither editor is a fallback after a write.
 
 ## Before using the host
 
 - Use a private, quiet Git working copy. Have a recoverable copy of
   **all current bytes**, including unstaged edits and new files. Stop
   background formatters. Keep the normal sandbox and approval process.
-- Install the reviewed script beside a trusted Sash 0.15+ executable
+- Keep the matching CLI and writer, trusted Git and private Sash state
+  outside the workspace. Use full paths, including file extensions.
+  For the Windows program, check the [drive and path limits](#windows-writer-from-source).
+- For Python, install the reviewed script beside a trusted Sash 0.15+ executable
   outside the workspace. The 0.15.0 ZIP predates the script. Use a
   trusted Python 3.9+ and Git, private Sash state and trusted paths.
   Run Python with `-I -S -B`. Use `--sash ABSOLUTE_PATH` for another
@@ -89,10 +94,10 @@ with the original invocation without `--receipt`.
 
 ## Short receipt from source
 
-For a desktop agent, the current **source script** can return just the
-verified result of an approved edit. The 0.20.0 ZIP predates this option.
-Install the reviewed script beside a trusted Sash 0.20.0 executable in
-the external directory above. Follow the [same prerequisites](#before-using-the-host).
+The Python script in 0.21.0 can return just the verified result of an
+approved edit. The 0.20.0 ZIP predates this option. Keep the matching
+CLI and script in the external directory above. Follow the
+[same prerequisites](#before-using-the-host).
 The CLI and MCP remain read-only for this operation.
 
 1. At the Git root, read the original OLD rows. Use `working` in both
@@ -134,15 +139,16 @@ just to get a reply.
 
 ## Windows writer from source
 
-Use the same review, backup, sandbox and approval steps above. Build the
-CLI and the [optional example](adr/0008-windows-writer.md) from the
-same trusted Sash checkout outside the project you plan to edit.
+Use the same review, backup, sandbox and approval steps above. Use the
+two executables from [one verified ZIP](install.md), or build the CLI
+and [optional editor](adr/0008-windows-writer.md) together from a
+trusted Sash checkout outside the project you plan to edit.
 
 ```powershell
 cargo build --locked --release --bin sash --example sash-edit
 ```
 
-Use absolute paths to `target\release\sash.exe` for the search and
+For a source build use absolute paths to `target\release\sash.exe` for the search and
 `target\release\examples\sash-edit.exe` for the approved edit. Git and
 the private state directory must be the same throughout. For the two
 files above, after reviewing the actual paths, show the entire command
@@ -215,14 +221,15 @@ Use a compatible editor in that case.
 
 ## 中文
 
-Windows 用户还可以[从源码构建独立的编辑程序](#windows-writer-from-source)。
-使用同一版源码构建的两个程序，放在待改项目之外。先用 `sash.exe` 搜索并完成
+Windows 用户可用[同一份已核验的 0.21.0 压缩包](install.md)里的两个程序，
+也可[从同一份源码构建](#windows-writer-from-source)。直接运行原生程序无需 Python 和 Node.js。
+把程序和私有状态放在项目之外。先用 `sash.exe` 搜索并完成
 下述审阅。单独批准 `sash-edit.exe` 的完整命令。分项指定词对、范围和次数时须加 `--receipt`。
 它会原地写文件，计划和复查直接调用同一版本的库。仅用于支持文件身份查询的
 本地固定盘，路径必须与实际长文件名完全一致。打开并检查目标时，
 需要工作区根目录及各级父目录的列目录权限。权限不足时停止。最多另指定 128 条保留行。
 由宿主设置超时，要求退出码为零、无诊断、完整 JSON 和通过核对的回执。
-超时、异常或缺失回执都要先检查现场，不能换用脚本重试。发布包尚未包含此示例。
+超时、异常或缺失回执都要先检查现场，不能换用脚本重试。
 用两个程序各自的 `--version` 核对版本。运行 `sash.exe guide --agent writer --lang zh`
 可查看两步示例。也可使用[原生简短回执](#short-windows-receipt)，参数与下方脚本的
 `--replace` 相同。写入前选定一种命令并单独审批，两种写法不能先后执行。
@@ -231,8 +238,8 @@ Windows 用户还可以[从源码构建独立的编辑程序](#windows-writer-fr
 明确要求[替换一遍](../examples/review/README.md#每处原始命中只替换一次)时，
 可信宿主可以提前展示所有预计剩余的位置，并逐一核对回执。
 
-**源码脚本的简短回执。** 0.20.0 压缩包尚未提供此参数。将当前源码中的
-Python 脚本安装在可信的 0.20.0 程序旁边，遵守下方备份、审阅和审批条件。
+**Python 脚本的简短回执。** 从 0.21.0 起压缩包已提供此参数。将 Python
+脚本和配套 CLI 放在可信目录中，遵守下方备份、审阅和审批条件。
 可直接参考[两条命令](#short-receipt-from-source)。首次用 `--review --ascii-json`
 核对所有旧词原文、范围、命中次数及基线。第二次用原 ID、
 `--replace OLD NEW SCOPE COUNT`、可选的 `--keep-line PATH:LINE` 和

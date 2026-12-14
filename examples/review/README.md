@@ -7,7 +7,13 @@ choose file numbers from the search it just saw. The approval screen
 still shows the exact files, rule, count and exceptions. After the edit,
 the host can display a checked list of paths and remaining OLD locations.
 
-This optional source example uses Node.js built-ins. [review.cjs](review.cjs) builds
+The 0.21.0 Windows ZIP includes `review/session.cjs`, `prepare.cjs`,
+`review.cjs` and `paths.cjs` together in the `review` directory. Keep
+them together outside the project. Load the entry point by its trusted
+absolute path. In the snippets, relative imports assume a host alongside
+the verified modules. The tests and demo run from the source checkout.
+
+This optional example uses Node.js built-ins. [review.cjs](review.cjs) builds
 argument arrays and checks data. It never starts a process or grants
 permission. [prepare.cjs](prepare.cjs) can also run one authorized read.
 The separate [session](session.cjs) can run the Python editor or the
@@ -160,10 +166,11 @@ checkout on errors. Never retry to recover a reply.
 
 ## Use the Windows writer
 
-Both `start` and `propose` can use a [Windows build from source](../../docs/edit-host.md#windows-writer-from-source).
-Build the CLI and writer from the same checkout. Keep both outside
-the project being edited. Use a fixed local drive and a trusted Git
-installation. The 0.20.0 ZIP does not include the native writer.
+Both `start` and `propose` can use the Windows writer. Use the CLI and
+writer from the [same verified ZIP](../../docs/install.md) or
+[build both from source](../../docs/edit-host.md#windows-writer-from-source).
+Keep both outside the project. Use a fixed local drive and a trusted
+Git installation. The 0.20.0 ZIP does not include the native writer.
 
 ```js
 const start = require("./session.cjs");
@@ -299,7 +306,7 @@ reply or a failed check. A failure after a write requires inspection.
 Never switch modes and replay the write. For older tools, choose the
 paged workflow below before starting.
 
-On Windows, the [optional writer built from source](../../docs/edit-host.md#windows-writer-from-source)
+On Windows, the [optional native writer](../../docs/edit-host.md#windows-writer-from-source)
 accepts the `args` returned by `review.select` directly. Display its
 absolute executable path, working directory and those arguments before
 approval. Keep the same exit, timeout and receipt checks. Choose the
@@ -457,6 +464,11 @@ are in place and have no automatic rollback.
 
 ## 中文
 
+0.21.0 Windows 压缩包的 `review` 目录包含 `session.cjs`、`prepare.cjs`、
+`review.cjs` 和 `paths.cjs`。将整个目录放在项目之外，按可信绝对路径加载
+`session.cjs`。示例中的相对路径仅适用于与已核验模块同目录的可信宿主。
+测试和演示仍从源码仓库运行。
+
 ### 在同一次会话中审批并执行改名
 
 当旧词仅可在选定的保留位置出现时，可用[宿主会话](session.cjs)。
@@ -512,7 +524,8 @@ are in place and have no automatic rollback.
 
 ### 在 Windows 会话中使用原生编辑器
 
-按[构建说明](../../docs/edit-host.md#windows-writer-from-source)从同一份源码生成
+使用[同一份已核验的压缩包](../../docs/install.md)，或按
+[构建说明](../../docs/edit-host.md#windows-writer-from-source)从同一份源码生成
 `sash.exe` 和 `sash-edit.exe`，将两个程序放在待改项目之外。限本地固定盘。
 在 `start` 或 `propose` 的可信宿主配置中，用 `sash` 和 `nativeEditor`
 分别指定这两个程序的绝对路径，省去 `python` 和 `editor`。

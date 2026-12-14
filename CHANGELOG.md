@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.21.0 · 2026-12-15
+
+- The [Windows x64 preview](docs/releases/v0.21.0.md) includes a separate
+  native writer, the existing Python editor and the four optional Node.js
+  runtime modules. The native writer needs Git and no interpreter.
+
 - Use `sash guide --agent writer` with a matching Windows writer.
   Its [`--replace` form](docs/edit-host.md#short-windows-receipt) returns
   every checked path and remaining position in one short success report.
@@ -11,7 +17,7 @@
   Node.js session asks for approval. For an explicit [single pass](examples/review/README.md#replace-each-original-match-once),
   preview and verify all remaining OLD positions, including those inside NEW.
 
-- Select a [Windows writer built from source](examples/review/README.md#use-the-windows-writer)
+- Select the [Windows writer](examples/review/README.md#use-the-windows-writer)
   in the Node.js host. Both approval flows can use the native editor
   without starting Python. They still require a complete verification receipt.
 
@@ -25,7 +31,7 @@
   lists once. A failed check keeps the detailed error report.
 
 - Connect a numbered selection to a single approved editor run in the
-  [Node.js source example](examples/review/README.md#run-one-approved-rename).
+  [Node.js host](examples/review/README.md#run-one-approved-rename).
   The host keeps the original query and state directory across both calls.
   By default it checks that OLD remains only at the protected positions.
 

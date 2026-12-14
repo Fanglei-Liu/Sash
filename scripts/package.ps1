@@ -3,7 +3,7 @@
 .SYNOPSIS
 Build, stage, and smoke-test the Windows x86_64 release archive.
 .PARAMETER SkipBuild
-Use the existing release executable. Cargo, Git 2.45+ and Python 3.9+ are still required.
+Use both existing release executables. Cargo, Git 2.45+, Node.js 20+ and Python 3.9+ are still required.
 .PARAMETER CheckLinks
 Exercise temporary directory junctions and available symlinks on the extracted binary.
 #>
@@ -69,11 +69,19 @@ function Test-SashArchive {
     if ($reported -cne "sash $Version") {
         throw "Cargo.toml version $Version disagrees with '$reported'."
     }
+    $writer = Join-Path $unpacked 'sash-edit.exe'
+    $reported = Invoke-SashExample -Executable $writer -Workspace $example.Workspace -State $example.State -Arguments @('--version')
+    if ($reported -cne "sash-edit $Version") {
+        throw "The packaged writer version disagrees with Cargo.toml. Got '$reported'."
+    }
+    $modules = Join-Path $unpacked 'review'
+    & node (Join-Path $PSScriptRoot 'writer-smoke.cjs') $example.Executable $writer $modules
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged native writer or review modules failed.' }
     $doctor = Invoke-SashExample @example -Arguments @('doctor', '--json') | ConvertFrom-Json
     if (-not $doctor.ok -or $doctor.os -cne 'windows' -or $doctor.arch -cne 'x86_64') {
         throw 'Expected a working Windows x86_64 executable.'
     }
-    $markers = @{ cli = '--args-stdin'; mcp = 'sash_verify'; edits = '--exact-replacement --same-index' }
+    $markers = @{ cli = '--args-stdin'; mcp = 'sash_verify'; edits = '--exact-replacement --same-index'; writer = 'sash-edit.exe ID --replace' }
     foreach ($lang in @('en', 'zh')) {
         foreach ($mode in $markers.Keys) {
             $guide = Invoke-SashExample @example -Arguments @('guide', '--agent', $mode, '--lang', $lang)
@@ -192,7 +200,7 @@ $created = $null
 Push-Location -LiteralPath $root
 try {
     if (-not $SkipBuild) {
-        & cargo build --release --locked
+        & cargo build --release --locked --bin sash --example sash-edit
         if ($LASTEXITCODE -ne 0) { throw 'cargo build failed.' }
     }
     # Let Cargo parse the manifest and honor its configured target directory.
@@ -203,7 +211,9 @@ try {
     $target = $manifest.target_directory
     if ($env:CARGO_BUILD_TARGET) { $target = Join-Path $target $env:CARGO_BUILD_TARGET }
     $binary = Join-Path $target 'release\sash.exe'
+    $writer = Join-Path $target 'release\examples\sash-edit.exe'
     if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Missing $binary" }
+    if (-not (Test-Path -LiteralPath $writer -PathType Leaf)) { throw "Missing $writer" }
 
     $zipName = "sash-$version-windows-x86_64.zip"
     $dist = Join-Path $root 'dist'
@@ -216,7 +226,7 @@ try {
     $payload = Join-Path $scratch 'payload'
     & python (Join-Path $PSScriptRoot 'notices.py') --output $payload
     if ($LASTEXITCODE -ne 0) { throw 'Dependency notice generation failed.' }
-    foreach ($name in @('LICENSE', 'THIRD_PARTY_NOTICES.md')) {
+    foreach ($name in @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'Cargo.lock')) {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $payload
     }
     # Keep the archive small. Documentation outside the ZIP lives at the
@@ -228,7 +238,14 @@ try {
         [IO.File]::WriteAllText((Join-Path $payload $name), $document, [Text.UTF8Encoding]::new($false))
     }
     Copy-Item -LiteralPath $binary -Destination $payload
+    Copy-Item -LiteralPath $writer -Destination $payload
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'sash-edit.py') -Destination $payload
+    # Only ship the host's built-in-only runtime modules. No test fixtures,
+    # project configuration, dependencies or default approval callback.
+    $modules = [IO.Directory]::CreateDirectory((Join-Path $payload 'review')).FullName
+    foreach ($name in @('session.cjs', 'prepare.cjs', 'review.cjs', 'paths.cjs')) {
+        Copy-Item -LiteralPath (Join-Path $root "examples/review/$name") -Destination $modules
+    }
     $archive = Join-Path $scratch $zipName
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive)
     Test-SashArchive $archive $scratch $version

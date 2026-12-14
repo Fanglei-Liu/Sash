@@ -9,8 +9,9 @@ and tell a clean rename from a search that skipped files.
 
 For Codex or Claude Code, start with the [project instructions](docs/agents.md)
 or the [read-only MCP setup](docs/mcp.md).
-For cross-file literal edits, run `sash guide --agent edits` to preview
-the instructions in 0.13.0 or later.
+For edits with your own editor, run `sash guide --agent edits`.
+For the optional Windows writer in [0.21.0](docs/releases/v0.21.0.md),
+run `sash guide --agent writer`. Both commands only print instructions.
 
 ## Try it
 
@@ -149,19 +150,21 @@ Use `--no-store` to skip saving. See [limits and storage](docs/cli.md).
 The host controls writing. [Try the example](scripts/plan-demo.py)
 in a disposable repository.
 
-**Optional editor in 0.16.0** · After reviewing a search,
-approve the exact files and replacement count. A separate
-[Python host](docs/edit-host.md) checks the plan, writes those files
-and verifies them against the original ID. Use only with a recoverable,
-quiet checkout. An interrupted write can leave partial changes.
-With the current source script you can [request a short receipt](docs/edit-host.md#short-receipt-from-source)
-with one list of changed paths, all remaining OLD positions and the Git index check.
+**Windows writer in 0.21.0** · After reviewing a search, approve the exact
+files, count and exceptions. The separate [`sash-edit.exe`](docs/edit-host.md#short-windows-receipt)
+plans, writes and verifies in one process without Python. Its short
+receipt lists changed paths, every remaining OLD position and the Git
+index check. The [Python editor](docs/edit-host.md#short-receipt-from-source)
+remains available. Choose one before approval. Use only with a backed-up,
+quiet checkout. An interrupted write can leave partial changes. Never
+repeat a write to recover a reply.
 
 Building an agent host? The [Node.js example](examples/review/README.md)
 can gather saved pages for one review, lets a caller select files by
 number, shows every literal path for approval
 and returns the verified changes and remaining locations. It can recover
-shortened lists without another write. It runs from source. With an
+shortened lists without another write. The ZIP includes the runtime
+modules under `review/`. With an
 [authorized search form](examples/review/README.md#start-with-a-search-form),
 the host can include the complete review with the initial task.
 For ordinary renames, the [session example](examples/review/README.md#run-one-approved-rename)
@@ -172,9 +175,8 @@ the proposed command together](examples/review/README.md#review-a-literal-rule-a
 The approver must confirm the exact files, count and exceptions.
 If one pass can leave OLD inside a new name or across a join, the host
 can [show and verify every predicted position](examples/review/README.md#replace-each-original-match-once).
-On Windows, [build the native writer](examples/review/README.md#use-the-windows-writer)
-to plan, apply and verify that selection in one process. Run
-`sash guide --agent writer` for the [two-call workflow](docs/edit-host.md#short-windows-receipt).
+On Windows, [choose the native writer](examples/review/README.md#use-the-windows-writer)
+by its trusted absolute path. The host supplies the approval UI.
 
 ## Inspect a failure once
 
