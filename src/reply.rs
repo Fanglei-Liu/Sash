@@ -72,6 +72,13 @@ impl Serialize for DecisionFirst<'_> {
             "display_limited",
             "stale_count",
             "id",
+            "resume_offsets",
+            "stream",
+            "offset",
+            "next_offset",
+            "missing_range",
+            "tail_offset",
+            "lossy",
             "compact",
             "omitted_hits",
             "page",
@@ -90,6 +97,7 @@ impl Serialize for DecisionFirst<'_> {
             "issues_truncated",
             "issues",
             "stale_paths",
+            "text",
         ];
         let mut map = serializer.serialize_map(Some(object.len()))?;
         for key in first {

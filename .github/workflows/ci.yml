@@ -65,6 +65,10 @@ jobs:
         if: runner.os == 'Windows'
       - run: python3 scripts/tail-smoke.py target/debug/sash
         if: runner.os != 'Windows'
+      - run: python -B evals/output_pages.py target/debug/sash.exe --check
+        if: runner.os == 'Windows'
+      - run: python3 -B evals/output_pages.py target/debug/sash --check
+        if: runner.os != 'Windows'
       - run: python scripts/test-diagnosis.py target/debug/sash.exe
         if: runner.os == 'Windows'
       - run: python3 scripts/test-diagnosis.py target/debug/sash

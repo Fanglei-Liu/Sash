@@ -95,6 +95,7 @@ class Fixture:
             self.ids.add(key)
         else:
             check(result.get("id") is None, "--no-store returned a saved ID")
+            check("resume_offsets" not in result, "offered unsaved bytes")
         return result
 
     def stream(self, run, name, source, keep, page_size):
@@ -173,6 +174,7 @@ def exercise(f):
     stdin = block * 1024 + b"\x00\r\n"
     limit = 4097
     bulk = f.run(FLOOD, hashlib.sha256(stdin).hexdigest(), data=stdin, keep=limit)
+    check(bulk["resume_offsets"] == {"stdout": 2048, "stderr": 2048}, "wrong resume offsets")
     f.stream(bulk, "stdout", block * 1025 + b"out", limit, 2048)
     f.stream(bulk, "stderr", block[::-1] * 1031 + b"error", limit, 2048)
 
@@ -186,6 +188,7 @@ def exercise(f):
 
     discarded = f.run("import sys; sys.stdout.buffer.write(b'out'); sys.stderr.buffer.write(b'err')",
                       keep=0)
+    check("resume_offsets" not in discarded, "offered discarded bytes")
     for stream in ("stdout", "stderr"):
         fields(stream, discarded[stream], total=3, retained=0, complete=False)
     f.run("pass", store=False)
