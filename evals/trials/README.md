@@ -142,6 +142,36 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.17.0 receipt
+
+We verified the [three release files](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.17.0)
+against the build attestations for the tag, release workflow and
+commit `9e2fffefa2d374e8341d77364e29875c2d61dfab`.
+The ZIP SHA-256 is `c190293704227170075be1824f441d8162b4b3d5a360fb3fc90e906ac0e7e099`.
+The executable SHA-256 is `81f7006cd4c28d36687fc74ded2954fb0278196ff5c5dc9fc29780745d9e3523`.
+
+- The [local collector](../results/windows-0.17.0-regressions/receipt.json) checked 54 cases.
+- The Windows [packaging job](https://github.com/Fanglei-Liu/Sash/actions/runs/49269063418/job/151582305122)
+  checked [junctions and symbolic links](../results/windows-0.17.0-regressions/links.json) with the same executable.
+- A [truncated host response](../results/windows-0.17.0-regressions/host.json)
+  left the ID and exit codes visible. Two reads at the saved offset
+  recovered the missing marker from one child invocation.
+
+The packaged editor SHA-256 was `d32e60eae9514a5406c3aaea99608b94ee8079406191fcee8da82c9a3e135140`.
+It matched the source. Separate [editing checks](../../scripts/edit-smoke.py)
+passed on the downloaded pair, including a native review with one
+protected line and 100 changes. The [MCP smoke test](../../scripts/mcp-smoke.py)
+also passed. These checks add no cases to the receipt.
+
+Reproduce the [57 checks](../results/windows-0.17.0-regressions/reviewed.json)
+with the verified executable and a fresh output directory. Compare
+both generated files with the committed results.
+
+~~~powershell
+$dir = 'evals/results/windows-0.17.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
 ### Windows 0.16.0 receipt
 
 We checked the three [downloaded assets](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.16.0)

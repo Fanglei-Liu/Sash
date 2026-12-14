@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Clarify how to keep a line when a [review](docs/cli.md#review-all-old-lines-together)
+  needs a new search before edits. Both guides now describe when to
+  drop `--review` and check the new ID.
+
 ## 0.17.0 · 2026-12-14
 
 - Add [`find --review`](docs/cli.md#review-all-old-lines-together)
