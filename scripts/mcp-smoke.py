@@ -91,7 +91,7 @@ class Client:
         terms = {
             "sash_find": ("also", "tracked", "working", "directory", "sash_verify"),
             "sash_show": ("original", "stale_paths", "sash_read"),
-            "sash_verify": ('expect_all=["absent","present"]', "exact_replacement", "unknown"),
+            "sash_verify": ('expect_all=["absent","present"]', "exact_replacement", "edit_summary", "unknown"),
             "sash_read": ("16", "relative", "sha256"),
         }
         for tool in tools:
@@ -117,6 +117,12 @@ class Client:
         if "hits" in data:
             for key in ("complete", "issue_count", "capture_complete", "id", "observation", "boundary"):
                 check(f'"{key}":' in text[:512], f"missing early field {key}")
+        if "edit_summary" in data:
+            summary = text.split('"edit_summary":', 1)[1]
+            first_list = min(summary.index(f'"{key}":') for key in ("changed_paths", "old_locations"))
+            for key in ("changed_path_count", "old_count", "protected_occurrences",
+                        "changed_paths_truncated", "old_locations_truncated"):
+                check(f'"{key}":' in summary[:first_list], f"late edit summary field {key}")
         if data.get("complete") and data.get("verdict") != "failed":
             check(not result.get("isError"), f"{name}: successful operation marked as error")
         return data
@@ -304,11 +310,15 @@ def boundaries(exe, base, env):
         }})
         fields("index without replacement", error, isError=True)
         fields("conflict", error["structuredContent"], error="conflicting_expectations")
+        check("edit_summary" not in error["structuredContent"], "invalid options reported edits")
         options = dict(id=pair["id"], exact_replacement=True, same_index=True, compact=True)
         (child / "inside.txt").write_bytes(b"DONE\n")
         clean = client.call("sash_verify", **options)
         fields("unchanged index", clean, verdict="passed", compact=True)
         fields("entries", clean["index_entries"], verdict="passed")
+        fields("selected files", clean["edit_summary"], changed_path_count=1,
+               changed_paths=["src/inside.txt"], changed_paths_truncated=False,
+               protected_occurrences=0, old_count=0, old_locations=[], old_locations_truncated=False)
         # Only the index comparison should notice a staged edit outside the glob.
         (parent / "outside.txt").write_bytes(b"edited parent marker OLD\n")
         git(parent, "add", "-f", "--", "outside.txt")
@@ -316,6 +326,7 @@ def boundaries(exe, base, env):
         fields("outside staged edit", changed, verdict="failed", compact=False, files_read=1)
         fields("entries", changed["index_entries"], verdict="failed")
         fields("selected bytes", changed["replacement"], verdict="passed")
+        fields("stage-only failure", changed, edit_summary=clean["edit_summary"])
 
     def local(data, boundary, verdict):
         fields("subtree", data, boundary=boundary, verdict=verdict, total=0,
@@ -333,11 +344,13 @@ def boundaries(exe, base, env):
         fields("mismatch wins over unknown index", mismatch, verdict="failed")
         fields("subtree entries", mismatch["index_entries"], verdict="unknown")
         fields("subtree bytes", mismatch["replacement"], verdict="failed")
+        check("edit_summary" not in mismatch, "mismatched bytes reported verified edits")
         (child / "inside.txt").write_bytes(b"NEW\n")
         partial = client.call("sash_verify", **options)
         fields("no root index evidence", partial, verdict="unknown", boundary="git_subdirectory")
         fields("subtree entries", partial["index_entries"], verdict="unknown")
         fields("subtree bytes", partial["replacement"], verdict="passed")
+        fields("subtree edits", partial["edit_summary"], changed_paths=["inside.txt"])
         check("outside.txt" not in json.dumps(partial), "index check leaked a parent path")
         first, second = cli(child, "find", "OLD"), client.call("sash_find", query="OLD")
         for found in (first, second):
@@ -482,6 +495,13 @@ def exercise(exe, base):
         fields("selective edit", saved, verdict="passed", compact=True, counts=[1, 1], keep_line_count=1)
         fields("actual edit count", saved["replacement"], original_occurrences=2,
                planned_replacements=1, verified_replacements=1)
+        fields("protected OLD", saved["edit_summary"], changed_path_count=1,
+               changed_paths=[FILE], changed_paths_truncated=False, protected_occurrences=1,
+               old_count=1, old_locations=[dict(path=FILE, line=3, column=4)],
+               old_locations_truncated=False)
+        full = client.call("sash_verify", id=plan["id"], exact_replacement=True, same_index=True)
+        fields("full selective edit", full, verdict="passed", edit_summary=saved["edit_summary"])
+        check(not saved["hits"] and full["hits"], "selective edit lost the full hit")
         fields("OLD is still present", client.call("sash_verify", id=plan["id"], pattern=0),
                confirmed=1, verdict="failed")
         def exact():
@@ -494,6 +514,7 @@ def exercise(exe, base):
         fields("partial replacement", exact(), verdict="failed")
         partial = client.call("sash_verify", id=literal["id"], exact_replacement=True, compact=True)
         fields("failed compact request", partial, verdict="failed", compact=False)
+        check("edit_summary" not in partial, "partial replacement reported verified edits")
         check(partial["hits"][0]["sha256"], "failed comparison lost full hits")
         residual = client.call("sash_verify", id=snapshot, expect="absent")
         fields("checked observation", residual, observation="rechecked")
@@ -502,14 +523,19 @@ def exercise(exe, base):
         result(residual, "failed", 1)
         fields("residual", residual["hits"][0], path=FILE, line=3, before=["🙂 NEW"])
         source.write_bytes(b"\xff\x80\x80\n")
-        fields("unverified replacement", exact(), verdict="unknown")
+        unknown = exact()
+        fields("unverified replacement", unknown, verdict="unknown")
+        check("edit_summary" not in unknown, "unreadable file reported verified edits")
         result(client.call("sash_verify", id=snapshot, expect="absent"), "unknown", 0, issue=True)
         source.write_bytes(UPDATED)
         checked = exact()
         fields("changed protected line", client.call("sash_verify", **selection), verdict="failed")
         passed = client.call("sash_verify", id=literal["id"], exact_replacement=True, compact=True)
         fields("compact confirmation", passed, compact=True, verdict="passed", hits=[],
-               omitted_hits=1, total=2, has_more=True, replacement=checked["replacement"])
+               omitted_hits=1, total=2, has_more=True, replacement=checked["replacement"],
+               edit_summary=checked["edit_summary"])
+        fields("two edits in one file", passed["edit_summary"], changed_path_count=1,
+               changed_paths=[FILE], old_count=0, protected_occurrences=0, old_locations=[])
         fields("full saved confirmation", client.call("sash_show", id=passed["id"]), hits=checked["hits"])
         fields("exact replacement", checked, verdict="passed", baseline_id=literal["id"])
         fields("raw bytes", checked["replacement"], complete=True, verified_replacements=2,
@@ -522,6 +548,7 @@ def exercise(exe, base):
         source.write_bytes(UPDATED)
         both = client.call("sash_verify", id=terms["id"], expect_all=["absent", "present"])
         fields("combined", both, verdict="passed", counts=[0, 2])
+        check("edit_summary" not in both, "presence assertions reported verified edits")
         fields("removal", both["checks"][0], verdict="passed", confirmed=0)
         fields("replacement", both["checks"][1], verdict="passed", confirmed=2)
         for extra in (dict(pattern=0), dict(expect="absent")):
@@ -542,6 +569,17 @@ def exercise(exe, base):
         large = client.call("sash_find", query="OLD", limit=100)
         fields("oversized page", large, total=100, display_limited=True, complete=True)
         check(large["omitted_hits"] + len(large["hits"]) == 100, "lost hit accounting")
+        # Every replacement still contains OLD. Trimming the page should
+        # preserve the separately bounded summary, including its examples.
+        plan = client.call("sash_find", query="OLD", also=["OLD_NEW"], hit_pattern=0, limit=100)
+        source.write_bytes(source.read_bytes().replace(b"OLD", b"OLD_NEW"))
+        large = client.call("sash_verify", id=plan["id"], exact_replacement=True, same_index=True)
+        fields("oversized exact edit", large, verdict="passed", display_limited=True, complete=True)
+        summary = large["edit_summary"]
+        fields("oversized summary", summary, changed_path_count=1, protected_occurrences=0,
+               old_count=100, old_locations_truncated=True,
+               changed_paths_truncated=False, changed_paths=[FILE])
+        check(len(summary["old_locations"]) == 20, "oversized reply changed bounded examples")
         source.write_bytes(UPDATED)
 
     # The same state directory must preserve original pages across restarts,

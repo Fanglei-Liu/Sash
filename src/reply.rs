@@ -94,6 +94,7 @@ impl Serialize for DecisionFirst<'_> {
             "counts",
             "index_entries",
             "replacement",
+            "edit_summary",
             "checks",
             "issues_truncated",
             "issues",
@@ -103,12 +104,36 @@ impl Serialize for DecisionFirst<'_> {
         let mut map = serializer.serialize_map(Some(object.len()))?;
         for key in first {
             if let Some(value) = object.get(key) {
-                map.serialize_entry(key, value)?;
+                if key == "edit_summary" {
+                    map.serialize_entry(key, &EditSummary(value))?;
+                } else {
+                    map.serialize_entry(key, value)?;
+                }
             }
         }
         for (key, value) in object {
             if !first.contains(&key.as_str()) {
                 map.serialize_entry(key, value)?;
+            }
+        }
+        map.end()
+    }
+}
+
+// A clipped list must not look exhaustive to a text-only consumer.
+struct EditSummary<'a>(&'a Value);
+
+impl Serialize for EditSummary<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let Some(fields) = self.0.as_object() else {
+            return self.0.serialize(serializer);
+        };
+        let mut map = serializer.serialize_map(Some(fields.len()))?;
+        for arrays in [false, true] {
+            for (key, value) in fields {
+                if value.is_array() == arrays {
+                    map.serialize_entry(key, value)?;
+                }
             }
         }
         map.end()
@@ -173,6 +198,27 @@ impl serde_json::ser::Formatter for Ascii {
             }
         }
         Ok(())
+    }
+}
+
+#[test]
+fn summary_counts_and_omissions_precede_the_lists() {
+    let data = json!({"verdict":"passed","edit_summary":{
+        "changed_paths":["文档"],"old_locations":[],"old_locations_truncated":true,
+        "old_count":1,"changed_path_count":1,"changed_paths_truncated":false
+    }});
+    for format in [CliJson::Utf8, CliJson::Ascii] {
+        let wire = format.encode(&data);
+        assert_eq!(serde_json::from_str::<Value>(&wire).unwrap(), data);
+        let paths = wire.find("\"changed_paths\"").unwrap();
+        for key in [
+            "old_count",
+            "changed_path_count",
+            "old_locations_truncated",
+            "changed_paths_truncated",
+        ] {
+            assert!(wire.find(key).unwrap() < paths);
+        }
     }
 }
 

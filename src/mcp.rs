@@ -263,7 +263,7 @@ impl Sash {
     }
 
     #[tool(
-        description = "Recheck current files by id. For OLD then NEW use expect_all=[\"absent\",\"present\"] to check presence, or exact_replacement=true for byte-exact literal edits. Inspect verdict and issues. An unknown result cannot confirm removal.",
+        description = "Recheck by id. For OLD then NEW use expect_all=[\"absent\",\"present\"] for presence or exact_replacement=true for byte-exact edits. See edit_summary for paths and remaining OLD. Inspect verdict and issues. An unknown result cannot confirm removal.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,

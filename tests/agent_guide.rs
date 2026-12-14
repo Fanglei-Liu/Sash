@@ -36,6 +36,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                 "compact",
                 "*.env",
                 "counts",
+                "edit_summary",
                 "context",
                 "id",
                 "baseline.exact_ready",
@@ -58,7 +59,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "--same-index",
                     "--hit-pattern 0",
                     "--keep-line",
-                    "--encoding '*.ini=gbk'",
+                    "--encoding '**/*.ini=gbk'",
                 ] {
                     assert!(guide.contains(term));
                 }

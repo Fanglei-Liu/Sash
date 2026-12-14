@@ -86,6 +86,9 @@ sash verify $base.id --exact-replacement --same-index --compact
 `counts` 按旧名、新名的顺序给出计数。[精简回复](docs/cli.md#compact-replies)在完整复查
 通过时省略重复的命中行。用新结果 ID 调用 `show` 可取回保留的完整页面。
 
+开发版在字节核对通过时还会返回 [`edit_summary`](docs/cli.md#report-the-changed-files)。
+列出改动路径和剩余旧词位置前，请先检查各自的截断标记。
+
 用 `sash changes --json` 查看已暂存和未暂存的变动。
 用 `--commit` 加完整哈希可检查[指定 Git 提交](docs/cli.md#inspect-the-exact-bytes-of-an-existing-git-commit)。
 复查该结果时仍读取原提交，工作区的新编辑不会改变结论。

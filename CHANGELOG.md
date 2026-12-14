@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Report changed paths and remaining OLD locations in a bounded
+  [edit summary](docs/cli.md#report-the-changed-files) on a byte-exact pass.
+  Keep staged entry failures visible in both compact and full replies.
+- Preserve the original baseline in recovery advice for large MCP rechecks.
+  Escape line separators and bidirectional controls in human-readable paths.
+- Use a recursive GBK override for nested INI files in the CLI agent guides.
+
 ## 0.12.1 · 2026-12-14
 
 - Reject `--same-index` without `--exact-replacement` even with explicit

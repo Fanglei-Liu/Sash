@@ -346,6 +346,32 @@ correct substitution can leave the old text present. If other edits are
 intentional, choose the presence checks below. Neither operation checks
 permissions, working files outside the selection or application behavior.
 
+### Report the changed files
+
+In development builds, when `replacement.verdict` is `passed`, the
+verification reply includes `edit_summary`, even with `--compact`.
+Use it to answer two questions from the same recheck.
+
+- Which files changed within the selection? `changed_path_count` counts
+  paths whose bytes differ from the saved baseline. `changed_paths`
+  lists them in path order. A file containing only protected matches or
+  pre-existing NEW text does not count as changed.
+- Where does OLD still occur? `old_count` counts current matches.
+  `old_locations` contains paths, one-based lines and one-based Unicode
+  scalar columns from retained hits across pages. `protected_occurrences`
+  counts original matches excluded from replacement. NEW can contain
+  OLD or create a match across a boundary, so the counts can differ.
+
+Check `changed_paths_truncated` and `old_locations_truncated` before
+reporting a complete list. Each list holds up to 20 examples and 4 KiB
+of UTF-8 JSON, including escaping. ASCII output can be larger.
+Hit capture limits and `--hit-pattern 1` can also omit OLD locations.
+The counts still cover the selection. A new ID with `show` retrieves saved
+hits, not a new comparison or a list of changed files.
+
+Read the overall verdict separately. A staged entry can change even
+when the file bytes pass. Keep the original ID for any further rechecks.
+
 ### Preserve specific lines
 
 Use this when unrelated occurrences of the same text must stay intact.

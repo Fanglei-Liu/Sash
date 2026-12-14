@@ -677,6 +677,53 @@ fn compare_index(old: &Snapshot, now: &Snapshot) -> (&'static str, Option<&'stat
     }
 }
 
+// Budget the UTF-8 JSON array including escaping, brackets and commas.
+// Stop at the first omitted example so that the list is always a prefix.
+fn examples_within_budget(rows: impl Iterator<Item = Value>) -> Vec<Value> {
+    let mut remaining = 4096 - 2;
+    let mut result = Vec::new();
+    for row in rows.take(20) {
+        let bytes = row.to_string().len() + usize::from(!result.is_empty());
+        if bytes > remaining {
+            break;
+        }
+        result.push(row);
+        remaining -= bytes;
+    }
+    result
+}
+
+// Only a byte-exact pass has a fully verified path set. The old term can
+// still occur inside NEW or across a substitution boundary. Use the new
+// scan for locations, not the original keep-line instructions.
+fn edit_summary(now: &Snapshot, changed: &[&str], protected: usize) -> Value {
+    let paths = examples_within_budget(changed.iter().map(|path| json!(path)));
+    let locations = examples_within_budget(
+        now.hits
+            .iter()
+            .filter(|h| h.hit.pattern == 0)
+            .map(|h| json!({"path":h.path, "line":h.hit.line, "column":h.hit.column})),
+    );
+    json!({
+        "changed_path_count":changed.len(),
+        "changed_paths_truncated":paths.len() < changed.len(),
+        "changed_paths":paths,
+        "protected_occurrences":protected,
+        "old_count":now.counts[0],
+        "old_locations_truncated":locations.len() < now.counts[0],
+        "old_locations":locations,
+    })
+}
+
+#[test]
+fn example_limit_counts_json_escaping_and_separators() {
+    let rows = [json!("a"), json!("\\".repeat(2044)), json!("b")];
+    let kept = examples_within_budget(rows.into_iter());
+    assert_eq!(kept.len(), 2);
+    assert_eq!(serde_json::to_vec(&kept).unwrap().len(), 4096);
+    assert!(examples_within_budget([json!("文".repeat(1400)), json!("a")].into_iter()).is_empty());
+}
+
 /// Compare the raw-byte outcome for every selected file, even those without
 /// an OLD hit. A confirmed mismatch is decisive alongside a separate gap.
 pub fn exact_replacement(
@@ -699,6 +746,7 @@ pub fn exact_replacement(
     let mut unavailable: Vec<(&str, &str)> = Vec::new();
     let mut checked_files = 0;
     let mut verified_replacements = 0;
+    let mut changed = Vec::new();
     let previous_gaps = old
         .issues
         .iter()
@@ -744,6 +792,9 @@ pub fn exact_replacement(
         checked_files += 1;
         if now.files[path].sha256 == expected {
             verified_replacements += before.planned.unwrap_or(before.counts[0]);
+            if before.sha256 != expected {
+                changed.push(path.as_str());
+            }
         } else {
             mismatches.push((path, "unexpected_bytes"));
         }
@@ -774,6 +825,9 @@ pub fn exact_replacement(
     });
     if !old.query.keep_lines.is_empty() {
         data["replacement"]["planned_replacements"] = json!(planned.ok());
+    }
+    if verdict == "passed" {
+        data["edit_summary"] = edit_summary(&now, &changed, old.counts[0] - verified_replacements);
     }
     if same_index {
         let (index, reason) = compare_index(&old, &now);

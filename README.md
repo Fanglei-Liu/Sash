@@ -98,6 +98,10 @@ Read `counts` in old, new order. [Compact replies](docs/cli.md#compact-replies)
 avoid repeating matches on a clean pass. Use the returned ID with `show`
 for the full retained page.
 
+In development builds, a byte-exact pass includes
+[`edit_summary`](docs/cli.md#report-the-changed-files). Check its truncation
+flags before reporting changed paths and remaining old names.
+
 Run `sash changes --json` to inspect staged and unstaged paths. For a
 [fixed Git commit](docs/cli.md#inspect-the-exact-bytes-of-an-existing-git-commit)
 use `--commit` with its full hash. Rechecking that result always reads
