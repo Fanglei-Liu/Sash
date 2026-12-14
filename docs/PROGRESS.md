@@ -1,5 +1,21 @@
 # Development log
 
+## 2026-12-14 · Verify the 0.19.0 download
+
+We verified all three published build attestations and compared the
+extracted executable with the tested Windows build. All
+[57 fixed checks](../evals/trials/README.md#windows-0190-receipt)
+passed. The downloaded CLI and editor also passed the separate
+edit and read-only MCP checks. The optional host example ran from
+the source tree. The release package has not changed.
+
+A separate upgrade check reproduced the false absence with the
+0.18.0 executable. The new reader marked the historical page
+incomplete and refused content checks until a fresh search found
+both occurrences. The earlier reader rejected records with literal
+encoding paths, including focused and selective results. These
+compatibility checks do not measure agent task time.
+
 ## 2026-12-14 · Prepare the Windows 0.19.0 preview
 
 The [release notes](releases/v0.19.0.md) include a migration check

@@ -142,6 +142,40 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.19.0 receipt
+
+The [published archive, checksums and dependency report](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.19.0)
+have verified build attestations for the release workflow, tag and
+commit `a481842a2ce2d2fb06dd59be531678bd52f31872`. The ZIP SHA-256 is
+`9bf70a5d74b86ac5e669fe0ba69659da0cee727131c1325e14df7ade223800ff`. The executable SHA-256 is
+`0fc68f5356787eec23410498abf05138f5e16fcdff094b613bf28761a3d4b710`.
+
+- The [local collector](../results/windows-0.19.0-regressions/receipt.json) ran 54 checks.
+- The Windows [packaging job](https://github.com/Fanglei-Liu/Sash/actions/runs/49288689882/job/151650090413)
+  checked [both link types](../results/windows-0.19.0-regressions/links.json)
+  on the same executable.
+- The [clipped response](../results/windows-0.19.0-regressions/host.json)
+  retained the result ID and both exit codes. Two reads retrieved the
+  hidden bytes. The child ran once.
+
+The bundled editor's SHA-256 matches the source at
+`724cd44a39bc6939895929f1eb6f034546da18438a49864dcb388335bbc1a01d`.
+Separate [editor](../../scripts/edit-smoke.py) and
+[MCP](../../scripts/mcp-smoke.py) checks passed on the download.
+The [native host example](../../examples/review/native.test.cjs)
+also verified a GBK change on a file with brackets and an equals sign.
+A neighboring UTF-8 file with identical bytes remained unchanged.
+These extra checks do not increase the case count.
+
+To reproduce the [57 fixed checks](../results/windows-0.19.0-regressions/reviewed.json),
+use the verified executable and a new output directory. Compare both
+outputs with the committed files.
+
+~~~powershell
+$dir = 'evals/results/windows-0.19.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
 ### Windows 0.18.0 receipt
 
 The [published archive, checksums and dependency report](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.18.0)
