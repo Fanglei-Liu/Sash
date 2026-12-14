@@ -326,6 +326,18 @@ fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
         } else {
             "This baseline cannot select lines at verification time. Specify --keep-line in find before editing."
         })
+    } else if reason == "invalid_encoding_glob" {
+        Some(if zh {
+            "编码规则使用相对文件模式，例如 src/**/*.ini=gbk。不要使用绝对路径、父目录、空路径段或尾斜线。"
+        } else {
+            "Use a relative file pattern such as src/**/*.ini=gbk. Avoid absolute paths, parent directories, empty components and trailing slashes."
+        })
+    } else if reason == "encoding_rule_requires_new_search" {
+        Some(if zh {
+            "旧记录中的编码规则可能漏掉文件。请核对规则后重新查询。不要重复写入。"
+        } else {
+            "An old encoding rule may have missed files. Check the encoding paths and start a new search. Do not repeat a write."
+        })
     } else if reason == "invalid_glob" {
         Some(if zh {
             "请用相对路径和正斜杠，例如 -g 'src/*.rs'。不支持 ! 排除规则。"
@@ -888,7 +900,9 @@ fn human(d: &Value, zh: bool) {
     if let Some(hint) = d["hint"].as_str() {
         println!(
             "{}",
-            if zh && d["hint_code"] == "encoding_scope_ambiguous" {
+            if zh && d["hint_code"] == "encoding_rule_requires_new_search" {
+                "仅供查阅历史结果。旧编码规则可能漏掉文件，请核对规则后重新查询。"
+            } else if zh && d["hint_code"] == "encoding_scope_ambiguous" {
                 "编码规则从根目录匹配。递归使用 **/*.ini=gbk。仅根目录使用 GBK 时，依次指定 **/*.ini=auto 和 *.ini=gbk。按实际后缀和编码重新查询。"
             } else if zh && d["hint_code"] == "literal_dotfile" {
                 "当前模式按完整文件名筛选。要匹配后缀，请保留目录范围并在文件名前加 *。例如 **/.env 只选 .env，**/*.env 也选 app.env。"

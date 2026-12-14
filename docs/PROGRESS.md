@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-14 · Prevent a false absence after a GBK override
+
+We reproduced a missed match on the 0.18.0 download. With the bytes
+`C2 A9`, `legacy/**/*.ini=gbk` found two occurrences of 漏, while the
+same pattern prefixed by `./` found none. Verification incorrectly
+passed the absence check. The CLI and read-only MCP tools now normalize
+the rule before the first scan and save the effective pattern.
+[Regression tests](../tests/encoding_scope.rs) cover the original
+bytes, ordered rules, plans, guarded reads and old observations.
+[Upgrade guidance](encoding.md#current-directory-prefixes) explains
+when a fresh search is required.
+
 ## 2026-12-14 · Verify the 0.18.0 download
 
 We verified all three published build attestations and compared the

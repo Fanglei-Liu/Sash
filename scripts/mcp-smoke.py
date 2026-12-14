@@ -270,6 +270,17 @@ def glob_queries(exe, root, env, cli):
         fields("implicit decoding blocked", gap, complete=False, total=1, compact=False,
                hint_code="encoding_scope_ambiguous")
         fields("nested gap", gap["issues"][0], path="src/nested.cfg", reason="encoding_scope_ambiguous")
+        dotted = client.call("sash_find", **options, encoding=["./src/./*.cfg=gbk"])
+        fields("normalized GBK path", dotted, total=1, complete=True)
+        fields("normalized rule", dotted["query"], encoding=["src/*.cfg=gbk"])
+        fields("normalized read", client.call("sash_read", paths=["src/nested.cfg"],
+               if_unchanged=dotted["id"])["items"][0], encoding="gbk", text=both.decode("gbk"))
+        fields("prevent false absence", client.call("sash_verify", id=dotted["id"], pattern=0),
+               verdict="failed", confirmed=1)
+        bad = client.request("tools/call", {"name": "sash_find",
+            "arguments": dict(options, encoding=["../src/*.cfg=gbk"])})
+        fields("reject parent encoding", bad, isError=True)
+        fields("encoding path guidance", bad["structuredContent"], error="invalid_encoding_glob")
         mixed = client.call("sash_read", paths=["src/nested.cfg", "root.cfg"], if_unchanged=gap["id"])
         fields("guarded partial search", mixed, complete=False)
         fields("preserved gap", mixed["items"][0], text="", issue="search_gap", sha256=None)

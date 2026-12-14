@@ -65,6 +65,17 @@ pub struct Query {
 }
 
 impl Query {
+    // Only a new search can adopt normalized rules. Reinterpreting an older
+    // observation could change both its counts and its replacement bytes.
+    pub(crate) fn check_saved_encoding(&self) -> Result<(), &'static str> {
+        for rule in &self.encoding {
+            if !canonical_encoding(rule).is_ok_and(|normalized| normalized == *rule) {
+                return Err("encoding_rule_requires_new_search");
+            }
+        }
+        Ok(())
+    }
+
     // These names are only looked up in the selected file map. They never
     // expand the scan or cause a path supplied here to be opened.
     pub(crate) fn kept(&self) -> Result<BTreeMap<&str, BTreeSet<usize>>, &'static str> {
@@ -138,6 +149,33 @@ impl Query {
             })
             .collect()
     }
+}
+
+// Paths in the inventory have no "." components. Compiling "./src/*"
+// verbatim silently falls back to auto, which can decode GBK bytes as valid
+// but entirely different UTF-8. Save exactly the pattern used by the scan.
+fn canonical_encoding(rule: &str) -> Result<String, &'static str> {
+    let (pat, codec) = rule
+        .rsplit_once('=')
+        .filter(|(p, _)| !p.is_empty() && p.len() <= 1024)
+        .ok_or("expected GLOB=ENCODING")?;
+    #[cfg(windows)]
+    let pat = pat.replace('\\', "/");
+    if pat.contains([':', '\0', '\\']) || pat.ends_with("/.") {
+        return Err("invalid_encoding_glob");
+    }
+    let mut parts = Vec::new();
+    for part in pat.split('/') {
+        match part {
+            "" | ".." => return Err("invalid_encoding_glob"),
+            "." => continue,
+            _ => parts.push(part),
+        }
+    }
+    if parts.is_empty() {
+        return Err("invalid_encoding_glob");
+    }
+    Ok(format!("{}={codec}", parts.join("/")))
 }
 
 fn bare_override(pattern: &str, codec: &str) -> bool {
@@ -258,11 +296,17 @@ pub(crate) fn scan_projected(
 
 fn scan_with(
     root: &Path,
-    query: Query,
+    mut query: Query,
     save: bool,
     mut remaining: usize,
     mut record: Option<&mut RecordEdit<'_>>,
 ) -> Result<Snapshot, String> {
+    if query.encoding.len() > 64 {
+        return Err("query_out_of_bounds".into());
+    }
+    for rule in &mut query.encoding {
+        *rule = canonical_encoding(rule)?;
+    }
     let rules = query.rules()?;
     let kept = query.kept()?;
     let globs = Globs::compile(&query.globs)?;

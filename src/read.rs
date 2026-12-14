@@ -265,7 +265,13 @@ pub fn ranges(
     if saved.as_ref().is_some_and(|s| s.query.commit.is_some()) {
         return Err("if_unchanged_requires_working_tree".into());
     }
-    let rules = saved.as_ref().map(|s| s.query.rules()).transpose()?;
+    let rules = saved
+        .as_ref()
+        .map(|s| {
+            s.query.check_saved_encoding()?;
+            s.query.rules()
+        })
+        .transpose()?;
     for (path, indices) in paths {
         let path = path.as_str();
         let read = || -> Result<_, String> {
