@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-15 · Review the proposed command alongside the original lines
+
+The [source host](../examples/review/README.md#review-a-literal-rule-and-command-together)
+can prepare a literal rule and show one complete review to the approver.
+The [session tests](../examples/review/session.test.cjs) cover a fully
+protected file, changed exception lines with equal counts, reordered
+targets and a change during approval. Matching counts alone cannot
+authorize an edit. No timing claim follows from reducing the number
+of agent requests.
+
 ## 2026-12-15 · Compare complete tasks with specialist workflows
 
 The [trial protocol](../evals/trials/README.md#interpret-the-report)

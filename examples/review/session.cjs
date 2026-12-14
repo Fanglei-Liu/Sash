@@ -46,8 +46,7 @@ function runEditor(program, argv, cwd, env, check) {
   });
 }
 
-async function start({cwd,env,python,editor,sash,approve,signal}, input) {
-  if (typeof approve !== "function") throw Error("supply a trusted approval function");
+async function openReview({cwd,env,python,editor,sash,signal}, input) {
   const search = structuredClone(input);
   if (typeof search?.old === "string" && search.old &&
       typeof search.new === "string" && search.new.includes(search.old)) {
@@ -67,18 +66,53 @@ async function start({cwd,env,python,editor,sash,approve,signal}, input) {
   }
   const review = await prepare({cwd:root,sash:exe,env:environment,signal},search);
 
-  async function request(choice) {
-    // A valid selection is spent before yielding to the approval UI.
-    const {args,check} = review.selectKept(choice);
+  function invocation(args) {
     const argv = ["-I","-S","-B",script,"--sash",exe,...args];
     if (signal?.aborted) throw Error("Sash request interrupted");
-    const approved = await approve(display({cwd:root,program,argv,search,requireOnlyKept:true}));
-    if (approved !== true) throw Error("Edit was not approved");
+    return {cwd:root,program,argv,search,requireOnlyKept:true};
+  }
+
+  function run(argv,check) {
     if (signal?.aborted) throw Error("Sash request interrupted");
     // Once launched, await the actual outcome even if the UI closes.
     return runEditor(program,argv,root,environment,check);
   }
+  return {review,invocation,run};
+}
+
+async function start(host, input) {
+  const {approve} = host;
+  if (typeof approve !== "function") throw Error("supply a trusted approval function");
+  const {review,invocation,run} = await openReview(host,input);
+  async function request(choice) {
+    // A valid selection is spent before yielding to the approval UI.
+    const {args,check} = review.selectKept(choice);
+    const command = invocation(args);
+    if (await approve(display(command)) !== true) throw Error("Edit was not approved");
+    return run(command.argv,check);
+  }
   return Object.freeze({text:review.text,preview:review.preview,request});
 }
 
+// A rule can describe a proposal, never a decision. The trusted UI must
+// show the original rows and the command together and return its own
+// explicit choice. Never fill a missing choice from the proposed command.
+async function propose(host, input, rule) {
+  const {chooseAndApprove} = host;
+  if (typeof chooseAndApprove !== "function") throw Error("supply a trusted review and approval function");
+  const requested = structuredClone(rule);
+  const {review,invocation,run} = await openReview(host,input);
+  const offer = review.proposal(requested);
+  const command = invocation(offer.args);
+  const text = display({rule:offer.rule,review:JSON.parse(review.text),invocation:command});
+  const choice = structuredClone(await chooseAndApprove(text));
+  if (!Array.isArray(choice?.keep)) throw Error("Expected a separate choice with explicit exceptions");
+  const {args,check} = review.selectKept(choice);
+  if (args.length !== offer.args.length || args.some((s,i) => s !== offer.args[i])) {
+    throw Error("Choice differs from the displayed invocation");
+  }
+  return run(command.argv,check);
+}
+
 module.exports = start;
+module.exports.propose = propose;

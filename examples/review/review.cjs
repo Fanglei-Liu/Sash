@@ -271,6 +271,21 @@ function reviewQuery(input) {
       return {rule:shown,expect,write,keep};
     }
 
+    function argumentsFor(expect, approved, kept) {
+      return Object.freeze([id,"--old",old,"--new",next,"--scope",scope,"--expect",String(expect),
+        ...options("--keep-line",kept),...(native ? ["--receipt"] : []),"--write",...approved]);
+    }
+
+    // Render a possible invocation without spending the selection. Only
+    // selectKept on a separately supplied decision can arm the receipt check.
+    function proposal(rule) {
+      const draft = preview(rule);
+      if (draft.unavailable) throw Error("proposal unavailable: " + draft.unavailable);
+      const approved = draft.write.map(n => files[n-1].path);
+      const kept = draft.keep.map(([n,line]) => files[n-1].path+":"+line);
+      return {rule:draft.rule,args:argumentsFor(draft.expect,approved,kept)};
+    }
+
     function select(choice) {
       requireThat(!selection,"already selected");
       keys(choice,["id","expect","write","keep"]);
@@ -292,10 +307,9 @@ function reviewQuery(input) {
       requireThat(write.length === targets.length && targets.every(n => write.includes(n)), "check every target");
       const approved = write.map(n => files[n-1].path);
       requireThat(edits === expect,"wrong edit count");
-      const argv = [id,"--old",old,"--new",next,"--scope",scope,"--expect",String(expect),
-        ...options("--keep-line",[...retained]),...(native ? ["--receipt"] : []),"--write",...approved];
+      const argv = argumentsFor(expect,approved,[...retained]);
       selection = {edits, approved, retained};
-      return Object.freeze(argv);
+      return argv;
     }
 
     // Optional host postcondition for ordinary renames. Capture the private
@@ -434,7 +448,7 @@ function reviewQuery(input) {
 
     // The caller may format its own copy without mutating the lookup table.
     const actions = {view:JSON.parse(snapshot),select,receipt};
-    return native ? {...actions,preview,selectKept} : {...actions,readback};
+    return native ? {...actions,preview,proposal,selectKept} : {...actions,readback};
   }
   const native = Object.freeze({
     find:Object.freeze([...args,"--limit","100","--review","--ascii-json"]),

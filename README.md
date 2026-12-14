@@ -167,6 +167,9 @@ the host can include the complete review with the initial task.
 For ordinary renames, the [session example](examples/review/README.md#run-one-approved-rename)
 keeps the original search and asks your approval UI to confirm the full
 editor command. It can write in place once. Keep a recovery copy.
+For a literal rule, a trusted UI can also [show the original rows and
+the proposed command together](examples/review/README.md#review-a-literal-rule-and-command-together).
+The approver must confirm the exact files, count and exceptions.
 
 ## Inspect a failure once
 

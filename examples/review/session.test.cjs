@@ -152,3 +152,115 @@ test("retain evidence of a stale plan and of new OLD positions after writing", (
     assert.equal(read("a").toString(),"abc");
     console.log("PASS drift before writing and boundary matches after writing cannot trigger a retry");
   }));
+
+const {propose} = require("./session.cjs");
+
+test("show every original hit and the exact invocation together before a separate choice", () =>
+  fixture(async ({host,read,write}) => {
+    const a = "a '船'.ini", b = "b.ini", c = "c.ini";
+    const line = "# OLD OLD\u202e";
+    write(a,line);
+    write(b,"# OLD\r\nOLD");
+    write(c,"OLD");
+    const input = {...form,paths:[a,b,c]}, rule = {keepPrefix:"#"};
+    let calls = 0, id;
+    host.chooseAndApprove = async text => {
+      calls++;
+      assert.ok(!text.includes("\u202e"));
+      const request = JSON.parse(text);
+      id = request.review.id;
+      assert.deepEqual(request.rule,{keepPrefix:"#"});
+      assert.deepEqual(request.review.files,[
+        {file:1,path:a,encoding:"utf-8",hits:[[1,3,line],[1,7,line]]},
+        {file:2,path:b,encoding:"utf-8",hits:[[1,3,"# OLD"],[2,1,"OLD"]]},
+        {file:3,path:c,encoding:"utf-8",hits:[[1,1,"OLD"]]},
+      ]);
+      assert.deepEqual(request.invocation,{
+        cwd:host.cwd,program:host.python,search:{...form,paths:[a,b,c]},requireOnlyKept:true,
+        argv:["-I","-S","-B",host.editor,"--sash",host.sash,id,"--old","OLD","--new","NEW",
+          "--scope","working","--expect","2","--keep-line",a+":1","--keep-line",b+":1",
+          "--receipt","--write",b,c],
+      });
+      assert.equal(read(b).toString(),"# OLD\r\nOLD");
+      return {id,expect:2,write:[2,3],keep:[[1,1],[2,1]]};
+    };
+    const pending = propose(host,input,rule);
+    input.paths.length = 0;
+    rule.keepPrefix = "!";
+    host.chooseAndApprove = () => assert.fail("changed callback");
+    const result = await pending;
+    assert.equal(calls,1);
+    assert.equal(result.id,id);
+    assert.deepEqual(result.changed,[b,c]);
+    assert.deepEqual(result.remaining,[
+      {path:a,line:1,column:3},{path:a,line:1,column:7},{path:b,line:1,column:3},
+    ]);
+    assert.equal(read(a).toString(),line);
+    assert.equal(read(b).toString(),"# OLD\r\nNEW");
+    assert.equal(read(c).toString(),"NEW");
+    console.log("PASS one review binds original rows, protected lines and exact approved invocation");
+  }));
+
+test("refuse unavailable rules and mismatched choices even when edit totals agree", () =>
+  fixture(async ({host,read,write}) => {
+    write("a","# OLD\nOLD");
+    write("b","OLD");
+    let calls = 0;
+    host.approve = host.chooseAndApprove = () => { calls++; return true; };
+    for (const rule of [undefined,{}, {all:false},{all:true,keepPrefix:"#"}, {keepPrefix:"!"}]) {
+      await assert.rejects(propose(host,form,rule));
+    }
+    await assert.rejects(propose({...host,chooseAndApprove:undefined},form,{all:true}));
+    assert.equal(calls,0);
+    const rule = {keepPrefix:"#"};
+    for (const decide of [
+      () => false, () => true, () => {throw Error("closed");},
+      x => ({...x,id:"stale"}), x => ({...x,expect:1}), x => ({...x,write:[1]}),
+      x => ({...x,write:[2,1]}), x => ({...x,keep:[[1,2]]}),
+      x => ({...x,approve:true}), (x,controller) => {controller.abort(); return x;},
+    ]) {
+      const controller = new AbortController();
+      const before = calls;
+      const chooseAndApprove = text => {
+        const {review:{id}} = JSON.parse(text);
+        calls++;
+        return decide({id,expect:2,write:[1,2],keep:[[1,1]]},controller);
+      };
+      await assert.rejects(propose({...host,chooseAndApprove,signal:controller.signal},form,rule));
+      assert.equal(calls,before+1);
+      assert.equal(read("a").toString(),"# OLD\nOLD");
+      assert.equal(read("b").toString(),"OLD");
+    }
+    write("a","# OLD\n# OLD");
+    const before = calls;
+    await assert.rejects(propose(host,{...form,paths:["a"]},rule));
+    assert.equal(calls,before);
+  }));
+
+test("all requires explicit empty exceptions and preserves post-write failure evidence", () =>
+  fixture(async ({host,read,write}) => {
+    write("a","OLD");
+    const choice = text => ({id:JSON.parse(text).review.id,expect:1,write:[1]});
+    await assert.rejects(propose({...host,chooseAndApprove:choice},form,{all:true}));
+    assert.equal(read("a").toString(),"OLD");
+    await assert.rejects(propose({...host,chooseAndApprove:text => {
+      write("a","changed OLD");
+      return {...choice(text),keep:[]};
+    }},form,{all:true}),e => {
+      assert.equal(e.report.phase,"plan");
+      assert.deepEqual(e.report.written,[]);
+      return true;
+    });
+    assert.equal(read("a").toString(),"changed OLD");
+    host.chooseAndApprove = text => ({...choice(text),keep:[]});
+    const result = await propose(host,form,{all:true});
+    assert.deepEqual(result.remaining,[]);
+    assert.equal(read("a").toString(),"changed NEW");
+    write("a","abcc");
+    await assert.rejects(propose(host,{...form,old:"abc",new:"ab"},{all:true}), e => {
+      assert.deepEqual(e.report.written,["a"]);
+      assert.deepEqual(e.report.verification.receipt.remaining,[{path:"a",positions:[[1,1]]}]);
+      return true;
+    });
+    assert.equal(read("a").toString(),"abc");
+  }));

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Show the original rows beside a [proposed literal edit](examples/review/README.md#review-a-literal-rule-and-command-together).
+  The optional Node.js host checks a separate decision against every
+  displayed argument before running the editor.
+
 - Supply the approved literals, scope and count together with
   [`--replace`](docs/edit-host.md#short-receipt-from-source) in the Python
   editor. A successful check returns the complete changed and remaining

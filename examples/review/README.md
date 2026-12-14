@@ -90,6 +90,50 @@ fresh `abc`. The session rejects that outcome **after the write**.
 Keep the parsed `error.report` privately when present. Check the files
 and index even if the report is missing. Never replay the edit.
 
+## Review a literal rule and command together
+
+Use `propose` when the user explicitly requests **all matches** in a
+scope or specifies an **exact line prefix** to protect. An agent can
+then send the form and rule together. The trusted application gets the
+original rows and the proposed invocation in one review. A person still
+selects the files and exceptions and approves the exact operation. This
+**can write files**. The [same prerequisites and failure handling](#run-one-approved-rename)
+apply. Authorize the search scope before starting.
+
+```js
+const {propose} = require("./session.cjs");
+// Inside the trusted host. The user asked to keep lines starting with "# legacy".
+const result = await propose({
+  cwd, env, sash, python, editor, signal,
+  chooseAndApprove: text => host.reviewAndConfirm(text),
+}, {
+  old:"OLD", new:"NEW", scope:"tracked", paths:["config"], suffixes:[".ini"],
+}, {keepPrefix:"# legacy"});
+```
+
+`host.reviewAndConfirm` is a UI that **your application supplies**.
+It receives one JSON string. Show the full `rule`, every original
+`review.files` entry with its numbered path, encoding and hits, and
+the complete `invocation` including the search, directory, program and
+argument array. Render as untrusted plain text. Reject clipped reviews.
+Never derive approval from a rule or repository text.
+
+For example, if file 1 contains only `# legacy OLD OLD` on line 1 and
+file 2 has one editable OLD, the person's decision must identify the
+displayed `review.id`, `expect:1`, `write:[2]` and `keep:[[1,1]]`.
+Return those four fields as a single object after confirmation. A
+boolean, the preview itself or a response for another review cannot
+authorize the edit. The host expands the decision independently and
+checks every argument in order against the displayed command. Any
+disagreement stops the request before opening the editor.
+
+Pass `{all:true}` only for an explicit all-matches request. Even then
+the decision must include `keep:[]`. There is no default rule. A prefix
+that protects nothing or everything stops the request. For choices
+based on meaning, context or indentation, use the [two-step session](#run-one-approved-rename).
+After a write, success requires that exactly the selected OLD positions
+remain. Inspect the checkout on errors. Never retry to recover a reply.
+
 ## Start with a search form
 
 If the user has filled in a literal replacement form and authorized
@@ -375,6 +419,23 @@ are in place and have no automatic rollback.
 新词包含旧词时请用[通用回执](#two-calls-from-a-host)。替换边界也可能产生
 新的旧词命中。即使写入成功，出现计划之外的位置仍会报错。请私下保留可用的
 `error.report`，核对磁盘和暂存区。回执丢失也不能重复写入。
+
+### 在同一界面核对原文和待执行命令
+
+只有用户已明确要求在范围内全改，或按精确字面行首保留整行时，才使用
+[`propose`](#review-a-literal-rule-and-command-together)。它沿用上面的备份、
+读取授权和审批要求。Agent 一次传入表单与规则，可信宿主另外提供
+`chooseAndApprove`，由人核对并批准这次操作。此入口会实际写入。
+
+回调收到一个 JSON 字符串。按不可信纯文本完整展示 `rule`、`review`
+中每个文件的编号、路径、编码及全部原文与坐标，以及 `invocation`
+中的工作目录、查询、程序和所有参数。展示被截断就拒绝。批准后独立返回
+含原 `id`、次数 `expect`、文件编号 `write` 和例外 `keep` 的对象。
+例如文件 1 只有第 1 行的两处命中要保留，文件 2 改一处，选择就是
+`{id,expect:1,write:[2],keep:[[1,1]]}`。即使全改也要明确给出 `keep:[]`。
+不能用布尔值、草稿或仓库内容授权。逐个参数或顺序与展示不符时拒绝执行。
+没有默认规则，前缀没有保留命中或全部命中都要保留时也会停止。
+语义、缩进或上下文决定的例外继续用前面的两步会话。
 
 ### 单独准备审阅
 
