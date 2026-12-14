@@ -14,7 +14,11 @@ For a project focused on literal replacements with unchanged staging,
 try the shorter [English](edits.en.md) or [Chinese](edits.zh-CN.md)
 instructions on their own with CLI 0.12.1 or later. Adjust the sample
 path, suffix and encoding to the task. Skip the encoding rule on a
-UTF-8 tree. For a selective edit, confirm that every old occurrence on
+UTF-8 tree. The example assumes every `.cfg` below `config/legacy` uses
+GBK. For direct children only, use `config/legacy/*.cfg=gbk`. The
+[encoding rule](encoding.md) matches the relative path even when
+`-g '*.cfg'` already selects nested files.
+For a selective edit, confirm that every old occurrence on
 a protected line should stay. [See the limits](cli.md#preserve-specific-lines).
 If a development build reports `baseline.keep_on_verify=true`, decide
 from the original hits and add `--keep-line` to the exact check. Otherwise
@@ -80,7 +84,9 @@ approval of an execution wrapper. The MCP server cannot run commands.
 
 在 0.12.1 及后续版本中，若项目经常做字面替换且需要保持暂存区不变，可单独试用
 [中文短指引](edits.zh-CN.md)或[英文短指引](edits.en.md)。按题目替换示例中的路径、
-后缀和编码规则。纯 UTF-8 项目省略编码规则。保留一行前，确认该行全部旧词都应保留。
+后缀和编码规则。纯 UTF-8 项目省略编码规则。示例假设 `config/legacy` 各层的 `.cfg` 都用 GBK。
+只覆盖直属文件时用 `config/legacy/*.cfg=gbk`。即使 `-g '*.cfg'` 已选到子目录文件，
+[编码规则](encoding.md)仍按相对路径匹配。保留一行前，确认该行全部旧词都应保留。
 若开发版返回 `baseline.keep_on_verify=true`，可根据原位置确定保留行，精确复查时加
 `--keep-line`。否则须在编辑前用 `find --keep-line` 指定。
 写入前先检查全部目标，按原文字面匹配。各行的列号可能不同，复查无法撤销部分写入。

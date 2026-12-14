@@ -3,6 +3,60 @@
 use std::{fs, process::Command};
 
 #[test]
+fn edit_examples_cover_direct_and_nested_gbk_in_the_first_search() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("repo");
+    fs::create_dir_all(root.join("config/legacy/region")).unwrap();
+    assert!(Command::new("git")
+        .current_dir(&root)
+        .args(["init", "--quiet", "--template="])
+        .status()
+        .unwrap()
+        .success());
+    for path in ["config/legacy/a.cfg", "config/legacy/region/b.cfg"] {
+        fs::write(root.join(path), b"\xd6\xd0 OLD\r\n").unwrap();
+    }
+    fs::write(root.join("config/current.cfg"), "新 OLD\n").unwrap();
+    fs::write(root.join("config/legacy/region/skip.txt"), "OLD").unwrap();
+    fs::write(root.join("outside.cfg"), "OLD").unwrap();
+    for guide in [
+        include_str!("../docs/edits.en.md"),
+        include_str!("../docs/edits.zh-CN.md"),
+    ] {
+        // Only parse the simple, space-separated sample. Never invoke a shell.
+        let sample = guide
+            .split('`')
+            .find_map(|s| s.strip_prefix("sash find "))
+            .unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_sash"))
+            .current_dir(&root)
+            .env("SASH_STATE_DIR", temp.path().join("state"))
+            .arg("find")
+            .args(
+                sample
+                    .split_ascii_whitespace()
+                    .map(|s| s.trim_matches('\'')),
+            )
+            .output()
+            .unwrap();
+        let data: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert!(output.status.success(), "{data}");
+        assert_eq!(data["complete"], true);
+        assert_eq!(data["baseline"]["exact_ready"], true);
+        assert_eq!(data["baseline"]["index_ready"], true);
+        assert_eq!(data["files_read"], 3);
+        assert_eq!(data["counts"], serde_json::json!([3, 0]));
+        let texts: Vec<_> = data["hits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(texts, ["新 OLD", "中 OLD", "中 OLD"]);
+    }
+}
+
+#[test]
 fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
     let bin = tempfile::tempdir().unwrap();
     let suffix = std::env::consts::EXE_SUFFIX;
