@@ -1,0 +1,198 @@
+//! Bind a saved verification to the approved edit before exposing its receipt.
+use super::{valid_id, Args};
+use sash_agent::verify;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+
+// Keep failed checks useful without returning excerpts, queries or an unchecked receipt.
+pub(super) fn summary(doc: &Value) -> Value {
+    let mut result = json!({"cli_exit":verify::exit(doc)});
+    for key in [
+        "verdict",
+        "complete",
+        "baseline_id",
+        "id",
+        "boundary",
+        "counts",
+        "index_entries",
+        "replacement",
+        "edit_summary",
+        "issue_count",
+        "issues_truncated",
+        "issues",
+        "storage_error",
+        "storage_hint",
+    ] {
+        if let Some(value) = doc.get(key) {
+            result[key] = value.clone();
+        }
+    }
+    result
+}
+
+pub(super) fn check(
+    doc: &Value,
+    args: &Args,
+    written: &[String],
+    files_checked: usize,
+    protected: usize,
+) -> Result<(), &'static str> {
+    if verify::exit(doc) != 0 {
+        return Err("verify_refused");
+    }
+    let query = &doc["query"];
+    if doc["schema_version"] != 1
+        || doc["baseline_id"] != args.id
+        || doc["boundary"] != "git_root"
+        || query["scope"] != args.scope
+        || doc["complete"] != true
+        || doc["index_entries"]["verdict"] != "passed"
+    {
+        return Err("verify_incomplete");
+    }
+    let exact = &doc["replacement"];
+    let edit = &doc["edit_summary"];
+    let original = args
+        .expect
+        .checked_add(protected)
+        .ok_or("verify_mismatch")?;
+    if doc["verdict"] != "passed"
+        || exact["verdict"] != "passed"
+        || exact["complete"] != true
+        || doc["issues"] != json!([])
+        || exact["verified_replacements"] != args.expect
+        || exact["original_occurrences"] != original
+        || exact["checked_files"] != files_checked
+        || exact["baseline_files_read"] != files_checked
+        || edit["changed_path_count"] != args.write.len()
+        || written.len() != args.write.len()
+        || edit["protected_occurrences"] != protected
+    {
+        return Err("verify_mismatch");
+    }
+    let receipt = &doc["receipt"];
+    if receipt.as_object().is_none_or(|obj| obj.len() != 2)
+        || !doc["id"].as_str().is_some_and(valid_id)
+        || doc["id"] == args.id
+        || !doc["storage_error"].is_null()
+        || doc["issue_count"] != 0
+        || doc["issues_truncated"] != false
+        || doc["observation"] != "rechecked"
+    {
+        return Err("receipt_incomplete");
+    }
+    let counts = &doc["counts"];
+    if query["query"] != args.old
+        || query["also"] != json!([args.new])
+        || query["regex"] != false
+        || query.get("commit") != Some(&Value::Null)
+        || !counts
+            .as_array()
+            .is_some_and(|n| n.len() == 2 && n.iter().all(Value::is_u64))
+        || exact["confirmed_counts"] != *counts
+        || edit["old_count"] != counts[0]
+        || exact["mismatch_count"] != 0
+        || exact["unavailable_count"] != 0
+    {
+        return Err("receipt_mismatch");
+    }
+    let changed = receipt["changed"].as_array().ok_or("receipt_paths")?;
+    if !changed.iter().eq(written) {
+        return Err("receipt_paths");
+    }
+    let paths = edit["changed_paths"].as_array().ok_or("receipt_prefix")?;
+    if !changed.starts_with(paths)
+        || edit["changed_paths_truncated"] != (paths.len() < written.len())
+    {
+        return Err("receipt_prefix");
+    }
+    // A fully protected file may have no writes. OLD can also occur inside NEW.
+    let saved = match query.get("keep_lines") {
+        Some(value) => value.as_array().ok_or("receipt_group")?.as_slice(),
+        None => &[],
+    };
+    let mut allowed: BTreeSet<_> = written.iter().map(String::as_str).collect();
+    let lines = saved
+        .iter()
+        .map(Value::as_str)
+        .chain(args.keep_line.iter().map(|line| Some(line.as_str())));
+    for line in lines {
+        let (path, _) = line
+            .and_then(|s| s.rsplit_once(':'))
+            .ok_or("receipt_group")?;
+        allowed.insert(path);
+    }
+    locations(&receipt["remaining"], edit, |path| allowed.contains(path))
+}
+
+// Check the bounded preview against the full, ordered positions in one pass.
+fn locations(
+    groups: &Value,
+    edit: &Value,
+    allowed: impl Fn(&str) -> bool,
+) -> Result<(), &'static str> {
+    let prefix = edit["old_locations"].as_array().ok_or("receipt_prefix")?;
+    let mut previous = "";
+    let mut count = 0usize;
+    for group in groups.as_array().ok_or("receipt_paths")? {
+        let path = group["path"].as_str().ok_or("receipt_group")?;
+        let positions = group["positions"].as_array().ok_or("receipt_group")?;
+        if group.as_object().is_none_or(|obj| obj.len() != 2)
+            || path <= previous
+            || !allowed(path)
+            || positions.is_empty()
+        {
+            return Err("receipt_group");
+        }
+        previous = path;
+        let mut last = [0, 0];
+        for pair in positions {
+            let [line, column] = <[u64; 2]>::deserialize(pair).map_err(|_| "receipt_position")?;
+            if line == 0 || column == 0 || [line, column] <= last {
+                return Err("receipt_position");
+            }
+            last = [line, column];
+            if prefix
+                .get(count)
+                .is_some_and(|row| *row != json!({"path":path, "line":line, "column":column}))
+            {
+                return Err("receipt_prefix");
+            }
+            count += 1;
+        }
+    }
+    if edit["old_count"] != count {
+        return Err("receipt_count");
+    }
+    if prefix.len() > count || edit["old_locations_truncated"] != (prefix.len() < count) {
+        return Err("receipt_prefix");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_summary_omits_text_and_unchecked_receipt() {
+        let doc = json!({"verdict":"unknown","cli_exit":0,"query":{},"hits":[],"receipt":{}});
+        assert_eq!(summary(&doc), json!({"verdict":"unknown","cli_exit":2}));
+    }
+
+    #[test]
+    fn check_positions_beyond_the_preview() {
+        let edit = json!({"old_count":2,"old_locations_truncated":true,
+                          "old_locations":[{"path":"a","line":1,"column":3}]});
+        let mut groups = json!([{"path":"a","positions":[[1,3],[1,7]]}]);
+        assert_eq!(locations(&groups, &edit, |p| p == "a"), Ok(()));
+        assert_eq!(locations(&groups, &edit, |_| false), Err("receipt_group"));
+        let wrong = json!([{"path":"a","positions":[[1,4],[1,7]]}]);
+        assert_eq!(locations(&wrong, &edit, |_| true), Err("receipt_prefix"));
+        for bad in [json!([1, 3]), json!([2, 0]), json!([2, 1, 1])] {
+            groups[0]["positions"][1] = bad;
+            assert_eq!(locations(&groups, &edit, |_| true), Err("receipt_position"));
+        }
+    }
+}

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Build a separate [Windows writer](docs/edit-host.md#windows-writer-from-source)
+  from source to plan, apply and verify an explicitly approved selection
+  in one process. The CLI, MCP and release package are unchanged.
+
 - Preview file numbers, replacement counts and lines to keep in the
   [optional Node.js example](examples/review/README.md#preview-a-literal-selection).
   The caller still makes an explicit selection before approval.

@@ -1,0 +1,297 @@
+mod files;
+mod image;
+mod receipt;
+
+use clap::Parser;
+use sash_agent::{search, verify};
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeSet,
+    env,
+    fs::File,
+    io::{Read, Seek, Write},
+    path::Path,
+    process::ExitCode,
+};
+
+#[derive(Parser)]
+#[command(
+    about = "Write and verify an explicitly approved literal edit in a quiet, backed-up Git root. A failure may leave partial changes. Never retry a write automatically."
+)]
+struct Args {
+    /// Original two-literal search in the current Git root
+    id: String,
+    #[arg(long)]
+    old: String,
+    #[arg(long)]
+    new: String,
+    #[arg(long, value_parser = ["working", "tracked"])]
+    scope: String,
+    /// Number of occurrences to replace, excluding protected lines
+    #[arg(long)]
+    expect: usize,
+    /// Additional PATH:LINE from this review (repeatable)
+    #[arg(long)]
+    keep_line: Vec<String>,
+    /// Require the full verification receipt
+    #[arg(long, required = true)]
+    receipt: bool,
+    /// Exact allowlist of Git paths with forward slashes
+    #[arg(long, required = true, num_args = 1.., action = clap::ArgAction::Set)]
+    write: Vec<String>,
+}
+
+fn valid_id(id: &str) -> bool {
+    id.len() == 25 && id.starts_with('R') && id.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+fn visible(value: &str) -> bool {
+    !value.is_empty() && !value.starts_with('-') && !value.chars().any(|c| c.is_control() ||
+        matches!(c,'\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+}
+
+fn valid_name(name: &str) -> bool {
+    visible(name)
+        && !name.chars().any(|c| "\\:*?\"<>|".contains(c))
+        && name.split('/').all(|part| {
+            let stem = part
+                .split('.')
+                .next()
+                .unwrap_or_default()
+                .trim_end()
+                .to_ascii_uppercase();
+            !part.is_empty()
+                && !part.ends_with([' ', '.'])
+                && !part.eq_ignore_ascii_case(".git")
+                && !matches!(
+                    stem.as_str(),
+                    "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+                )
+                && !["COM", "LPT"].iter().any(|p| {
+                    matches!(
+                        stem.strip_prefix(p),
+                        Some("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
+                    )
+                })
+        })
+}
+
+fn validate(args: &Args) -> Result<(), &'static str> {
+    if !valid_id(&args.id)
+        || !args.receipt
+        || !visible(&args.old)
+        || !visible(&args.new)
+        || args.keep_line.iter().any(|v| !visible(v))
+        || args.old == args.new
+        || !(1..=65_536).contains(&args.expect)
+        || !(1..=64).contains(&args.write.len())
+        || args.keep_line.len() > 128
+        || args.write.iter().collect::<BTreeSet<_>>().len() != args.write.len()
+    {
+        return Err("invalid_selection");
+    }
+    for path in &args.write {
+        if !valid_name(path)
+            || (args.scope == "working"
+                && path
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|s| s.eq_ignore_ascii_case(".gitignore")))
+        {
+            return Err("invalid_path");
+        }
+    }
+    Ok(())
+}
+
+#[derive(serde::Deserialize)]
+struct Plan {
+    files: Vec<image::Target>,
+    files_checked: usize,
+    protected_occurrences: usize,
+    planned_replacements: usize,
+    counts: [usize; 2],
+}
+
+fn refusal(doc: &Value) -> Value {
+    let mut info = json!({"cli_exit":verify::exit(doc)});
+    for key in ["reason", "path", "issue_count"] {
+        if let Some(value) = doc.get(key) {
+            info[key] = value.clone();
+        }
+    }
+    info
+}
+
+fn plan(root: &Path, args: &Args, report: &mut Value) -> Result<Plan, &'static str> {
+    let doc =
+        verify::replacement_plan(root, &args.id, &args.keep_line).map_err(|_| "plan_refused")?;
+    if verify::exit(&doc) != 0 {
+        report["sash"] = refusal(&doc);
+        return Err("plan_refused");
+    }
+    if doc["kind"] != "replacement_plan"
+        || doc["verdict"] != "observed"
+        || doc["complete"] != true
+        || doc["schema_version"] != 1
+        || doc["boundary"] != "git_root"
+        || doc["index_entries"]["verdict"] != "passed"
+        || doc["baseline_id"] != args.id
+        || doc["scope"] != args.scope
+        || doc["old"] != args.old
+        || doc["new"] != args.new
+        || doc["verify_keep_lines"] != json!(args.keep_line)
+        || doc["supports_receipt"] != true
+    {
+        return Err("rule_mismatch");
+    }
+    let plan: Plan = serde_json::from_value(doc).map_err(|_| "invalid_plan")?;
+    let targets: BTreeSet<_> = plan.files.iter().map(|item| &item.path).collect();
+    if plan.files.len() != args.write.len() || targets != args.write.iter().collect() {
+        return Err("targets_mismatch");
+    }
+    if plan.planned_replacements != args.expect
+        || plan.counts[0] != args.expect + plan.protected_occurrences
+        || plan
+            .files
+            .iter()
+            .map(|item| item.ranges.len())
+            .sum::<usize>()
+            != args.expect
+    {
+        return Err("count_mismatch");
+    }
+    Ok(plan)
+}
+
+fn original(file: &mut File, target: &image::Target) -> Result<Vec<u8>, &'static str> {
+    let len = file.metadata().map_err(|_| "read_failed")?.len();
+    if len > search::MAX_FILE {
+        return Err("source_too_large");
+    }
+    let mut data = Vec::with_capacity(len as usize + 1);
+    file.rewind().map_err(|_| "read_failed")?;
+    file.take(len + 1)
+        .read_to_end(&mut data)
+        .map_err(|_| "read_failed")?;
+    if data.len() as u64 != len || search::hash(&data) != target.before_sha256 {
+        return Err("original_changed");
+    }
+    Ok(data)
+}
+
+fn apply(
+    root: &Path,
+    args: &Args,
+    plan: &Plan,
+    report: &mut Value,
+    written: &mut Vec<String>,
+    mut sync: impl FnMut(&File) -> std::io::Result<()>,
+) -> Result<(), &'static str> {
+    let mut batch = Vec::new();
+    let mut identities = BTreeSet::new();
+    let mut total = 0;
+    report["phase"] = json!("preflight");
+    for item in &plan.files {
+        report["path"] = json!(item.path);
+        let (mut handle, id) = files::open(root, &item.path)?;
+        if !identities.insert(id) {
+            return Err("duplicate_identity");
+        }
+        let image = item.project(&original(&mut handle, item)?, &args.old, &args.new)?;
+        total += image.len();
+        if total > 64 * 1024 * 1024 {
+            return Err("batch_limit");
+        }
+        batch.push((item, handle, id, image));
+    }
+
+    report["phase"] = json!("write");
+    for (item, handle, id, image) in &mut batch {
+        report["path"] = json!(item.path);
+        files::recheck(root, &item.path, handle, id)?;
+        original(handle, item)?;
+        handle.rewind().map_err(|_| "seek_failed")?;
+        report["partial_path"] = json!(item.path);
+        handle.write_all(image).map_err(|_| "write_failed")?;
+        handle
+            .set_len(image.len() as u64)
+            .map_err(|_| "truncate_failed")?;
+        sync(handle).map_err(|_| "sync_failed")?;
+        written.push(item.path.clone());
+        report["partial_path"] = Value::Null;
+    }
+    report.as_object_mut().unwrap().remove("path");
+    Ok(())
+}
+
+fn run(args: &Args, report: &mut Value, written: &mut Vec<String>) -> Result<(), &'static str> {
+    validate(args)?;
+    let root = Path::new(".").canonicalize().map_err(|_| "invalid_root")?;
+    let exe = env::current_exe()
+        .and_then(|p| p.canonicalize())
+        .map_err(|_| "invalid_executable")?;
+    if exe.starts_with(&root) {
+        return Err("use_external_tools");
+    }
+    report["phase"] = json!("plan");
+    let plan = plan(&root, args, report)?;
+    apply(&root, args, &plan, report, written, File::sync_all)?;
+    report["phase"] = json!("verify");
+    let mut doc =
+        verify::edit_receipt(&root, &args.id, &args.keep_line).map_err(|_| "verify_refused")?;
+    report["verification"] = receipt::summary(&doc);
+    if verify::exit(&doc) != 0 {
+        report["sash"] = refusal(&doc);
+    }
+    receipt::check(
+        &doc,
+        args,
+        written,
+        plan.files_checked,
+        plan.protected_occurrences,
+    )?;
+    report["verification"]["receipt"] = doc["receipt"].take();
+    Ok(())
+}
+
+// Keep the report intact through legacy Windows PowerShell pipes.
+fn ascii(data: &Value) -> String {
+    use std::fmt::Write;
+    let text = data.to_string();
+    if text.is_ascii() {
+        return text;
+    }
+    let mut out = String::with_capacity(text.len());
+    for unit in text.encode_utf16() {
+        if unit < 128 {
+            out.push(unit as u8 as char);
+        } else {
+            write!(out, r"\u{unit:04x}").unwrap();
+        }
+    }
+    out
+}
+
+pub(super) fn run_command() -> ExitCode {
+    let args = Args::parse();
+    let mut report = json!({"verdict":"stopped","phase":"arguments","reason":null,"partial_path":null,"baseline_id":args.id});
+    let mut written = Vec::new();
+    let status = match run(&args, &mut report, &mut written) {
+        Ok(()) => {
+            report["phase"] = json!("done");
+            report["verdict"] = json!("passed");
+            ExitCode::SUCCESS
+        }
+        Err(reason) => {
+            report["reason"] = json!(reason);
+            ExitCode::FAILURE
+        }
+    };
+    report["written"] = json!(written);
+    println!("{}", ascii(&report));
+    status
+}
+
+#[cfg(test)]
+mod tests;

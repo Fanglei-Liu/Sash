@@ -8,6 +8,9 @@ that needs judgment, concurrent workspaces, secrets or larger batches.
 Sash itself supplies a read-only plan and the final check. MCP has no
 write tool.
 
+On Windows you can also build a [separate native writer](#windows-writer-from-source)
+for an approved selection. The release ZIP still uses the Python script.
+
 ## Before using the host
 
 - Use a private, quiet Git working copy. Have a recoverable copy of
@@ -84,6 +87,37 @@ nonzero exit. The files may already have changed. Inspect `written`,
 is never permission to repeat the edit. Older executables still work
 with the original invocation without `--receipt`.
 
+## Windows writer from source
+
+Use the same review, backup, sandbox and approval steps above. Build the
+CLI and the [optional example](adr/0008-windows-writer.md) from the
+same trusted Sash checkout outside the project you plan to edit.
+
+```powershell
+cargo build --locked --release --bin sash --example sash-edit
+```
+
+Use absolute paths to `target\release\sash.exe` for the search and
+`target\release\examples\sash-edit.exe` for the approved edit. Git and
+the private state directory must be the same throughout. For the two
+files above, after reviewing the actual paths, show the entire command
+with the original ID to the approver. This example assumes both trusted
+executables were installed in `C:\Tools\Sash`.
+
+```powershell
+C:\Tools\Sash\sash-edit.exe ID --scope tracked --old OLD --new NEW --expect 3 --receipt --write config/a.ini config/b.ini
+```
+
+This invocation **writes files**. It calls the library for a fresh plan
+and a full verification in one process. It requires `--receipt`, exact
+long path spelling, a fixed local drive and file identity support.
+Supply at most 128 additional protected lines. Leading dashes, controls
+and bidirectional formatting characters in the selection are rejected.
+Use an external timeout. Require exit 0, no diagnostics, a complete
+ASCII JSON reply, `verdict=passed` and a valid receipt. A timeout or
+failed check can follow a write. Inspect all approved paths and the
+index before any further action. Never replay with another writer.
+
 ## Failures and limits
 
 On refusal, inspect `phase`, `reason`, `partial_path`, `written` and
@@ -105,6 +139,14 @@ Python's strict codecs can reject GBK byte spellings accepted by Sash.
 Use a compatible editor in that case.
 
 ## 中文
+
+Windows 用户还可以[从源码构建独立的编辑程序](#windows-writer-from-source)。
+使用同一版源码构建的两个程序，放在待改项目之外。先用 `sash.exe` 搜索并完成
+下述审阅。单独批准 `sash-edit.exe` 的完整命令，必须包含 `--receipt`。
+它会原地写文件，计划和复查直接调用同一版本的库。仅用于支持文件身份查询的
+本地固定盘，路径必须与实际长文件名完全一致。最多另指定 128 条保留行。
+由宿主设置超时，要求退出码为零、无诊断、完整 JSON 和通过核对的回执。
+超时、异常或缺失回执都要先检查现场，不能换用脚本重试。发布包尚未包含此示例。
 
 如果宿主能在内存中保留原始搜索结果，可参考 [Node.js 示例](../examples/review/README.md#中文)，
 将逐项选择的文件和行展开为下述参数，供审批者核对。

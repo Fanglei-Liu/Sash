@@ -142,6 +142,12 @@ reply or a failed check. A failure after a write requires inspection.
 Never switch modes and replay the write. For older tools, choose the
 paged workflow below before starting.
 
+On Windows, the [optional writer built from source](../../docs/edit-host.md#windows-writer-from-source)
+accepts the `args` returned by `review.select` directly. Display its
+absolute executable path, working directory and those arguments before
+approval. Keep the same exit, timeout and receipt checks. Choose the
+writer before the edit. See the [disposable integration test](writer.test.cjs).
+
 ## Require only the protected positions
 
 For ordinary renames, a caller can request a stronger condition before
@@ -323,10 +329,14 @@ are in place and have no automatic rollback.
 
 ### 选择和复查
 
+在 Windows 上，也可选用[独立的原生编辑示例](../../docs/edit-host.md#windows-writer-from-source)。
+它直接接收 `review.select` 生成的参数。执行前展示程序绝对路径、工作目录和完整参数，
+单独获得批准。仍要核对退出码和完整回执，失败后不能切换程序重试。
+
 使用支持 `--receipt` 的程序和配套编辑器时，可选
 [`reviewQuery(input).native`](#two-calls-from-a-host)。先用 `find` 参数数组
 一次取得全部原文与位置，再用 `inspect` 核对。确认完整展示后才按下述方式选择文件和保留行，
-向审批人展示展开的命令和目录。第二次调用执行已获准的编辑器，它会另起进程生成计划和复查。
+向审批人展示展开的命令和目录。第二次调用执行已获准的编辑器，先生成计划，写入后再复查。
 只有退出码为零、结果完整时才能用 `receipt` 取得全部改动文件和剩余位置。无需另开 shell
 或逐页取回结果。超时、输出截断或失败时停止，先检查真实文件。切勿切换模式重复写入。
 

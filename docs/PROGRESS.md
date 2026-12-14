@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-14 · Keep the checks in one Windows writer
+
+The [source example](edit-host.md#windows-writer-from-source) uses the
+existing plan and receipt library calls. After approval it avoids starting
+Python and two CLI processes. It still checks the whole selected scope
+and repository-wide staged entries. The [integration tests](../examples/review/writer.test.cjs)
+include a write that succeeds but produces too many remaining locations
+for a complete receipt. The host stops and lists the written file.
+No agent completion-time claim or release change accompanies this example.
+
 ## 2026-12-14 · Preview a selection before approval
 
 The [optional host](../examples/review/README.md#preview-a-literal-selection)
