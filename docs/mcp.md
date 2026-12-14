@@ -96,7 +96,7 @@ when checking the expected bytes. Review the lines and
 `baseline.planned_replacements` before editing. Counts and presence
 checks still include these occurrences.
 
-Development builds also accept `"keep_lines":["src/app.ini:3"]` on
+Version 0.14.0 also accepts `"keep_lines":["src/app.ini:3"]` on
 `sash_verify` with `"exact_replacement":true` when the original
 `sash_find` reports `baseline.keep_on_verify=true`. Decide from the
 original hits before writing. Repeat the original ID and lines on each
@@ -114,7 +114,7 @@ NEW order and check coverage before concluding that the old name is gone.
 
 ### Check staging alone
 
-Development builds also accept `{"id":"RESULT_ID","same_index":true}`
+Version 0.14.0 also accepts `{"id":"RESULT_ID","same_index":true}`
 on `sash_verify`. Earlier releases require `"exact_replacement":true`.
 Use the saved pre-edit `sash_find` ID when the task only needs evidence
 about staging. Omit `expect`, `expect_all`, `pattern` and `keep_lines`.
@@ -137,7 +137,7 @@ result is saved. Reuse the original ID for further checks.
 | `sash_read` | `{"paths":["a.rs","b.rs"],"start":1,"lines":80}` | Inspect every `issue`. Continue at `next_line` only after checking the full-file hash again. |
 
 Read up to 16 paths or ranges, 2,000 lines per item and 32 KiB of escaped text per batch.
-Development builds also accept independent ranges in one `sash_read` call.
+Version 0.14.0 also accepts independent ranges in one `sash_read` call.
 Use `ranges` instead of `paths` and shared options. Each range starts at
 a one-based line and defaults to one line.
 
@@ -198,7 +198,7 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 从 0.12.0 起，可在编辑前用 `sash_find` 的 `"keep_lines":["src/app.ini:3"]` 指定保留
 第三行的全部旧词。位置从 1 开始，路径相对工作区根目录。核对上下文和
 `baseline.planned_replacements`，确认数量符合预期。搜索和存在性检查仍包含这些旧词。
-开发版中，如果首次 `sash_find` 返回 `baseline.keep_on_verify=true`，可以在写入前
+0.14.0 起，如果首次 `sash_find` 返回 `baseline.keep_on_verify=true`，可以在写入前
 根据原位置选好保留行，复查时将 `"keep_lines":["src/app.ini:3"]` 与
 `"exact_replacement":true` 一同交给 `sash_verify`。仅当次生效，再次复查须重复原 ID 和保留行。
 没有该标记时，仍在编辑前用 `sash_find` 指定保留行。
@@ -211,7 +211,7 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 
 ### 单独核对暂存条目
 
-开发版支持向 `sash_verify` 单独传入 `{"id":"RESULT_ID","same_index":true}`。
+0.14.0 起支持向 `sash_verify` 单独传入 `{"id":"RESULT_ID","same_index":true}`。
 旧版仍要求同时传入 `"exact_replacement":true`。只需核对暂存区时，请使用编辑前
 `sash_find` 保存的 ID，省略 `expect`、`expect_all`、`pattern` 和 `keep_lines`。
 

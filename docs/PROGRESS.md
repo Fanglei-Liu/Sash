@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-14 · Windows 0.14.0 preview
+
+For this [preview](releases/v0.14.0.md) we used one guarded read to
+inspect the three different ranges containing package and installation
+versions. The subsequent exact check confirmed all five substitutions
+and unchanged Git staged entries. The first attempt stopped before writing
+because we checked a selected-pattern field on an unfiltered search.
+Both edit guides now name the field to use without `--hit-pattern`.
+The archive check now exercises
+out-of-order ranges, stale reads, a directional line ending hint and
+byte delivery from saved stdout.
+
 ## 2026-12-14 · Read only the lines needed for a decision
 
 The CLI and read-only MCP accept [independent ranges](cli.md#read-different-ranges-together)

@@ -92,11 +92,11 @@ sash verify $base.id --exact-replacement --same-index --compact
 ```
 
 Use `--same-index` with `--exact-replacement` to check both the edit and
-[`index_entries.verdict`](docs/cli.md#preserve-staged-entries). Development
-builds can also [check staging alone](docs/cli.md#check-staging-after-a-stop).
+[`index_entries.verdict`](docs/cli.md#preserve-staged-entries). From 0.14.0
+you can also [check staging alone](docs/cli.md#check-staging-after-a-stop).
 Through 0.12.0 a presence check could silently skip the requested index check.
 
-If a patch applied but the bytes differ, development builds can
+If a patch applied but the bytes differ, 0.14.0 can
 [identify a line ending change](docs/cli.md#diagnose-a-line-ending-mismatch)
 in the same failed check. Review the file before retrying.
 
@@ -123,7 +123,7 @@ Use [native runs](docs/run.md) for an authorized local process. The CLI captures
 and stderr separately. Ask for a byte range with `sash output` or use `sash diagnose`
 for pytest and Rust test logs. Reading stored output never starts the program again.
 
-Development builds can [send saved stdout as bytes](docs/run.md#send-saved-stdout-as-bytes)
+Version 0.14.0 can [send saved stdout as bytes](docs/run.md#send-saved-stdout-as-bytes)
 to a separately approved program. This also works when a Windows PowerShell
 pipeline would change the encoding or line endings.
 For a long log, add `--tail-bytes 65536` to `run` and inspect `tail_evidence`.
@@ -135,7 +135,7 @@ Use `sash guide` or follow the [MCP setup](docs/mcp.md)
 for a workspace-bound server. Use `sash read a.txt b.txt --lines 40` to read a
 range across files. Compare content hashes before joining successive ranges.
 
-Development builds can [read different ranges in one call](docs/cli.md#read-different-ranges-together).
+Version 0.14.0 can [read different ranges in one call](docs/cli.md#read-different-ranges-together).
 For example, `sash read --range a.rs:9-14 --range b.ini:23:gbk` reads six
 lines of Rust and one line of GBK text. With `--if-unchanged ID`, omit
 encodings and let a saved search supply them and check the file hashes.

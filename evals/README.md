@@ -6,7 +6,7 @@ The checks below cover CLI results and cannot establish agent throughput.
 ## Independent line ranges
 
 Run `python -B evals/read_ranges.py target/release/sash.exe NEW_OUTPUT.json`
-on Windows with PowerShell 7 and a development build. Four known line
+on Windows with PowerShell 7 and Sash 0.14.0 or later. Four known line
 ranges span three files, including two ranges in the same file, a GBK
 path with spaces and brackets, UTF-16LE and a missing final newline.
 Every arm must reproduce the same text, encoding, line numbers, order,
@@ -32,7 +32,7 @@ a much smaller difference.
 ## Git patches and line endings
 
 Run `python -B evals/git_line_endings.py target/release/sash.exe NEW_OUTPUT.json`
-with a development build and Git. Each disposable repository starts with
+with Sash 0.14.0 or later and Git. Each disposable repository starts with
 known bytes, an unrelated partially staged file and a saved two-term
 search. A fixed patch arrives through raw stdin. The harness checks the
 working files and index before and after verification. It independently
@@ -58,7 +58,7 @@ of these cases, repair files or measure agent time.
 ## Native byte transport
 
 On Windows, run `python -B evals/byte_handoff.py target/release/sash.exe NEW_OUTPUT.json`
-with a development build. Two Python processes emit and hash 12 synthetic
+with Sash 0.14.0 or later. Two Python processes emit and hash 12 synthetic
 byte streams. Cases include missing and mixed line endings, UTF-8, GBK,
 UTF-16 in both byte orders, NUL, all byte values, a stream larger than
 the preview and a patch-shaped payload. A match requires both the original
@@ -80,7 +80,7 @@ For a working native pipe, direct invocation avoids those costs.
 ## Checking staging after a stop
 
 Run `python -B evals/index_only.py target/release/sash.exe NEW_OUTPUT.json`
-with a development build. A working search encounters an untracked file
+with Sash 0.14.0 or later. A working search encounters an untracked file
 with invalid UTF-8. The task stops without writing. The only remaining
 question is whether the Git staged entries changed.
 
@@ -103,7 +103,7 @@ Use the combined check after an actual replacement.
 ## Choosing lines after the search
 
 Run `python -B evals/selected_lines.py target/release/sash.exe NEW_OUTPUT.json`
-with a development build that supports `verify --keep-line`. The
+with Sash 0.14.0 or later for `verify --keep-line`. The
 [Windows x64 GNU run](results/windows-dev-selected-lines.json) uses one
 executable, 48 UTF-8 files, eight changes, and two historical lines to keep.
 Each approach sees identical input and edits. One warmup precedes two

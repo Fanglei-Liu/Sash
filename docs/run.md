@@ -65,8 +65,8 @@ Both JSON sources accept one array of strings up to 1 MiB including the
 prefix and trailing line ending. Review the **entire** pipeline and all
 values with the host's usual approvals. Never feed untrusted output to
 this option. The child sees EOF on stdin by default. To send live input,
-use a trusted JSON file for the arguments and add `--stdin`. Development
-builds can also use `--args-stdin` with [stored stdout](#send-saved-stdout-as-bytes).
+use a trusted JSON file for the arguments and add `--stdin`. From 0.14.0
+you can also use `--args-stdin` with [stored stdout](#send-saved-stdout-as-bytes).
 
 ```powershell
 $items = @('-I', '-c', 'import sys; print(repr(sys.argv[1:]))', '', '{"key":"a b"}', '中文')
@@ -110,7 +110,7 @@ avoids the extra process.
 
 ## Send saved stdout as bytes
 
-Development builds only. When a command already produced the data, use
+In 0.14.0 or later, when a command already produced the data, use
 `run --stdin-from ID` to give a **new, explicitly approved** program its
 complete stdout. The producer does not run again. This avoids sending
 its bytes through a shell text pipeline. Review the source, saved input
@@ -260,7 +260,7 @@ pytest fixture disables external plugin autoload in its own process.
 在 Windows 下须用带 BOM 的 UTF-8，避免默认 ASCII 管道把中文变成问号。
 整条管道及参数都要经过宿主审批。参数占用标准输入，不能与 `--stdin`、
 `--args-file` 或额外的位置参数混用。子程序也需要实时输入时请用参数文件。
-开发版还支持 [`sash run --stdin-from ID`](#send-saved-stdout-as-bytes)，把同一工作区
+0.14.0 起还支持 [`sash run --stdin-from ID`](#send-saved-stdout-as-bytes)，把同一工作区
 已成功运行并完整保留的标准输出按原始字节交给另一个明确授权的程序。可以和
 `--args-stdin` 同用。原程序不会重跑。记录缺失、超时、非零退出、输入未写完或输出有缺口时，
 接收程序不会启动。只转交标准输出，上限 1 MiB。请先检查内容和接收程序，切勿把
