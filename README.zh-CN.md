@@ -7,7 +7,7 @@ Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数�
 命令失败后可直接取回上次输出，改名后可区分仍有残留、证据不足和已查完。
 
 在 Codex 或 Claude Code 中使用时，可先查看[项目指引](docs/agents.md)或[只读 MCP 接入方式](docs/mcp.md)。
-跨文件字面替换可用开发版的 `sash guide --agent edits --lang zh` 查看专项指引。
+从 0.13.0 起，跨文件字面替换可用 `sash guide --agent edits --lang zh` 查看专项指引。
 
 ## 快速试用
 
@@ -87,7 +87,7 @@ sash verify $base.id --exact-replacement --same-index --compact
 `counts` 按旧名、新名的顺序给出计数。[精简回复](docs/cli.md#compact-replies)在完整复查
 通过时省略重复的命中行。用新结果 ID 调用 `show` 可取回保留的完整页面。
 
-开发版在字节核对通过时还会返回 [`edit_summary`](docs/cli.md#report-the-changed-files)。
+从 0.13.0 起，字节核对通过时还会返回 [`edit_summary`](docs/cli.md#report-the-changed-files)。
 列出改动路径和剩余旧词位置前，请先检查各自的截断标记。
 
 用 `sash changes --json` 查看已暂存和未暂存的变动。

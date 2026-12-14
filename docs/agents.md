@@ -7,7 +7,7 @@ the project, register a server or grant permission.
 | Available interface | Preview | When to use it |
 | --- | --- | --- |
 | Trusted Sash CLI available to PowerShell | `sash guide --agent cli` | Native commands, batch reads, migration checks and saved output |
-| Same CLI, development builds | `sash guide --agent edits` | Literal changes across files while preserving staged entries |
+| Same CLI, 0.13.0 or later | `sash guide --agent edits` | Literal changes across files while preserving staged entries |
 | Four [MCP tools](mcp.md) connected to this workspace | `sash guide --agent mcp` | Read-only search, pagination, file reads and verification |
 
 For a project focused on literal replacements with unchanged staging,
@@ -73,7 +73,7 @@ approval of an execution wrapper. The MCP server cannot run commands.
 ## 中文
 
 根据任务选择一份指引。已配好可信的命令行时，一般操作用 `cli`，跨文件字面替换
-可用开发版的 `edits`。只接入四个只读工具时用 `mcp`。
+从 0.13.0 起可用 `edits`。只接入四个只读工具时用 `mcp`。
 
 在 0.12.1 及后续版本中，若项目经常做字面替换且需要保持暂存区不变，可单独试用
 [中文短指引](edits.zh-CN.md)或[英文短指引](edits.en.md)。按题目替换示例中的路径、

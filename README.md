@@ -9,8 +9,8 @@ and tell a clean rename from a search that skipped files.
 
 For Codex or Claude Code, start with the [project instructions](docs/agents.md)
 or the [read-only MCP setup](docs/mcp.md).
-For cross-file literal edits, development builds can print the focused
-instructions with `sash guide --agent edits`.
+For cross-file literal edits, run `sash guide --agent edits` to preview
+the instructions in 0.13.0 or later.
 
 ## Try it
 
@@ -100,7 +100,7 @@ Read `counts` in old, new order. [Compact replies](docs/cli.md#compact-replies)
 avoid repeating matches on a clean pass. Use the returned ID with `show`
 for the full retained page.
 
-In development builds, a byte-exact pass includes
+In 0.13.0 or later, a byte-exact pass includes
 [`edit_summary`](docs/cli.md#report-the-changed-files). Check its truncation
 flags before reporting changed paths and remaining old names.
 

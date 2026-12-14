@@ -66,10 +66,11 @@ function Test-SashArchive {
     if (-not $doctor.ok -or $doctor.os -cne 'windows' -or $doctor.arch -cne 'x86_64') {
         throw 'Expected a working Windows x86_64 executable.'
     }
+    $markers = @{ cli = '--args-stdin'; mcp = 'sash_verify'; edits = '--exact-replacement --same-index' }
     foreach ($lang in @('en', 'zh')) {
-        foreach ($mode in @('cli', 'mcp')) {
+        foreach ($mode in $markers.Keys) {
             $guide = Invoke-SashExample @example -Arguments @('guide', '--agent', $mode, '--lang', $lang)
-            $expected = if ($mode -eq 'cli') { '--args-stdin' } else { 'sash_verify' }
+            $expected = $markers[$mode]
             if (!$guide.Contains($expected) -or (($lang -eq 'zh') -ne ($guide -match '[\u4e00-\u9fff]'))) {
                 throw "Wrong packaged project instruction ($mode, $lang)"
             }
@@ -108,15 +109,39 @@ function Test-SashArchive {
         throw 'Unexpected filtered replacement baseline.'
     }
     $exact = @('verify', $pair.id, '--exact-replacement', '--json')
+    # The compact report must recover a kept occurrence even when the
+    # initial page shows just one hit. The excluded Markdown file stays out.
+    [IO.File]::WriteAllText($sample, "OLD_FLAG 中文 OLD_FLAG`r`nOLD_FLAG")
+    $protected = Invoke-SashExample @example -Arguments (
+        $query + @('--also', 'NEW_FLAG', '-g', '*.txt', '--limit', '1',
+                   '--keep-line', '设置 file.txt:1', '--compact')
+    ) | ConvertFrom-Json
+    [IO.File]::WriteAllText($sample, "OLD_FLAG 中文 OLD_FLAG`r`nNEW_FLAG")
+    $kept = Invoke-SashExample @example -Arguments @(
+        'verify', $protected.id, '--exact-replacement', '--compact'
+    ) | ConvertFrom-Json
+    $summary = $kept.edit_summary
+    if ($kept.verdict -cne 'passed' -or $summary.changed_path_count -ne 1 -or
+        $summary.changed_paths.Count -ne 1 -or $summary.changed_paths_truncated -or
+        $summary.changed_paths[0] -cne '设置 file.txt' -or
+        $summary.protected_occurrences -ne 2 -or $summary.old_count -ne 2 -or
+        $summary.old_locations_truncated -or $summary.old_locations.Count -ne 2 -or
+        $summary.old_locations[1].path -cne '设置 file.txt' -or
+        $summary.old_locations[1].line -ne 1 -or $summary.old_locations[1].column -ne 13) {
+        throw 'Packaged verification lost selected paths or protected occurrences.'
+    }
     [IO.File]::WriteAllText($sample, "NEW_FLAG 中文 NEW_FLAG`r`nNEW_FLAG")
     $good = Invoke-SashExample @example -Arguments $exact | ConvertFrom-Json
     if ($good.cli_exit -ne 0 -or $good.verdict -cne 'passed' -or
-        $good.replacement.verified_replacements -ne 2) {
+        $good.replacement.verified_replacements -ne 2 -or
+        $good.edit_summary.changed_path_count -ne 1 -or $good.edit_summary.old_count -ne 0 -or
+        $good.edit_summary.changed_paths[0] -cne '设置 file.txt') {
         throw 'Packaged verification did not confirm both substitutions.'
     }
     [IO.File]::WriteAllText($sample, "NEW_FLAG 中文 NEW_FLAG`nNEW_FLAG")
     $bad = Invoke-SashExample @example -Arguments $exact -ExpectedExit 1 | ConvertFrom-Json
-    if ($bad.cli_exit -ne 1 -or $bad.verdict -cne 'failed' -or $bad.replacement.mismatch_count -ne 1) {
+    if ($bad.cli_exit -ne 1 -or $bad.verdict -cne 'failed' -or $bad.replacement.mismatch_count -ne 1 -or
+        $bad.PSObject.Properties['edit_summary']) {
         throw 'Verification missed a line-ending change or reported the wrong native exit.'
     }
     $empty = Invoke-SashExample @example -Arguments (

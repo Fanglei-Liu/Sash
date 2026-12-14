@@ -348,7 +348,7 @@ permissions, working files outside the selection or application behavior.
 
 ### Report the changed files
 
-In development builds, when `replacement.verdict` is `passed`, the
+Starting in 0.13.0, when `replacement.verdict` is `passed`, the
 verification reply includes `edit_summary`, even with `--compact`.
 Use it to answer two questions from the same recheck.
 
