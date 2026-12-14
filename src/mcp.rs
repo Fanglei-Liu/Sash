@@ -1,6 +1,5 @@
 //! The host binds one workspace at startup. Only the transport writes stdout.
 
-use crate::reply::DecisionFirst;
 use rmcp::{
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
     model::{CallToolResult, ContentBlock},
@@ -32,6 +31,8 @@ pub enum Action {
         context: usize,
         limit: usize,
         compact: bool,
+        review: bool,
+        preview: sash_agent::verify::PreviewOptions,
     },
     Show {
         id: String,
@@ -43,6 +44,7 @@ pub enum Action {
         expect_all: Option<Vec<Expect>>,
         exact_replacement: bool,
         same_index: bool,
+        receipt: bool,
         keep_lines: Vec<String>,
         pattern: Option<usize>,
         compact: bool,
@@ -109,6 +111,14 @@ struct Find {
     /// Return match lines without hashes or byte offsets. Use sash_show for full hits.
     #[serde(default)]
     compact: bool,
+    /// Group every OLD line for a Git-root literal pair. Omit compact and keep_lines.
+    #[serde(default)]
+    review: bool,
+    /// With review, suggest changing every OLD. No approval or write.
+    #[serde(default)]
+    preview_all: bool,
+    /// With review, suggest keeping OLD on lines starting with this exact text instead of preview_all.
+    preview_keep_prefix: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -139,7 +149,10 @@ struct Verify {
     /// Combine with exact_replacement for both checks. Omit expect, expect_all and pattern.
     #[serde(default)]
     same_index: bool,
-    /// With exact_replacement and baseline.keep_on_verify, keep every OLD on each original root-relative path:line (one-based) for this call only. Cannot change saved keep_lines.
+    /// Check exact bytes and staging and return all changed paths and OLD positions. Omit expect, expect_all and pattern.
+    #[serde(default)]
+    receipt: bool,
+    /// With exact_replacement or receipt and baseline.keep_on_verify, preserve OLD on each original path:line for this call only. Cannot change saved keep_lines.
     #[serde(default)]
     keep_lines: Vec<String>,
     /// Zero-based index when choosing one of several patterns.
@@ -200,10 +213,7 @@ fn failure(reason: &str) -> CallToolResult {
     CallToolResult::structured_error(data)
 }
 
-fn response(value: serde_json::Value) -> CallToolResult {
-    let Ok(text) = serde_json::to_string(&DecisionFirst(&value)) else {
-        return failure("response_serialization_failed");
-    };
+fn response((value, text): (serde_json::Value, String)) -> CallToolResult {
     let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
     result.structured_content = Some(value);
     result
@@ -235,7 +245,7 @@ impl Sash {
 #[tool_router]
 impl Sash {
     #[tool(
-        description = "Find literals or line regexes. For query=OLD also=[\"NEW\"] check baseline.exact_ready before replacing. Keep id for sash_verify. Default tracked starts here. working adds non-ignored files. Use directory outside Git. Inspect boundary and issues.",
+        description = "Find literals or line regexes. With query=OLD also=[\"NEW\"] use review=true for all OLD rows. Check baseline.exact_ready. Keep id for sash_verify. Default tracked starts here. working adds non-ignored files. Use directory outside Git. Inspect issues.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -263,6 +273,11 @@ impl Sash {
             context: args.context,
             limit: args.limit,
             compact: args.compact,
+            review: args.review,
+            preview: sash_agent::verify::PreviewOptions {
+                preview_all: args.preview_all,
+                preview_keep_prefix: args.preview_keep_prefix,
+            },
         })
         .await
     }
@@ -284,7 +299,7 @@ impl Sash {
     }
 
     #[tool(
-        description = "Reuse id. Use expect_all=[\"absent\",\"present\"] for OLD/NEW presence or exact_replacement=true for bytes and edit_summary. Use keep_lines only if baseline.keep_on_verify. same_index alone checks only staged entries. Treat unknown as inconclusive.",
+        description = "Reuse id. Use expect_all=[\"absent\",\"present\"] or exact_replacement for bytes and edit_summary. keep_lines needs baseline.keep_on_verify. same_index alone checks staged entries. receipt checks both and lists OLD positions. unknown is inconclusive.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -298,6 +313,7 @@ impl Sash {
             expect_all: args.expect_all,
             exact_replacement: args.exact_replacement,
             same_index: args.same_index,
+            receipt: args.receipt,
             keep_lines: args.keep_lines,
             pattern: args.pattern,
             compact: args.compact,

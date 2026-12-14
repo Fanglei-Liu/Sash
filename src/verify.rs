@@ -10,7 +10,7 @@ use crate::{
     store, text,
 };
 pub use plan::{find_plan, replacement_plan};
-pub use review::find_review;
+pub use review::{find_review, review_with_preview, PreviewOptions};
 use selection::Selection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -986,9 +986,13 @@ pub fn exact_with_lines(
 }
 
 /// Require both checks and an addressable, exhaustive list of OLD locations.
-/// The CLI requests this explicitly. Other clients keep the bounded summary.
 pub fn edit_receipt(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
     check_edit(root, id, false, true, EditCheck::Receipt, keep_lines)
+}
+
+/// MCP must reject CLI-only history IDs before interpreting their queries.
+pub fn workspace_receipt(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
+    check_edit(root, id, false, false, EditCheck::Receipt, keep_lines)
 }
 
 #[derive(PartialEq)]

@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-14 · Review all matches over MCP
+
+An agent can request [all original rows](mcp.md#review-a-literal-change-and-get-a-receipt)
+and later check the final bytes, staged entries and remaining locations
+with the original ID. Both CLI and MCP can [suggest a selection](cli.md#preview-a-literal-rule)
+when the user specified a literal rule. Approval stays with the host.
+The MCP server reuses the text it measured for the response limit.
+The [stdio checks](../scripts/mcp-smoke.py) exercise missing evidence,
+protected lines, unrelated staging changes and oversized responses.
+Tasks that already fit in one search and one check save no calls.
+
 ## 2026-12-14 · Keep the checks in one Windows writer
 
 The [source example](edit-host.md#windows-writer-from-source) uses the

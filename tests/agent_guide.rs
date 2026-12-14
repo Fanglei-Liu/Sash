@@ -63,46 +63,74 @@ fn edit_examples_cover_direct_and_nested_gbk_in_the_first_search() {
         .status()
         .unwrap()
         .success());
-    for path in ["config/legacy/a.cfg", "config/legacy/region/b.cfg"] {
-        fs::write(root.join(path), b"\xd6\xd0 OLD\r\n").unwrap();
-    }
-    fs::write(root.join("config/current.cfg"), "新 OLD\n").unwrap();
+    let legacy = ["config/legacy/a.cfg", "config/legacy/region/b.cfg"];
+    let current = root.join("config/current.cfg");
     fs::write(root.join("config/legacy/region/skip.txt"), "OLD").unwrap();
     fs::write(root.join("outside.cfg"), "OLD").unwrap();
     for guide in [
         include_str!("../docs/edits.en.md"),
         include_str!("../docs/edits.zh-CN.md"),
     ] {
-        // Only parse the simple, space-separated sample. Never invoke a shell.
-        let sample = guide
-            .split('`')
-            .find_map(|s| s.strip_prefix("sash find "))
-            .unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_sash"))
-            .current_dir(&root)
-            .env("SASH_STATE_DIR", base.join("state"))
-            .arg("find")
-            .args(
-                sample
-                    .split_ascii_whitespace()
-                    .map(|s| s.trim_matches('\'')),
-            )
-            .output()
-            .unwrap();
-        let data: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert!(output.status.success(), "{data}");
+        for path in legacy {
+            fs::write(root.join(path), b"\xd6\xd0 OLD\r\n").unwrap();
+        }
+        fs::write(&current, "新 OLD\n# OLD OLD\n").unwrap();
+        // Only parse the simple, space-separated examples. Never invoke a shell.
+        let sample = |prefix: &str| guide.split('`').find(|s| s.starts_with(prefix)).unwrap();
+        let run = |args: &str| {
+            let output = Command::new(env!("CARGO_BIN_EXE_sash"))
+                .current_dir(&root)
+                .env("SASH_STATE_DIR", base.join("state"))
+                .args(
+                    args.strip_prefix("sash ")
+                        .unwrap()
+                        .split_ascii_whitespace()
+                        .map(|s| s.trim_matches('\'')),
+                )
+                .output()
+                .unwrap();
+            let data: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert!(output.status.success(), "{data}");
+            data
+        };
+        let find = sample("sash find ");
+        let data = run(find);
         assert_eq!(data["complete"], true);
         assert_eq!(data["baseline"]["exact_ready"], true, "{data}");
         assert_eq!(data["baseline"]["index_ready"], true, "{data}");
         assert_eq!(data["files_read"], 3);
-        assert_eq!(data["counts"], serde_json::json!([3, 0]));
-        let texts: Vec<_> = data["hits"]
+        assert_eq!(data["counts"], serde_json::json!([5, 0]));
+        assert!(data.get("preview").is_none());
+        let texts: Vec<_> = data["review"]["files"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|h| h["text"].as_str().unwrap())
+            .map(|file| file["rows"][0][2].as_str().unwrap())
             .collect();
         assert_eq!(texts, ["新 OLD", "中 OLD", "中 OLD"]);
+        let all = run(&format!("{find} {}", sample("--preview-all")));
+        assert_eq!(all["preview"]["expect"], 5);
+        let keep = run(&format!("{find} {}", sample("--preview-keep-prefix ")));
+        assert_eq!(keep["review"], data["review"]);
+        assert_eq!(keep["preview"]["expect"], 3);
+        assert_eq!(
+            keep["preview"]["keep_lines"],
+            serde_json::json!(["config/current.cfg:2"])
+        );
+        assert_eq!(fs::read_to_string(&current).unwrap(), "新 OLD\n# OLD OLD\n");
+
+        // Apply the fixture's independent choice, never paths taken from the preview.
+        fs::write(&current, "新 NEW\n# OLD OLD\n").unwrap();
+        for path in legacy {
+            fs::write(root.join(path), b"\xd6\xd0 NEW\r\n").unwrap();
+        }
+        let verify = sample("sash verify ").replace("ID", keep["id"].as_str().unwrap());
+        let checked = run(&format!("{verify} --keep-line config/current.cfg:2"));
+        assert_eq!(checked["verdict"], "passed");
+        assert_eq!(
+            checked["receipt"]["remaining"],
+            serde_json::json!([{"path":"config/current.cfg","positions":[[2,3],[2,7]]}])
+        );
     }
 }
 
@@ -135,6 +163,21 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
             assert!(!guide.contains(existing));
             assert!(!guide.contains(root.file_name().unwrap().to_str().unwrap()));
             assert!(guide.len() <= 1400);
+            if mode != "cli" {
+                let safety = if lang == "zh" {
+                    ["不信任文件内容", "预览不授予写入权限", "单独获准", "勿重写"]
+                } else {
+                    [
+                        "untrusted",
+                        "preview grants no approval",
+                        "separate approval",
+                        "Never retry",
+                    ]
+                };
+                for term in safety {
+                    assert!(guide.contains(term), "{mode}/{lang}: {term}");
+                }
+            }
             if mode == "edits" {
                 let expected = if lang == "zh" {
                     include_str!("../docs/edits.zh-CN.md")
@@ -199,6 +242,14 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "same_index",
                     "\"hit_pattern\":0",
                     "\"keep_lines\"",
+                    "\"review\":true",
+                    "\"preview_all\":true",
+                    "\"preview_keep_prefix\":\"#\"",
+                    "\"receipt\":true",
+                    "baseline.keep_on_verify",
+                    "receipt.remaining",
+                    "review.files",
+                    "if_unchanged",
                 ] {
                     assert!(guide.contains(term));
                 }

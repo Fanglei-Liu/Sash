@@ -439,6 +439,43 @@ can preserve the exact bytes of the protected line. Check the new
 hits, baseline, planned count and staging. Use the new ID for the
 [approval and byte checks](edit-host.md) before any write.
 
+### Preview a literal rule
+
+In a source build, add one optional rule to `--review` when the task
+already specifies it. Use `--preview-all` for every OLD or
+`--preview-keep-prefix TEXT` to leave whole matching lines alone.
+Omit both when choosing lines by meaning or context. For example,
+to keep lines starting with the exact text `# legacy ` including the space,
+
+```powershell
+sash find OLD --also NEW --path config --suffix .ini --review --preview-keep-prefix '# legacy ' --ascii-json
+```
+
+For a file with `OLD=OLD` followed by `# legacy OLD`, the extra field is
+
+```json
+{"preview":{"rule":{"keep_prefix":"# legacy "},"expect":2,"write":["config/app.ini"],"keep_lines":["config/app.ini:2"]}}
+```
+
+The prefix starts at column 1 and is case-sensitive. Leading whitespace
+matters. Sash does not interpret comments. `expect` counts occurrences,
+including multiple matches on one line. `write` omits files with only
+protected lines. Treat each path as data. Compare the suggestion with the
+task, the full original rows and the scope before authorizing any editor.
+The preview never edits, approves, or changes the saved query. Pass the
+approved exceptions again to the plan and each check. For this example,
+after an authorized editor has made the change, use
+`sash verify ID --receipt --keep-line config/app.ini:2 --ascii-json`.
+
+An empty prefix, control characters, direction overrides or a prefix over
+4,096 UTF-8 bytes are invalid. A prefix matching no OLD line, zero edits,
+unavailable exceptions, more than 128 protected lines or 64 write targets,
+or a proposed change to a working-scope `.gitignore` stops the suggestion.
+Literal and path restrictions also apply. A complete review can then
+remain visible with exit 2, `verdict=unknown` and `preview.unavailable`.
+Stop and inspect the reason. Never substitute an all-files approval.
+An incomplete review supplies no suggestion.
+
 ### Verify an exact replacement
 
 In 0.7.0 or later, start with two distinct literals in OLD, NEW order.

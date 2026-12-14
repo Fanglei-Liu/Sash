@@ -2,9 +2,16 @@
 
 ## Unreleased
 
+- Preview a [literal rule](docs/cli.md#preview-a-literal-rule) during
+  review. See the proposed count, paths and whole lines to keep before
+  making a separate edit decision.
+- Use [read-only MCP](docs/mcp.md#review-a-literal-change-and-get-a-receipt)
+  to review all OLD rows and check an editor's changes with a full receipt.
+  Oversized results return an inconclusive verdict and preserve the saved ID.
+
 - Build a separate [Windows writer](docs/edit-host.md#windows-writer-from-source)
   from source to plan, apply and verify an explicitly approved selection
-  in one process. The CLI, MCP and release package are unchanged.
+  in one process. Only the separate writer can perform the edit.
 
 - Preview file numbers, replacement counts and lines to keep in the
   [optional Node.js example](examples/review/README.md#preview-a-literal-selection).

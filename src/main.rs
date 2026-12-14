@@ -117,6 +117,8 @@ enum Action {
         /// Group all retained OLD matches by file and line for review (JSON, requires --also NEW)
         #[arg(long, conflicts_with_all = ["plan", "compact", "no_store"])]
         review: bool,
+        #[command(flatten)]
+        preview: verify::PreviewOptions,
         /// Emit compact JSON with match lines. Use show for full saved coordinates
         #[arg(long)]
         compact: bool,
@@ -202,12 +204,13 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             suffixes,
             plan,
             review,
+            preview,
             no_store,
             compact,
         } => {
             let query = query.with_suffixes(suffixes)?;
             if review {
-                return verify::find_review(root, query);
+                return verify::review_with_preview(root, query, preview);
             }
             if plan && (no_store || compact) {
                 return Err("plan_requires_storage_and_full_output".into());
@@ -381,10 +384,12 @@ fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
     }
 }
 
-fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
+fn mcp_query(root: &Path, action: mcp::Action) -> Result<(Value, String), String> {
     let compact = matches!(
         action,
-        mcp::Action::Find { compact: true, .. } | mcp::Action::Verify { compact: true, .. }
+        mcp::Action::Find { compact: true, .. }
+            | mcp::Action::Verify { compact: true, .. }
+            | mcp::Action::Verify { receipt: true, .. }
     );
     let mut data = match action {
         mcp::Action::Find {
@@ -401,29 +406,38 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             encoding_paths,
             context,
             limit,
-            ..
+            review,
+            preview,
+            compact,
         } => {
+            if !review && preview.requested() {
+                return Err("preview_requires_review".into());
+            }
+            if review && compact {
+                return Err("review_conflicts_with_compact".into());
+            }
             let scope = serde_json::from_value(json!(scope)).map_err(|_| "invalid_scope")?;
-            verify::find(
-                root,
-                Query {
-                    commit: None,
-                    query,
-                    also,
-                    hit_pattern,
-                    keep_lines,
-                    regex,
-                    scope,
-                    paths,
-                    globs,
-                    encoding,
-                    encoding_paths,
-                    context,
-                    limit,
-                }
-                .with_suffixes(suffixes)?,
-                false,
-            )?
+            let query = Query {
+                commit: None,
+                query,
+                also,
+                hit_pattern,
+                keep_lines,
+                regex,
+                scope,
+                paths,
+                globs,
+                encoding,
+                encoding_paths,
+                context,
+                limit,
+            }
+            .with_suffixes(suffixes)?;
+            if review {
+                verify::review_with_preview(root, query, preview)?
+            } else {
+                verify::find(root, query, false)?
+            }
         }
         mcp::Action::Show { id, page } => verify::show(root, &id, page, false)?,
         mcp::Action::Verify {
@@ -434,17 +448,20 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             same_index,
             keep_lines,
             pattern,
+            receipt,
             ..
         } => {
-            if !keep_lines.is_empty() && !exact_replacement {
+            if !keep_lines.is_empty() && !exact_replacement && !receipt {
                 return Err("conflicting_expectations".into());
             }
-            if (same_index || exact_replacement)
+            if (same_index || exact_replacement || receipt)
                 && (expect.is_some() || expect_all.is_some() || pattern.is_some())
             {
                 return Err("conflicting_expectations".into());
             }
-            if exact_replacement {
+            if receipt {
+                verify::workspace_receipt(root, &id, &keep_lines)?
+            } else if exact_replacement {
                 verify::exact_with_lines(root, &id, false, false, same_index, &keep_lines)?
             } else if same_index {
                 verify::index_only(root, &id, false)?
@@ -469,31 +486,62 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
     if compact {
         reply::compact(&mut data);
     }
-    limit_response(&mut data)?;
-    Ok(data)
+    let text = limit_response(&mut data)?;
+    Ok((data, text))
 }
 
 // Keep both the structured data and its separately escaped MCP text copy
 // bounded. Reserve headroom for the JSON-RPC envelope and ordinary IDs.
-fn limit_response(data: &mut Value) -> Result<(), String> {
-    let fits = |d: &Value| -> Result<bool, String> {
-        let body = serde_json::to_string(d).map_err(|e| e.to_string())?;
+fn limit_response(data: &mut Value) -> Result<String, String> {
+    // Keep the accepted text for the transport. DecisionFirst only reorders
+    // fields, so its length also measures the structured JSON.
+    let encode = |d: &Value| -> Result<Option<String>, String> {
+        let body = serde_json::to_string(&reply::DecisionFirst(d)).map_err(|e| e.to_string())?;
         if body.len() > 64 * 1024 {
-            return Ok(false);
+            return Ok(None);
         }
-        let text = serde_json::to_vec(&body).map_err(|e| e.to_string())?;
-        Ok(body.len() + text.len() <= 127 * 1024)
+        // Compact JSON has no raw control bytes. Its escaped copy adds
+        // two quotes and one byte per quote or backslash in the body.
+        if body.len() * 3 + 2 > 127 * 1024 {
+            let extra = body.bytes().filter(|c| matches!(c, b'"' | b'\\')).count();
+            if body.len() * 2 + extra + 2 > 127 * 1024 {
+                return Ok(None);
+            }
+        }
+        Ok(Some(body))
     };
-    if fits(data)? {
-        return Ok(());
+    if let Some(text) = encode(data)? {
+        return Ok(text);
     }
     data["display_limited"] = json!(true);
+    // Whole reviews and receipts are indivisible. Keep the saved ID and
+    // independent checks for recovery, but never offer a partial selection.
+    let review = data.get("review").is_some();
+    let receipt = data.get("receipt").is_some();
+    if review {
+        let obj = data.as_object_mut().unwrap();
+        obj.remove("review");
+        obj.remove("preview");
+        data["verdict"] = json!("unknown");
+        data["reason"] = json!("review_response_too_large");
+        data["hint"] = json!("Do not edit from this response. Inspect saved pages with sash_show using id. If a page is too large, search again with a smaller limit.");
+    } else if receipt {
+        data.as_object_mut().unwrap().remove("receipt");
+        data["verdict"] = json!("unknown");
+        data["reason"] = json!("receipt_response_too_large");
+        data["hint"] = json!("No receipt returned. Inspect edit_summary and saved pages with sash_show using the new id. Never retry the write.");
+    }
     if data.get("hint").is_none() {
         data["hint"] = if data.get("baseline_id").is_some() {
             json!("Keep baseline_id for rechecks. Check truncation flags. Use sash_show with the new id for saved hit pages if available.")
         } else {
             json!("Narrow the paths, context or page size and repeat the query.")
         };
+    }
+    if review || receipt {
+        if let Some(text) = encode(data)? {
+            return Ok(text);
+        }
     }
     data.as_object_mut().unwrap().remove("query");
     // Both edit_summary arrays are independently bounded to 4 KiB.
@@ -539,11 +587,31 @@ fn limit_response(data: &mut Value) -> Result<(), String> {
                 data["stale_paths_truncated"] = json!(true);
             }
         }
-        if fits(data)? {
-            return Ok(());
+        if let Some(text) = encode(data)? {
+            return Ok(text);
         }
     }
     Err("response_too_large".into())
+}
+
+#[test]
+fn mcp_text_fits_exactly_at_the_combined_limit() {
+    let mut page = json!({"verdict":"observed","review":{"line":"\t\"\\中".repeat(5000)}});
+    let bytes = |d: &Value| {
+        let s = serde_json::to_string(d).unwrap();
+        s.len() + serde_json::to_vec(&s).unwrap().len()
+    };
+    let pad = (127 * 1024 - bytes(&page)) / 2;
+    page["review"]["line"] =
+        json!(page["review"]["line"].as_str().unwrap().to_owned() + &"x".repeat(pad));
+    assert_eq!(bytes(&page), 127 * 1024);
+    let text = limit_response(&mut page).unwrap();
+    assert!(text.starts_with("{\"verdict\":\"observed\""));
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), page);
+    page["review"]["line"] = json!(page["review"]["line"].as_str().unwrap().to_owned() + "x");
+    let text = limit_response(&mut page).unwrap();
+    assert_eq!(page["reason"], "review_response_too_large");
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), page);
 }
 
 #[test]
