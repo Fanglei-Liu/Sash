@@ -30,21 +30,15 @@ function reviewQuery(input) {
     ...options("-g", globs), ...options("--encoding", encoding),
     "--hit-pattern","0","--limit","100","--compact","--ascii-json"];
 
-  function inspect(doc) {
-    const {id, query:q, baseline:b, counts, hits, files_read:read} = doc;
-    requireThat(doc.schema_version === 1 && doc.cli_exit === 0 && doc.verdict === "observed" &&
-      doc.boundary === "git_root" && doc.observation === "single_pass" && doc.complete === true &&
-      doc.issue_count === 0 && same(doc.issues,[]) && doc.issues_truncated === false &&
-      doc.storage_error == null && resultId(id) &&
-      b?.exact_ready === true && b.index_ready === true, "search not ready");
+  function checkQuery(doc) {
+    const q = doc.query;
     requireThat(q?.query === old && same(q.also,[next]) && q.scope === scope && q.regex === false &&
       q.commit === null && q.context === 0 && q.limit === 100 && q.hit_pattern === 0 &&
       same(q.paths,paths) && same(q.globs === undefined ? [] : q.globs, globs) && same(q.encoding,encoding) &&
       q.keep_lines === undefined && doc.keep_line_count === undefined, "query mismatch");
-    requireThat(Array.isArray(hits) && positive(read) && list(counts, count) &&
-      counts.length === 2 && counts[0] > 0 && counts[0] <= 100 && counts[0] === hits.length &&
-      doc.total === counts[0]+counts[1] && doc.hit_pattern === 0 && doc.hit_capture_complete === true &&
-      doc.retained === hits.length && doc.page === 1 && doc.has_more === false, "incomplete hit list");
+  }
+
+  function groupHits(hits) {
     // A line can contain multiple OLD hits. Match the CLI's non-overlapping
     // search, including its one-based Unicode scalar columns.
     const groups = new Map(), lines = new Map();
@@ -77,6 +71,22 @@ function reviewQuery(input) {
       group.hits.push([line,column,text]);
     }
     for (const row of lines.values()) requireThat(!row.columns.size,"incomplete line");
+    return groups;
+  }
+
+  function inspect(doc) {
+    const {id, baseline:b, counts, hits, files_read:read} = doc;
+    requireThat(doc.schema_version === 1 && doc.cli_exit === 0 && doc.verdict === "observed" &&
+      doc.boundary === "git_root" && doc.observation === "single_pass" && doc.complete === true &&
+      doc.issue_count === 0 && same(doc.issues,[]) && doc.issues_truncated === false &&
+      doc.storage_error == null && resultId(id) &&
+      b?.exact_ready === true && b.index_ready === true, "search not ready");
+    checkQuery(doc);
+    requireThat(Array.isArray(hits) && positive(read) && list(counts, count) &&
+      counts.length === 2 && counts[0] > 0 && counts[0] <= 100 && counts[0] === hits.length &&
+      doc.total === counts[0]+counts[1] && doc.hit_pattern === 0 && doc.hit_capture_complete === true &&
+      doc.retained === hits.length && doc.page === 1 && doc.has_more === false, "incomplete hit list");
+    const groups = groupHits(hits);
     const files = [...groups.values()];
     requireThat(files.length <= read, "file count");
     const allowKeep = b.keep_on_verify === true;
@@ -116,7 +126,7 @@ function reviewQuery(input) {
 
     // Accept only the direct response of the approved process. The host must
     // check its OS status, keep the raw result and never retry a partial write.
-    function receipt(report) {
+    function checkedEdit(report) {
       requireThat(selection, "no selection");
       const {approved, edits} = selection;
       const matches = names => list(names, string) && same([...names].sort(), [...approved].sort());
@@ -134,25 +144,82 @@ function reviewQuery(input) {
         exact.baseline_files_read === read && exact.checked_files === read &&
         exact.original_occurrences === original && exact.verified_replacements === edits &&
         same(exact.confirmed_counts, v.counts), "exact check incomplete");
-      requireThat(summary?.changed_paths_truncated === false && summary.old_locations_truncated === false &&
-        summary.changed_path_count === approved.length && matches(summary.changed_paths) &&
+      requireThat(summary?.changed_path_count === approved.length &&
         summary.protected_occurrences === original - edits && summary.old_count === v.counts[0] &&
-        Array.isArray(summary.old_locations) && summary.old_locations.length === summary.old_count,
+        list(summary.changed_paths, string) && summary.changed_paths.length <= approved.length &&
+        summary.changed_paths_truncated === (summary.changed_paths.length < approved.length) &&
+        Array.isArray(summary.old_locations) && summary.old_locations.length <= summary.old_count &&
+        summary.old_locations_truncated === (summary.old_locations.length < summary.old_count),
         "summary incomplete");
+      // Both lists are in Git path order. A successful write covers every
+      // approved path, and the independent exact check confirms the same
+      // number of changed paths. Cross-check even a shortened prefix.
+      requireThat(same(summary.changed_paths, report.written.slice(0, summary.changed_paths.length)),
+        "changed path mismatch");
+      return {
+        result: {id, verificationId:v.id, changed:[...report.written], edits, indexSame:true, checkedFiles:read},
+        prefix: locations(summary.old_locations), counts:[...v.counts],
+        shortPaths:summary.changed_paths_truncated, shortHits:summary.old_locations_truncated,
+      };
+    }
+
+    function locations(rows) {
       const seen = new Set();
-      const remaining = Array.from(summary.old_locations, ({path,line,column}) => {
+      return Array.from(rows, ({path,line,column}) => {
         const key = JSON.stringify([path,line,column]);
         requireThat(groups.has(path) && positive(line) && positive(column) && !seen.has(key),
           "invalid remaining location");
         seen.add(key);
         return {path,line,column};
       });
-      return {id, verificationId:v.id, changed:[...summary.changed_paths], remaining,
-        indexSame:true, edits, checkedFiles:read};
+    }
+
+    function receipt(report) {
+      const {result,prefix,shortPaths,shortHits} = checkedEdit(report);
+      requireThat(!shortPaths && !shortHits, "summary incomplete");
+      return {...result, remaining:prefix};
+    }
+
+    // Opt in to recovering a historical result. Never issue another edit.
+    // Saved pages describe the verification ID, not the original search ID.
+    function readback(report) {
+      const {result,prefix,counts:confirmed,shortHits} = checkedEdit(report);
+      const total = confirmed[0];
+      requireThat(total <= 2048, "outside hit retention limit");
+      const n = shortHits ? Math.ceil(total / 100) : 0;
+      const pages = Object.freeze(Array.from({length:n}, (_,i) => Object.freeze(
+        ["show", result.verificationId, "--page", String(i+1), "--ascii-json"]
+      )));
+      function finish(replies) {
+        requireThat(Array.isArray(replies) && replies.length === n, "missing or extra page");
+        const hits = [];
+        for (const [i,p] of replies.entries()) {
+          requireThat(p.schema_version === 1 && p.id === result.verificationId &&
+            p.verdict === "observed" && p.cli_exit === 0 && p.observation === "rechecked" &&
+            p.complete === true && p.issue_count === 0 && same(p.issues, []) &&
+            p.issues_truncated === false && same(p.stale_paths, []) &&
+            p.boundary === "git_root" && p.files_read === read && same(p.counts, confirmed) &&
+            p.total === total + confirmed[1] && p.retained === total && p.hit_pattern === 0 &&
+            p.hit_capture_complete === true && p.page === i+1 && p.has_more === (i+1 < n) &&
+            Array.isArray(p.hits) && p.hits.length === Math.min(100, total-i*100),
+            "stale or incomplete verification page");
+          checkQuery(p);
+          hits.push(...p.hits);
+        }
+        if (shortHits) {
+          groupHits(hits);
+          const remaining = locations(hits);
+          requireThat(prefix.every((h,i) => h.path === remaining[i].path &&
+            h.line === remaining[i].line && h.column === remaining[i].column), "location mismatch");
+          return {...result, changed:[...result.changed], remaining};
+        }
+        return {...result, changed:[...result.changed], remaining:locations(prefix)};
+      }
+      return {pages,finish};
     }
 
     // The caller may format its own copy without mutating the lookup table.
-    return {view:JSON.parse(snapshot),select,receipt};
+    return {view:JSON.parse(snapshot),select,receipt,readback};
   }
   return {find:Object.freeze(find),inspect};
 }

@@ -476,6 +476,9 @@ of UTF-8 JSON, including escaping. ASCII output can be larger.
 Hit capture limits and `--hit-pattern 1` can also omit OLD locations.
 The counts still cover the selection. A new ID with `show` retrieves saved
 hits, not a new comparison or a list of changed files.
+The optional [host example](../examples/review/README.md#recover-a-shortened-result)
+can cross-check a successful editor's full write list and read all
+retained OLD locations using the verification ID.
 
 Read the overall verdict separately. A staged entry can change even
 when the file bytes pass. Keep the original ID for any further rechecks.

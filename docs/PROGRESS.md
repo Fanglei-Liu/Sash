@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-14 · Recover the full list after a verified edit
+
+The editor can finish all writes even when its summary shows only the
+first 20 paths. Long paths can fill the byte limit earlier. The optional
+[host example](../examples/review/README.md#recover-a-shortened-result)
+checks the original write list against the selection, verified count
+and prefix. Only missing OLD locations require saved pages.
+
+The [integration test](../examples/review/readback.test.cjs) changes 100
+occurrences in 21 files. Each replacement contains the old text twice.
+Two saved pages supply the 200 remaining locations. A change to the last
+file makes the second page stale and stops collection.
+
 ## 2026-12-14 · Review long paths once
 
 Repeated directory names make it easy to mistype an approved file or

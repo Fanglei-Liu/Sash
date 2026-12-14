@@ -111,6 +111,7 @@ sash verify $base.id --exact-replacement --same-index --compact
 
 开发 Agent 宿主时，可参考源码中的 [Node.js 示例](examples/review/README.md#中文)。
 调用方按编号选择文件，审批时展示完整路径，复查通过后可直接取得改动清单和剩余位置。
+结果清单被截断时，可只读补全，无需再次写入。
 
 ## 测试失败后直接查原记录
 

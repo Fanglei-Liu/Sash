@@ -130,7 +130,8 @@ quiet checkout. An interrupted write can leave partial changes.
 
 Building an agent host? The [Node.js example](examples/review/README.md)
 lets a caller select files by number, shows every literal path for approval
-and returns the verified changes and remaining locations. It runs from source.
+and returns the verified changes and remaining locations. It can recover
+shortened lists without another write. It runs from source.
 
 ## Inspect a failure once
 

@@ -4,7 +4,9 @@
 
 - Add a [host integration example](examples/review/README.md) for
   reviewing targets by number, expanding every path for approval and
-  collecting a checked result from the optional Python editor.
+  collecting a checked result from the optional Python editor. Hosts
+  can recover shortened lists from that result and saved verification
+  pages without repeating the edit.
 - On an incomplete, saved two-literal search at the Git root, [report
   staged entries](docs/cli.md#check-staging-after-a-stop) again when the
   baseline permits it. Mark decoded NUL characters with `decoded_nul`.

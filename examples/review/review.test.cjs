@@ -269,6 +269,54 @@ test("no receipt for an unrelated, partial, mismatching or truncated write", () 
       const bad = response();
       Object.assign(part(bad),change);
       assert.throws(() => review.receipt(bad), JSON.stringify(change));
+      assert.throws(() => review.readback(bad), JSON.stringify(change));
     }
   }
+});
+
+test("a shortened path list uses the checked writer result without a second command", () => {
+  const review = open(), report = response();
+  assert.throws(() => review.readback(report));
+  review.select(exceptArchive());
+  const expected = review.receipt(report);
+  const summary = report.verification.edit_summary;
+  summary.changed_paths_truncated = true;
+  summary.changed_paths = [local];
+  assert.throws(() => review.readback(report), /path mismatch/);
+  summary.changed_paths = [current];
+  assert.throws(() => review.receipt(report), /summary incomplete/);
+  const pending = review.readback(report);
+  assert.deepEqual(pending.pages, []);
+  report.written.pop();
+  summary.old_locations[0].path = local;
+  assert.throws(() => pending.finish([{}]));
+  const first = pending.finish([]);
+  assert.deepEqual(first, expected);
+  first.changed.pop();
+  first.remaining.pop();
+  assert.deepEqual(pending.finish([]), expected);
+});
+
+test("only the verified OLD page can complete a short list of protected locations", () => {
+  const review = open(), report = response();
+  review.select(exceptArchive());
+  const expected = review.receipt(report);
+  const v = report.verification, summary = v.edit_summary;
+  summary.old_locations.pop();
+  summary.old_locations_truncated = true;
+  assert.throws(() => review.receipt(report));
+  const {pages, finish} = review.readback(report);
+  assert.deepEqual(pages, [["show", v.id, "--page", "1", "--ascii-json"]]);
+  assert.ok(Object.isFrozen(pages) && Object.isFrozen(pages[0]));
+  const page = {...sample(), id:v.id, observation:"rechecked", stale_paths:[],
+    counts:[2,4], hits:sample().hits.slice(0,2), retained:2};
+  assert.deepEqual(finish([page]), expected);
+  for (const change of [
+    {stale_paths:[archive]}, {hits:page.hits.slice().reverse()}, {hits:[page.hits[0],page.hits[0]]},
+    {hits:page.hits.map(h => ({...h, clipped:true}))}, {hit_pattern:1}, {retained:1},
+    {files_read:3}, {counts:[2,3]}, {issue_count:1}, {cli_exit:1}, {page:2}, {has_more:true},
+    {hits:page.hits.map(h => ({...h, text:"EAST=EAST=EAST"}))},
+  ]) assert.throws(() => finish([{...page, ...change}]), JSON.stringify(change));
+  summary.old_count = v.counts[0] = v.replacement.confirmed_counts[0] = 2049;
+  assert.throws(() => review.readback(report), /retention limit/);
 });
