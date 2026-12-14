@@ -26,6 +26,7 @@ cargo build --locked
 node --test examples/review/review.test.cjs
 node examples/review/demo.cjs target/debug/sash.exe python
 node examples/review/readback.test.cjs target/debug/sash.exe python
+node examples/review/pages.test.cjs target/debug/sash.exe python
 ```
 
 On Linux or macOS, use `target/debug/sash python3` for the last two arguments.
@@ -73,6 +74,32 @@ const argv = ["-I", "-S", "-B", editorPath, "--sash", sashPath, ...args];
    count and number of checked files. It cannot authenticate arbitrary
    JSON, detect later changes or establish test results.
 
+## Review more than one page
+
+Use `query.collect` in place of `query.inspect` at step 2 if the host
+can collect saved pages and display every OLD match. Keep the original
+successful `find` response. For example, 201 hits require two more
+read-only calls, for pages 2 and 3 of that search.
+
+```js
+const pending = query.collect(reply);
+// The host's readSash checks the exit status and returns complete parsed JSON.
+const replies = pending.pages.map(args => readSash(args));
+const review = pending.finish(replies);
+```
+
+Run the argument arrays in order with the same trusted executable,
+root and private state. There are no additional calls for 100 hits
+or fewer. A successful `finish` returns a single review. Display it
+in full before collecting choices. The [three-page test](pages.test.cjs)
+includes two matches on one line split across a page boundary.
+
+Stop if any reply is missing, stale, clipped, repeated or from a
+different search. Each saved page checks only the files on that
+page when read. The editor still checks the baseline before writing.
+Use the original search ID here and the verification ID only for
+retrieving results after the edit.
+
 ## Recover a shortened result
 
 The default `receipt` rejects shortened lists. Each verification list
@@ -107,8 +134,10 @@ Never rerun the editor to recover an answer.
 
 ## Stop conditions
 
-This example accepts one complete page of at most 100 OLD hits and
-up to 64 write targets. It rejects clipped lines, gaps, unsupported
+The default `inspect` accepts one complete page of at most 100 OLD
+hits. `collect` accepts up to 2,048 fully retained OLD hits, subject
+to the byte budget. Both allow up to 64 write targets and 128
+protected lines. They reject clipped lines, gaps, unsupported
 arguments, stale IDs in a choice, missing targets and duplicates.
 For larger reviews, use the [ordinary paged workflow](../../docs/edit-host.md).
 A successful expansion consumes that review instance. Do not reopen
@@ -155,5 +184,11 @@ are in place and have no automatic rollback.
 `show` 仅检查当页涉及的文件是否过期。回执记录复查当时的结果。
 若需核对当前工作树，请用原始基线和相同规则重新验证，切勿重跑写入。
 
-最多支持一页 100 处原词、64 个写入文件。缺页或超限时，请按
+默认 `inspect` 支持一页 100 处原词。宿主能完整展示多页结果时，第 2 步可改用
+`const pending = query.collect(reply)`。依次用同一 Sash、根目录和状态目录执行
+`pending.pages` 中的只读参数，核对退出码并收齐各页原始 JSON。
+调用 `pending.finish(replies)` 得到一次完整审阅，再逐项选择和审批。
+201 处命中只需用原搜索 ID 补读第 2、3 页。单页时直接调用 `pending.finish([])`。
+多页最多支持完整留存的 2,048 处原词，字节限制可能提前生效。两种方式均最多支持
+64 个写入文件和 128 个保留行。缺页或超限时，请按
 [完整流程](../../docs/edit-host.md#中文)检查原始结果。

@@ -129,7 +129,8 @@ and verifies them against the original ID. Use only with a recoverable,
 quiet checkout. An interrupted write can leave partial changes.
 
 Building an agent host? The [Node.js example](examples/review/README.md)
-lets a caller select files by number, shows every literal path for approval
+can gather saved pages for one review, lets a caller select files by
+number, shows every literal path for approval
 and returns the verified changes and remaining locations. It can recover
 shortened lists without another write. It runs from source.
 

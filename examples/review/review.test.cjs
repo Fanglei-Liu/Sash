@@ -234,6 +234,70 @@ function response() {
 
 const exceptArchive = () => ({id,expect:3,write:[3,2],keep:[[1,2]]});
 
+function many(n) {
+  const doc = sample();
+  const hits = Array.from({length:n}, (_,i) => ({
+    ...doc.hits[4], line:i+1, column:1, text:"EAST",
+  }));
+  const pages = [];
+  for (let i=0; i<n; i+=100) {
+    pages.push({...doc, hits:hits.slice(i,i+100), page:i/100+1, counts:[n,1], total:n+1,
+      retained:n, has_more:i+100<n, ...(i ? {stale_paths:[]} : {})});
+  }
+  return pages;
+}
+
+test("collect retains the first page and produces one complete review only", () => {
+  const q = reviewQuery(query());
+  for (const n of [1, 100, 101, 200, 201, 2048]) {
+    const [first, ...rest] = many(n);
+    if (n > 100) assert.throws(() => q.inspect(first));
+    const pending = q.collect(first);
+    assert.ok(Object.isFrozen(pending.pages) && pending.pages.every(Object.isFrozen));
+    assert.deepEqual(pending.pages, rest.map((_,i) => ["show", id, "--page", String(i+2), "--ascii-json"]));
+    first.hits[0].path = "wrong";
+    first.counts[0] = 0;
+    first.baseline.keep_on_verify = false;
+    const review = pending.finish(rest);
+    assert.equal(review.view.files[0].hits.length,n);
+    assert.equal(review.view.allowKeep,true);
+    assert.equal(review.select({id,expect:n,write:[1]}).at(-1),local);
+    assert.throws(() => pending.finish(rest));
+  }
+});
+
+test("a page must belong to the original search, with every OLD hit still available", () => {
+  const q = reviewQuery(query()), [first,second] = many(101);
+  for (const change of [{page:2}, {has_more:false}, {retained:100}, {hit_capture_complete:false},
+    {hits:first.hits.slice(1)}, {storage_error:"disk"}, {stale_paths:[local]}]) {
+    assert.throws(() => q.collect({...first,...change}));
+  }
+  assert.throws(() => q.collect(many(2049)[0]));
+  const pending = q.collect(first);
+  assert.throws(() => pending.finish([]));
+  assert.throws(() => pending.finish([second,second]));
+  for (const change of [{schema_version:2}, {observation:"rechecked"}, {id:"R"+"v".repeat(24)},
+    {page:1}, {counts:[101,0]}, {total:101}, {files_read:3}, {stale_paths:[local]}, {stale_paths:undefined},
+    {has_more:true}, {issues:[{}]}, {retained:100}, {hit_pattern:1}, {hit_capture_complete:false},
+    {query:{...second.query,scope:"tracked"}}, {hits:[first.hits[0]]}, {hits:[]},
+    {hits:[{...second.hits[0],clipped:true}]}, {hits:[{...second.hits[0],encoding:"gbk"}]}]) {
+    assert.throws(() => pending.finish([{...second,...change}]), JSON.stringify(change));
+  }
+});
+
+test("exception count and UTF-8 path length respect the CLI limits", () => {
+  const [first,second] = many(130);
+  const review = reviewQuery(query()).collect(first).finish([second]);
+  const keep = Array.from({length:129}, (_,i) => [1,i+1]);
+  assert.throws(() => review.select({id,expect:1,write:[1],keep}));
+  review.select({id,expect:2,write:[1],keep:keep.slice(0,128)});
+  const [two] = many(2);
+  for (const h of two.hits) h.path = "站".repeat(1365) + "ab";
+  assert.throws(() => open(two).select({id,expect:1,write:[1],keep:[[1,1]]}), /path too long/);
+  for (const h of two.hits) h.path = h.path.slice(0,-1);
+  open(two).select({id,expect:1,write:[1],keep:[[1,1]]});
+});
+
 test("a receipt includes remaining positions even in a fully protected file", () => {
   const review = open(), result = response();
   assert.throws(() => review.receipt(result));

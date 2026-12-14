@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-14 · Review all saved matches together
+
+One line can straddle two result pages. The optional [host example](../examples/review/README.md#review-more-than-one-page)
+now gathers all pages of a complete OLD search before numbering files
+and checking line exceptions. A single page requires no follow-up call.
+The existing single-page entry point still refuses incomplete results.
+
+The [three-page test](../examples/review/pages.test.cjs) splits a line
+between hits 100 and 101, preserves two OLD matches on one UTF-16
+line, and checks all 199 replacements and the raw Git index.
+Mixing search IDs or skipping a page prevents selection.
+
 ## 2026-12-14 · Recover the full list after a verified edit
 
 The editor can finish all writes even when its summary shows only the
