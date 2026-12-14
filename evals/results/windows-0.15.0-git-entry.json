@@ -1,0 +1,468 @@
+{
+  "schema": 1,
+  "synthetic": true,
+  "model_sessions": 0,
+  "python": "3.9.7",
+  "versions": {
+    "sash": "sash 0.15.0",
+    "path": "git version 2.55.0.windows.3",
+    "direct": "git version 2.55.0.windows.3"
+  },
+  "sha256": {
+    "sash": "017805b3488ebda0e8399afea874cbf4750b045ce4494a099cbb1a13020a8623",
+    "path": "7b7971dd13f0c3a284e538601f2f9770b3a87dfaccb5fb52d68141c67ed22364",
+    "direct": "1a0043555d254618f2d56c936c3d9a1fbfb878bc878416a133c346bc7835eda9",
+    "script": "2083c2bf80e69b945dd221f7a04649e2bd098295ba1dd4b0ede3f207ed60d15f",
+    "fixture": "eff1b20d6ced561475068f2a7af752d6bdabe2768cd2f9b97bc1535935236ac2"
+  },
+  "warmups_per_arm": 1,
+  "cases": [
+    {
+      "files_in_scope": 5,
+      "tracked": 4,
+      "untracked": 1,
+      "ignored": 1,
+      "old_hits": 48,
+      "summary": {
+        "find": {
+          "median_ns": {
+            "path": 35598200.0,
+            "direct": 26914300.0
+          },
+          "median_path_minus_direct_ns": 8909700.0,
+          "direct_faster": 12
+        },
+        "edit": {
+          "median_ns": {
+            "path": 905350.0,
+            "direct": 899650.0
+          },
+          "median_path_minus_direct_ns": 150.0,
+          "direct_faster": 6
+        },
+        "verify": {
+          "median_ns": {
+            "path": 62231900.0,
+            "direct": 44490450.0
+          },
+          "median_path_minus_direct_ns": 18028850.0,
+          "direct_faster": 12
+        },
+        "total": {
+          "median_ns": {
+            "path": 98799400.0,
+            "direct": 71983250.0
+          },
+          "median_path_minus_direct_ns": 26657900.0,
+          "direct_faster": 12
+        }
+      },
+      "pairs_ns": [
+        {
+          "first": "path",
+          "path": {
+            "find": 34735800,
+            "edit": 973100,
+            "verify": 61124200,
+            "total": 96833100
+          },
+          "direct": {
+            "find": 26973600,
+            "edit": 985800,
+            "verify": 44490300,
+            "total": 72449700
+          }
+        },
+        {
+          "first": "direct",
+          "direct": {
+            "find": 26429700,
+            "edit": 878200,
+            "verify": 44482700,
+            "total": 71790600
+          },
+          "path": {
+            "find": 36459700,
+            "edit": 874300,
+            "verify": 61235900,
+            "total": 98569900
+          }
+        },
+        {
+          "first": "path",
+          "path": {
+            "find": 36354400,
+            "edit": 888700,
+            "verify": 63498000,
+            "total": 100741100
+          },
+          "direct": {
+            "find": 27040200,
+            "edit": 830500,
+            "verify": 44264300,
+            "total": 72135000
+          }
+        },
+        {
+          "first": "direct",
+          "direct": {
+            "find": 25863400,
+            "edit": 972600,
+            "verify": 44490600,
+            "total": 71326600
+          },
+          "path": {
+            "find": 35753900,
+            "edit": 839400,
+            "verify": 62957500,
+            "total": 99550800
+          }
+        },
+        {
+          "first": "path",
+          "path": {
+            "find": 35885500,
+            "edit": 1120800,
+            "verify": 63748700,
+            "total": 100755000
+          },
+          "direct": {
+            "find": 25888200,
+            "edit": 1177300,
+            "verify": 44766000,
+            "total": 71831500
+          }
+        },
+        {
+          "first": "direct",
+          "direct": {
+            "find": 26187400,
+            "edit": 1145400,
+            "verify": 45589300,
+            "total": 72922100
+          },
+          "path": {
+            "find": 36312600,
+            "edit": 1194100,
+            "verify": 61522200,
+            "total": 99028900
+          }
+        },
+        {
+          "first": "path",
+          "path": {
+            "find": 36798500,
+            "edit": 939300,
+            "verify": 205095800,
+            "total": 242833600
+          },
+          "direct": {
+            "find": 26613300,
+            "edit": 893600,
+            "verify": 46874200,
+            "total": 74381100
+          }
+        },
+        {
+          "first": "direct",
+          "direct": {
+            "find": 26926700,
+            "edit": 845600,
+            "verify": 43565600,
+            "total": 71337900
+          },
+          "path": {
+            "find": 34357500,
+            "edit": 849800,
+            "verify": 61428900,
+            "total": 96636200
+          }
+        },
+        {
+          "first": "path",
+          "path": {
+            "find": 34410400,
+            "edit": 833300,
+            "verify": 61961100,
+            "total": 97204800
+          },
+          "direct": {
+            "find": 29732500,
+            "edit": 905700,
+            "verify": 45936700,
+            "total": 76574900
+          }
+        },
+        {
+          "first": "direct",
+          "direct": {
+            "find": 27120200,
+            "edit": 882000,
+            "verify": 47320600,
+            "total": 75322800
+          },
+          "path": {
+            "find": 35018400,
+            "edit": 1128000,
+            "verify": 62283500,
+            "total": 98429900
+          }
+        },
+        {
+          "first": "path",
+          "path": {
+            "find": 35260500,
+            "edit": 922000,
+            "verify": 62180300,
+            "total": 98362800
+          },
+          "direct": {
+            "find": 26901900,
+            "edit": 938500,
+            "verify": 43985900,
+            "total": 71826300
+          }
+        },
+        {
+          "first": "direct",
+          "direct": {
+            "find": 26937300,
+            "edit": 814900,
+            "verify": 43949000,
+            "total": 71701200
+          },
+          "path": {
+            "find": 35442500,
+            "edit": 828800,
+            "verify": 74529800,
+            "total": 110801100
+          }
+        }
+      ]
+    },
+    {
+      "files_in_scope": 1029,
+      "tracked": 1028,
+      "untracked": 1,
+      "ignored": 1,
+      "old_hits": 48,
+      "summary": {
+        "find": {
+          "median_ns": {
+            "path": 118756200.0,
+            "direct": 112146850.0
+          },
+          "median_path_minus_direct_ns": 5033850.0,
+          "direct_faster": 12
+        },
+        "edit": {
+          "median_ns": {
+            "path": 966800.0,
+            "direct": 998150.0
+          },
+          "median_path_minus_direct_ns": -59850.0,
+          "direct_faster": 5
+        },
+        "verify": {
+          "median_ns": {
+            "path": 277394350.0,
+            "direct": 258673750.0
+          },
+          "median_path_minus_direct_ns": 17805500.0,
+          "direct_faster": 11
+        },
+        "total": {
+          "median_ns": {
+            "path": 396179350.0,
+            "direct": 367808950.0
+          },
+          "median_path_minus_direct_ns": 26584400.0,
+          "direct_faster": 11
+        }
+      },
+      "pairs_ns": [
+        {
+          "first": "path",
+          "path": {
+            "find": 118872900,
+            "edit": 970800,
+            "verify": 288854600,
+            "total": 408698300
+          },
+          "direct": {
+            "find": 117128000,
+            "edit": 1075700,
+            "verify": 266414000,
+            "total": 384617700
+          }
+        },
+        {
+          "first": "direct",
+          "direct": {
+            "find": 107085800,
+            "edit": 980900,
+            "verify": 255171800,
+            "total": 363238500
+          },
+          "path": {
+            "find": 118541500,
+            "edit": 866900,
+            "verify": 264402100,
+            "total": 383810500
+          }
+        },
+        {
+          "first": "path",
+          "path": {
+            "find": 112495200,
+            "edit": 976800,
+            "verify": 295864200,
+            "total": 409336200
+          },
+          "direct": {
+            "find": 108219700,
+            "edit": 956000,
+            "verify": 252622300,
+            "total": 361798000
+          }
+        },
+        {
+          "first": "direct",
+          "direct": {
+            "find": 105832900,
+            "edit": 958200,
+            "verify": 259054900,
+            "total": 365846000
+          },
+          "path": {
+            "find": 111907600,
+            "edit": 1082300,
+            "verify": 283650700,
+            "total": 396640600
+          }
+        },
+        {
+          "first": "path",
+          "path": {
+            "find": 117899000,
+            "edit": 1049500,
+            "verify": 279894500,
+            "total": 398843000
+          },
+          "direct": {
+            "find": 113369100,
+            "edit": 1038900,
+            "verify": 254149700,
+            "total": 368557700
+          }
+        },
+        {
+          "first": "direct",
+          "direct": {
+            "find": 119296400,
+            "edit": 977600,
+            "verify": 258292600,
+            "total": 378566600
+          },
+          "path": {
+            "find": 119731700,
+            "edit": 962800,
+            "verify": 274894200,
+            "total": 395588700
+          }
+        },
+        {
+          "first": "path",
+          "path": {
+            "find": 127412000,
+            "edit": 848400,
+            "verify": 267457700,
+            "total": 395718100
+          },
+          "direct": {
+            "find": 105434000,
+            "edit": 1221100,
+            "verify": 260405100,
+            "total": 367060200
+          }
+        },
+        {
+          "first": "direct",
+          "direct": {
+            "find": 118052500,
+            "edit": 1099600,
+            "verify": 272488200,
+            "total": 391640300
+          },
+          "path": {
+            "find": 118068700,
+            "edit": 947500,
+            "verify": 274893400,
+            "total": 393909600
+          }
+        },
+        {
+          "first": "path",
+          "path": {
+            "find": 118639500,
+            "edit": 889000,
+            "verify": 269579500,
+            "total": 389108000
+          },
+          "direct": {
+            "find": 116489300,
+            "edit": 1015400,
+            "verify": 274119800,
+            "total": 391624500
+          }
+        },
+        {
+          "first": "direct",
+          "direct": {
+            "find": 110924600,
+            "edit": 970000,
+            "verify": 254379400,
+            "total": 366274000
+          },
+          "path": {
+            "find": 124309900,
+            "edit": 1002500,
+            "verify": 269427200,
+            "total": 394739600
+          }
+        },
+        {
+          "first": "path",
+          "path": {
+            "find": 129237900,
+            "edit": 885800,
+            "verify": 288991600,
+            "total": 419115300
+          },
+          "direct": {
+            "find": 106628300,
+            "edit": 1336800,
+            "verify": 256931800,
+            "total": 364896900
+          }
+        },
+        {
+          "first": "direct",
+          "direct": {
+            "find": 116760000,
+            "edit": 875500,
+            "verify": 270700400,
+            "total": 388335900
+          },
+          "path": {
+            "find": 122297800,
+            "edit": 1031500,
+            "verify": 289709800,
+            "total": 413039100
+          }
+        }
+      ]
+    }
+  ],
+  "scope": "Fresh equivalent Windows fixtures. PATH cmd wrapper versus SASH_GIT_EXE mingw64 entry. CLI times include launch through captured output and exit. Total sums full find, Python byte edits and compact exact verification with same index. Excludes setup, parsing and external grading. Positive paired deltas favor direct."
+}

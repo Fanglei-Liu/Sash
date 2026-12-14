@@ -3,6 +3,33 @@
 For full agent sessions, see the [offline paired trial protocol](trials/README.md).
 The checks below cover CLI results and cannot establish agent throughput.
 
+## Windows 0.15.0 download
+
+On the [verified executable](trials/README.md#windows-0150-receipt), we
+repeated both comparisons below with the same scripts and fixtures. The
+[byte ranges](results/windows-0.15.0-plan-pages.json) comparison measures
+collection without writing. The [Git entry](results/windows-0.15.0-git-entry.json)
+comparison includes a prepared edit and exact check. Times are medians in
+milliseconds from a single Windows host.
+
+| OLD matches | Full pages | Compact then plan | First-call plan |
+| ---: | ---: | ---: | ---: |
+| 48 | 32.69 | 87.99 | 54.86 |
+| 250 | 52.32 | 90.11 | 54.73 |
+| 950 | 125.77 | 90.42 | 56.55 |
+
+At 2,100 occurrences, both plans supplied all locations. The page cache
+retained 2,048. This row was excluded from timing.
+
+| Files in scope | Default | Direct | Median paired saving | Direct faster |
+| ---: | ---: | ---: | ---: | ---: |
+| 5 | 98.80 | 71.98 | 26.66 | 12/12 |
+| 1,029 | 396.18 | 367.81 | 26.58 | 11/12 |
+
+These runs measure local tools. A fixed number of saved milliseconds
+has a smaller effect as file processing grows. Neither comparison
+includes agent choices, model time or the cost of writing a script.
+
 ## Git for Windows startup
 
 [Git for Windows](https://gitforwindows.org/git-wrapper.html) documents

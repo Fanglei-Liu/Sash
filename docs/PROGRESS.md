@@ -1,5 +1,20 @@
 # Development log
 
+## 2026-12-14 · Check the published 0.15.0 executable
+
+The [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.15.0)
+passed the [fixed suite](../evals/trials/README.md#windows-0150-receipt).
+All three release assets matched the build attestations. On a
+four-encoding example, a host applied the eight planned edits and
+preserved a protected line. The original ID verified the resulting
+bytes and unchanged staging.
+
+The [download measurements](../evals/README.md#windows-0150-download)
+include both fast and slow cases. Ten pages with 950 occurrences took
+125.77 ms median and a first-call plan took 56.55 ms.
+For a single page of 48, ordinary hits took 32.69 ms and the plan
+took 54.86 ms. Keep the regular search for small reviews.
+
 ## 2026-12-14 · Prepare the Windows 0.15.0 preview
 
 [The preview](releases/v0.15.0.md) adds read-only byte plans and an
