@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Check the 0.22.0 download
+
+The [verified preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.22.0)
+passed [57 fixed checks](../evals/trials/README.md#windows-0220-receipt)
+on the published CLI. The prior version read an ordinary GBK review
+but missed two excerpts in a focused log. Both were still available
+with the matching reader. The test process ran once.
+
 ## 2026-12-15 · Prepare the 0.22.0 Windows preview
 
 The [release notes](releases/v0.22.0.md) cover simultaneous renames,
