@@ -67,6 +67,12 @@ If the edit should **only replace one literal with another**, use
 This catches an accidentally deleted line even when the new name already
 existed. The check never edits project files.
 
+If some occurrences must stay, start a new baseline with
+[`--keep-line PATH:LINE`](docs/cli.md#preserve-specific-lines) for each
+protected line. For example, another dependency can share the version
+you are updating. Check `baseline.planned_replacements` before editing.
+Counts still include every occurrence.
+
 In 0.10.0 or later, check both [baseline flags](docs/cli.md#verify-an-exact-replacement)
 before editing. Even a complete search may lack the expected bytes if
 the new text cannot be encoded. Start at the Git root. The edit below

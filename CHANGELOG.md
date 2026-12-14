@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.12.0 · 2026-12-14
+
+- Protect selected lines with [`--keep-line`](docs/cli.md#preserve-specific-lines)
+  or MCP `keep_lines` before an exact edit. Check all other bytes and
+  keep protected occurrences in the ordinary counts. Earlier versions
+  reject saved IDs containing this option.
+- Add [`--ascii-json`](docs/cli.md#reading-an-observation) for Unicode
+  responses sent through non-UTF-8 PowerShell pipes.
+- Put [saved log positions](docs/run.md) before long excerpts, including
+  separate tail offsets when the middle is missing.
+- Check the final Windows file name and type on one attribute handle
+  after the independent content check. See the
+  [paired measurements](evals/recheck.md#checking-the-final-git-inventory-without-reading-content).
+
 ## 0.11.1 · 2026-12-14
 
 - On Windows, check the file type on the handle used to read the bytes
