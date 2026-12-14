@@ -95,6 +95,13 @@ def exercise(exe, base, framework, rustc_args=(), *, gbk=False, conflict=False,
             raise ValueError(f"missing GBK output or intact pytest summary: {evidence}")
     if (work / "counter").read_bytes() != b"x":
         raise ValueError("a retrieval ran the test again")
+    if not evidence.get("evidence"):
+        raise ValueError(f"no source excerpt for {work.name}")
+    for item in evidence["evidence"]:
+        page = invoke("output", result["id"], "--stream", item["stream"],
+                      "--offset", str(item["offset"]), "--length", str(item["length"]), "--json")
+        if bytes.fromhex(page["hex"]) != item["text"].encode("utf-8"):
+            raise ValueError("failure excerpt disagrees with the saved bytes")
     if conflict:
         if (evidence["stage"] != "invocation" or evidence["code"] != 0
                 or evidence["outcome"] != "unknown"
@@ -120,6 +127,54 @@ def exercise(exe, base, framework, rustc_args=(), *, gbk=False, conflict=False,
     print(work.name, evidence["outcome"], evidence["failures"], "one invocation, two diagnoses")
 
 
+def check_offsets(exe, base):
+    """A gap, damaged lines and multibyte text must not shift either pipe."""
+    work = base / "offsets"
+    work.mkdir()
+    env = dict(os.environ, SASH_STATE_DIR=str(base / "state"))
+    first = "E   assert 红 == 蓝\r\n\r\ntest_color.py:9: AssertionError".encode()
+    last = "FAILED 测试.py::test_last - assert 22 == 44".encode()
+    head = b"X" * 3000 + b"\r\n\xff\n" + first + b"\r\n"
+    tail = b"FAILED cut.py::bad\n\xff\n" + last + b"\nE   unfinished"
+    child = (
+        "import sys\n"
+        "open('counter','xb').close()\n"
+        f"sys.stdout.buffer.write({head!r}+b'x'*9000+{tail!r})\n"
+        f"sys.stderr.buffer.write(b'\\xff\\n'+{last!r}+b'\\n')\n"
+        "raise SystemExit(1)\n"
+    )
+
+    def invoke(*args, code=0):
+        p = subprocess.run([exe, *args], cwd=work, env=env, capture_output=True, timeout=30)
+        if p.returncode != code or p.stderr:
+            raise ValueError((p.returncode, p.stderr[:200], p.stdout[:200]))
+        return p.stdout
+
+    reply = invoke("run", "--json", "--framework", "pytest", "--keep-bytes",
+                   str(len(head)), "--tail-bytes", str(len(tail)), "--",
+                   sys.executable, "-I", "-S", "-c", child, code=1)
+    if not reply.index(b'"outcome"') < reply.index(b'"unconfirmed"') < reply.index(b'"evidence"'):
+        raise ValueError("failure text appeared before the incomplete verdict")
+    run = json.loads(reply)
+    diag = run["diagnosis"]
+    if (diag["outcome"] != "unknown" or "incomplete_output" not in diag["unconfirmed"]
+            or "invalid_utf8" not in diag["unconfirmed"] or not (work / "counter").exists()
+            or json.loads(invoke("diagnose", run["id"], "--framework", "pytest", "--json"))["diagnosis"] != diag):
+        raise ValueError("a clipped stream was trusted or changed on readback")
+    expected = [("stdout", head.index(first), first), ("stderr", 2, last),
+                ("stdout", len(head) + 9000 + tail.index(last), last)]
+    observed = []
+    for row in [*diag["evidence"], *diag["tail_evidence"]["evidence"]]:
+        raw = invoke("output", run["id"], "--stream", row["stream"], "--offset", str(row["offset"]),
+                     "--length", str(row["length"]), "--raw")
+        if raw != row["text"].encode("utf-8") or len(raw) != row["length"]:
+            raise ValueError("wrong excerpt bytes")
+        observed.append((row["stream"], row["offset"], raw))
+    if observed != expected:
+        raise ValueError(observed)
+    print("PASS exact failure excerpts on both streams and across a saved gap")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path)
@@ -130,6 +185,7 @@ def main():
     exe = options.exe.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="sash-tests-") as folder:
         base = Path(folder).resolve()
+        check_offsets(exe, base)
         exercise(exe, base, "rust", options.rustc_arg)
         exercise(exe, base, "rust", options.rustc_arg, terse=True)
         if options.with_pytest:

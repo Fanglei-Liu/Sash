@@ -73,12 +73,18 @@ fn complete_lines(bytes: &[u8]) -> &[u8] {
         .map_or(&[], |end| &bytes[..=end])
 }
 
-fn tail_lines(stream: &Stream) -> &[u8] {
-    stream
-        .tail
-        .iter()
-        .position(|&b| b == b'\n')
-        .map_or(&[], |first| complete_lines(&stream.tail[first + 1..]))
+fn tail_lines(stream: &Stream) -> Result<(&[u8], u64), String> {
+    let Some(first) = stream.tail.iter().position(|&b| b == b'\n') else {
+        return Ok((&[], 0));
+    };
+    let start = stream
+        .total
+        .checked_sub(stream.tail.len() as u64)
+        .ok_or("invalid_stream")?;
+    Ok((
+        complete_lines(&stream.tail[first + 1..]),
+        start + first as u64 + 1,
+    ))
 }
 
 fn diagnosis(run: &Run, framework: Framework) -> Result<Value, String> {
@@ -93,18 +99,18 @@ fn diagnosis(run: &Run, framework: Framework) -> Result<Value, String> {
             complete_lines(&stream.data)
         }
     }
-    let mut info = crate::diagnose::diagnose(
+    let mut info = crate::diagnose::diagnose_at(
         name,
-        prefix(&run.stdout),
-        prefix(&run.stderr),
+        (prefix(&run.stdout), 0),
+        (prefix(&run.stderr), 0),
         run.code,
         !run.timed_out && run.stdout.complete && run.stderr.complete,
     )?;
     if !run.stdout.tail.is_empty() || !run.stderr.tail.is_empty() {
-        info["tail_evidence"] = crate::diagnose::diagnose(
+        info["tail_evidence"] = crate::diagnose::diagnose_at(
             name,
-            tail_lines(&run.stdout),
-            tail_lines(&run.stderr),
+            tail_lines(&run.stdout)?,
+            tail_lines(&run.stderr)?,
             run.code,
             false,
         )?;

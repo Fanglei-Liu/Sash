@@ -252,6 +252,42 @@ Run `python scripts/test-diagnosis.py PATH_TO_SASH --with-pytest` with
 Rust and pytest installed to reproduce the failing fixtures. The controlled
 pytest fixture disables external plugin autoload in its own process.
 
+### Read a failing assertion directly
+
+**Development builds.** When Sash recognizes failure text, look for
+`diagnosis.evidence` and, after a gap, `diagnosis.tail_evidence.evidence`.
+Each excerpt quotes a contiguous range of the original UTF-8 stream.
+For example, a Rust panic can include the location, assertion and both
+compared values. Compiler errors can include the following source position.
+pytest messages can include the adjacent file and line, even when several
+tests failed in the same file. The separate `failures` list still leaves
+ambiguous line numbers unset.
+
+Use the saved ID from the previous example to check an excerpt.
+
+```powershell
+$quotes = @($r.diagnosis.evidence) + @($r.diagnosis.tail_evidence.evidence)
+foreach ($q in $quotes) {
+    if ($null -eq $q) { continue }
+    $q.text
+    if ($r.id) {
+        sash output $r.id --stream $q.stream --offset $q.offset --length $q.length --json
+    }
+}
+```
+
+`offset` starts at byte zero of that pipe. `length` counts original bytes,
+including internal line endings. Use `--raw` instead of `--json` for a
+binary destination. Human output escapes control characters. When a saved
+ID is missing, only the immediate reply is available. Avoid exposing
+sensitive assertions to the caller.
+
+Each retained section can show up to three examples per kind and stream
+within 1,024 bytes per kind. Each example is at most 768 bytes. Sash skips
+unreadable or oversized rows and never joins text across them, a capture
+gap or two pipes. A test can print misleading text. The examples do not
+change the verdict or prove which test produced a message.
+
 ## 中文速查
 
 `run` 仅限本地命令行，继承调用方权限。先核对程序和全部参数，保留宿主审批和隔离。
@@ -287,3 +323,9 @@ Rust 的 `-q` 输出若保留了测试数量标题，也能提取失败名称。
 可用 `--tail-bytes` 额外保留日志末尾，每路首尾预算合计最多 1 MiB。
 `missing_range` 表示未保留的半开字节区间。使用 `tail_offset` 读取末尾，
 读取操作不会越过缺口。末尾的失败线索单列在 `diagnosis.tail_evidence` 中。
+
+开发版在 `diagnosis.evidence` 中提供可定位的失败原文。分开保留的末尾摘录见
+`diagnosis.tail_evidence.evidence`。例如 Rust 断言可同时显示两项数值。
+用[上面的命令](#read-a-failing-assertion-directly)按编号、流、字节偏移和长度复查。
+每段每路同类摘录至多三处，共 1,024 字节，单处至多 768 字节。摘录可能包含敏感
+或误导信息，不能据此推断多条异常间的归属，也不能改变整体结论。未保存时无法回读。

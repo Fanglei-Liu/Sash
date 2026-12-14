@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Read a saved assertion without paging through the log
+
+The [test report](run.md#read-a-failing-assertion-directly) can now quote
+the compared values or compiler diagnostic even beyond the first preview.
+The [readback check](../scripts/test-diagnosis.py) compares the original
+bytes on both pipes and after a gap. A missing section stays missing and
+the overall diagnosis remains uncertain when output is incomplete.
+
 ## 2026-12-15 · Detect Windows commands that cannot start
 
 The [Node host](../examples/review/README.md#windows-command-length)

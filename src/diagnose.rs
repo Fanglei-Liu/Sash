@@ -5,6 +5,8 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 
+mod excerpts;
+
 const MAX_DETAILS: usize = 24;
 const MAX_FIELD: usize = 512;
 
@@ -146,6 +148,7 @@ struct Evidence<'a> {
     diagnostic: Option<&'a str>,
     reasons: Vec<&'static str>,
     negative: bool,
+    excerpts: excerpts::Quotes<'a>,
 }
 
 impl<'a> Evidence<'a> {
@@ -259,7 +262,7 @@ impl<'a> Evidence<'a> {
         }
     }
 
-    fn stream(&mut self, pytest: bool, bytes: &'a [u8], stdout: bool) {
+    fn stream(&mut self, pytest: bool, bytes: &'a [u8], stdout: bool, offset: u64) {
         // Discard a damaged physical line in full. Keep the surrounding
         // evidence in separate blocks so neither a traceback nor a compiler
         // heading can be matched across missing text.
@@ -278,18 +281,19 @@ impl<'a> Evidence<'a> {
                 }
             };
             self.note(reason);
-            self.block(pytest, &bytes[start..end], stdout);
+            self.block(pytest, &bytes[start..end], stdout, offset + start as u64);
             end += raw.len();
             start = end;
         }
-        self.block(pytest, &bytes[start..], stdout);
+        self.block(pytest, &bytes[start..], stdout, offset + start as u64);
     }
 
-    fn block(&mut self, pytest: bool, bytes: &'a [u8], stdout: bool) {
+    fn block(&mut self, pytest: bool, bytes: &'a [u8], stdout: bool, offset: u64) {
         if bytes.is_empty() {
             return;
         }
         let text = std::str::from_utf8(bytes).expect("each whole line was validated");
+        self.excerpts.collect(text, pytest, stdout, offset);
         let start = self.failures.len();
         let mut previous = "";
         let mut empty = false;
@@ -393,10 +397,21 @@ fn attach_locations<'a>(details: &mut [Failure<'a>], text: &'a str, pytest: bool
     }
 }
 
-pub fn diagnose(
+#[cfg(test)]
+fn diagnose(
     framework: &str,
     stdout: &[u8],
     stderr: &[u8],
+    code: Option<i32>,
+    complete: bool,
+) -> Result<Value, String> {
+    diagnose_at(framework, (stdout, 0), (stderr, 0), code, complete)
+}
+
+pub fn diagnose_at(
+    framework: &str,
+    stdout: (&[u8], u64),
+    stderr: (&[u8], u64),
     code: Option<i32>,
     complete: bool,
 ) -> Result<Value, String> {
@@ -412,8 +427,8 @@ pub fn diagnose(
     if code.is_none() {
         evidence.note("missing_exit_code");
     }
-    evidence.stream(pytest, stdout, true);
-    evidence.stream(pytest, stderr, false);
+    evidence.stream(pytest, stdout.0, true, stdout.1);
+    evidence.stream(pytest, stderr.0, false, stderr.1);
     let report = evidence.summary.map(|(_, kind)| kind);
     let outcome = if evidence.negative {
         if code == Some(0) || matches!(report, Some(Report::Positive | Report::NoneRan)) {
@@ -465,6 +480,11 @@ pub fn diagnose(
     });
     if let (Some(_), Some(line)) = (evidence.summary, evidence.diagnostic) {
         result["diagnostic"] = json!(line);
+    }
+    // Quotes are navigation hints only. They never change the verdict, attach
+    // to a particular test, or imply an ordering between different pipes.
+    if evidence.negative || code != Some(0) {
+        evidence.excerpts.write(&mut result);
     }
     Ok(result)
 }
