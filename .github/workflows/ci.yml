@@ -61,6 +61,9 @@ jobs:
           cargo build --locked --example sash-edit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node examples/review/writer.test.cjs target/debug/sash.exe target/debug/examples/sash-edit.exe
+      - name: Exercise both Windows writer guides and the Node approval session
+        if: runner.os == 'Windows'
+        run: node scripts/writer-smoke.cjs target/debug/sash.exe target/debug/examples/sash-edit.exe examples/review
       - run: node examples/review/demo.cjs target/debug/sash.exe python
         if: runner.os == 'Windows'
       - run: node examples/review/demo.cjs target/debug/sash python3

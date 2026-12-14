@@ -146,7 +146,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
     for name in ["AGENTS.md", "CLAUDE.md"] {
         fs::write(root.join(name), existing).unwrap();
     }
-    for mode in ["cli", "mcp", "edits"] {
+    for mode in ["cli", "mcp", "edits", "writer"] {
         for lang in ["en", "zh"] {
             let mut command = Command::new(&exe);
             command
@@ -177,6 +177,32 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                 for term in safety {
                     assert!(guide.contains(term), "{mode}/{lang}: {term}");
                 }
+            }
+            if mode == "writer" {
+                let expected = if lang == "zh" {
+                    include_str!("../docs/writer.zh-CN.md")
+                } else {
+                    include_str!("../docs/writer.en.md")
+                };
+                assert_eq!(guide, expected);
+                for term in [
+                    "sash.exe find",
+                    "--review --ascii-json",
+                    "review.files",
+                    "baseline.exact_ready",
+                    "baseline.index_ready",
+                    "baseline.keep_on_verify",
+                    "sash-edit.exe ID --replace",
+                    "--keep-line",
+                    "--write",
+                    "edit_receipt",
+                    "baseline_id",
+                    "index_entries",
+                    "remaining",
+                ] {
+                    assert!(guide.contains(term), "{lang}: {term}");
+                }
+                continue;
             }
             if mode == "edits" {
                 let expected = if lang == "zh" {

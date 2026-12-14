@@ -79,6 +79,65 @@ fixture("approve mixed encodings and verify OLD inside NEW beyond the preview", 
 });
 
 const form = {old:"OLD", new:"NEW", scope:"tracked", paths:[]};
+
+fixture("short receipt uses the original decoder for identical bytes in two paths", async ctx => {
+  const {host, file, read, write, stage, edit} = ctx;
+  const a = "legacy/票.ini", b = "modern/票.ini";
+  // C2 A9 means 漏 in GBK and © in UTF-8. Both files are valid UTF-8.
+  const raw = Buffer.from("title=©\r\n# © ©\r\n");
+  fs.mkdirSync(file("legacy"));
+  fs.mkdirSync(file("modern"));
+  write(a, "staged bytes");
+  write(b, raw);
+  stage();
+  const index = read(".git/index");
+  write(a, raw);
+  const review = await prepare(host, {...form, old:"漏", new:"新", encoding_paths:["legacy=gbk"]});
+  const {id, files} = JSON.parse(review.text);
+  assert.deepEqual(files, [{file:1,path:a,encoding:"gbk",
+    hits:[[1,7,"title=漏"],[2,3,"# 漏 漏"],[2,5,"# 漏 漏"]]}]);
+  const result = edit([id,"--replace","漏","新","tracked","1","--keep-line",a+":2","--write",a]);
+  assert.match(result.id, /^R[A-Za-z0-9]{24}$/);
+  assert.notEqual(result.id, id);
+  assert.deepEqual(result, {
+    schema_version:1,kind:"edit_receipt",verdict:"passed",baseline_id:id,id:result.id,
+    scope:"tracked",checked_files:2,edits:1,counts:[2,1],index_entries:"passed",
+    changed:[a],remaining:[{path:a,positions:[[2,3],[2,5]]}],
+  });
+  const expected = Buffer.from(raw);
+  expected.set([0xd0,0xc2], 6); // GBK 新
+  assert.deepEqual([a,b].map(read), [expected,raw]);
+  assert.deepEqual(read(".git/index"), index);
+  console.log("PASS native short receipt and literal GBK scope preserve UTF-8 sibling");
+});
+
+fixture("short approval rejects missing or duplicate fields and retains drift evidence", async ctx => {
+  const {host, read, write, stage, refuse} = ctx;
+  const names = ["one", "other"];
+  write("one", "OLD");
+  write("other", "unrelated");
+  stage();
+  const {id} = JSON.parse((await prepare(host, form)).text);
+  const rule = ["--replace","OLD","NEW","tracked","1"], targets = ["--write","one"];
+  const snapshot = () => [...names, ".git/index"].map(read);
+  const before = snapshot();
+  const conflicts = [rule,targets,["--old","OLD"],["--new","NEW"],["--scope","tracked"],
+    ["--expect","1"],["--receipt"]];
+  for (const args of [
+    [...rule,...targets], [id,...rule], [id,...rule.slice(0,-1),...targets],
+    ...conflicts.map(extra => [id,...rule,...extra,...targets]),
+  ]) {
+    host.run(writer, args, 2);
+    assert.deepEqual(snapshot(), before);
+  }
+  refuse([id,...rule,"--write","other"], names, "plan", "targets_mismatch");
+  refuse([id,...rule.slice(0,-1),"2",...targets], names, "plan", "count_mismatch");
+  write("other", "changed after review");
+  const report = refuse([id,...rule,...targets], names, "plan", "plan_refused");
+  assert.equal(report.baseline_id, id);
+  assert.equal(report.sash.reason, "changed_since_search");
+});
+
 fixture("truncate shorter replacements and refuse a replay", async ({host, read, write, stage, edit, refuse}) => {
   const names = ["a.txt", "b.txt"];
   const images = word => [Buffer.from("🚢=" + word), Buffer.from("\ufeff" + word + "\r\n", "utf16le").swap16()];

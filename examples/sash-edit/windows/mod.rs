@@ -2,7 +2,7 @@ mod files;
 mod image;
 mod receipt;
 
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 use sash_agent::{search, verify};
 use serde_json::{json, Value};
 use std::{
@@ -16,29 +16,98 @@ use std::{
 
 #[derive(Parser)]
 #[command(
+    name = "sash-edit",
+    version,
+    override_usage = concat!(
+        "sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-line <PATH:LINE>]... --write <PATH>...\n",
+        "       sash-edit <ID> --old <OLD> --new <NEW> --scope <SCOPE> --expect <COUNT> ",
+        "[--keep-line <PATH:LINE>]... --receipt --write <PATH>..."
+    ),
     about = "Write and verify an explicitly approved literal edit in a quiet, backed-up Git root. A failure may leave partial changes. Never retry a write automatically."
 )]
-struct Args {
+struct Cli {
     /// Original two-literal search in the current Git root
     id: String,
+    /// Approve a tracked or working edit and return a short verified receipt on success
+    #[arg(long, num_args = 4, value_names = ["OLD", "NEW", "SCOPE", "COUNT"], action = clap::ArgAction::Set)]
+    replace: Vec<String>,
     #[arg(long)]
-    old: String,
+    old: Option<String>,
     #[arg(long)]
-    new: String,
+    new: Option<String>,
     #[arg(long, value_parser = ["working", "tracked"])]
-    scope: String,
+    scope: Option<String>,
     /// Number of occurrences to replace, excluding protected lines
     #[arg(long)]
-    expect: usize,
+    expect: Option<usize>,
     /// Additional PATH:LINE from this review (repeatable)
-    #[arg(long)]
+    #[arg(long, value_name = "PATH:LINE")]
     keep_line: Vec<String>,
-    /// Require the full verification receipt
-    #[arg(long, required = true)]
+    /// Require the full verification receipt with separate approval flags
+    #[arg(long)]
     receipt: bool,
     /// Exact allowlist of Git paths with forward slashes
-    #[arg(long, required = true, num_args = 1.., action = clap::ArgAction::Set)]
+    #[arg(long, required = true, num_args = 1.., value_name = "PATH", action = clap::ArgAction::Set)]
     write: Vec<String>,
+}
+
+struct Args {
+    id: String,
+    old: String,
+    new: String,
+    scope: String,
+    expect: usize,
+    keep_line: Vec<String>,
+    brief: bool,
+    write: Vec<String>,
+}
+
+impl Cli {
+    // Both spellings authorize the same plan, writes and complete receipt.
+    // Never fill a partial selection from the saved query or another spelling.
+    fn selection(self) -> Result<Args, clap::Error> {
+        let usage = |message| Self::command().error(clap::error::ErrorKind::InvalidValue, message);
+        let fields = (
+            self.replace.as_slice(),
+            self.old,
+            self.new,
+            self.scope,
+            self.expect,
+            self.receipt,
+        );
+        let (old, new, scope, expect, brief) = match fields {
+            ([], Some(old), Some(new), Some(scope), Some(expect), true) => {
+                (old, new, scope, expect, false)
+            }
+            ([old, new, scope, count], None, None, None, None, false) => {
+                let invalid = || usage("expected --replace OLD NEW <tracked|working> <1..65536>");
+                if !matches!(scope.as_str(), "working" | "tracked")
+                    || count.len() > 5
+                    || count.starts_with('0')
+                    || !count.bytes().all(|c| c.is_ascii_digit())
+                {
+                    return Err(invalid());
+                }
+                let expect = count.parse().map_err(|_| invalid())?;
+                (old.clone(), new.clone(), scope.clone(), expect, true)
+            }
+            _ => {
+                return Err(usage(
+                    "supply either --replace or all of --old, --new, --scope, --expect and --receipt",
+                ));
+            }
+        };
+        Ok(Args {
+            id: self.id,
+            old,
+            new,
+            scope,
+            expect,
+            brief,
+            keep_line: self.keep_line,
+            write: self.write,
+        })
+    }
 }
 
 fn valid_id(id: &str) -> bool {
@@ -78,7 +147,6 @@ fn valid_name(name: &str) -> bool {
 
 fn validate(args: &Args) -> Result<(), &'static str> {
     if !valid_id(&args.id)
-        || !args.receipt
         || !visible(&args.old)
         || !visible(&args.new)
         || args.keep_line.iter().any(|v| !visible(v))
@@ -274,10 +342,15 @@ fn ascii(data: &Value) -> String {
 }
 
 pub(super) fn run_command() -> ExitCode {
-    let args = Args::parse();
+    let args = Cli::parse().selection().unwrap_or_else(|err| err.exit());
     let mut report = json!({"verdict":"stopped","phase":"arguments","reason":null,"partial_path":null,"baseline_id":args.id});
     let mut written = Vec::new();
     let status = match run(&args, &mut report, &mut written) {
+        Ok(()) if args.brief => {
+            let brief = receipt::brief(&mut report["verification"], &args.scope);
+            println!("{}", ascii(&brief));
+            return ExitCode::SUCCESS;
+        }
         Ok(()) => {
             report["phase"] = json!("done");
             report["verdict"] = json!("passed");

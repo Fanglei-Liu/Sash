@@ -142,7 +142,8 @@ INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encodi
 任务只要求替换一遍时，即使新词内部或拼接处仍有旧词，宿主也能
 [提前列出并逐一核对这些位置](examples/review/README.md#每处原始命中只替换一次)。
 在 Windows 上可[从源码构建原生编辑器](examples/review/README.md#在-windows-会话中使用原生编辑器)，
-在同一进程里生成计划、写入和复查。
+在同一进程里生成计划、写入和复查。用 `sash guide --agent writer --lang zh`
+查看[两步操作示例](docs/edit-host.md#中文)。
 
 ## 测试失败后直接查原记录
 

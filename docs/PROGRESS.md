@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-15 · Review the search and get a verified Windows edit in two calls
+
+The native writer accepts the same short approval fields as the Python
+editor. The [Windows smoke test](../scripts/writer-smoke.cjs) runs both
+languages of the new writer guide in disposable repositories. The
+[integration tests](../examples/review/writer.test.cjs) give two files
+identical bytes that mean different things under GBK and UTF-8. Only the
+approved GBK target changes. The receipt includes every protected position.
+This tests the handoff and the resulting files. Agent completion time
+still needs a separate comparison.
+
 ## 2026-12-15 · Check the result of a single pass before writing
 
 Changing `assets//` to `assets/` in `assets///` leaves a match. The

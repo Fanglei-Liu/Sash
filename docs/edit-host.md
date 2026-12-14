@@ -154,8 +154,9 @@ C:\Tools\Sash\sash-edit.exe ID --scope tracked --old OLD --new NEW --expect 3 --
 ```
 
 This invocation **writes files**. It calls the library for a fresh plan
-and a full verification in one process. It requires `--receipt`, exact
-long path spelling, a fixed local drive and file identity support.
+and a full verification in one process. Keep `--receipt` with these
+separate flags. The Windows writer requires exact long path spelling,
+a fixed local drive and file identity support.
 The writer requests list access on the root and parent directories
 while it opens and checks each target. It stops if access is denied.
 Keep other writers and directory renames out of the checkout.
@@ -165,6 +166,26 @@ Use an external timeout. Require exit 0, no diagnostics, a complete
 ASCII JSON reply, `verdict=passed` and a valid receipt. A timeout or
 failed check can follow a write. Inspect all approved paths and the
 index before any further action. Never replay with another writer.
+
+### Short Windows receipt
+
+Check `sash.exe --version` and `sash-edit.exe --version` for a matching
+build. Run `sash.exe guide --agent writer` to get a two-call example.
+The same approved edit above can use this **alternative** invocation.
+Choose one spelling before writing and approve that entire command.
+
+```powershell
+C:\Tools\Sash\sash-edit.exe ID --replace OLD NEW tracked 3 --write config/a.ini config/b.ini
+```
+
+As with the [short Python receipt](#short-receipt-from-source), include
+any `--keep-line PATH:LINE` before `--write`. The positive count excludes
+all protected occurrences. Never combine `--replace` with `--receipt` or
+the separate approval fields. The successful `edit_receipt` contains
+every changed path and remaining position along with the checked count,
+baseline and verification IDs, and staged-entry verdict. On failure the
+writer keeps the detailed report when available. Inspect the checkout
+even if no reply arrived.
 
 The [Node.js session](../examples/review/README.md#use-the-windows-writer)
 accepts this executable as `nativeEditor` for either approval flow.
@@ -196,12 +217,15 @@ Use a compatible editor in that case.
 
 Windows 用户还可以[从源码构建独立的编辑程序](#windows-writer-from-source)。
 使用同一版源码构建的两个程序，放在待改项目之外。先用 `sash.exe` 搜索并完成
-下述审阅。单独批准 `sash-edit.exe` 的完整命令，必须包含 `--receipt`。
+下述审阅。单独批准 `sash-edit.exe` 的完整命令。分项指定词对、范围和次数时须加 `--receipt`。
 它会原地写文件，计划和复查直接调用同一版本的库。仅用于支持文件身份查询的
 本地固定盘，路径必须与实际长文件名完全一致。打开并检查目标时，
 需要工作区根目录及各级父目录的列目录权限。权限不足时停止。最多另指定 128 条保留行。
 由宿主设置超时，要求退出码为零、无诊断、完整 JSON 和通过核对的回执。
 超时、异常或缺失回执都要先检查现场，不能换用脚本重试。发布包尚未包含此示例。
+用两个程序各自的 `--version` 核对版本。运行 `sash.exe guide --agent writer --lang zh`
+可查看两步示例。也可使用[原生简短回执](#short-windows-receipt)，参数与下方脚本的
+`--replace` 相同。写入前选定一种命令并单独审批，两种写法不能先后执行。
 在 [Node.js 会话](../examples/review/README.md#在-windows-会话中使用原生编辑器)中，
 可通过 `nativeEditor` 指定原生编辑器。默认只允许在保留位置出现旧词。
 明确要求[替换一遍](../examples/review/README.md#每处原始命中只替换一次)时，
