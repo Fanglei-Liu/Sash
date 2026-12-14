@@ -113,6 +113,10 @@ test("bind trusted launch paths before reading and keep the editor out of the pr
       await assert.rejects(start({...host,[field]:path.join(alias,name)},form), /outside/);
     }
     await assert.rejects(start(host,{...form,new:"NEW_OLD"}), /contains OLD/);
+    for (const matchPolicy of [null,false,"ignore"]) {
+      await assert.rejects(start({...host,matchPolicy},form),/invalid matchPolicy/);
+    }
+    await assert.rejects(start(host,{...form,matchPolicy:"replaceOnce"}),/unexpected argument/);
     await assert.rejects(start(host,{...form,approve:true}), /unexpected argument/);
     await assert.rejects(start(host,{...form,nativeEditor:host.sash}), /unexpected argument/);
     if (process.platform !== "win32") {
@@ -122,7 +126,7 @@ test("bind trusted launch paths before reading and keep the editor out of the pr
     assert.equal(fs.existsSync(host.env.SASH_STATE_DIR),false);
   }));
 
-test("retain evidence of a stale plan and of new OLD positions after writing", () =>
+test("retain stale plan evidence and refuse predictable boundary hits before approval", () =>
   fixture(async ({host,read,write}) => {
     write("a","x=OLD");
     const drift = await start({...host,approve:text=>{
@@ -142,20 +146,12 @@ test("retain evidence of a stale plan and of new OLD positions after writing", (
 
     // Removing the final c from the matched abc forms another abc with the next byte.
     write("a","abcc");
-    const edge = await start({...host,approve:text=>{
-      assert.deepEqual(JSON.parse(text).argv.slice(-2),["--write","a"]);
-      return true;
-    }},{...form,old:"abc",new:"ab"});
-    await assert.rejects(edge.request(choice(edge)),e=>{
-      assert.match(e.message,/positions differ/);
-      assert.deepEqual(e.report.written,["a"]);
-      assert.equal(e.report.verdict,"passed");
-      assert.deepEqual(e.report.verification.receipt.remaining,[{path:"a",positions:[[1,1]]}]);
-      return true;
-    });
+    const edge = await start({...host,approve:()=>assert.fail("unexpected approval")},
+      {...form,old:"abc",new:"ab"});
+    await assert.rejects(edge.request(choice(edge)),/creates OLD/);
     await assert.rejects(edge.request(choice(edge)),/already selected/);
-    assert.equal(read("a").toString(),"abc");
-    console.log("PASS drift before writing and boundary matches after writing cannot trigger a retry");
+    assert.equal(read("a").toString(),"abcc");
+    console.log("PASS drift and boundary-created OLD cannot trigger a retry");
   }));
 
 const {propose} = require("./session.cjs");
@@ -222,7 +218,8 @@ test("refuse unavailable rules and mismatched choices even when edit totals agre
       () => false, () => true, () => {throw Error("closed");},
       x => ({...x,id:"stale"}), x => ({...x,expect:1}), x => ({...x,write:[1]}),
       x => ({...x,write:[2,1]}), x => ({...x,keep:[[1,2]]}),
-      x => ({...x,approve:true}), (x,controller) => {controller.abort(); return x;},
+      x => ({...x,approve:true}), x => ({...x,matchPolicy:"replaceOnce"}),
+      (x,controller) => {controller.abort(); return x;},
     ]) {
       const controller = new AbortController();
       const before = calls;
@@ -242,7 +239,7 @@ test("refuse unavailable rules and mismatched choices even when edit totals agre
     assert.equal(calls,before);
   }));
 
-test("all requires explicit empty exceptions and preserves post-write failure evidence", () =>
+test("all requires explicit empty exceptions and refuses predictable new hits", () =>
   fixture(async ({host,read,write}) => {
     write("a","OLD");
     const choice = text => ({id:JSON.parse(text).review.id,expect:1,write:[1]});
@@ -262,10 +259,58 @@ test("all requires explicit empty exceptions and preserves post-write failure ev
     assert.deepEqual(result.remaining,[]);
     assert.equal(read("a").toString(),"changed NEW");
     write("a","abcc");
-    await assert.rejects(propose(host,{...form,old:"abc",new:"ab"},{all:true}), e => {
-      assert.deepEqual(e.report.written,["a"]);
-      assert.deepEqual(e.report.verification.receipt.remaining,[{path:"a",positions:[[1,1]]}]);
-      return true;
-    });
+    host.chooseAndApprove = () => assert.fail("unexpected approval");
+    const input = {...form,old:"abc",new:"ab"};
+    await assert.rejects(propose(host,input,{all:true,matchPolicy:"replaceOnce"}),/unexpected argument/);
+    await assert.rejects(propose(host,input,{all:true}),/creates OLD/);
+    assert.equal(read("a").toString(),"abcc");
+    host.matchPolicy = "replaceOnce";
+    host.chooseAndApprove = text => {
+      const packet = JSON.parse(text);
+      assert.deepEqual(packet.invocation.expectedRemaining,[{path:"a",line:1,column:1}]);
+      return {...choice(text),keep:[]};
+    };
+    const once = await propose(host,input,{all:true});
+    assert.deepEqual(once.remaining,[{path:"a",line:1,column:1}]);
     assert.equal(read("a").toString(),"abc");
+  }));
+
+test("the host selects a literal single pass with an exact remaining set", () =>
+  fixture(async ({host,read,write}) => {
+    write("a","# OLD\r\n🚢OLDOLD");
+    write("b","# OLD OLD");
+    const expected = [
+      {path:"a",line:1,column:3},{path:"a",line:2,column:4},{path:"a",line:2,column:9},
+      {path:"b",line:1,column:3},{path:"b",line:1,column:7},
+    ];
+    host.matchPolicy = "replaceOnce";
+    host.approve = text => {
+      const packet = JSON.parse(text);
+      assert.equal(packet.requireOnlyKept,false);
+      assert.equal(packet.matchPolicy,"replaceOnce");
+      assert.deepEqual(packet.expectedRemaining,expected);
+      assert.equal(read("a").toString(),"# OLD\r\n🚢OLDOLD");
+      return true;
+    };
+    const opening = start(host,{...form,new:"$&OLD"});
+    host.matchPolicy = "onlyKept";
+    const session = await opening;
+    const choice = {id:JSON.parse(session.text).id,expect:2,write:[1],keep:[[1,1],[2,1]]};
+    await assert.rejects(session.request({...choice,expectedRemaining:[]}),/unexpected argument/);
+    const receipt = await session.request(choice);
+    assert.deepEqual(receipt.remaining,expected);
+    assert.equal(read("a").toString(),"# OLD\r\n🚢$&OLD$&OLD");
+    assert.equal(read("b").toString(),"# OLD OLD");
+    await assert.rejects(session.request(choice),/already selected/);
+    console.log("PASS one literal pass binds predicted and protected positions");
+  }));
+
+test("do not offer a proposal beyond the receipt limit", () =>
+  fixture(async ({host,read,write}) => {
+    const source = "OLD\n".repeat(683);
+    write("a",source);
+    host.matchPolicy = "replaceOnce";
+    host.chooseAndApprove = () => assert.fail("unexpected approval");
+    await assert.rejects(propose(host,{...form,new:"OLDOLDOLD"},{all:true}),/2048/);
+    assert.equal(read("a").toString(),source);
   }));

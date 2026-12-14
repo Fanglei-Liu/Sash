@@ -637,6 +637,51 @@ test("same number of remaining OLD hits on different paths, lines or columns is 
   }
 });
 
+test("single pass rejects a forged position even if both displayed lists are changed", () => {
+  const doc = nativeSample();
+  doc.query.also = ["EAST2"];
+  const review = reviewQuery({...query(),new:"EAST2"}).native.inspect(doc);
+  const {check,expectedRemaining} = review.selectSession(exceptArchive(),"replaceOnce");
+  assert.deepEqual(expectedRemaining, [
+    {path:archive,line:2,column:1},{path:archive,line:2,column:6},
+    {path:current,line:1,column:3},{path:current,line:4,column:1},{path:local,line:8,column:2},
+  ]);
+  expectedRemaining.at(-1).column++;
+  const report = keptReport(), v = report.verification;
+  v.counts = v.replacement.confirmed_counts = [5,4];
+  v.edit_summary.old_count = 5;
+  v.edit_summary.old_locations = expectedRemaining;
+  v.receipt.remaining.push({path:current,positions:[[1,3],[4,1]]},{path:local,positions:[[8,3]]});
+  assert.deepEqual(review.receipt(report).remaining,expectedRemaining);
+  assert.throws(() => check(0,report),/positions differ/);
+  assert.throws(() => check(0,report),/already used/);
+});
+
+test("predict joins between edits, skip protected rows and bound remaining positions", () => {
+  function row(text, next, columns) {
+    const doc = nativeSample(), count = columns.length;
+    doc.query.query = "aa";
+    doc.query.also = [next];
+    doc.review.files = [{path:current,encoding:"utf-8",count,rows:[[1,columns,text]]}];
+    doc.counts = [count,0];
+    doc.total = doc.retained = count;
+    return reviewQuery({...query(),old:"aa",new:next}).native.inspect(doc);
+  }
+  const rule = {all:true};
+  assert.throws(() => row("aaaa","a",[1,3]).proposal(rule,"onlyKept"),/creates OLD/);
+  const repeated = row("aaaaa","aaa",[1,3]).proposal(rule,"replaceOnce");
+  assert.deepEqual(repeated.expectedRemaining.map(h=>h.column),[1,3,5]);
+  const doc = nativeSample();
+  doc.query.also = ["EAS"];
+  doc.review.files[0].rows = [[2,[1,7],"EASTT=EAST"]];
+  const review = reviewQuery({...query(),new:"EAS"}).native.inspect(doc);
+  const kept = review.selectSession(exceptArchive(),"onlyKept");
+  assert.deepEqual(kept.expectedRemaining.map(h=>h.column),[1,7]);
+  const full = row("aa","aa".repeat(2048),[1]).proposal(rule,"replaceOnce");
+  assert.equal(full.expectedRemaining.length,2048);
+  assert.throws(() => row("aa","aa".repeat(2049),[1]).proposal(rule,"replaceOnce"),/2048/);
+});
+
 test("nonzero or missing exit, unrelated baseline and incomplete evidence consume the check", () => {
   for (const code of [1, null, "0", undefined]) {
     const {check} = reviewQuery(query()).native.inspect(nativeSample()).selectKept(exceptArchive());

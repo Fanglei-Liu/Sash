@@ -170,6 +170,8 @@ editor command. It can write in place once. Keep a recovery copy.
 For a literal rule, a trusted UI can also [show the original rows and
 the proposed command together](examples/review/README.md#review-a-literal-rule-and-command-together).
 The approver must confirm the exact files, count and exceptions.
+If one pass can leave OLD inside a new name or across a join, the host
+can [show and verify every predicted position](examples/review/README.md#replace-each-original-match-once).
 On Windows, [build the native writer](examples/review/README.md#use-the-windows-writer)
 to plan, apply and verify that selection in one process.
 

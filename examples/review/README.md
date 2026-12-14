@@ -75,7 +75,7 @@ It cannot submit a selection. Pass only a JSON choice tied to the ID.
 
 The approval UI must present the entire JSON string as plain text,
 including the search, resolved working directory, program, every argument
-and the requirement to keep only the selected OLD positions. Require
+and the rule for remaining OLD positions. Require
 separate approval for this exact invocation. Only boolean `true` permits
 the launch. Refusal, an exception or cancellation consumes that valid
 selection. A signal can interrupt the read or prevent launch. Once the
@@ -83,12 +83,35 @@ editor starts, the host waits for its outcome with a five-minute timeout.
 
 On success, `result` includes the original and verification IDs, changed
 paths, edit count, staged-entry status and all remaining OLD positions.
-The session rejects NEW containing OLD before searching. Use the
-[general receipt](#two-calls-from-a-host) for that case. Even if NEW
-does not contain OLD, replacing `abc` with `ab` in `abcc` creates a
-fresh `abc`. The session rejects that outcome **after the write**.
+By default (`matchPolicy: "onlyKept"`) the session rejects NEW containing
+OLD before searching. It also checks each line selected for editing.
+Replacing `abc` with `ab` in `abcc` creates another `abc`. The session now
+stops **before approval and writing** in that case. A valid selection
+is still spent. Other errors can occur after a write.
 Keep the parsed `error.report` privately when present. Check the files
 and index even if the report is missing. Never replay the edit.
+
+### Replace each original match once
+
+If the task explicitly calls for one literal pass, the trusted host can
+set `matchPolicy: "replaceOnce"` in the first argument of either `start`
+or `propose`. Keep this setting out of the search form, rule and choice.
+Both editors support it. Select it before reading and never as an
+automatic fallback. For example, replacing `assets//` with `assets/`
+in `assets///` yields `assets//`. A second pass would change the result.
+
+The host uses the full original lines to project one replacement per
+non-overlapping match outside protected lines. It then scans for OLD
+again, including matches inside NEW and across joins. The approval UI
+must show `requireOnlyKept: false`, `matchPolicy: "replaceOnce"` and
+**all** of `expectedRemaining` in the invocation. Each entry gives the
+path, line and Unicode scalar column, counting from one. Decline a
+clipped display. More than 2,048 predicted positions stops the request
+before approval. The existing byte limits still apply.
+
+The same independent decision and exact verification are required.
+The complete receipt must match every predicted coordinate, including
+protected positions. A matching count alone is insufficient.
 
 ## Review a literal rule and command together
 
@@ -131,8 +154,9 @@ Pass `{all:true}` only for an explicit all-matches request. Even then
 the decision must include `keep:[]`. There is no default rule. A prefix
 that protects nothing or everything stops the request. For choices
 based on meaning, context or indentation, use the [two-step session](#run-one-approved-rename).
-After a write, success requires that exactly the selected OLD positions
-remain. Inspect the checkout on errors. Never retry to recover a reply.
+After a write, success requires the exact set of OLD positions specified
+by the [host policy](#replace-each-original-match-once). Inspect the
+checkout on errors. Never retry to recover a reply.
 
 ## Use the Windows writer
 
@@ -449,9 +473,25 @@ are in place and have no automatic rollback.
 才会运行。有效选择只用一次，拒绝、取消或出错后也不能重用。
 启动前可取消。启动后等待实际结果，超时为五分钟。
 
-新词包含旧词时请用[通用回执](#two-calls-from-a-host)。替换边界也可能产生
-新的旧词命中。即使写入成功，出现计划之外的位置仍会报错。请私下保留可用的
+默认策略 `onlyKept` 在搜索前拒绝包含旧词的新词。选定修改行后，
+如果预计替换边界会拼出旧词，会在审批和写入前停止。已校验的选择随即失效。
+其他错误依然可能发生在写入后。请私下保留可用的
 `error.report`，核对磁盘和暂存区。回执丢失也不能重复写入。
+
+### 每处原始命中只替换一次
+
+仅当任务明确要求按原文替换一遍，才由可信宿主在 `start` 或 `propose`
+第一个参数中设置 `matchPolicy: "replaceOnce"`。两种编辑器均可用。
+该选项不能来自表单、规则或选择，也不能在失败后自动启用。
+例如把 `assets//` 换成 `assets/` 时，原文 `assets///` 应变成 `assets//`，
+继续替换就会多删一个斜杠。
+
+宿主根据完整原文逐行推算，跳过保留行，对其余行中的不重叠命中各改一次。
+再找出旧词的全部位置，包括保留行、新词内部和拼接处。审批时完整展示命令中的
+`requireOnlyKept: false`、`matchPolicy: "replaceOnce"` 和 `expectedRemaining`。
+每项含路径、行号和按 Unicode 码点计算的列号，行列从 1 开始。
+预计超过 2,048 处时在审批前停止，仍受原有字节上限约束。显示被裁剪就拒绝。
+仍须独立审批、核验文件和暂存条目，完整回执中的每个坐标都必须与预测一致。
 
 ### 在同一界面核对原文和待执行命令
 

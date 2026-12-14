@@ -75,11 +75,21 @@ function reviewQuery(input) {
       q.keep_lines === undefined && doc.keep_line_count === undefined, "query mismatch");
   }
 
+  // Use the CLI's non-overlapping, one-based Unicode scalar columns for
+  // both the original rows and the projected lines.
+  const width = Array.from(old).length;
+  function* columnsOf(text) {
+    let offset = 0, at, position = 1;
+    while ((at = text.indexOf(old,offset)) !== -1) {
+      for (const _ of text.slice(offset,at)) position++;
+      yield position;
+      offset = at + old.length;
+      position += width;
+    }
+  }
+
   function groupHits(hits) {
-    // A line can contain multiple OLD hits. Match the CLI's non-overlapping
-    // search, including its one-based Unicode scalar columns.
     const groups = new Map(), lines = new Map();
-    const width = Array.from(old).length;
     for (const hit of hits) {
       const {path,line,column,text,encoding:codec} = hit;
       requireThat(string(path) && !path.startsWith("-") && !/[\\:*?"<>|]/.test(path) &&
@@ -90,15 +100,7 @@ function reviewQuery(input) {
         typeof text === "string" && !/[\r\n\u0000]/u.test(text) &&
         ["utf-8","utf-16le","utf-16be","gbk"].includes(codec), "invalid hit");
       if (!lines.has(key)) {
-        const columns = new Set();
-        let offset = 0, at, position = 1;
-        while ((at = text.indexOf(old, offset)) !== -1) {
-          position += Array.from(text.slice(offset, at)).length;
-          columns.add(position);
-          offset = at + old.length;
-          position += width;
-        }
-        lines.set(key, {text,columns});
+        lines.set(key, {text,columns:new Set(columnsOf(text))});
       }
       const current = lines.get(key);
       requireThat(current.text === text && current.columns.delete(column), "invalid hit");
@@ -276,14 +278,47 @@ function reviewQuery(input) {
         ...options("--keep-line",kept),...(native ? ["--receipt"] : []),"--write",...approved]);
     }
 
-    // Render a possible invocation without spending the selection. Only
-    // selectKept on a separately supplied decision can arm the receipt check.
-    function proposal(rule) {
+    // Only reviewed rows can change. Re-scan each edited line once, including
+    // joins between replacements and their neighbors. split/join treats NEW
+    // literally even when it contains JavaScript replacement patterns.
+    function projected(retained, policy) {
+      requireThat(policy === "onlyKept" || policy === "replaceOnce", "invalid matchPolicy");
+      const positions = [];
+      const add = (path,line,column) => {
+        requireThat(positions.length < 2048, "more than 2048 remaining positions");
+        positions.push({path,line,column});
+      };
+      for (const {path,hits} of files) {
+        let previous = 0;
+        for (const [line,column,text] of hits) {
+          if (retained.has(path+":"+line)) {
+            add(path,line,column);
+            continue;
+          }
+          if (line === previous) continue;
+          previous = line;
+          const parts = text.split(old);
+          const size = text.length + (parts.length-1)*(next.length-old.length);
+          requireThat(size <= 8*1024*1024, "projected line exceeds file limit");
+          for (const col of columnsOf(parts.join(next))) {
+            requireThat(policy === "replaceOnce", "replacement creates OLD on an edited line");
+            add(path,line,col);
+          }
+        }
+      }
+      return positions;
+    }
+
+    // Render a possible invocation without spending the selection. Only a
+    // separately supplied decision can arm the receipt check.
+    function proposal(rule, policy) {
       const draft = preview(rule);
       if (draft.unavailable) throw Error("proposal unavailable: " + draft.unavailable);
       const approved = draft.write.map(n => files[n-1].path);
       const kept = draft.keep.map(([n,line]) => files[n-1].path+":"+line);
-      return {rule:draft.rule,args:argumentsFor(draft.expect,approved,kept)};
+      const offer = {rule:draft.rule,args:argumentsFor(draft.expect,approved,kept)};
+      if (policy !== undefined) offer.expectedRemaining = projected(new Set(kept),policy);
+      return offer;
     }
 
     function select(choice) {
@@ -316,15 +351,27 @@ function reviewQuery(input) {
     // review and selection, never the caller's mutable view or exception list.
     function selectKept(choice) {
       const args = select(choice);
-      const key = (path, line, column) => JSON.stringify([path,line,column]);
-      const expected = new Set();
+      const positions = [];
       for (const file of files) {
         for (const [line,column] of file.hits) {
-          if (selection.retained.has(file.path+":"+line)) expected.add(key(file.path,line,column));
+          if (selection.retained.has(file.path+":"+line)) positions.push({path:file.path,line,column});
         }
       }
+      return Object.freeze({args,check:positionCheck(positions,"the protected lines")});
+    }
+
+    function selectSession(choice, policy) {
+      const args = select(choice);
+      const expectedRemaining = projected(selection.retained,policy);
+      const check = positionCheck(expectedRemaining,"the reviewed prediction");
+      return Object.freeze({args,check,expectedRemaining});
+    }
+
+    function positionCheck(positions, description) {
+      const key = ({path,line,column}) => JSON.stringify([path,line,column]);
+      const expected = new Set(positions.map(key));
       let used = false;
-      function check(exitCode, report) {
+      return function check(exitCode, report) {
         requireThat(!used, "check already used");
         used = true;
         requireThat(exitCode === 0, "editor did not exit successfully");
@@ -332,11 +379,10 @@ function reviewQuery(input) {
         // receipt() already rejects duplicate coordinates. Match as a set
         // so file ordering cannot change the meaning of a selection.
         requireThat(result.remaining.length === expected.size &&
-          result.remaining.every(h => expected.has(key(h.path,h.line,h.column))),
-          "remaining positions differ from the protected lines");
+          result.remaining.every(h => expected.has(key(h))),
+          "remaining positions differ from " + description);
         return result;
-      }
-      return Object.freeze({args,check});
+      };
     }
 
     // Accept only the direct response of the approved process. The host must
@@ -448,7 +494,7 @@ function reviewQuery(input) {
 
     // The caller may format its own copy without mutating the lookup table.
     const actions = {view:JSON.parse(snapshot),select,receipt};
-    return native ? {...actions,preview,proposal,selectKept} : {...actions,readback};
+    return native ? {...actions,preview,proposal,selectKept,selectSession} : {...actions,readback};
   }
   const native = Object.freeze({
     find:Object.freeze([...args,"--limit","100","--review","--ascii-json"]),

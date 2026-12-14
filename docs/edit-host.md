@@ -168,8 +168,9 @@ index before any further action. Never replay with another writer.
 
 The [Node.js session](../examples/review/README.md#use-the-windows-writer)
 accepts this executable as `nativeEditor` for either approval flow.
-It checks the actual remaining OLD positions against the protected ones.
-Use the general receipt when the replacement itself includes OLD.
+By default only protected OLD positions may remain. For an explicit
+[single pass](../examples/review/README.md#replace-each-original-match-once),
+the host predicts all remaining positions and checks them against the receipt.
 
 ## Failures and limits
 
@@ -202,7 +203,9 @@ Windows 用户还可以[从源码构建独立的编辑程序](#windows-writer-fr
 由宿主设置超时，要求退出码为零、无诊断、完整 JSON 和通过核对的回执。
 超时、异常或缺失回执都要先检查现场，不能换用脚本重试。发布包尚未包含此示例。
 在 [Node.js 会话](../examples/review/README.md#在-windows-会话中使用原生编辑器)中，
-可通过 `nativeEditor` 指定原生编辑器。会话要求旧词只留在获准保留的位置。
+可通过 `nativeEditor` 指定原生编辑器。默认只允许在保留位置出现旧词。
+明确要求[替换一遍](../examples/review/README.md#每处原始命中只替换一次)时，
+可信宿主可以提前展示所有预计剩余的位置，并逐一核对回执。
 
 **源码脚本的简短回执。** 0.20.0 压缩包尚未提供此参数。将当前源码中的
 Python 脚本安装在可信的 0.20.0 程序旁边，遵守下方备份、审阅和审批条件。

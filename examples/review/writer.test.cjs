@@ -219,6 +219,42 @@ fixture("approve the native invocation in either session API", async ({host, rea
   console.log("PASS native Windows request and proposal preserve protected positions and staged bytes");
 });
 
+fixture("native single pass previews and verifies OLD inside NEW", async ({host, read, write, stage}) => {
+  const config = {...nativeHost(host), matchPolicy:"replaceOnce"};
+  const a = "a.ini", b = "b.ini";
+  const wide = word => Buffer.from("\ufeff# 🚢漏漏\r\n🚢" + word + "/" + word + "\r\n", "utf16le");
+  const gbk = Buffer.from([0xc2, 0xa9]); // 漏
+  write(a, wide("漏"));
+  write(b, gbk);
+  stage();
+  const index = read(".git/index");
+  const search = {old:"漏", new:"漏2", scope:"tracked", paths:[], encoding_paths:[b+"=gbk"]};
+  const expectedRemaining = [
+    {path:a,line:1,column:4}, {path:a,line:1,column:5},
+    {path:a,line:2,column:2}, {path:a,line:2,column:5},
+    {path:b,line:1,column:1},
+  ];
+  let calls = 0;
+  config.chooseAndApprove = text => {
+    calls++;
+    const {review:{id}, invocation} = JSON.parse(text);
+    assert.deepEqual(invocation, {cwd:config.cwd,program:config.nativeEditor,search,
+      requireOnlyKept:false,matchPolicy:"replaceOnce",expectedRemaining,
+      argv:[id,"--old","漏","--new","漏2","--scope","tracked","--expect","3",
+        "--keep-line",a+":1","--receipt","--write",a,b]});
+    assert.deepEqual([a,b].map(read), [wide("漏"),gbk]);
+    return {id,expect:3,write:[1,2],keep:[[1,1]]};
+  };
+  const receipt = await start.propose(config, search, {keepPrefix:"# "});
+  assert.equal(calls, 1);
+  assert.equal(receipt.edits, 3);
+  assert.deepEqual(receipt.changed, [a,b]);
+  assert.deepEqual(receipt.remaining, expectedRemaining);
+  assert.deepEqual([a,b].map(read), [wide("漏2"),Buffer.concat([gbk,Buffer.from("2")])]);
+  assert.deepEqual(read(".git/index"), index);
+  console.log("PASS native single pass checks predicted remaining positions");
+});
+
 fixture("reject missing, ambiguous or untrusted session tools before review", async ({host, file, write, stage}) => {
   write("one", "OLD");
   stage();
@@ -238,7 +274,7 @@ fixture("reject missing, ambiguous or untrusted session tools before review", as
   assert.equal(fs.existsSync(config.env.SASH_STATE_DIR), false);
 });
 
-fixture("native approval failures retain plan and post-write evidence without retry", async ({host, read, write, stage}) => {
+fixture("native sessions refuse unsafe predictions, denied edits and drift without retry", async ({host, read, write, stage}) => {
   const config = nativeHost(host);
   write("one", "# OLD\nOLD");
   stage();
@@ -269,15 +305,21 @@ fixture("native approval failures retain plan and post-write evidence without re
   assert.equal(read("one").toString(), "changed OLD");
 
   write("one", "abcc");
-  const edge = await start({...config,approve:() => true}, {...form,old:"abc",new:"ab"});
-  await assert.rejects(edge.request(choice(edge)), ({message,report}) => {
-    assert.match(message, /positions differ/);
-    assert.equal(report.verdict, "passed");
-    assert.deepEqual(report.written, ["one"]);
-    assert.deepEqual(report.verification.receipt.remaining, [{path:"one",positions:[[1,1]]}]);
-    return true;
-  });
+  let calls = 0;
+  const approve = () => { calls++; return true; };
+  const edge = await start({...config,approve}, {...form,old:"abc",new:"ab"});
+  await assert.rejects(edge.request(choice(edge)), /creates OLD/);
   await assert.rejects(edge.request(choice(edge)), /already selected/);
-  assert.equal(read("one").toString(), "abc");
+  assert.equal(calls, 0);
+  assert.equal(read("one").toString(), "abcc");
+
+  const many = "OLD\n".repeat(700);
+  write("one", many);
+  const overflow = await start({...config,approve,matchPolicy:"replaceOnce"}, {...form,new:"OLDOLDOLD"});
+  const selection = {...choice(overflow),expect:700};
+  await assert.rejects(overflow.request(selection), /2048|limit|too many/i);
+  await assert.rejects(overflow.request(selection), /already selected/);
+  assert.equal(calls, 0);
+  assert.equal(read("one").toString(), many);
   assert.deepEqual(read(".git/index"), index);
 });

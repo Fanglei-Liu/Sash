@@ -69,9 +69,10 @@ async function launchTools(root, sash, python, editor, nativeEditor) {
   return {exe,program,prefix:["-I","-S","-B",script,"--sash",exe]};
 }
 
-async function openReview({cwd,env,python,editor,nativeEditor,sash,signal}, input) {
+async function openReview({cwd,env,python,editor,nativeEditor,sash,signal,matchPolicy="onlyKept"}, input) {
+  if (matchPolicy !== "onlyKept" && matchPolicy !== "replaceOnce") throw Error("invalid matchPolicy");
   const search = structuredClone(input);
-  if (typeof search?.old === "string" && search.old &&
+  if (matchPolicy === "onlyKept" && typeof search?.old === "string" && search.old &&
       typeof search.new === "string" && search.new.includes(search.old)) {
     throw Error("NEW contains OLD. Review the actual remaining positions with the ordinary editor.");
   }
@@ -85,10 +86,12 @@ async function openReview({cwd,env,python,editor,nativeEditor,sash,signal}, inpu
   const {exe,program,prefix} = await launchTools(root,sash,python,editor,nativeEditor);
   const review = await prepare({cwd:root,sash:exe,env:environment,signal},search);
 
-  function invocation(args) {
+  function invocation({args,expectedRemaining}) {
     const argv = [...prefix,...args];
     if (signal?.aborted) throw Error("Sash request interrupted");
-    return {cwd:root,program,argv,search,requireOnlyKept:true};
+    const conditions = matchPolicy === "replaceOnce"
+      ? {requireOnlyKept:false,matchPolicy,expectedRemaining} : {requireOnlyKept:true};
+    return {cwd:root,program,argv,search,...conditions};
   }
 
   function run(argv,check) {
@@ -96,19 +99,19 @@ async function openReview({cwd,env,python,editor,nativeEditor,sash,signal}, inpu
     // Once launched, await the actual outcome even if the UI closes.
     return runEditor(program,argv,root,environment,check);
   }
-  return {review,invocation,run};
+  return {review,invocation,run,matchPolicy};
 }
 
 async function start(host, input) {
   const {approve} = host;
   if (typeof approve !== "function") throw Error("supply a trusted approval function");
-  const {review,invocation,run} = await openReview(host,input);
+  const {review,invocation,run,matchPolicy} = await openReview(host,input);
   async function request(choice) {
     // A valid selection is spent before yielding to the approval UI.
-    const {args,check} = review.selectKept(choice);
-    const command = invocation(args);
+    const selected = review.selectSession(choice,matchPolicy);
+    const command = invocation(selected);
     if (await approve(display(command)) !== true) throw Error("Edit was not approved");
-    return run(command.argv,check);
+    return run(command.argv,selected.check);
   }
   return Object.freeze({text:review.text,preview:review.preview,request});
 }
@@ -120,13 +123,13 @@ async function propose(host, input, rule) {
   const {chooseAndApprove} = host;
   if (typeof chooseAndApprove !== "function") throw Error("supply a trusted review and approval function");
   const requested = structuredClone(rule);
-  const {review,invocation,run} = await openReview(host,input);
-  const offer = review.proposal(requested);
-  const command = invocation(offer.args);
+  const {review,invocation,run,matchPolicy} = await openReview(host,input);
+  const offer = review.proposal(requested,matchPolicy);
+  const command = invocation(offer);
   const text = display({rule:offer.rule,review:JSON.parse(review.text),invocation:command});
   const choice = structuredClone(await chooseAndApprove(text));
   if (!Array.isArray(choice?.keep)) throw Error("Expected a separate choice with explicit exceptions");
-  const {args,check} = review.selectKept(choice);
+  const {args,check} = review.selectSession(choice,matchPolicy);
   if (args.length !== offer.args.length || args.some((s,i) => s !== offer.args[i])) {
     throw Error("Choice differs from the displayed invocation");
   }
