@@ -86,7 +86,7 @@ an OLD, NEW search. Omit the presence checks. Inspect
 `replacement.complete`, `mismatch_count` and `unavailable_count`
 alongside the verdict. See [exact replacement](cli.md#verify-an-exact-replacement).
 
-Development builds include [`edit_summary`](cli.md#report-the-changed-files)
+Version 0.13.0 adds [`edit_summary`](cli.md#report-the-changed-files)
 on a byte match, including in compact replies. Check both truncation flags
 before listing changed paths or remaining OLD locations.
 
@@ -156,7 +156,7 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 需核对暂存时还要确认 `baseline.index_ready`。即使搜索完整，新文本也可能无法用原编码表示。
 仅替换两个字面量时，按旧名、新名的顺序查询，再向 `sash_verify` 传
 `{"id":"RESULT_ID","exact_replacement":true}`，核对 `verdict` 和 `replacement` 中的缺口及不符项。
-开发版在字节核对通过时会返回 [`edit_summary`](cli.md#report-the-changed-files)，精简回复也包含此字段。
+从 0.13.0 起，字节核对通过时会返回 [`edit_summary`](cli.md#report-the-changed-files)，精简回复也包含此字段。
 列举改动路径和剩余旧词位置前，请分别检查截断标记。
 从 0.12.0 起，可在编辑前用 `sash_find` 的 `"keep_lines":["src/app.ini:3"]` 指定保留
 第三行的全部旧词。位置从 1 开始，路径相对工作区根目录。核对上下文和

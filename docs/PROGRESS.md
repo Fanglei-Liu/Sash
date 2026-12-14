@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-14 · 0.13.0 Windows candidate
+
+We checked the release edit with the new summary before building the
+package. Five occurrences changed in the manifest, lockfile and install
+instructions. The only remaining 0.12.1 in that selection belonged to
+`linux-raw-sys`. The staged entries matched their pre-edit digest.
+
+The preview combines the [edit report](cli.md#report-the-changed-files),
+the [standalone instructions](agents.md) and a
+[decoding improvement](../evals/recheck.md#reusing-decoded-text).
+The performance experiment compares matched development builds.
+The small-file and full-session questions remain open.
+
 ## 2026-12-14 · Ship the edit instructions with the CLI
 
 Three local development agents received the earlier short instructions

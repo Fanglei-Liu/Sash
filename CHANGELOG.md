@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 · 2026-12-14
 
 - Print a focused cross-file edit guide from the binary with
   `sash guide --agent edits` or add `--lang zh` for Chinese.
