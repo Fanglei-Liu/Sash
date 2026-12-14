@@ -26,6 +26,8 @@ enum AgentGuide {
     Mcp,
     /// Cross-file literal edits with the CLI and unchanged Git staging
     Edits,
+    /// Approve a separate Windows writer and inspect its verified receipt
+    Writer,
 }
 
 #[derive(Parser)]
@@ -1412,6 +1414,8 @@ fn main() -> ExitCode {
                 (Some(AgentGuide::Mcp), true) => include_str!("../docs/agent-mcp.zh-CN.txt"),
                 (Some(AgentGuide::Edits), false) => include_str!("../docs/edits.en.md"),
                 (Some(AgentGuide::Edits), true) => include_str!("../docs/edits.zh-CN.md"),
+                (Some(AgentGuide::Writer), false) => include_str!("../docs/writer.en.md"),
+                (Some(AgentGuide::Writer), true) => include_str!("../docs/writer.zh-CN.md"),
             };
             if let Some(format) = format {
                 format.print(json!({"schema_version":1,"guide":text}), 0);

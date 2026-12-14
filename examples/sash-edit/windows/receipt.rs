@@ -31,6 +31,26 @@ pub(super) fn summary(doc: &Value) -> Value {
     result
 }
 
+// Only called after check() has bound every group to the approved edit.
+pub(super) fn brief(verified: &mut Value, scope: &str) -> Value {
+    let exact = &verified["replacement"];
+    let mut result = json!({
+        "schema_version": 1,
+        "kind": "edit_receipt",
+        "verdict": verified["verdict"],
+        "baseline_id": verified["baseline_id"],
+        "id": verified["id"],
+        "scope": scope,
+        "checked_files": exact["checked_files"],
+        "edits": exact["verified_replacements"],
+        "counts": verified["counts"],
+        "index_entries": verified["index_entries"]["verdict"],
+    });
+    result["changed"] = verified["receipt"]["changed"].take();
+    result["remaining"] = verified["receipt"]["remaining"].take();
+    result
+}
+
 pub(super) fn check(
     doc: &Value,
     args: &Args,

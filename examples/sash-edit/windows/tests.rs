@@ -1,5 +1,4 @@
 use super::*;
-use clap::CommandFactory;
 use std::fs;
 
 const REQUEST: &[&str] = &[
@@ -19,16 +18,25 @@ const REQUEST: &[&str] = &[
     "b",
 ];
 
+fn parse(argv: &[&str]) -> Result<Args, clap::Error> {
+    Cli::try_parse_from(argv)?.selection()
+}
+
 #[test]
 fn require_one_explicit_selection() {
-    Args::command().debug_assert();
-    let mut args = Args::try_parse_from(REQUEST).unwrap();
+    Cli::command().debug_assert();
+    let mut args = parse(REQUEST).unwrap();
+    assert!(!args.brief);
     validate(&args).unwrap();
     for flag in ["--receipt", "--write"] {
-        let without = REQUEST.iter().copied().filter(|&s| s != flag);
-        assert!(Args::try_parse_from(without).is_err());
+        let without = REQUEST
+            .iter()
+            .copied()
+            .filter(|&s| s != flag)
+            .collect::<Vec<_>>();
+        assert!(parse(&without).is_err());
     }
-    assert!(Args::try_parse_from(REQUEST.iter().copied().chain(["--write", "c"])).is_err());
+    assert!(parse(&[REQUEST, &["--write", "c"]].concat()).is_err());
     args.write[0] = "b".to_owned();
     assert!(validate(&args).is_err());
     for name in [
@@ -48,6 +56,92 @@ fn require_one_explicit_selection() {
     args.write[0] = "a".to_owned();
     args.new = "B\u{7}".to_owned();
     assert!(validate(&args).is_err());
+}
+
+#[test]
+fn short_approval_preserves_the_original_selection() {
+    let keep: &[&str] = &["--keep-line", "c:1", "--keep-line", "c:2"];
+    let full = parse(&[REQUEST, keep].concat()).unwrap();
+    let short = parse(
+        &[
+            &REQUEST[..2],
+            &["--replace", "A", "B", "tracked", "2"],
+            keep,
+            &REQUEST[11..],
+        ]
+        .concat(),
+    )
+    .unwrap();
+    assert!(short.brief);
+    validate(&short).unwrap();
+    assert_eq!(short.id, full.id);
+    assert_eq!(short.old, full.old);
+    assert_eq!(short.new, full.new);
+    assert_eq!(short.scope, full.scope);
+    assert_eq!(short.expect, full.expect);
+    assert_eq!(short.write, full.write);
+    assert_eq!(short.keep_line, full.keep_line);
+}
+
+#[test]
+fn short_approval_cannot_supply_missing_or_conflicting_fields() {
+    let pair: &[&str] = &["--replace", "漏", "漏2", "working", "65536"];
+    let approval = |fields: &[&str]| parse(&[&REQUEST[..2], fields, &REQUEST[11..]].concat());
+    validate(&approval(pair).unwrap()).unwrap();
+    for n in 0..pair.len() {
+        assert!(approval(&pair[..n]).is_err());
+    }
+    for other in [
+        pair,
+        &["--old", "漏"],
+        &["--new", "漏2"],
+        &["--scope", "working"],
+        &["--expect", "65536"],
+        &["--receipt"],
+        &["--write", "a"],
+        &["--unknown"],
+    ] {
+        assert!(approval(&[pair, other].concat()).is_err(), "{other:?}");
+        assert!(approval(&[other, pair].concat()).is_err(), "{other:?}");
+    }
+    for count in ["", "0", "01", "+1", "-2", " 2", "２", "1e3", "123456"] {
+        assert!(
+            approval(&[&pair[..4], &[count]].concat()).is_err(),
+            "{count}"
+        );
+    }
+    let excessive = approval(&[&pair[..4], &["65537"]].concat()).unwrap();
+    assert_eq!(validate(&excessive), Err("invalid_selection"));
+    assert!(approval(&["--replace", "A", "B", "directory", "2"]).is_err());
+    for new in ["A", "", "B\u{7}", "B\u{202e}"] {
+        let args = approval(&["--replace", "A", new, "working", "2"]).unwrap();
+        assert_eq!(validate(&args), Err("invalid_selection"));
+    }
+    let ignore = parse(&[&REQUEST[..2], pair, &["--write", "a/.gitignore"]].concat()).unwrap();
+    assert_eq!(validate(&ignore), Err("invalid_path"));
+}
+
+#[test]
+fn short_receipt_keeps_full_positions_and_only_the_checked_fields() {
+    let mut verified = json!({
+        "verdict":"passed", "baseline_id":REQUEST[1], "id":"R234567890123456789012345",
+        "index_entries":{"verdict":"passed"}, "counts":[2,5],
+        "replacement":{"checked_files":4,"verified_replacements":3},
+        "receipt":{"changed":["a"],"remaining":[{"path":"保留","positions":[[5,2],[5,7]]}]},
+        "edit_summary":{"old_locations":[],"old_locations_truncated":true},
+        "query":"never forward",
+    });
+    let got = receipt::brief(&mut verified, "working");
+    assert_eq!(
+        got,
+        json!({
+            "schema_version":1, "kind":"edit_receipt", "verdict":"passed",
+            "baseline_id":REQUEST[1], "id":"R234567890123456789012345",
+            "scope":"working","checked_files":4,"edits":3,"counts":[2,5],"index_entries":"passed",
+            "changed":["a"],"remaining":[{"path":"保留","positions":[[5,2],[5,7]]}],
+        })
+    );
+    assert!(ascii(&got).is_ascii());
 }
 
 #[test]
@@ -91,7 +185,7 @@ fn report_partial_write_on_sync_failure() {
     for name in ["a", "b"] {
         fs::write(root.join(name), b"A").unwrap();
     }
-    let args = Args::try_parse_from(REQUEST).unwrap();
+    let args = parse(REQUEST).unwrap();
     let plan: Plan = serde_json::from_value(json!({
         "files":[target("a"),target("b")],"files_checked":2,"protected_occurrences":0,
         "planned_replacements":2,"counts":[2,0]

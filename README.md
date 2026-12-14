@@ -173,7 +173,8 @@ The approver must confirm the exact files, count and exceptions.
 If one pass can leave OLD inside a new name or across a join, the host
 can [show and verify every predicted position](examples/review/README.md#replace-each-original-match-once).
 On Windows, [build the native writer](examples/review/README.md#use-the-windows-writer)
-to plan, apply and verify that selection in one process.
+to plan, apply and verify that selection in one process. Run
+`sash guide --agent writer` for the [two-call workflow](docs/edit-host.md#short-windows-receipt).
 
 ## Inspect a failure once
 

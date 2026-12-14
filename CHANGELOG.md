@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Use `sash guide --agent writer` with a matching Windows writer.
+  Its [`--replace` form](docs/edit-host.md#short-windows-receipt) returns
+  every checked path and remaining position in one short success report.
+  A failed edit keeps the available diagnostics.
+
 - Detect an OLD match formed across a replacement boundary before the
   Node.js session asks for approval. For an explicit [single pass](examples/review/README.md#replace-each-original-match-once),
   preview and verify all remaining OLD positions, including those inside NEW.

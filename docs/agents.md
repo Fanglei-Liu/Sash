@@ -5,15 +5,22 @@ print short Markdown snippets. They do not change
 the project, register a server or grant permission.
 
 For an approved edit in a private, quiet checkout with a recoverable
-copy, the optional [Python host](edit-host.md) can consume a reviewed
-search ID. It writes only an explicit list and verifies in the same call.
-This is a separate installation and permission from the read-only tools.
+copy, the optional [writers](edit-host.md) can consume a reviewed
+search ID. Each writes only an explicit list and verifies in the same call.
+The CLI and MCP never grant permission to use them.
 
 | Available interface | Preview | When to use it |
 | --- | --- | --- |
 | Trusted Sash CLI available to PowerShell | `sash guide --agent cli` | Native commands, batch reads, migration checks and saved output |
 | Same CLI, 0.13.0 or later | `sash guide --agent edits` | Literal changes across files while preserving staged entries |
+| CLI and [separate Windows writer](edit-host.md#windows-writer-from-source) from the same build | `sash guide --agent writer` | Review original lines, approve files and verify the result with the write |
 | Four [MCP tools](mcp.md) connected to this workspace | `sash guide --agent mcp` | Read-only search, pagination, file reads and verification |
+
+Use the [writer instructions](writer.en.md) only with a trusted
+`sash-edit.exe` that supports `--replace`. Confirm the same version with
+`sash.exe --version` and `sash-edit.exe --version`. Both tools need the
+same private state outside the repository. Stop on a missing reply.
+The successful receipt includes the exact check and the Git index check.
 
 For a project focused on literal replacements with unchanged staging,
 try the shorter [English](edits.en.md) or [Chinese](edits.zh-CN.md)
@@ -103,6 +110,12 @@ approval of an execution wrapper. The MCP server cannot run commands.
 
 根据任务选择一份指引。已配好可信的命令行时，一般操作用 `cli`，跨文件字面替换
 从 0.13.0 起可用 `edits`。只接入四个只读工具时用 `mcp`。
+
+已部署支持 `--replace` 的独立 Windows 编辑器时，可用
+[`sash guide --agent writer --lang zh`](writer.zh-CN.md)。先用可信绝对路径
+运行 `sash.exe --version` 和 `sash-edit.exe --version` 核对版本，
+确保两次调用都能访问工作区外的同一私有状态。先备份并审阅原文，
+单独批准完整写入命令。成功回执已包含字节和暂存条目复查。没有回执时检查现场，勿重写。
 
 从 0.15.0 起，对已知规则的大批量替换，如果宿主能处理完整 JSON，
 可用 [`find OLD --also NEW --plan --ascii-json`](cli.md#plan-literal-edits) 直接取得字节区间。
