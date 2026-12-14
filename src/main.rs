@@ -18,9 +18,13 @@ enum Language {
 }
 
 #[derive(Clone, Copy, ValueEnum)]
-enum AgentInterface {
+enum AgentGuide {
+    /// General command-line workflow
     Cli,
+    /// Four read-only MCP tools
     Mcp,
+    /// Cross-file literal edits with the CLI and unchanged Git staging
+    Edits,
 }
 
 #[derive(Parser)]
@@ -59,9 +63,9 @@ enum Action {
     Output(sash_agent::run::Page),
     /// Show examples and verdicts in English or Chinese
     Guide {
-        /// Print a short project instruction for one configured interface, without editing files
+        /// Print project instructions without editing any files
         #[arg(long, value_enum)]
-        agent: Option<AgentInterface>,
+        agent: Option<AgentGuide>,
     },
     /// Serve four read-only tools on standard input and output
     Mcp {
@@ -1049,10 +1053,12 @@ fn main() -> ExitCode {
             let text = match (agent, zh) {
                 (None, true) => include_str!("../docs/guide.zh-CN.txt"),
                 (None, false) => include_str!("../docs/guide.txt"),
-                (Some(AgentInterface::Cli), false) => include_str!("../docs/agent-cli.txt"),
-                (Some(AgentInterface::Cli), true) => include_str!("../docs/agent-cli.zh-CN.txt"),
-                (Some(AgentInterface::Mcp), false) => include_str!("../docs/agent-mcp.txt"),
-                (Some(AgentInterface::Mcp), true) => include_str!("../docs/agent-mcp.zh-CN.txt"),
+                (Some(AgentGuide::Cli), false) => include_str!("../docs/agent-cli.txt"),
+                (Some(AgentGuide::Cli), true) => include_str!("../docs/agent-cli.zh-CN.txt"),
+                (Some(AgentGuide::Mcp), false) => include_str!("../docs/agent-mcp.txt"),
+                (Some(AgentGuide::Mcp), true) => include_str!("../docs/agent-mcp.zh-CN.txt"),
+                (Some(AgentGuide::Edits), false) => include_str!("../docs/edits.en.md"),
+                (Some(AgentGuide::Edits), true) => include_str!("../docs/edits.zh-CN.md"),
             };
             if let Some(format) = format {
                 format.print(json!({"schema_version":1,"guide":text}), 0);

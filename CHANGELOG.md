@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Print a focused cross-file edit guide from the binary with
+  `sash guide --agent edits` or add `--lang zh` for Chinese.
 - Report changed paths and remaining OLD locations in a bounded
   [edit summary](docs/cli.md#report-the-changed-files) on a byte-exact pass.
   Keep staged entry failures visible in both compact and full replies.
