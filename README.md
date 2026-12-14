@@ -122,6 +122,12 @@ Use `--no-store` to skip saving. See [limits and storage](docs/cli.md).
 The host controls writing. [Try the example](scripts/plan-demo.py)
 in a disposable repository.
 
+**Optional editor on the development branch** · After reviewing a search,
+approve the exact files and replacement count. A separate
+[Python host](docs/edit-host.md) checks the plan, writes those files
+and verifies them against the original ID. Use only with a recoverable,
+quiet checkout. An interrupted write can leave partial changes.
+
 ## Inspect a failure once
 
 Use [native runs](docs/run.md) for an authorized local process. The CLI captures stdout

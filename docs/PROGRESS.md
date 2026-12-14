@@ -1,5 +1,21 @@
 # Development log
 
+## 2026-12-14 · Run a reviewed edit without generating a writer
+
+After an ordinary search, a caller can supply the original ID, approved
+paths, literal pair, scope and replacement count to an optional
+[Python host](edit-host.md). One invocation runs a fresh plan, preflights
+the entire batch, writes and checks the result. It adds Python startup
+and a plan scan. Keep ordinary editor workflows when they fit the task.
+
+The [host checks](../scripts/edit-smoke.py) use the CLI on disposable
+Git projects. They cover UTF-8, both UTF-16 byte orders, GBK, protected
+lines, new files and partial staging. A simulated failure on the second
+sync left one completed path and one uncertain path. A change after the
+last sync failed verification with the completed paths still visible.
+Neither failure retried. We have no independent timing result for an
+agent using this workflow.
+
 ## 2026-12-14 · Check the published 0.15.0 executable
 
 The [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.15.0)

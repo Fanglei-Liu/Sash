@@ -221,11 +221,14 @@ try {
         [IO.File]::WriteAllText((Join-Path $payload $name), $document, [Text.UTF8Encoding]::new($false))
     }
     Copy-Item -LiteralPath $binary -Destination $payload
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'sash-edit.py') -Destination $payload
     $archive = Join-Path $scratch $zipName
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, $archive)
     Test-SashArchive $archive $scratch $version
     & python -I -B (Join-Path $PSScriptRoot 'plan-demo.py') (Join-Path $scratch 'unpacked/sash.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Packaged mixed-encoding plan or verification failed.' }
+    & python -I -B (Join-Path $PSScriptRoot 'edit-smoke.py') (Join-Path $scratch 'unpacked/sash.exe') (Join-Path $scratch 'unpacked/sash-edit.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged host edit checks failed.' }
     & python -B (Join-Path $PSScriptRoot 'doctor-handoff.py') (Join-Path $scratch 'unpacked/sash.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Packaged shell handoff check failed.' }
     & python -X utf8 -B (Join-Path $root 'evals/json_handoff.py') (Join-Path $scratch 'unpacked/sash.exe') --ascii-json

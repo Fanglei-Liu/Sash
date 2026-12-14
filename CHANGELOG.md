@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add an optional [Python editing host](docs/edit-host.md). It requires
+  an explicit file list and replacement count. The Sash executable and
+  MCP tools retain their existing permissions.
+
 ## 0.15.0 · 2026-12-14
 
 - Allow a trusted host to [select Git by absolute path](docs/cli.md#select-a-git-executable)

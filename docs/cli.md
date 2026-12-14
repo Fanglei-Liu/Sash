@@ -676,6 +676,11 @@ retained hits. Plan replies themselves omit excerpts.
 
 ### Host checks
 
+On the development branch a separate [Python host](edit-host.md)
+implements the steps below for an explicit allowlist. It requires
+isolated Python and write approval. The CLI itself still only plans
+and verifies these changes.
+
 Require a complete, parseable reply, exit 0, `kind=replacement_plan`,
 `verdict=observed`, `complete=true` and a passed `index_entries` check.
 The CLI rereads the scoped files and lists the inventory again. This is
