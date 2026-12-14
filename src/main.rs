@@ -218,7 +218,19 @@ fn git_listing_failed(error: &str) -> bool {
 }
 
 fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
-    if reason == "same_index_requires_exact_replacement" {
+    if reason == "source_run_unsuccessful" {
+        Some(if zh {
+            "来源命令未成功结束或输入写入不完整。先核对原运行记录。未启动接收程序。"
+        } else {
+            "The source did not finish successfully or its input was incomplete. Inspect the original run. The receiver was not launched."
+        })
+    } else if reason == "source_stdout_incomplete" {
+        Some(if zh {
+            "原运行记录没有完整保留标准输出。未启动接收程序。先核对保留范围，避免重复执行有副作用的命令。"
+        } else {
+            "The source record lacks complete stdout. The receiver was not launched. Check retained ranges before considering another run."
+        })
+    } else if reason == "same_index_requires_exact_replacement" {
         Some(if zh {
             "单独使用 --same-index 核对暂存条目，或加 --exact-replacement 同时核对替换。另行检查词是否存在。"
         } else {
@@ -690,6 +702,14 @@ fn human(d: &Value, zh: bool) {
         return;
     }
     if d["kind"] == "run" {
+        if let Some(source) = d["stdin_source"].as_object() {
+            println!(
+                "stdin  {}  stdout  {} bytes  SHA-256 {}",
+                clean(&source["id"]),
+                source["bytes"],
+                clean(&source["sha256"])
+            );
+        }
         for key in ["stdout", "stderr"] {
             let stream = &d[key];
             if stream["retained"] == 0 {
@@ -1165,6 +1185,13 @@ fn main() -> ExitCode {
             let exit = match data["kind"].as_str() {
                 Some("output" | "diagnosis") => 0,
                 Some("run") if data["status"] != "exited" => 2,
+                Some("run")
+                    if data["code"] == 0
+                        && data["stdin_source"].is_object()
+                        && data["stdin_complete"] == false =>
+                {
+                    2
+                }
                 Some("run") => u8::from(data["code"] != 0),
                 _ => verify::exit(&data),
             };

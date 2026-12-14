@@ -91,8 +91,9 @@ $base | Select-Object id, counts, hit_capture_complete, has_more, hits | Convert
 sash verify $base.id --exact-replacement --same-index --compact
 ```
 
-Use `--same-index` only with `--exact-replacement`. Check
-[`index_entries.verdict`](docs/cli.md#preserve-staged-entries).
+Use `--same-index` with `--exact-replacement` to check both the edit and
+[`index_entries.verdict`](docs/cli.md#preserve-staged-entries). Development
+builds can also [check staging alone](docs/cli.md#check-staging-after-a-stop).
 Through 0.12.0 a presence check could silently skip the requested index check.
 
 Before editing, check `hit_capture_complete` and read any remaining pages.
@@ -117,6 +118,10 @@ Use `--no-store` to skip saving. See [limits and storage](docs/cli.md).
 Use [native runs](docs/run.md) for an authorized local process. The CLI captures stdout
 and stderr separately. Ask for a byte range with `sash output` or use `sash diagnose`
 for pytest and Rust test logs. Reading stored output never starts the program again.
+
+Development builds can [send saved stdout as bytes](docs/run.md#send-saved-stdout-as-bytes)
+to a separately approved program. This also works when a Windows PowerShell
+pipeline would change the encoding or line endings.
 For a long log, add `--tail-bytes 65536` to `run` and inspect `tail_evidence`.
 The first and last bytes are separated by an explicit gap.
 

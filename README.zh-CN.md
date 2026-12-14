@@ -79,8 +79,9 @@ $base | Select-Object id, counts, hit_capture_complete, has_more, hits | Convert
 sash verify $base.id --exact-replacement --same-index --compact
 ```
 
-`--same-index` 仅配合 `--exact-replacement` 使用，核对
+`--same-index` 配合 `--exact-replacement` 使用，同时核对替换结果和
 [`index_entries.verdict`](docs/cli.md#preserve-staged-entries)。
+开发版还可[单独检查暂存条目](docs/cli.md#check-staging-after-a-stop)。
 0.12.0 及更早版本在检查词是否存在时，可能静默跳过要求的暂存区检查。
 
 编辑前看 `hit_capture_complete` 确认旧词位置是否留全，按 `has_more` 取回后续页。
@@ -100,6 +101,8 @@ sash verify $base.id --exact-replacement --same-index --compact
 
 用[本地执行命令](docs/run.md)启动已授权的程序，分别保留标准输出和错误输出。
 `sash output` 按字节位置读取，`sash diagnose` 定位 pytest 和 Rust 测试中的失败。
+开发版可把[完整保留的标准输出](docs/run.md#send-saved-stdout-as-bytes)按原始字节交给
+另一个已授权的程序，避免 Windows PowerShell 管道改动编码或换行。
 读取旧记录不会再次启动程序。长日志可在 `run` 时加入 `--tail-bytes 65536`，
 从 `tail_evidence` 查看末尾线索。首尾间未保留的字节会明确标出。
 

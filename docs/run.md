@@ -64,8 +64,9 @@ part of the argument. A BOM cannot recover text already damaged upstream.
 Both JSON sources accept one array of strings up to 1 MiB including the
 prefix and trailing line ending. Review the **entire** pipeline and all
 values with the host's usual approvals. Never feed untrusted output to
-this option. The child sees EOF on stdin. To send input to the child too,
-use a trusted JSON file for the arguments and add `--stdin`.
+this option. The child sees EOF on stdin by default. To send live input,
+use a trusted JSON file for the arguments and add `--stdin`. Development
+builds can also use `--args-stdin` with [stored stdout](#send-saved-stdout-as-bytes).
 
 ```powershell
 $items = @('-I', '-c', 'import sys; print(repr(sys.argv[1:]))', '', '{"key":"a b"}', '中文')
@@ -107,12 +108,56 @@ in Windows mode preserved all 12. The Sash pipe preserved all 12 in both
 shells. For simple arguments that already arrive intact, direct invocation
 avoids the extra process.
 
+## Send saved stdout as bytes
+
+Development builds only. When a command already produced the data, use
+`run --stdin-from ID` to give a **new, explicitly approved** program its
+complete stdout. The producer does not run again. This avoids sending
+its bytes through a shell text pipeline. Review the source, saved input
+and receiver first. Never feed untrusted bytes to an interpreter or any
+program that treats input as instructions. This option is CLI-only.
+
+For example, send all 256 byte values to a digest program. The second
+invocation uses the saved ID and checks what the receiver actually read.
+
+```powershell
+$python = (Get-Command -CommandType Application python.exe | Select-Object -First 1).Source
+$src = sash run --ascii-json -- $python -I -S -c 'import sys; sys.stdout.buffer.write(bytes(range(256)))' | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or !$src.id -or !$src.stdout.complete) { throw 'Inspect source run.' }
+$dst = sash run --stdin-from $src.id --no-store --ascii-json -- $python -I -S -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())' | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or !$dst.stdin_complete -or $dst.stdout.preview.Trim() -cne $dst.stdin_source.sha256) { throw 'Check receiver.' }
+$dst.stdin_source
+```
+
+- Start both commands in the same workspace. A saved successful run ID
+  is required, with complete input delivery and intact stdout. The limits
+  are 256 KiB by default and 1 MiB maximum. A clipped preview is fine if
+  the retained stream is complete. A missing record, timeout, nonzero
+  exit, gap or inconsistent byte count prevents receiver launch (exit 3).
+- The CLI returns `stdin_source` with the source ID, stream, byte count
+  and SHA-256. Only stdout is forwarded, including any original BOM or
+  NUL. Empty stdout delivers EOF. Stderr stays separate. The input ID
+  refers to an earlier observation and cannot establish freshness.
+- `--stdin` and `--stdin-from` are mutually exclusive. The receiver's
+  `--no-store` skips saving its own run. The original plaintext record
+  still exists. Do not store secret data to use this feature.
+- `stdin_complete` confirms that the pipe accepted the bytes. Only the
+  receiver can confirm how much it read. If the child exits zero after
+  an incomplete write from a saved record, Sash reports exit 2 and leaves
+  the native `code` at zero. Check for side effects before retrying.
+
+For a live connection between two native commands, PowerShell 7.4 and
+later [preserve the byte stream](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_pipelines?view=powershell-7.5#using-native-commands-in-the-pipeline).
+Use a direct pipe when it already works and no saved result is needed.
+See the [Windows transport checks](../evals/README.md#native-byte-transport).
+
 ## Status and limits
 
 - The native child exit is `code`. Windows also reports the unsigned
   `windows_exit_code`. Sash exits 0 for child zero, 1 for nonzero, 2 for
   timeout or missing status and 3 for a Sash error. An actual child exit
-  124 is distinct from timeout. A process status alone cannot certify tests.
+  124 is distinct from timeout. See the [incomplete input case](#send-saved-stdout-as-bytes)
+  above. A process status alone cannot certify tests.
 - Windows launches the child suspended and resumes it only after assigning
   a kill-on-close Job Object. Timeout includes descendants. A parent may
   already have returned a code when the job times out. A host that disallows
@@ -121,7 +166,7 @@ avoids the extra process.
 - The execution timer defaults to 120 seconds. It starts after the input is
   collected. Cancellation allows another 500 ms for pipe draining. Startup,
   operating system calls and result storage can extend total wall time.
-- `--stdin` reads up to 8 MiB of bytes. Otherwise the child sees EOF.
+- `--stdin` reads up to 8 MiB of bytes. Without an input source the child sees EOF.
   `stdin_complete` means the pipe accepted the bytes. `--cwd` changes the
   child's directory and repeatable `--env NAME=VALUE` overlays its environment.
 - Each output retains its first 256 KiB by default. Adjust the prefix with
@@ -214,7 +259,14 @@ pytest fixture disables external plugin autoload in its own process.
 从 0.6 版起，可用上面的 PowerShell 代码块和 `--args-stdin` 直接传参数数组。
 在 Windows 下须用带 BOM 的 UTF-8，避免默认 ASCII 管道把中文变成问号。
 整条管道及参数都要经过宿主审批。参数占用标准输入，不能与 `--stdin`、
-`--args-file` 或额外的位置参数混用。子程序也需要输入时请用参数文件。
+`--args-file` 或额外的位置参数混用。子程序也需要实时输入时请用参数文件。
+开发版还支持 [`sash run --stdin-from ID`](#send-saved-stdout-as-bytes)，把同一工作区
+已成功运行并完整保留的标准输出按原始字节交给另一个明确授权的程序。可以和
+`--args-stdin` 同用。原程序不会重跑。记录缺失、超时、非零退出、输入未写完或输出有缺口时，
+接收程序不会启动。只转交标准输出，上限 1 MiB。请先检查内容和接收程序，切勿把
+不可信数据交给会执行输入的程序。`stdin_source` 给出来源、长度和 SHA-256。
+`stdin_complete` 只确认写入管道，实际读取量须由接收程序核对。转交不完整且子程序
+退出码为零时，Sash 以 2 退出。原结果仍以明文保存。
 `output` 按原编号和字节位置取回，不会重跑。双路输出分别保留、计数和标记截断。
 完整保留的输出也可能有多页。若已保存的输出还有未展示的字节，`run` 会在预览前显示
 续读命令，JSON 的 `resume_offsets` 分别给出两路未显示内容的起点。普通 `output`

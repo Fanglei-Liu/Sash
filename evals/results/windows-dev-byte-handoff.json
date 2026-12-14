@@ -1,0 +1,611 @@
+{
+  "schema": 1,
+  "executable_sha256": "b64fe7230426fc544e8faccacde9e634a9ed447ee7c1a587420fa1b0f41986d5",
+  "script_sha256": "4c87ba78ea8979b48834eded0ee00d2191fbea65ced431fcc367dfa67f868a3c",
+  "python": "3.9.7",
+  "windows": "10.0.26300",
+  "shells": {
+    "powershell.exe": {
+      "version": "5.1.26100.10248",
+      "console_output_code_page": 936,
+      "output_encoding_code_page": 20127,
+      "summary": {
+        "samples": 12,
+        "direct_exact": 1,
+        "sash_exact": 12
+      },
+      "rows": [
+        {
+          "case": "ascii_no_newline",
+          "expected": {
+            "bytes": 36,
+            "sha256": "58d331ece1bd74c9c03e0a89e97cdfd48c8e531abbf211c9d1aca22ca77fdded"
+          },
+          "direct": {
+            "bytes": 38,
+            "sha256": "4626e826de0f07c433452c49ab180ddc09fb7cbc9303a9201cba36ef19e9ccb5"
+          },
+          "direct_exact": false,
+          "sash": {
+            "bytes": 36,
+            "sha256": "58d331ece1bd74c9c03e0a89e97cdfd48c8e531abbf211c9d1aca22ca77fdded"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 36,
+            "sha256": "58d331ece1bd74c9c03e0a89e97cdfd48c8e531abbf211c9d1aca22ca77fdded"
+          }
+        },
+        {
+          "case": "lf",
+          "expected": {
+            "bytes": 9,
+            "sha256": "3608e1b7643dc2ebd60479455022e199b2e31f32c20c2a9afa97536a8f4d9293"
+          },
+          "direct": {
+            "bytes": 12,
+            "sha256": "3f37dd9cb3583421e9a6be786ee36939d2aaf9be1ef6a6c82e720311bc57d738"
+          },
+          "direct_exact": false,
+          "sash": {
+            "bytes": 9,
+            "sha256": "3608e1b7643dc2ebd60479455022e199b2e31f32c20c2a9afa97536a8f4d9293"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 9,
+            "sha256": "3608e1b7643dc2ebd60479455022e199b2e31f32c20c2a9afa97536a8f4d9293"
+          }
+        },
+        {
+          "case": "crlf",
+          "expected": {
+            "bytes": 10,
+            "sha256": "6f4792b265fe72790b344fd3ef5294701d9d087bed9fce815c0f4bbad6d2ed87"
+          },
+          "direct": {
+            "bytes": 10,
+            "sha256": "6f4792b265fe72790b344fd3ef5294701d9d087bed9fce815c0f4bbad6d2ed87"
+          },
+          "direct_exact": true,
+          "sash": {
+            "bytes": 10,
+            "sha256": "6f4792b265fe72790b344fd3ef5294701d9d087bed9fce815c0f4bbad6d2ed87"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 10,
+            "sha256": "6f4792b265fe72790b344fd3ef5294701d9d087bed9fce815c0f4bbad6d2ed87"
+          }
+        },
+        {
+          "case": "mixed_endings",
+          "expected": {
+            "bytes": 19,
+            "sha256": "e79ea07e9497d521b4c68b556e99de08ca4278b405fb5c59d5a52b8a4f78ceca"
+          },
+          "direct": {
+            "bytes": 23,
+            "sha256": "0b0f8ca4c3a7f82f7946d3033176c3d5eadf8a75026c3dc77d5fe4152c9d5558"
+          },
+          "direct_exact": false,
+          "sash": {
+            "bytes": 19,
+            "sha256": "e79ea07e9497d521b4c68b556e99de08ca4278b405fb5c59d5a52b8a4f78ceca"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 19,
+            "sha256": "e79ea07e9497d521b4c68b556e99de08ca4278b405fb5c59d5a52b8a4f78ceca"
+          }
+        },
+        {
+          "case": "utf8",
+          "expected": {
+            "bytes": 41,
+            "sha256": "17afa539ca54c167fd081690c3ea9dd700d84d31e1cf02dda4c4a1cff33cb09b"
+          },
+          "direct": {
+            "bytes": 35,
+            "sha256": "087ba858f000c7e60f40890122fdc7526c31dfcbc379f982e74299ed595bee7f"
+          },
+          "direct_exact": false,
+          "sash": {
+            "bytes": 41,
+            "sha256": "17afa539ca54c167fd081690c3ea9dd700d84d31e1cf02dda4c4a1cff33cb09b"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 41,
+            "sha256": "17afa539ca54c167fd081690c3ea9dd700d84d31e1cf02dda4c4a1cff33cb09b"
+          }
+        },
+        {
+          "case": "gbk",
+          "expected": {
+            "bytes": 11,
+            "sha256": "485d05be77ec9d0cbb856af6fc44a018798a3b3d3badf3e06fb5023375e72101"
+          },
+          "direct": {
+            "bytes": 7,
+            "sha256": "87864a7f5e4d99c80b85b7d8247959898acef479ac386c83976344a533fc45cb"
+          },
+          "direct_exact": false,
+          "sash": {
+            "bytes": 11,
+            "sha256": "485d05be77ec9d0cbb856af6fc44a018798a3b3d3badf3e06fb5023375e72101"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 11,
+            "sha256": "485d05be77ec9d0cbb856af6fc44a018798a3b3d3badf3e06fb5023375e72101"
+          }
+        },
+        {
+          "case": "utf16le",
+          "expected": {
+            "bytes": 16,
+            "sha256": "582c785fc08ff2798042576b8170f6765815ab17cdd412434c50d0c1d08b2aa2"
+          },
+          "direct": {
+            "bytes": 7,
+            "sha256": "d9d4c8011e20a64979c7157c06d14ade42993924e0c5664b6915d29ffe692877"
+          },
+          "direct_exact": false,
+          "sash": {
+            "bytes": 16,
+            "sha256": "582c785fc08ff2798042576b8170f6765815ab17cdd412434c50d0c1d08b2aa2"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 16,
+            "sha256": "582c785fc08ff2798042576b8170f6765815ab17cdd412434c50d0c1d08b2aa2"
+          }
+        },
+        {
+          "case": "utf16be",
+          "expected": {
+            "bytes": 14,
+            "sha256": "e1d4623d136554828e28be7e5c0f12e4061ee703fadfe6ba164eb2095f11570d"
+          },
+          "direct": {
+            "bytes": 7,
+            "sha256": "d9d4c8011e20a64979c7157c06d14ade42993924e0c5664b6915d29ffe692877"
+          },
+          "direct_exact": false,
+          "sash": {
+            "bytes": 14,
+            "sha256": "e1d4623d136554828e28be7e5c0f12e4061ee703fadfe6ba164eb2095f11570d"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 14,
+            "sha256": "e1d4623d136554828e28be7e5c0f12e4061ee703fadfe6ba164eb2095f11570d"
+          }
+        },
+        {
+          "case": "nul",
+          "expected": {
+            "bytes": 18,
+            "sha256": "975d6ea5aedf5cd7c9748ba4514f214251fc2f8e97bac60cd52ba07f0e3e9be7"
+          },
+          "direct": {
+            "bytes": 20,
+            "sha256": "55acb5ca1ba16ab2a3aaa60c0a8dafcceca929e77ea7875b25de6b4ba5703250"
+          },
+          "direct_exact": false,
+          "sash": {
+            "bytes": 18,
+            "sha256": "975d6ea5aedf5cd7c9748ba4514f214251fc2f8e97bac60cd52ba07f0e3e9be7"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 18,
+            "sha256": "975d6ea5aedf5cd7c9748ba4514f214251fc2f8e97bac60cd52ba07f0e3e9be7"
+          }
+        },
+        {
+          "case": "binary",
+          "expected": {
+            "bytes": 256,
+            "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+          },
+          "direct": {
+            "bytes": 197,
+            "sha256": "ece3f0a2f5ac357138327ac65194691caecdc3a331c270d7c89ad553dabb89c2"
+          },
+          "direct_exact": false,
+          "sash": {
+            "bytes": 256,
+            "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 256,
+            "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+          }
+        },
+        {
+          "case": "long",
+          "expected": {
+            "bytes": 8464,
+            "sha256": "32d11df2d040fc9f5d1901806d5092dfc6a25864549f7f79ffb935d618939abb"
+          },
+          "direct": {
+            "bytes": 6453,
+            "sha256": "d70df22d224536862420c907e0dd534cfcdcbee88a2f8c53a29b9f871c628f68"
+          },
+          "direct_exact": false,
+          "sash": {
+            "bytes": 8464,
+            "sha256": "32d11df2d040fc9f5d1901806d5092dfc6a25864549f7f79ffb935d618939abb"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 8464,
+            "sha256": "32d11df2d040fc9f5d1901806d5092dfc6a25864549f7f79ffb935d618939abb"
+          }
+        },
+        {
+          "case": "patch_like",
+          "expected": {
+            "bytes": 126,
+            "sha256": "387afad6d4a8389fb68aa71d849edd55eb60a3dcd117df88b3e412dd859a7475"
+          },
+          "direct": {
+            "bytes": 127,
+            "sha256": "2b63a9cbfa77a023bf04d2f972735c2391ab60206ca60f4b4be5d28e6c52bb5e"
+          },
+          "direct_exact": false,
+          "sash": {
+            "bytes": 126,
+            "sha256": "387afad6d4a8389fb68aa71d849edd55eb60a3dcd117df88b3e412dd859a7475"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 126,
+            "sha256": "387afad6d4a8389fb68aa71d849edd55eb60a3dcd117df88b3e412dd859a7475"
+          }
+        }
+      ]
+    },
+    "pwsh.exe": {
+      "version": "7.7.0",
+      "console_output_code_page": 936,
+      "output_encoding_code_page": 65001,
+      "summary": {
+        "samples": 12,
+        "direct_exact": 12,
+        "sash_exact": 12
+      },
+      "rows": [
+        {
+          "case": "ascii_no_newline",
+          "expected": {
+            "bytes": 36,
+            "sha256": "58d331ece1bd74c9c03e0a89e97cdfd48c8e531abbf211c9d1aca22ca77fdded"
+          },
+          "direct": {
+            "bytes": 36,
+            "sha256": "58d331ece1bd74c9c03e0a89e97cdfd48c8e531abbf211c9d1aca22ca77fdded"
+          },
+          "direct_exact": true,
+          "sash": {
+            "bytes": 36,
+            "sha256": "58d331ece1bd74c9c03e0a89e97cdfd48c8e531abbf211c9d1aca22ca77fdded"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 36,
+            "sha256": "58d331ece1bd74c9c03e0a89e97cdfd48c8e531abbf211c9d1aca22ca77fdded"
+          }
+        },
+        {
+          "case": "lf",
+          "expected": {
+            "bytes": 9,
+            "sha256": "3608e1b7643dc2ebd60479455022e199b2e31f32c20c2a9afa97536a8f4d9293"
+          },
+          "direct": {
+            "bytes": 9,
+            "sha256": "3608e1b7643dc2ebd60479455022e199b2e31f32c20c2a9afa97536a8f4d9293"
+          },
+          "direct_exact": true,
+          "sash": {
+            "bytes": 9,
+            "sha256": "3608e1b7643dc2ebd60479455022e199b2e31f32c20c2a9afa97536a8f4d9293"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 9,
+            "sha256": "3608e1b7643dc2ebd60479455022e199b2e31f32c20c2a9afa97536a8f4d9293"
+          }
+        },
+        {
+          "case": "crlf",
+          "expected": {
+            "bytes": 10,
+            "sha256": "6f4792b265fe72790b344fd3ef5294701d9d087bed9fce815c0f4bbad6d2ed87"
+          },
+          "direct": {
+            "bytes": 10,
+            "sha256": "6f4792b265fe72790b344fd3ef5294701d9d087bed9fce815c0f4bbad6d2ed87"
+          },
+          "direct_exact": true,
+          "sash": {
+            "bytes": 10,
+            "sha256": "6f4792b265fe72790b344fd3ef5294701d9d087bed9fce815c0f4bbad6d2ed87"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 10,
+            "sha256": "6f4792b265fe72790b344fd3ef5294701d9d087bed9fce815c0f4bbad6d2ed87"
+          }
+        },
+        {
+          "case": "mixed_endings",
+          "expected": {
+            "bytes": 19,
+            "sha256": "e79ea07e9497d521b4c68b556e99de08ca4278b405fb5c59d5a52b8a4f78ceca"
+          },
+          "direct": {
+            "bytes": 19,
+            "sha256": "e79ea07e9497d521b4c68b556e99de08ca4278b405fb5c59d5a52b8a4f78ceca"
+          },
+          "direct_exact": true,
+          "sash": {
+            "bytes": 19,
+            "sha256": "e79ea07e9497d521b4c68b556e99de08ca4278b405fb5c59d5a52b8a4f78ceca"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 19,
+            "sha256": "e79ea07e9497d521b4c68b556e99de08ca4278b405fb5c59d5a52b8a4f78ceca"
+          }
+        },
+        {
+          "case": "utf8",
+          "expected": {
+            "bytes": 41,
+            "sha256": "17afa539ca54c167fd081690c3ea9dd700d84d31e1cf02dda4c4a1cff33cb09b"
+          },
+          "direct": {
+            "bytes": 41,
+            "sha256": "17afa539ca54c167fd081690c3ea9dd700d84d31e1cf02dda4c4a1cff33cb09b"
+          },
+          "direct_exact": true,
+          "sash": {
+            "bytes": 41,
+            "sha256": "17afa539ca54c167fd081690c3ea9dd700d84d31e1cf02dda4c4a1cff33cb09b"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 41,
+            "sha256": "17afa539ca54c167fd081690c3ea9dd700d84d31e1cf02dda4c4a1cff33cb09b"
+          }
+        },
+        {
+          "case": "gbk",
+          "expected": {
+            "bytes": 11,
+            "sha256": "485d05be77ec9d0cbb856af6fc44a018798a3b3d3badf3e06fb5023375e72101"
+          },
+          "direct": {
+            "bytes": 11,
+            "sha256": "485d05be77ec9d0cbb856af6fc44a018798a3b3d3badf3e06fb5023375e72101"
+          },
+          "direct_exact": true,
+          "sash": {
+            "bytes": 11,
+            "sha256": "485d05be77ec9d0cbb856af6fc44a018798a3b3d3badf3e06fb5023375e72101"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 11,
+            "sha256": "485d05be77ec9d0cbb856af6fc44a018798a3b3d3badf3e06fb5023375e72101"
+          }
+        },
+        {
+          "case": "utf16le",
+          "expected": {
+            "bytes": 16,
+            "sha256": "582c785fc08ff2798042576b8170f6765815ab17cdd412434c50d0c1d08b2aa2"
+          },
+          "direct": {
+            "bytes": 16,
+            "sha256": "582c785fc08ff2798042576b8170f6765815ab17cdd412434c50d0c1d08b2aa2"
+          },
+          "direct_exact": true,
+          "sash": {
+            "bytes": 16,
+            "sha256": "582c785fc08ff2798042576b8170f6765815ab17cdd412434c50d0c1d08b2aa2"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 16,
+            "sha256": "582c785fc08ff2798042576b8170f6765815ab17cdd412434c50d0c1d08b2aa2"
+          }
+        },
+        {
+          "case": "utf16be",
+          "expected": {
+            "bytes": 14,
+            "sha256": "e1d4623d136554828e28be7e5c0f12e4061ee703fadfe6ba164eb2095f11570d"
+          },
+          "direct": {
+            "bytes": 14,
+            "sha256": "e1d4623d136554828e28be7e5c0f12e4061ee703fadfe6ba164eb2095f11570d"
+          },
+          "direct_exact": true,
+          "sash": {
+            "bytes": 14,
+            "sha256": "e1d4623d136554828e28be7e5c0f12e4061ee703fadfe6ba164eb2095f11570d"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 14,
+            "sha256": "e1d4623d136554828e28be7e5c0f12e4061ee703fadfe6ba164eb2095f11570d"
+          }
+        },
+        {
+          "case": "nul",
+          "expected": {
+            "bytes": 18,
+            "sha256": "975d6ea5aedf5cd7c9748ba4514f214251fc2f8e97bac60cd52ba07f0e3e9be7"
+          },
+          "direct": {
+            "bytes": 18,
+            "sha256": "975d6ea5aedf5cd7c9748ba4514f214251fc2f8e97bac60cd52ba07f0e3e9be7"
+          },
+          "direct_exact": true,
+          "sash": {
+            "bytes": 18,
+            "sha256": "975d6ea5aedf5cd7c9748ba4514f214251fc2f8e97bac60cd52ba07f0e3e9be7"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 18,
+            "sha256": "975d6ea5aedf5cd7c9748ba4514f214251fc2f8e97bac60cd52ba07f0e3e9be7"
+          }
+        },
+        {
+          "case": "binary",
+          "expected": {
+            "bytes": 256,
+            "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+          },
+          "direct": {
+            "bytes": 256,
+            "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+          },
+          "direct_exact": true,
+          "sash": {
+            "bytes": 256,
+            "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 256,
+            "sha256": "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880"
+          }
+        },
+        {
+          "case": "long",
+          "expected": {
+            "bytes": 8464,
+            "sha256": "32d11df2d040fc9f5d1901806d5092dfc6a25864549f7f79ffb935d618939abb"
+          },
+          "direct": {
+            "bytes": 8464,
+            "sha256": "32d11df2d040fc9f5d1901806d5092dfc6a25864549f7f79ffb935d618939abb"
+          },
+          "direct_exact": true,
+          "sash": {
+            "bytes": 8464,
+            "sha256": "32d11df2d040fc9f5d1901806d5092dfc6a25864549f7f79ffb935d618939abb"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 8464,
+            "sha256": "32d11df2d040fc9f5d1901806d5092dfc6a25864549f7f79ffb935d618939abb"
+          }
+        },
+        {
+          "case": "patch_like",
+          "expected": {
+            "bytes": 126,
+            "sha256": "387afad6d4a8389fb68aa71d849edd55eb60a3dcd117df88b3e412dd859a7475"
+          },
+          "direct": {
+            "bytes": 126,
+            "sha256": "387afad6d4a8389fb68aa71d849edd55eb60a3dcd117df88b3e412dd859a7475"
+          },
+          "direct_exact": true,
+          "sash": {
+            "bytes": 126,
+            "sha256": "387afad6d4a8389fb68aa71d849edd55eb60a3dcd117df88b3e412dd859a7475"
+          },
+          "sash_exact": true,
+          "stdin_complete": true,
+          "source_id_matches": true,
+          "stdin_source": {
+            "stream": "stdout",
+            "bytes": 126,
+            "sha256": "387afad6d4a8389fb68aa71d849edd55eb60a3dcd117df88b3e412dd859a7475"
+          }
+        }
+      ]
+    }
+  },
+  "method": "One isolated shell per version with default encodings. Native Python pipeline and two Sash runs use identical binary emitters and digest receivers.",
+  "scope": "Only these payloads and shell configurations. No patch application or timing."
+}
