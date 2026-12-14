@@ -10,6 +10,8 @@ the host can display a checked list of paths and remaining OLD locations.
 This optional source example uses Node.js built-ins. [review.cjs](review.cjs) builds
 argument arrays and checks data. It never starts a process or grants
 permission. [prepare.cjs](prepare.cjs) can also run one authorized read.
+The separate [session](session.cjs) can run the Python editor once
+after the host approves the expanded command.
 The [demo](demo.cjs) runs the actual CLI and Python editor on
 two new disposable Git repositories. It checks the complete argument list
 against the fixture's known targets before writing. In the second run it
@@ -30,9 +32,63 @@ node examples/review/readback.test.cjs target/debug/sash.exe python
 node examples/review/pages.test.cjs target/debug/sash.exe python
 node examples/review/native.test.cjs target/debug/sash.exe python
 node examples/review/prepare.test.cjs target/debug/sash.exe python
+node examples/review/session.test.cjs target/debug/sash.exe python
 ```
 
 On Linux or macOS, use `target/debug/sash python3` for the last two arguments.
+
+## Run one approved rename
+
+Use [session.cjs](session.cjs) when every OLD should disappear except
+for the positions on selected lines. One call reads the authorized
+scope. The next takes a decision about that review. The host holds the
+literal paths, tool locations, Git root, environment and result state
+between calls. No command string passes through a shell.
+
+**This source example writes in place.** Use a quiet, recoverable Git
+checkout with [the editor prerequisites](../../docs/edit-host.md#before-using-the-host),
+Node.js 20+ and the Python editor from Sash 0.20.0. Set absolute paths
+to the trusted Sash executable, Python interpreter and `sash-edit.py`
+outside the checkout. Use a trusted environment with a private, stable
+`SASH_STATE_DIR` outside the project. Never accept these settings or
+the approval callback from an agent, project file or form.
+
+```js
+const start = require("./session.cjs");
+// Inside a trusted async host handler, after permission to read the scope.
+const session = await start({
+  cwd, env, sash, python, editor, signal,
+  approve: text => host.confirmFullInvocation(text),
+}, {old:"OLD",new:"NEW",scope:"tracked",paths:["config"],suffixes:[".ini"]});
+
+// Show all of session.text as untrusted plain text. Stop on clipping.
+// The caller supplies a separate choice after inspecting the original rows.
+// For example, {id,expect:3,write:[1,2],keep:[[1,4]]} keeps file 1 line 4.
+const choice = await host.askForSelection(session.text);
+const result = await session.request(choice);
+```
+
+The two `host` methods belong to your application. Keep the session in
+memory for one task. Show the original ID and every line and column.
+An optional `session.preview(rule)` uses the [literal rules](#preview-a-literal-selection).
+It cannot submit a selection. Pass only a JSON choice tied to the ID.
+
+The approval UI must present the entire JSON string as plain text,
+including the search, resolved working directory, program, every argument
+and the requirement to keep only the selected OLD positions. Require
+separate approval for this exact invocation. Only boolean `true` permits
+the launch. Refusal, an exception or cancellation consumes that valid
+selection. A signal can interrupt the read or prevent launch. Once the
+editor starts, the host waits for its outcome with a five-minute timeout.
+
+On success, `result` includes the original and verification IDs, changed
+paths, edit count, staged-entry status and all remaining OLD positions.
+The session rejects NEW containing OLD before searching. Use the
+[general receipt](#two-calls-from-a-host) for that case. Even if NEW
+does not contain OLD, replacing `abc` with `ab` in `abcc` creates a
+fresh `abc`. The session rejects that outcome **after the write**.
+Keep the parsed `error.report` privately when present. Check the files
+and index even if the report is missing. Never replay the edit.
 
 ## Start with a search form
 
@@ -299,6 +355,28 @@ ID and the actual working files. Do not retry automatically. Writes
 are in place and have no automatic rollback.
 
 ## 中文
+
+### 在同一次会话中审批并执行改名
+
+当旧词仅可在选定的保留位置出现时，可用[宿主会话](session.cjs)。
+这份源码示例会调用 Python 编辑器原地写入。使用 Node.js 20 及以上版本、
+0.20.0 的 Sash 和配套脚本，先备份未提交的内容，确保没有其他写入者。
+由可信宿主指定项目外工具的绝对路径、工作目录、环境、稳定的私有
+`SASH_STATE_DIR` 和审批函数，不能从任务或项目中取得这些设置。
+
+按[英文示例](#run-one-approved-rename)接入自己的界面。得到读取许可后调用
+`start`，完整展示 `session.text` 中的原始 ID、文件和命中。显示被裁剪时停止。
+调用方独立给出原 ID、确切次数、文件编号和需保留的行。
+`session.request` 先校验选择，再把完整查询、工作目录、程序和逐项参数
+作为纯文本交给审批界面。只有独立批准本次完整命令并返回布尔值 `true`
+才会运行。有效选择只用一次，拒绝、取消或出错后也不能重用。
+启动前可取消。启动后等待实际结果，超时为五分钟。
+
+新词包含旧词时请用[通用回执](#two-calls-from-a-host)。替换边界也可能产生
+新的旧词命中。即使写入成功，出现计划之外的位置仍会报错。请私下保留可用的
+`error.report`，核对磁盘和暂存区。回执丢失也不能重复写入。
+
+### 单独准备审阅
 
 已有结构化的查找替换表单和明确的读取授权时，宿主可用
 [prepare.cjs](#start-with-a-search-form) 在发任务时附上完整审阅，省去一次请求。

@@ -4,20 +4,7 @@ const {execFile} = require("node:child_process");
 const {realpath} = require("node:fs/promises");
 const path = require("node:path");
 const reviewQuery = require("./review.cjs");
-
-function absolute(value) {
-  if (typeof value !== "string" || !path.isAbsolute(value) ||
-      (process.platform === "win32" && !/^[A-Za-z]:[\\/]/.test(value)) ||
-      value.split(path.sep === "\\" ? /[\\/]/ : "/").includes("..")) {
-    throw Error("expected an absolute local path");
-  }
-  return value;
-}
-
-function outside(root, file) {
-  const relative = path.relative(root, file);
-  return path.isAbsolute(relative) || relative === ".." || relative.startsWith(".." + path.sep);
-}
+const {absolute, outside} = require("./paths.cjs");
 
 // A new state directory may not exist yet. Resolve its nearest existing
 // ancestor so aliases (including Windows short names) cannot hide the root.

@@ -162,6 +162,9 @@ and returns the verified changes and remaining locations. It can recover
 shortened lists without another write. It runs from source. With an
 [authorized search form](examples/review/README.md#start-with-a-search-form),
 the host can include the complete review with the initial task.
+For ordinary renames, the [session example](examples/review/README.md#run-one-approved-rename)
+keeps the original search and asks your approval UI to confirm the full
+editor command. It can write in place once. Keep a recovery copy.
 
 ## Inspect a failure once
 
