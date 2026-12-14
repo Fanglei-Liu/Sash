@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Preserve failure evidence between two noisy tests
+
+The optional [failure capture](run.md#focus-on-failures-inside-a-long-log)
+tracks complete rows on each pipe while it drains. The [boundary tests](../src/process.rs)
+move both cuts through a UTF-8 assertion and CRLF. The [readback test](../scripts/test-diagnosis.py)
+checks three gaps, early navigation, saved byte ranges and an ordinary zero
+exit that prints text resembling an error. The default capture limits are unchanged.
+
 ## 2026-12-15 · Read a saved assertion without paging through the log
 
 The [test report](run.md#read-a-failing-assertion-directly) can now quote

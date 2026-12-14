@@ -143,7 +143,9 @@ impl Serialize for DecisionFirst<'_> {
             "stream",
             "offset",
             "next_offset",
+            "next_range",
             "missing_range",
+            "missing_ranges",
             "tail_offset",
             "lossy",
             "compact",
@@ -165,6 +167,7 @@ impl Serialize for DecisionFirst<'_> {
             "issues_truncated",
             "issues",
             "stale_paths",
+            "previews_omitted",
             "diagnosis",
             "text",
         ];

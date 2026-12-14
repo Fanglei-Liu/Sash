@@ -175,6 +175,67 @@ def check_offsets(exe, base):
     print("PASS exact failure excerpts on both streams and across a saved gap")
 
 
+def check_focus(exe, base):
+    """Exercise an actual middle gap, retrieval links, limits and refusal to replay."""
+    work = base / "long"
+    work.mkdir()
+    env = dict(os.environ, SASH_STATE_DIR=str(base / "state"))
+
+    def read(*args, code=0):
+        p = subprocess.run([exe, *args], cwd=work, env=env, capture_output=True, timeout=30)
+        if p.returncode != code or p.stderr:
+            raise ValueError((p.returncode, p.stderr[:200], p.stdout[:200]))
+        return p.stdout
+
+    msg = "E   assert 151 == 152\r\n\r\nsrc/中文.py:7: AssertionError".encode()
+    name = "FAILED src/中文.py::test_sum - assert 151 == 152".encode()
+    body = (
+        "import sys\nopen('counter','xb').close()\n"
+        f"sys.stdout.buffer.write(b'x'*4095+b'\\nnoise\\n'+{msg!r}+b'\\r\\n'+b'y'*20000+b'\\n'+{name!r}+b'\\nend\\n')\n"
+        "raise SystemExit(1)\n"
+    )
+    opts = ["run", "--focus", "--framework", "pytest", "--json", "--keep-bytes"]
+    child = ["--", sys.executable, "-I", "-S", "-c", body]
+    rejected = read(*opts, "1048576", *child, code=3)
+    if json.loads(rejected)["error"] != "invalid_run_limits" or (work / "counter").exists():
+        raise ValueError("the extra focus budget must be checked before launch")
+    first = read(*opts, "4096", *child, code=1)
+    r = json.loads(first)
+    d = r["diagnosis"]
+    if (b"151 == 152" not in first[:2048] or d["outcome"] != "unknown"
+            or not r.get("previews_omitted") or "preview" in r["stdout"]
+            or r["stdout"]["retained"] != 4096 + len(msg) + len(name)
+            or len(r["stdout"]["missing_ranges"]) != 3 or not (work / "counter").exists()):
+        raise ValueError("missing focused diagnostic or incorrect stream accounting")
+    ident = r["id"]
+    if json.loads(read("diagnose", ident, "--framework", "pytest", "--json"))["diagnosis"] != d:
+        raise ValueError("a saved diagnosis changed")
+    for fmt in ["--json", "--ascii-json"]:
+        page = read("output", ident, "--length", "65536", fmt)
+        if (b'"next_range"' not in page[:512] or json.loads(page)["next_range"] != 4102
+                or json.loads(page)["next_offset"] is not None):
+            raise ValueError("middle range is not discoverable before the long prefix")
+    raw = [read("output", ident, "--offset", str(q["offset"]), "--length", "65536", "--raw")
+           for q in d["focus_evidence"]]
+    if raw != [msg, name]:
+        raise ValueError("a page crossed a gap or lost an original byte")
+    for start, end in r["stdout"]["missing_ranges"]:
+        for offset in [start, end - 1]:
+            problem = read("output", ident, "--offset", str(offset), "--json", code=3)
+            if json.loads(problem)["error"] != "offset_not_retained":
+                raise ValueError("missing byte was returned")
+    for tail in (0, 9, 19, 20):
+        out = json.loads(read(*opts, "0", "--no-store", "--tail-bytes", str(tail),
+                              "--", sys.executable, "-I", "-S", "-c",
+                              "import sys;sys.stdout.buffer.write(b'noise\\nE   critical\\nnotes\\n');sys.exit(1)", code=1))
+        if out["id"] or out.get("previews_omitted") or "critical" not in json.dumps(out["diagnosis"]):
+            raise ValueError("a tail boundary hid the first error or an unsaved preview")
+    zero = read(*opts, "0", "--", sys.executable, "-I", "-S", "-c", "print('E   private example')")
+    if b"private example" in zero or json.loads(zero)["stdout"]["retained"] != 0:
+        raise ValueError("an ordinary successful run saved extra text")
+    print("PASS focused failure in a middle gap, early navigation and zero-exit limits")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path)
@@ -186,6 +247,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="sash-tests-") as folder:
         base = Path(folder).resolve()
         check_offsets(exe, base)
+        check_focus(exe, base)
         exercise(exe, base, "rust", options.rustc_arg)
         exercise(exe, base, "rust", options.rustc_arg, terse=True)
         if options.with_pytest:

@@ -16,6 +16,9 @@ pub struct Launch {
     /// Summarize the current command's own test output
     #[arg(long, value_enum)]
     framework: Option<Framework>,
+    /// Reserve 2048 extra bytes per pipe for failure lines and hide saved previews when found
+    #[arg(long, requires = "framework")]
+    focus: bool,
     /// Time limit in milliseconds, including child execution
     #[arg(long, default_value_t = 120_000)]
     timeout_ms: u64,
@@ -116,6 +119,21 @@ fn diagnosis(run: &Run, framework: Framework) -> Result<Value, String> {
         )?;
     }
     info["timed_out"] = json!(run.timed_out);
+    let mut found = Vec::new();
+    for (pipe, stream) in [("stdout", &run.stdout), ("stderr", &run.stderr)] {
+        stream.validate_focus()?;
+        for row in &stream.focus {
+            if row.kind.starts_with(name) {
+                found.push(
+                    json!({"stream":pipe, "offset":row.offset, "length":row.text.len(),
+                    "kind":row.kind, "text":row.text}),
+                );
+            }
+        }
+    }
+    if !found.is_empty() {
+        info["focus_evidence"] = Value::Array(found);
+    }
     Ok(info)
 }
 
@@ -133,7 +151,11 @@ fn saved_stdout(run: Run) -> Result<Vec<u8>, String> {
         return Err("source_run_unsuccessful".into());
     }
     let s = run.stdout;
-    if !s.complete || !s.tail.is_empty() || s.total != s.data.len() as u64 || s.total > 1024 * 1024
+    if !s.complete
+        || !s.tail.is_empty()
+        || !s.focus.is_empty()
+        || s.total != s.data.len() as u64
+        || s.total > 1024 * 1024
     {
         return Err("source_stdout_incomplete".into());
     }
@@ -223,9 +245,29 @@ impl Page {
 fn stats(s: &Stream) -> Value {
     let tail_offset = (!s.tail.is_empty()).then(|| s.total.saturating_sub(s.tail.len() as u64));
     let gap_end = tail_offset.unwrap_or(s.total);
-    json!({"total":s.total,"retained":s.data.len()+s.tail.len(),"complete":s.complete,
+    let mut data = json!({"total":s.total,"retained":s.data.len()+s.tail.len(),"complete":s.complete,
         "prefix_bytes":s.data.len(),"tail_bytes":s.tail.len(),"tail_offset":tail_offset,
-        "missing_range": (gap_end > s.data.len() as u64).then_some([s.data.len() as u64,gap_end])})
+        "missing_range": (gap_end > s.data.len() as u64).then_some([s.data.len() as u64,gap_end])});
+    if !s.focus.is_empty() {
+        let mut at = s.data.len() as u64;
+        let mut missing = Vec::new();
+        let mut ranges = Vec::new();
+        for row in &s.focus {
+            if at < row.offset {
+                missing.push([at, row.offset]);
+            }
+            at = row.end();
+            ranges.push([row.offset, at]);
+        }
+        if at < gap_end {
+            missing.push([at, gap_end]);
+        }
+        data["retained"] = json!(s.total - missing.iter().map(|[a, b]| b - a).sum::<u64>());
+        data["missing_range"] = json!(missing.first());
+        data["missing_ranges"] = json!(missing);
+        data["focus_ranges"] = json!(ranges);
+    }
+    data
 }
 
 const PREVIEW: usize = 2048;
@@ -250,6 +292,7 @@ fn resume_only_at_unshown_retained_bytes() {
             tail: vec![0; tail],
             total: (prefix + gap + tail) as u64,
             complete: gap == 0,
+            focus: vec![],
         })
     };
     assert_eq!(offset(PREVIEW, 0, 0), None);
@@ -319,7 +362,12 @@ fn argument_array(source: impl Read, piped: bool) -> Result<Vec<String>, String>
 }
 
 pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
-    if options.keep_bytes.saturating_add(options.tail_bytes) > 1024 * 1024
+    let reserve = if options.focus {
+        crate::diagnose::live::RESERVE
+    } else {
+        0
+    };
+    if options.keep_bytes.saturating_add(options.tail_bytes) > 1024 * 1024 - reserve
         || !(1..=86_400_000).contains(&options.timeout_ms)
     {
         return Err("invalid_run_limits".into());
@@ -380,14 +428,17 @@ pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
             return Err("stdin_too_large".into());
         }
     }
-    let run = process::execute_with_tail(
+    let run = process::execute_capture(
         Path::new(program),
         args,
         &cwd,
         &vars,
         input,
         Duration::from_millis(options.timeout_ms),
-        (options.keep_bytes, options.tail_bytes),
+        (
+            (options.keep_bytes, options.tail_bytes),
+            options.framework.filter(|_| options.focus),
+        ),
     )?;
     let status = if run.timed_out {
         "timed_out"
@@ -415,8 +466,25 @@ pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
         match store::save(root, &run) {
             Ok(id) => {
                 report["id"] = json!(id);
-                let stdout = resume_offset(&run.stdout);
-                let stderr = resume_offset(&run.stderr);
+                let diag = &report["diagnosis"];
+                let brief = options.focus
+                    && (diag["evidence"].is_array()
+                        || diag["tail_evidence"]["evidence"].is_array()
+                        || diag["focus_evidence"].is_array());
+                let resume = |s: &Stream| {
+                    if brief {
+                        s.first_retained()
+                    } else {
+                        resume_offset(s)
+                    }
+                };
+                if brief {
+                    report["previews_omitted"] = json!(true);
+                    report["stdout"] = stats(&run.stdout);
+                    report["stderr"] = stats(&run.stderr);
+                }
+                let stdout = resume(&run.stdout);
+                let stderr = resume(&run.stderr);
                 if stdout.is_some() || stderr.is_some() {
                     report["resume_offsets"] = json!({"stdout":stdout,"stderr":stderr});
                 }
@@ -425,6 +493,84 @@ pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
         }
     }
     Ok(report)
+}
+
+struct Bytes {
+    page: Vec<u8>,
+    next: Option<u64>,
+    after_gap: Option<u64>,
+}
+
+// At most one page of contiguous bytes. A quote can adjoin either regular
+// range, but a physical gap, even one byte wide, always ends the read.
+fn read_range(stream: &Stream, offset: u64, length: usize) -> Result<Bytes, String> {
+    stream.validate_focus()?;
+    let tail_at = stream
+        .total
+        .checked_sub(stream.tail.len() as u64)
+        .ok_or("invalid_stream")?;
+    let segments = std::iter::once((0, stream.data.as_slice()))
+        .chain(stream.focus.iter().map(|q| (q.offset, q.text.as_bytes())))
+        .chain((!stream.tail.is_empty()).then_some((tail_at, stream.tail.as_slice())));
+    let mut bytes = Bytes {
+        page: Vec::new(),
+        next: None,
+        after_gap: None,
+    };
+    let mut cursor = offset;
+    for (start, raw) in segments {
+        if cursor < start {
+            bytes.after_gap = Some(start);
+            break;
+        }
+        let end = start + raw.len() as u64;
+        if cursor >= end {
+            continue;
+        }
+        let from = (cursor - start) as usize;
+        let n = (raw.len() - from).min(length - bytes.page.len());
+        bytes.page.extend_from_slice(&raw[from..from + n]);
+        cursor += n as u64;
+        if cursor < end {
+            bytes.next = Some(cursor);
+            break;
+        }
+    }
+    if bytes.page.is_empty()
+        && !(offset == stream.total
+            && (!stream.tail.is_empty() || offset == stream.data.len() as u64))
+    {
+        return Err("offset_not_retained".into());
+    }
+    Ok(bytes)
+}
+
+#[test]
+fn reading_contiguous_bytes_stops_only_at_real_gaps() {
+    let row = |offset| process::Fragment {
+        offset,
+        text: "E   error".into(),
+        kind: "pytest_message".into(),
+    };
+    let stream = Stream {
+        data: b"abc\n".to_vec(),
+        focus: vec![row(4), row(14)],
+        tail: b"\nend".to_vec(),
+        total: 27,
+        complete: false,
+    };
+    let first = read_range(&stream, 0, 65536).unwrap();
+    assert_eq!(first.page, b"abc\nE   error");
+    assert_eq!((first.next, first.after_gap), (None, Some(14)));
+    assert_eq!(read_range(&stream, 0, 4).unwrap().next, Some(4));
+    assert!(read_range(&stream, 13, 1).is_err());
+    assert_eq!(
+        read_range(&stream, 14, 65536).unwrap().page,
+        b"E   error\nend"
+    );
+    assert_eq!(read_range(&stream, 20, 4).unwrap().next, Some(24));
+    assert_eq!(stats(&stream)["missing_ranges"], json!([[13, 14]]));
+    assert_eq!(stats(&stream)["retained"], 26);
 }
 
 pub fn output(root: &Path, page: Page) -> Result<Value, String> {
@@ -437,22 +583,8 @@ pub fn output(root: &Path, page: Page) -> Result<Value, String> {
         Channel::Stderr => run.stderr,
     };
     let offset = page.offset as u64;
-    let tail_at = stream
-        .total
-        .checked_sub(stream.tail.len() as u64)
-        .ok_or("invalid_stream")?;
-    let (window, base) = if !stream.tail.is_empty() && offset >= tail_at && offset <= stream.total {
-        (stream.tail.as_slice(), tail_at)
-    } else if page.offset < stream.data.len()
-        || (offset == stream.total && page.offset == stream.data.len())
-    {
-        (stream.data.as_slice(), 0)
-    } else {
-        return Err("offset_not_retained".into());
-    };
-    let index = (offset - base) as usize;
-    let end = window.len().min(index.saturating_add(page.length));
-    let bytes = &window[index..end];
+    let read = read_range(&stream, offset, page.length)?;
+    let bytes = read.page.as_slice();
     if page.raw {
         let mut out = io::stdout().lock();
         out.write_all(bytes)
@@ -466,7 +598,10 @@ pub fn output(root: &Path, page: Page) -> Result<Value, String> {
     data["kind"] = json!("output");
     data["stream"] = json!(page.stream);
     data["offset"] = json!(page.offset);
-    data["next_offset"] = json!((end < window.len()).then_some(base + end as u64));
+    data["next_offset"] = json!(read.next);
+    if !stream.focus.is_empty() {
+        data["next_range"] = json!(read.after_gap);
+    }
     data["text"] = json!(String::from_utf8_lossy(bytes));
     data["lossy"] = json!(std::str::from_utf8(bytes).is_err());
     let mut hex = String::with_capacity(bytes.len() * 2);
