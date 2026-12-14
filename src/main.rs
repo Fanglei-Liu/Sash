@@ -2,6 +2,7 @@ mod doctor;
 mod mcp;
 mod reply;
 use clap::{Parser, Subcommand, ValueEnum};
+use reply::CliJson;
 use sash_agent::{
     search::Query,
     verify::{self, Expect},
@@ -34,6 +35,9 @@ struct Cli {
     /// Emit one machine-readable object on stdout
     #[arg(long, global = true)]
     json: bool,
+    /// Emit JSON with Unicode escapes for shells that decode pipes using a legacy code page
+    #[arg(long, global = true)]
+    ascii_json: bool,
     /// Select the language of human-readable results
     #[arg(long, global = true, value_enum, default_value_t)]
     lang: Language,
@@ -820,25 +824,38 @@ fn main() -> ExitCode {
                 e.exit();
             }
             // A missing separator can put sample values in a parser error.
-            let flags = std::env::args_os().skip(1).take_while(|s| s != "--");
-            let mut flags = flags.skip_while(|s| {
+            let args: Vec<_> = std::env::args_os()
+                .skip(1)
+                .take_while(|s| s != "--")
+                .collect();
+            let format = CliJson::select(
+                args.iter().any(|s| s == "--json" || s == "--compact"),
+                args.iter().any(|s| s == "--ascii-json"),
+            );
+            let mut flags = args.iter().skip_while(|s| {
                 matches!(
                     s.to_str(),
-                    Some("--json" | "--lang" | "zh" | "en" | "--lang=zh" | "--lang=en")
+                    Some(
+                        "--json"
+                            | "--ascii-json"
+                            | "--lang"
+                            | "zh"
+                            | "en"
+                            | "--lang=zh"
+                            | "--lang=en"
+                    )
                 )
             });
-            if flags.next().as_deref() == Some(std::ffi::OsStr::new("doctor"))
+            if flags.next().is_some_and(|s| s == "doctor")
                 && flags
                     .any(|s| s == "--handoff" || s.as_encoded_bytes().starts_with(b"--handoff="))
             {
-                let args: Vec<_> = std::env::args_os().take_while(|s| s != "--").collect();
-                let json = args.iter().any(|s| s == "--json");
                 let zh = args.iter().any(|s| s == "--lang=zh")
                     || args.windows(2).any(|a| a[0] == "--lang" && a[1] == "zh");
-                return doctor::invalid_sample(json, zh);
+                return doctor::invalid_sample(format, zh);
             }
-            if std::env::args_os().any(|s| s == "--json" || s == "--compact") {
-                reply::print_cli(json!({"schema_version":1,"error":e.to_string()}), 3);
+            if let Some(format) = format {
+                format.print(json!({"schema_version":1,"error":e.to_string()}), 3);
             } else {
                 let _ = e.print();
             }
@@ -846,6 +863,7 @@ fn main() -> ExitCode {
         }
     };
     let zh = cli.lang == Language::Zh;
+    let format = CliJson::select(cli.json, cli.ascii_json);
     match cli.command {
         Action::Guide { agent } => {
             // Keep the excerpt portable. Never copy local paths or repository
@@ -858,8 +876,8 @@ fn main() -> ExitCode {
                 (Some(AgentInterface::Mcp), false) => include_str!("../docs/agent-mcp.txt"),
                 (Some(AgentInterface::Mcp), true) => include_str!("../docs/agent-mcp.zh-CN.txt"),
             };
-            if cli.json {
-                reply::print_cli(json!({"schema_version":1,"guide":text}), 0);
+            if let Some(format) = format {
+                format.print(json!({"schema_version":1,"guide":text}), 0);
             } else {
                 print!("{text}");
             }
@@ -875,7 +893,7 @@ fn main() -> ExitCode {
             }
         }
         Action::Doctor { handoff, sample } => {
-            return doctor::report(cli.json, zh, handoff.then_some(sample.as_slice()));
+            return doctor::report(format, zh, handoff.then_some(sample.as_slice()));
         }
         Action::Probe { values } => return doctor::echo_probe(values),
         _ => {}
@@ -884,6 +902,7 @@ fn main() -> ExitCode {
         cli.command,
         Action::Find { compact: true, .. } | Action::Verify { compact: true, .. }
     );
+    let format = format.or_else(|| compact.then_some(CliJson::Utf8));
     let result = Path::new(".")
         .canonicalize()
         .map_err(|e| e.to_string())
@@ -900,20 +919,20 @@ fn main() -> ExitCode {
             if compact {
                 reply::compact(&mut data);
             }
-            if cli.json || compact {
-                reply::print_cli(data, exit);
+            if let Some(format) = format {
+                format.print(data, exit);
             } else {
                 human(&data, zh);
             }
             ExitCode::from(exit)
         }
         Err(error) => {
-            if cli.json || compact {
+            if let Some(format) = format {
                 let mut data = json!({"schema_version":1,"error":error});
                 if let Some(hint) = error_hint(&error, false) {
                     data["hint"] = json!(hint);
                 }
-                reply::print_cli(data, 3);
+                format.print(data, 3);
             } else {
                 eprintln!(
                     "{}  {}",

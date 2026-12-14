@@ -25,7 +25,9 @@ Check [`handoff`](docs/cli.md#check-the-current-shell-invocation)
 for dropped or altered values. If any check fails, review the
 [JSON argument example](docs/run.md#choose-the-argument-source).
 
-To check an edit, run from the Git root.
+To check an edit, run from the Git root. With a non-UTF-8 PowerShell
+pipe, replace `--json` with [`--ascii-json`](docs/cli.md#reading-an-observation)
+in builds that support it. This preserves Unicode paths and excerpts.
 
 ```powershell
 $result = sash find OLD_FLAG --encoding 'legacy.ini=gbk' --context 1 --json | ConvertFrom-Json

@@ -1,0 +1,87 @@
+use serde_json::Value;
+use std::{fs, path::Path, process::Command};
+
+fn check(root: &Path, args: &[&str], expected: i32) -> Value {
+    let response = Command::new(env!("CARGO_BIN_EXE_sash"))
+        .current_dir(root)
+        .env("SASH_STATE_DIR", root.parent().unwrap().join("state"))
+        .args(args)
+        .output()
+        .unwrap();
+    assert_eq!(response.status.code(), Some(expected), "{response:?}");
+    assert!(response.stderr.is_empty());
+    assert!(response.stdout.is_ascii());
+    let data: Value = serde_json::from_slice(&response.stdout).unwrap();
+    assert_eq!(data["cli_exit"], expected);
+    data
+}
+
+#[test]
+fn unicode_survives_compact_search_saved_pages_and_recheck() {
+    let temp = tempfile::tempdir().unwrap();
+    // macOS can present a temporary directory through a symlink. The result
+    // store requires the actual path, including for the sibling state folder.
+    let root = temp.path().canonicalize().unwrap().join("work");
+    fs::create_dir(&root).unwrap();
+    let name = "文档🦀.txt";
+    let old = "值🦀";
+    fs::write(root.join(name), old).unwrap();
+    let hit = check(
+        &root,
+        &[
+            "find",
+            old,
+            "--also",
+            "新",
+            "--scope",
+            "directory",
+            "--compact",
+            "--ascii-json",
+        ],
+        0,
+    );
+    assert_eq!(hit["compact"], true, "{hit}");
+    assert_eq!(hit["hits"][0]["path"], name);
+    let id = hit["id"].as_str().unwrap();
+    let page = check(&root, &["--ascii-json", "show", id], 0);
+    assert_eq!(page["hits"][0]["text"], old);
+    fs::write(root.join(name), "新").unwrap();
+    let verified = check(
+        &root,
+        &["verify", id, "--exact-replacement", "--ascii-json"],
+        0,
+    );
+    assert_eq!(verified["verdict"], "passed");
+}
+
+#[test]
+fn ascii_json_applies_to_errors_and_preserves_doctor_redaction() {
+    let temp = tempfile::tempdir().unwrap();
+    let error = check(
+        temp.path(),
+        &["output", "invalid", "--ascii-json", "--raw"],
+        3,
+    );
+    assert!(error["error"].as_str().unwrap().contains("--raw"));
+    let bad = check(
+        temp.path(),
+        &[
+            "--ascii-json",
+            "--lang",
+            "zh",
+            "doctor",
+            "--handoff",
+            "private_value",
+        ],
+        3,
+    );
+    assert_eq!(bad["error"], "invalid_handoff_sample");
+    assert!(bad["hint"].as_str().unwrap().contains("固定示例"));
+    assert!(!bad.to_string().contains("private_value"));
+    let info = check(
+        temp.path(),
+        &["guide", "--lang", "zh", "--json", "--ascii-json"],
+        0,
+    );
+    assert!(info["guide"].as_str().unwrap().contains("复查"));
+}

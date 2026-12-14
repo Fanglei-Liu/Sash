@@ -127,7 +127,7 @@ pub struct Page {
     #[arg(long, default_value_t = 4096)]
     length: usize,
     /// Write the exact bytes to a pipe or file
-    #[arg(long, conflicts_with = "json")]
+    #[arg(long, conflicts_with_all = ["json", "ascii_json"])]
     raw: bool,
 }
 

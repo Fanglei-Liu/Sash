@@ -1,6 +1,7 @@
 Sash · 在当前目录复查改动
 
   sash doctor                           检查原生参数、管道和退出码
+  sash read FILE --ascii-json           用 Unicode 转义保护非 UTF-8 管道中的 JSON
   sash changes --json                   查看暂存修改、改名和新文件
   sash find OLD --context 1 --json       搜索跟踪文件并保存结果编号
   sash find OLD --also NEW --json        一次扫描分别统计新旧名称

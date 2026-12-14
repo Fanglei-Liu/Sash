@@ -20,7 +20,9 @@ sash doctor --json --handoff -- a '' b '{"x":"a b"}' c '中文' d 'path with spa
 查看 [`handoff`](docs/cli.md#check-the-current-shell-invocation)，了解哪些参数被丢弃或改写。
 发现异常时先核对示例，再参考 [JSON 数组传参](docs/run.md#choose-the-argument-source)。
 
-核对代码修改时，在 Git 仓库根目录运行以下命令。
+核对代码修改时，在 Git 仓库根目录运行以下命令。PowerShell 管道若未使用 UTF-8，
+可在支持的版本中将 `--json` 换为 [`--ascii-json`](docs/cli.md#reading-an-observation)，
+避免中文路径和原文在读回时被改写。
 
 ```powershell
 $result = sash find OLD_FLAG --encoding 'legacy.ini=gbk' --context 1 --json | ConvertFrom-Json

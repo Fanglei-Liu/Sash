@@ -54,6 +54,9 @@ jobs:
         if: runner.os == 'Windows'
       - run: python -B scripts/doctor-handoff.py target/debug/sash.exe
         if: runner.os == 'Windows'
+      - name: Check JSON round trips through legacy and UTF-8 pipes
+        if: runner.os == 'Windows'
+        run: python -X utf8 -B evals/json_handoff.py target/debug/sash.exe --ascii-json
       - run: python3 -B scripts/doctor-handoff.py target/debug/sash
         if: runner.os != 'Windows'
       - run: python3 -B evals/shell_handoff.py target/debug/sash

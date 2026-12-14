@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-14 · Preserve JSON values across PowerShell code pages
+
+We sent two Unicode files through `sash read` and `ConvertFrom-Json`
+using Windows PowerShell 5.1 and PowerShell 7.7. Each ran in isolation
+with output code pages 936, 1252 and 65001. The UTF-8 control succeeded
+in both shells. With the other settings the CLI exited successfully,
+yet six replies changed both file name and content and two did not parse.
+The SHA-256 string still matched in all six damaged replies.
+
+All twelve [pipeline cases](../evals/json_handoff.py) matched the original
+data with [`--ascii-json`](cli.md#reading-an-observation). Both direct
+UTF-8 controls matched too. The two responses grew from 326 to 363 bytes
+and from 288 to 314 bytes. Use ordinary JSON with a known UTF-8 reader.
+
 ## 2026-12-14 · Check the final file name on an attribute handle
 
 After the independent content check, the final Git inventory can now

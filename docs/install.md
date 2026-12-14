@@ -17,14 +17,15 @@ $env:Path = "$(Resolve-Path .\Sash-0.11.1);$env:Path"
 sash doctor --lang zh
 ```
 
-This changes PATH in the current shell only. In Windows PowerShell 5.1,
-use `[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)` for
-UTF-8 native output if needed. Check `Get-Command sash` if an alias wins.
+This changes PATH in the current shell only. For a non-UTF-8 pipe into
+`ConvertFrom-Json`, use [`--ascii-json`](cli.md#reading-an-observation).
+It leaves the shell configuration alone. Check `Get-Command sash` if an alias wins.
 Git scopes need Git on PATH. Directory scans need no Git installation.
 Fixed-commit searches require Git 2.45 or newer.
 
-上述 PATH 只在当前会话生效。若 PowerShell 5.1 显示乱码，可在当前会话将
-`[Console]::OutputEncoding` 设置为无 BOM 的 UTF-8。Git 范围要求 PATH 中有 Git。
+上述 PATH 只在当前会话生效。若 PowerShell 管道按非 UTF-8 编码读回 JSON，
+可直接用 `sash read '文档.txt' --ascii-json | ConvertFrom-Json`，无需修改终端配置。
+这只保护 JSON 回传，传给子进程的参数仍需单独核对。Git 范围要求 PATH 中有 Git。
 固定提交搜索需要 Git 2.45 或更高版本。
 
 ## Upgrade, rollback and removal · 升级、回退与清理

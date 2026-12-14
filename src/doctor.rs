@@ -1,3 +1,4 @@
+use crate::reply::CliJson;
 use serde::Serialize;
 use std::ffi::OsString;
 use std::io::{Read, Write};
@@ -102,14 +103,14 @@ fn inspect(values: &[OsString]) -> Option<Handoff> {
     })
 }
 
-pub fn invalid_sample(json: bool, zh: bool) -> ExitCode {
+pub fn invalid_sample(format: Option<CliJson>, zh: bool) -> ExitCode {
     let hint = if zh {
         "请从 sash doctor --help 原样复制固定示例，勿传入私人数据。"
     } else {
         "Copy the fixed sample from sash doctor --help exactly. Never include private data."
     };
-    if json {
-        crate::reply::print_cli(
+    if let Some(format) = format {
+        format.print(
             serde_json::json!({"schema_version":1,"ok":false,"error":"invalid_handoff_sample",
                     "hint":hint,"native_probe":null,"parent_shell":null}),
             3,
@@ -120,10 +121,10 @@ pub fn invalid_sample(json: bool, zh: bool) -> ExitCode {
     ExitCode::from(3)
 }
 
-pub fn report(json: bool, zh: bool, sample: Option<&[OsString]>) -> ExitCode {
+pub fn report(format: Option<CliJson>, zh: bool, sample: Option<&[OsString]>) -> ExitCode {
     let handoff = sample.and_then(inspect);
     if sample.is_some() && handoff.is_none() {
-        return invalid_sample(json, zh);
+        return invalid_sample(format, zh);
     }
     let tools = if cfg!(windows) {
         [
@@ -157,7 +158,7 @@ pub fn report(json: bool, zh: bool, sample: Option<&[OsString]>) -> ExitCode {
         (true, _, false) => "请核对固定示例的写法。复杂参数可用经审查的 UTF-8 JSON 数组文件和 sash run --args-file。执行前确认整个命令和文件内容。",
         (false, _, false) => "Check the sample spelling. For fragile values use sash run --args-file with a trusted UTF-8 JSON array. Review the entire command and file before execution.",
     };
-    if json {
+    if let Some(format) = format {
         let mut data = serde_json::json!({
             "schema_version": 1, "ok":ok, "os":env::consts::OS, "arch":env::consts::ARCH,
             "found_on_path":found, "native_probe":result.as_ref().ok(),
@@ -168,7 +169,7 @@ pub fn report(json: bool, zh: bool, sample: Option<&[OsString]>) -> ExitCode {
             data["handoff"]["ok"] = serde_json::json!(check.intact());
             data["hint"] = serde_json::json!(hint);
         }
-        crate::reply::print_cli(data, exit);
+        format.print(data, exit);
     } else {
         let mark = if native_ok { "OK" } else { "FAIL" };
         println!(
