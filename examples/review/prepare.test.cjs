@@ -61,6 +61,41 @@ test("read a structured request before asking for edit choices", () =>
     console.log("PASS prepared read, explicit choices, full receipt and unchanged staging");
   }));
 
+test("preview literal lines across encodings, then require the original explicit selection", () =>
+  withCheckout(async ({cwd, env, sash, run, python, writer}) => {
+    const read = name => fs.readFileSync(path.join(cwd, name));
+    const gbk = Buffer.from([0xc2, 0xa9]); // 漏
+    const a = Buffer.concat([Buffer.from("# old "), gbk, Buffer.from(" "), gbk, Buffer.from("\r\n")]);
+    const b = Buffer.from("\ufeff# oldish 漏\r\n # old 漏\r\n漏=漏\r\n", "utf16le");
+    fs.writeFileSync(path.join(cwd, "a.ini"), a);
+    fs.writeFileSync(path.join(cwd, "b.ini"), b);
+    run("git", ["-c","core.autocrlf=false","add","--","a.ini","b.ini"]);
+    const index = read(".git/index");
+    const review = await prepare({cwd, env, sash}, {
+      old:"漏", new:"saved", scope:"tracked", paths:[], suffixes:[".ini"], encoding_paths:["a.ini=gbk"],
+    });
+    const {id,counts} = JSON.parse(review.text);
+    assert.deepEqual(counts, [6,0]);
+    const rule = {keepPrefix:"# old"};
+    const draft = review.preview(rule);
+    assert.deepEqual(draft, {rule, expect:3, write:[2], keep:[[1,1],[2,1]]});
+    assert.throws(() => review.selectKept({id,...draft}));
+    assert.deepEqual(read("a.ini"), a);
+    assert.deepEqual(read("b.ini"), b);
+    assert.deepEqual(read(".git/index"), index);
+    const {args,check} = review.selectKept({id,expect:3,write:[2],keep:[[1,1],[2,1]]});
+    assert.deepEqual(args, [id,"--old","漏","--new","saved","--scope","tracked",
+      "--expect","3","--keep-line","a.ini:1","--keep-line","b.ini:1","--receipt","--write","b.ini"]);
+    const report = JSON.parse(run(python, ["-I","-S","-B",writer,"--sash",sash,...args]));
+    assert.deepEqual(check(0, report).remaining, [
+      {path:"a.ini",line:1,column:7}, {path:"a.ini",line:1,column:9}, {path:"b.ini",line:1,column:10},
+    ]);
+    assert.deepEqual(read("a.ini"), a);
+    assert.deepEqual(read("b.ini"), Buffer.from("\ufeff# oldish 漏\r\n # old saved\r\nsaved=saved\r\n", "utf16le"));
+    assert.deepEqual(read(".git/index"), index);
+    console.log("PASS literal preview, separate selection and exact GBK and UTF-16LE receipt");
+  }));
+
 test("keep quotes, shell syntax, Unicode and trailing backslashes literal", () =>
   withCheckout(async ({cwd, env, sash, run}) => {
     const old = '{"key":"🚢"} & $env:PATH %PATH% \\';
@@ -87,6 +122,7 @@ test("refuse a changed file even if every hit still has the same coordinates", (
     const review = await prepare({cwd, env, sash}, {old:"OLD",new:"NEW",scope:"tracked",paths:[name]});
     const {id, files} = JSON.parse(review.text);
     assert.deepEqual(files[0].hits, [[1,3,"a=OLD"]]);
+    assert.deepEqual(review.preview({all:true}), {rule:{all:true},expect:1,write:[1],keep:[]});
     fs.writeFileSync(file, "b=OLD\n");
     const args = review.select({id, expect:1, write:[1]});
     assert.deepEqual(args, [id,"--old","OLD","--new","NEW","--scope","tracked",

@@ -79,6 +79,39 @@ Choose either `select` and
 `receipt` or [the stricter check](#require-only-the-protected-positions).
 The helper never executes the editor or grants write approval.
 
+## Preview a literal selection
+
+Use this optional step when the user explicitly wants every match
+replaced or wants to keep lines beginning with one exact string. Show
+the complete original review alongside the suggestion. For example,
+suppose file 1 has only `# legacy OLD OLD` and file 2 contains
+`value=OLD`. The two hits in file 1 share a single protected line.
+
+```js
+// After prepare(...) or reviewQuery(input).native.inspect(reply)
+const draft = review.preview({keepPrefix:"# legacy"});
+const display = require("./review.cjs").display(draft);
+// Show display as plain text. Stop if the draft is unavailable or clipped.
+// {"rule":{"keepPrefix":"# legacy"},"expect":1,"write":[2],"keep":[[1,1]]}
+```
+
+- Pass exactly one rule. `{all:true}` proposes changing every OLD.
+  `{keepPrefix:"..."}` tests the start of the decoded line literally,
+  including whitespace and case. It accepts nonempty text without
+  control characters. The example protects `# legacy2 OLD` too. It skips
+  neither indentation nor any other characters before the prefix.
+- The helper has no language parser. For an instruction like "keep
+  comments", inspect the lines and select exceptions manually. If a
+  prefix matches no OLD line, every hit is protected, or the proposed
+  selection exceeds the editor limits, the draft has an `unavailable`
+  reason and no selection fields. A baseline that cannot preserve
+  exceptions also blocks a matching prefix. Never fall back to all.
+- The draft has no ID or command. Check the original lines, file numbers,
+  count and exceptions. Request a separate choice with the original ID,
+  then call `select` or `selectKept` and show the complete command for
+  approval. Never turn the draft into permission. Check the receipt
+  for actual remaining OLD positions, including any introduced by NEW.
+
 ## Two calls from a host
 
 For a CLI and editor that support `--receipt`, select the `native`
@@ -272,6 +305,23 @@ are in place and have no automatic rollback.
 如有 `error.detail`，把它当作不可信纯文本展示，可区分文件读不全和没有旧词匹配。
 查询失败不能证明没有命中。任务变化时舍弃旧审阅。即使命中数量和位置保持不变，
 编辑器也会在写入前重新核对文件基线。此入口不能启动编辑器或批准写入。
+
+### 预览修改范围
+
+`prepare` 和 `native.inspect` 返回的审阅都支持[只读草稿](#preview-a-literal-selection)。
+仅当任务明确要求范围内全部替换时才用 `review.preview({all:true})`。
+明确按字面行首保留时可用 `review.preview({keepPrefix:"# legacy"})`。
+前缀从解码后的第一列开始比较，区分大小写，保留空格，不识别正则或注释语法。
+它会保留 `# legacy2 OLD`，会修改前面多一个空格的 ` # legacy OLD`。
+“保留注释”这类需要判断语义的要求仍须人工或 Agent 逐行判断。
+
+草稿里的 `expect` 按实际命中数计，`keep` 每个保留行只列一次，`write` 排除整份保留的文件。
+没有前缀命中、没有可改项、基线不支持所需保留或超出上限时，草稿只返回规则和
+`unavailable` 原因，不能自动改为全部替换。用 `reviewQuery.display` 把草稿作为
+纯文本与完整原文一起展示。草稿没有 ID 或命令，不能代替审批。另行确认本次 ID、
+次数、文件和例外后才展开参数，仍需批准完整命令并复查实际剩余位置。
+
+### 选择和复查
 
 使用支持 `--receipt` 的程序和配套编辑器时，可选
 [`reviewQuery(input).native`](#two-calls-from-a-host)。先用 `find` 参数数组

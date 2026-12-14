@@ -219,7 +219,57 @@ function reviewQuery(input) {
       ...(encodingPaths.length ? {encoding_paths:encodingPaths} : {}),read,counts,allowKeep,files};
     const snapshot = JSON.stringify(view);
     const original = counts[0];
+    const maxTargets = 64, maxKeep = 128;
+    const fitsKeep = path => encodeURIComponent(path).replace(/%../g,"x").length <= 4096;
     let selection;
+
+    // Count occurrences, not lines. A protected line can account for many
+    // hits, and a file can have both protected and editable lines.
+    function tally(retained) {
+      let expect = 0;
+      const write = [];
+      for (const f of files) {
+        const before = expect;
+        for (const [line] of f.hits) {
+          if (!retained.has(f.path+":"+line)) expect++;
+        }
+        if (expect > before) write.push(f.file);
+      }
+      return {expect,write};
+    }
+
+    // This is a display aid. Never accept a draft as a choice or use it
+    // to supply missing fields in a later selection.
+    function preview(rule) {
+      requireThat(!selection, "already selected");
+      keys(rule, ["all","keepPrefix"]);
+      const fields = Object.keys(rule);
+      requireThat(fields.length === 1, "choose one preview rule");
+      const all = fields[0] === "all";
+      const prefix = all ? null : rule.keepPrefix;
+      requireThat(all ? rule.all === true : string(prefix), "invalid preview rule");
+      const shown = all ? {all:true} : {keepPrefix:prefix};
+      const unavailable = reason => ({rule:shown, unavailable:reason});
+      const retained = new Set(), keep = [];
+      if (!all) {
+        for (const f of files) {
+          for (const [line,,text] of f.hits) {
+            const key = f.path+":"+line;
+            if (retained.has(key) || !text.startsWith(prefix)) continue;
+            if (!allowKeep) return unavailable("exceptions_unavailable");
+            if (!fitsKeep(f.path)) return unavailable("exception_path_too_long");
+            if (keep.length === maxKeep) return unavailable("too_many_exceptions");
+            retained.add(key);
+            keep.push([f.file,line]);
+          }
+        }
+        if (!keep.length) return unavailable("prefix_not_found");
+      }
+      const {expect,write} = tally(retained);
+      if (!expect) return unavailable("no_edits");
+      if (write.length > maxTargets) return unavailable("too_many_targets");
+      return {rule:shown,expect,write,keep};
+    }
 
     function select(choice) {
       requireThat(!selection,"already selected");
@@ -227,24 +277,20 @@ function reviewQuery(input) {
       const {expect,write,keep=[]} = choice;
       const validFile = n => positive(n) && n <= files.length;
       requireThat(choice.id === id && positive(expect) && list(write,validFile) && write.length > 0 &&
-        write.length <= 64 && new Set(write).size === write.length, "invalid selection");
+        write.length <= maxTargets && new Set(write).size === write.length, "invalid selection");
       requireThat(list(keep,p => Array.isArray(p) && p.length === 2 && validFile(p[0]) && positive(p[1])) &&
-        keep.length <= 128 &&
+        keep.length <= maxKeep &&
         (!keep.length || allowKeep), "invalid exceptions");
       const retained = new Set();
       for (const [n,line] of keep) {
         const f = files[n-1], key = f.path+":"+line;
-        requireThat(encodeURIComponent(f.path).replace(/%../g,"x").length <= 4096, "exception path too long");
+        requireThat(fitsKeep(f.path), "exception path too long");
         requireThat(!retained.has(key) && f.hits.some(h => h[0] === line),"unknown or duplicate exception");
         retained.add(key);
       }
-      let edits = 0;
+      const {expect:edits,write:targets} = tally(retained);
+      requireThat(write.length === targets.length && targets.every(n => write.includes(n)), "check every target");
       const approved = write.map(n => files[n-1].path);
-      for (const f of files) {
-        const count = f.hits.filter(([line]) => !retained.has(f.path+":"+line)).length;
-        requireThat(approved.includes(f.path) === (count > 0),"check every target");
-        edits += count;
-      }
       requireThat(edits === expect,"wrong edit count");
       const argv = [id,"--old",old,"--new",next,"--scope",scope,"--expect",String(expect),
         ...options("--keep-line",[...retained]),...(native ? ["--receipt"] : []),"--write",...approved];
@@ -388,7 +434,7 @@ function reviewQuery(input) {
 
     // The caller may format its own copy without mutating the lookup table.
     const actions = {view:JSON.parse(snapshot),select,receipt};
-    return native ? {...actions,selectKept} : {...actions,readback};
+    return native ? {...actions,preview,selectKept} : {...actions,readback};
   }
   const native = Object.freeze({
     find:Object.freeze([...args,"--limit","100","--review","--ascii-json"]),

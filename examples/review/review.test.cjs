@@ -477,6 +477,84 @@ test("rejects mixed filters, invalid suffixes and overlapping literal encoding p
   assert.doesNotThrow(() => build("legacy=gbk","legacy2=utf8"));
 });
 
+test("native previews count hits, keep whole lines and leave the choice open", () => {
+  assert.equal(open().preview, undefined);
+  const doc = nativeSample(), review = reviewQuery(query()).native.inspect(doc);
+  doc.review.files[0].rows.length = 0;
+  review.view.files.reverse();
+  const rule = {keepPrefix:"EAST"};
+  const draft = review.preview(rule);
+  assert.deepEqual(draft, {rule, expect:2, write:[2,3], keep:[[1,2],[2,4]]});
+  assert.throws(() => review.select(draft));
+  assert.throws(() => review.select({id,...draft}));
+  assert.deepEqual(review.preview({all:true}), {rule:{all:true}, expect:5, write:[1,2,3], keep:[]});
+  const {args, check} = review.selectKept(exceptArchive());
+  assert.deepEqual(args.slice(-6), ["--keep-line", archive+":2", "--receipt", "--write", local, current]);
+  assert.throws(() => review.preview(rule));
+  assert.equal(check(0, keptReport()).edits, 3);
+});
+
+function unavailable(review, rule) {
+  const draft = review.preview(rule);
+  assert.deepEqual(draft, {rule, unavailable:draft.unavailable});
+  assert.equal(typeof draft.unavailable, "string");
+  assert.ok(draft.unavailable.length);
+}
+
+test("prefixes are literal, case sensitive and anchored at the start of the original line", () => {
+  const doc = nativeSample();
+  doc.review.files[2].rows = [[8,[5]," #.*EAST"]];
+  const review = reviewQuery(query()).native.inspect(doc);
+  for (const keepPrefix of [" ", " #.*", " #.*E"]) {
+    assert.deepEqual(review.preview({keepPrefix}), {rule:{keepPrefix}, expect:4, write:[1,2], keep:[[3,8]]});
+  }
+  assert.deepEqual(review.preview({keepPrefix:"🚢"}), {
+    rule:{keepPrefix:"🚢"}, expect:4, write:[1,2,3], keep:[[2,1]],
+  });
+  for (const keepPrefix of ["#.*", ".*", "east", "=EAST"]) unavailable(review, {keepPrefix});
+});
+
+test("require an explicit preview rule and respect the baseline's exception capability", () => {
+  const doc = nativeSample();
+  delete doc.baseline.keep_on_verify;
+  const review = reviewQuery(query()).native.inspect(doc);
+  for (const rule of [
+    undefined, null, {}, [], "all", {all:false}, {all:1}, {all:true,keepPrefix:"#"},
+    {keepPrefix:"#",write:[1]}, {all:true,id}, Object.create({all:true}),
+  ]) assert.throws(() => review.preview(rule));
+  for (const keepPrefix of [null, 1, "", "\n", "\r", "\0", "#\t", "\u202e", "\u2066", "\ud800"]) {
+    assert.throws(() => review.preview({keepPrefix}));
+  }
+  unavailable(review, {keepPrefix:"EAST"});
+  assert.equal(review.preview({all:true}).expect, 5);
+  assert.doesNotThrow(() => review.select(all()));
+});
+
+test("preview refuses empty edits and selections beyond the file, line or path limits", () => {
+  const q = reviewQuery(query()).native;
+  function fixture(n, lines) {
+    const doc = nativeSample();
+    doc.review.files = Array.from({length:n}, (_,i) => ({
+      path:"settings/" + i + ".ini", encoding:"utf-8", count:lines,
+      rows:Array.from({length:lines}, (_,j) => j ? [j+1,[2],"#EAST"] : [1,[1],"EAST"]),
+    }));
+    doc.files_read = n;
+    doc.counts = [n*lines,0];
+    doc.total = doc.retained = n*lines;
+    return doc;
+  }
+  const rule = {keepPrefix:"#"};
+  const limit = q.inspect(fixture(64,3)).preview(rule);
+  assert.equal(limit.write.length, 64);
+  assert.equal(limit.keep.length, 128);
+  unavailable(q.inspect(fixture(65,1)), {all:true});
+  unavailable(q.inspect(fixture(2,1)), {keepPrefix:"EAST"});
+  unavailable(q.inspect(fixture(1,130)), rule);
+  const doc = fixture(1,2);
+  doc.review.files[0].path = "settings/" + "中/".repeat(1024) + "x.ini";
+  unavailable(q.inspect(doc), rule);
+});
+
 test("native review binds the same explicit selection and requests the full receipt", () => {
   const q = reviewQuery(query()), doc = nativeSample();
   assert.deepEqual(q.native.find, [

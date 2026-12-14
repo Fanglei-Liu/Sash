@@ -94,8 +94,8 @@ async function prepare({sash, cwd, env, signal}, form) {
   });
   if (signal?.aborted) throw Error("Sash read interrupted");
   if (doc?.baseline?.exact_ready === false) throw stopped(doc);
-  const {view, select, selectKept, receipt} = query.inspect(doc);
-  return Object.freeze({text:reviewQuery.display(view), select, selectKept, receipt});
+  const {view, preview, select, selectKept, receipt} = query.inspect(doc);
+  return Object.freeze({text:reviewQuery.display(view), preview, select, selectKept, receipt});
 }
 
 module.exports = prepare;
