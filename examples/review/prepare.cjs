@@ -19,6 +19,22 @@ function outside(root, file) {
   return path.isAbsolute(relative) || relative === ".." || relative.startsWith(".." + path.sep);
 }
 
+// A new state directory may not exist yet. Resolve its nearest existing
+// ancestor so aliases (including Windows short names) cannot hide the root.
+async function stateLocation(dir) {
+  const missing = [];
+  for (;;) {
+    try {
+      return path.join(await realpath(dir), ...missing.reverse());
+    } catch (error) {
+      const parent = path.dirname(dir);
+      if (error.code !== "ENOENT" || parent === dir) throw error;
+      missing.push(path.basename(dir));
+      dir = parent;
+    }
+  }
+}
+
 // Preserve useful coverage diagnostics without forwarding partial source
 // lines, a saved ID or anything a caller could use as a selection.
 function stopped(doc) {
@@ -49,7 +65,9 @@ async function prepare({sash, cwd, env, signal}, form) {
       name.toLowerCase() !== "sash.exe" : name !== "sash")) {
     throw Error("use a trusted Sash installation outside the project");
   }
-  if (!outside(root, state)) throw Error("use private Sash state outside the project");
+  if (!outside(cwd, state) || !outside(root, await stateLocation(state))) {
+    throw Error("use private Sash state outside the project");
+  }
   const options = {
     cwd:root, env:environment, shell:false, windowsHide:true, signal,
     encoding:"buffer", timeout:30_000, maxBuffer:16 * 1024 * 1024,

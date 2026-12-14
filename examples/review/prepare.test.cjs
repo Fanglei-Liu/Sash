@@ -116,6 +116,12 @@ test("reject missing scope, untrusted launches, cancelled and incomplete reads",
     await assert.rejects(prepare({...host, sash:"sash"}, form), /absolute/);
     await assert.rejects(prepare({...host, env:{}}, form), /absolute/);
     await assert.rejects(prepare({...host, env:{...env,SASH_STATE_DIR:cwd}}, form), /private/);
+    const alias = path.join(path.dirname(cwd), "alias");
+    fs.symlinkSync(cwd, alias, process.platform === "win32" ? "junction" : "dir");
+    const nested = path.join(alias, "missing", "state");
+    await assert.rejects(prepare({...host, env:{...env,SASH_STATE_DIR:nested}}, form), /private/);
+    assert.equal(fs.existsSync(path.join(cwd,"missing")), false);
+    console.log("PASS reject aliased state before search");
     const local = path.join(cwd, path.basename(sash));
     fs.writeFileSync(local, "not an executable");
     await assert.rejects(prepare({...host, sash:local}, form), /outside/);
