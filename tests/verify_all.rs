@@ -140,6 +140,65 @@ fn index_only(ws: &Workspace, base: &Value, flags: &[&str], code: i32, reason: O
 }
 
 #[test]
+fn stopped_search_distinguishes_decoded_nul_and_checks_staging_separately() {
+    let ws = Workspace::new();
+    ws.write("ok.cfg", "OLD\n");
+    ws.write("gap.cfg", b"OLD\0");
+    ws.git(&["init", "-q", "--template="]);
+    ws.git(&["add", "--", "ok.cfg"]);
+    let args = [
+        "find",
+        "OLD",
+        "--also",
+        "NEW",
+        "--scope",
+        "working",
+        "--compact",
+    ];
+    let result = ws.call(&args, 2);
+    assert_eq!(result["verdict"], "observed");
+    assert_eq!(result["complete"], false);
+    assert_eq!(result["compact"], false);
+    assert_eq!(result["counts"], json!([1, 0]));
+    assert_eq!(result["hits"][0]["path"], "ok.cfg");
+    assert_eq!(
+        result["issues"],
+        json!([{
+            "path": "gap.cfg", "code": "decoded_nul",
+            "reason": "binary data or ambiguous encoding (control byte in decoded text)"
+        }])
+    );
+    assert_eq!(result["baseline"]["exact_ready"], false);
+    assert_eq!(
+        result["baseline"]["index_recheck"],
+        json!({"verdict":"passed","reason":null})
+    );
+    let page = ws.call(&["show", id(&result)], 2);
+    assert_eq!(page["issues"], result["issues"]);
+    assert!(page.get("baseline").is_none());
+
+    for other in [
+        ws.call(&[&args[..], &["--no-store"]].concat(), 2),
+        ws.call(&["find", "OLD", "--also", "NEW", "--scope", "directory"], 2),
+        ws.call(&["find", "OLD", "--scope", "working"], 2),
+    ] {
+        assert_eq!(other["issues"][0]["code"], "decoded_nul");
+        assert!(other["baseline"].get("index_recheck").is_none());
+    }
+    ws.write("gap.cfg", b"OLD\x01");
+    let non_nul = ws.call(&args, 2);
+    assert_eq!(
+        non_nul["issues"][0]["reason"],
+        result["issues"][0]["reason"]
+    );
+    assert!(non_nul["issues"][0].get("code").is_none());
+    ws.write("gap.cfg", "OLD");
+    let complete = ws.call(&args, 0);
+    assert_eq!(complete["baseline"]["index_ready"], true);
+    assert!(complete["baseline"].get("index_recheck").is_none());
+}
+
+#[test]
 fn index_only_ignores_read_gaps_but_detects_staging_outside_the_query() {
     let ws = Workspace::new();
     ws.write("main.cfg", "OLD private-fixture\n");
@@ -150,6 +209,7 @@ fn index_only_ignores_read_gaps_but_detects_staging_outside_the_query() {
     let base = ws.call(&["find", "OLD", "--also", "NEW", "-g", "*.cfg"], 2);
     assert_eq!(base["baseline"]["exact_ready"], false);
     assert_eq!(base["baseline"]["index_ready"], true);
+    assert_eq!(base["baseline"]["index_recheck"]["verdict"], "passed");
     let record = ws
         .state
         .join("results-v1")

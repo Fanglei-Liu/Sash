@@ -6,7 +6,7 @@ use crate::{
     filters::Globs,
     scope::{self, Issue},
     search::{self, Query, Snapshot, MAX_FILE},
-    store,
+    store, text,
 };
 pub use plan::{find_plan, replacement_plan};
 use selection::Selection;
@@ -469,6 +469,14 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
         "issues_truncated":s.issues.len()>100,"verdict":verdict,
         "started_ms":s.started_ms,"ended_ms":s.ended_ms
     });
+    // Preserve the existing reason for clients grouping gaps by category.
+    // Only a new observation can distinguish decoded NUL from other controls.
+    for issue in data["issues"].as_array_mut().unwrap() {
+        if issue["reason"] == text::NUL_REASON {
+            issue["reason"] = json!(text::CONTROL_REASON);
+            issue["code"] = json!("decoded_nul");
+        }
+    }
     if !s.query.keep_lines.is_empty() {
         data["keep_line_count"] = json!(s.query.keep_lines.len());
     }
@@ -682,7 +690,13 @@ pub fn find(root: &Path, query: Query, no_store: bool) -> Result<Value, String> 
     let s = search::scan_for_storage(root, query, !no_store)?;
     let mut data = observed(root, &s, no_store, "observed")?;
     if s.query.replacement().is_some() {
-        data["baseline"] = replacement_baseline(&s, data["id"].is_string());
+        let mut base = replacement_baseline(&s, data["id"].is_string());
+        // A stopped search may be the last request. Compare staged entries
+        // now without claiming complete coverage or rerunning the search.
+        if !s.issues.is_empty() && base["index_ready"] == true {
+            base["index_recheck"] = index_report(root, &s);
+        }
+        data["baseline"] = base;
     }
     Ok(data)
 }
@@ -764,15 +778,20 @@ fn compare_entries(
     }
 }
 
+fn index_report(root: &Path, old: &Snapshot) -> Value {
+    let (verdict, reason) = compare_entries(old, || scope::stable_index(root));
+    json!({"verdict": verdict, "reason": reason})
+}
+
 /// A stopped edit can still need a staging check. No query is rerun, so
 /// never create a saved page or attach a claim about worktree coverage.
 pub fn index_only(root: &Path, id: &str, history: bool) -> Result<Value, String> {
     let old = load(root, id, history)?;
-    let (verdict, reason) = compare_entries(&old, || scope::stable_index(root));
+    let entries = index_report(root, &old);
     Ok(json!({
         "schema_version": 1, "kind": "index_only", "baseline_id": id,
-        "worktree_checked": false, "verdict": verdict,
-        "index_entries": {"verdict": verdict, "reason": reason}
+        "worktree_checked": false, "verdict": entries["verdict"],
+        "index_entries": entries
     }))
 }
 

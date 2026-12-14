@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- On an incomplete, saved two-literal search at the Git root, [report
+  staged entries](docs/cli.md#check-staging-after-a-stop) again when the
+  baseline permits it. Mark decoded NUL characters with `decoded_nul`.
+  A matching index leaves the coverage gap and exit status intact.
+
 ## 0.16.0 · 2026-12-14
 
 - Allow a [one-time line choice](docs/cli.md#preserve-specific-lines)

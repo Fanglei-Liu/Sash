@@ -987,6 +987,18 @@ fn human(d: &Value, zh: bool) {
                 );
             }
         }
+        if let Some(check) = base.get("index_recheck") {
+            let label = if zh {
+                "搜索期间暂存条目复核"
+            } else {
+                "Staged entries during search"
+            };
+            println!(
+                "{label} · {} · {}",
+                clean(&check["verdict"]),
+                clean(&check["reason"])
+            );
+        }
         if base["index_reason"] == "baseline_index_unavailable" {
             println!("! --same-index · baseline_index_unavailable");
         }
@@ -1104,7 +1116,12 @@ fn human(d: &Value, zh: bool) {
         }
     }
     for i in d["issues"].as_array().into_iter().flatten() {
-        println!("! {}  {}", clean(&i["path"]), clean(&i["reason"]));
+        let detail = if i["code"] == "decoded_nul" {
+            " (NUL U+0000)"
+        } else {
+            ""
+        };
+        println!("! {}  {}{detail}", clean(&i["path"]), clean(&i["reason"]));
     }
     if d["issues_truncated"] == true {
         println!(

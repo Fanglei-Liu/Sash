@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-14 · Report why an edit stopped
+
+On a disposable Windows checkout, a search stopped at a configuration
+file with an embedded NUL. The caller made a second request to inspect raw
+bytes, list files and compare Git entries. The original control-character
+message left the specific character ambiguous.
+
+The [search response](cli.md#check-staging-after-a-stop) now distinguishes
+decoded NUL and compares staged entries when the incomplete search saved
+a usable two-literal baseline at the Git root. The comparison costs extra
+Git reads on that path only. An integration test checks that a good hit
+survives alongside the gap and a matching index. No write permission or
+coverage verdict changes. A single example cannot establish a speedup.
+
 ## 2026-12-14 · Verify the 0.16.0 Windows download
 
 All three [published files](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.16.0)
