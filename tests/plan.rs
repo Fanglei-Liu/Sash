@@ -371,6 +371,51 @@ fn line_exceptions_can_be_saved_or_chosen_per_call() {
 }
 
 #[test]
+fn gbk_line_choice_from_an_ordinary_search_matches_a_preselected_plan() {
+    let (_dir, root) = repo();
+    let file = root.join("legacy.ini");
+    let original = b"\x81AA\r\nA\n\x80A";
+    fs::write(&file, original).unwrap();
+    git(&root, &["add", "--", "legacy.ini"]);
+    let find = [
+        "find",
+        "A",
+        "--also",
+        "中",
+        "--encoding",
+        "*.ini=gbk",
+        "--limit",
+        "1",
+    ];
+    let keep = ["--keep-line", "legacy.ini:2"];
+    let search = call(&root, &find, 0);
+    assert_eq!(search["baseline"]["keep_on_verify"], true);
+    let late = call(&root, &[&["plan", id(&search)][..], &keep].concat(), 0);
+    let fixed = call(&root, &[&find[..], &keep, &["--plan"]].concat(), 0);
+    assert_eq!(late["files"], fixed["files"]);
+    assert_eq!(late["files"][0]["ranges"], json!([[2, 3], [8, 9]]));
+    assert_eq!(late["verify_keep_lines"], json!(["legacy.ini:2"]));
+    assert_eq!(late["protected_occurrences"], 1);
+    assert_eq!(fs::read(&file).unwrap(), original);
+    fs::write(&file, b"\x81A\xd6\xd0\r\nA\n\x80\xd6\xd0").unwrap();
+    let verify = ["verify", id(&search), "--exact-replacement", "--same-index"];
+    let result = call(&root, &[&verify[..], &keep].concat(), 0);
+    assert_eq!(result["replacement"]["verified_replacements"], 2);
+    assert_eq!(result["index_entries"]["verdict"], "passed");
+
+    // Mixed original spellings cannot be reconstructed from a literal.
+    fs::write(&file, b"\x80\n\xa2\xe3").unwrap();
+    let alias = call(
+        &root,
+        &["find", "€", "--also", "x", "--encoding", "*.ini=gbk"],
+        0,
+    );
+    call(&root, &[&["plan", id(&alias)][..], &keep].concat(), 3);
+    let full = call(&root, &["plan", id(&alias)], 0);
+    assert_eq!(full["files"][0]["ranges"], json!([[0, 1], [2, 4]]));
+}
+
+#[test]
 fn same_length_drift_in_a_non_matching_file_or_staged_entries_blocks_every_edit() {
     let (_dir, root) = repo();
     fs::write(root.join("a"), "OLD").unwrap();

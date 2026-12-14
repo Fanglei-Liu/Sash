@@ -12,10 +12,14 @@ pub(super) fn eligible(old: &Snapshot) -> bool {
     let mut first = None;
     let mut multiple_lines = false;
     for entry in old.hits.iter().filter(|e| e.hit.pattern == 0) {
-        // GBK has multiple byte spellings for some characters. A decoded
-        // literal cannot in general reconstruct the original representation.
-        if !matches!(entry.encoding.as_str(), "utf-8" | "utf-16le" | "utf-16be") {
-            return false;
+        match entry.encoding.as_str() {
+            "utf-8" | "utf-16le" | "utf-16be" => {}
+            "gbk"
+                if old
+                    .files
+                    .get(&entry.path)
+                    .is_some_and(|file| file.gbk_old_roundtrips) => {}
+            _ => return false,
         }
         let location = (entry.path.as_str(), entry.hit.line);
         multiple_lines |= *first.get_or_insert(location) != location;

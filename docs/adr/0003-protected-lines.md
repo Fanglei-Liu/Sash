@@ -38,3 +38,21 @@ Missing offsets, GBK OLD matches and predeclared exceptions rule out
 the shortcut. A one-time choice proves the bytes match the supplied
 selection. It cannot prove when the caller decided on those exceptions
 or whether the chosen packages were the right ones.
+
+## Amendment · 2026-12-14 · Reversible GBK matches
+
+In the original implementation every GBK match ruled out a later line
+choice. For example, the euro sign can be stored as either a single
+byte or a pair. Re-encoding OLD after the edit cannot distinguish them.
+
+During the existing projection compare the encoded OLD with each
+matched interval in the untouched file. Record a positive flag only
+when the complete projection succeeds and every interval agrees. This
+does not require copying any additional original text into the cache.
+Absent evidence, including on earlier records, disables the shortcut.
+This flag only permits trying the selection. It never substitutes for
+checking the reconstructed digest and replaying the forward projection.
+
+The [regressions](../../tests/verify_selection.rs) include mixed spellings
+inside and outside the matched intervals, changing their order with the
+same decoded content and length, and a record missing the new field.

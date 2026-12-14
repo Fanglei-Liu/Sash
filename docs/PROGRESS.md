@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-14 · Review GBK exceptions on the original search
+
+In a mixed-encoding migration, a caller may need to read the old lines
+before deciding which historical comments to preserve. A saved search
+can now [support this decision](adr/0003-protected-lines.md) for GBK
+when each original OLD interval survives re-encoding byte for byte.
+The caller still checks `baseline.keep_on_verify`. This saves a second
+search in eligible cases. A missing flag keeps the existing workflow.
+
+The [plan checks](../tests/plan.rs) compare a choice made on the original
+search with the same choice made up front, including a GBK character
+whose second byte looks like an ASCII hit. The MCP smoke test exercises
+a one-time selection in an untracked GBK file and checks staged entries.
+
 ## 2026-12-14 · Run a reviewed edit without generating a writer
 
 After an ordinary search, a caller can supply the original ID, approved
