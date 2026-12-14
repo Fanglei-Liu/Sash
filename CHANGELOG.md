@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Size the optional editor's two source reads to the open file. Keep
+  the 8 MiB cap and check for unexpected growth before writing.
+
 - Let a [Node.js host](examples/review/README.md#start-with-a-search-form)
   submit an authorized search alongside a structured task. The optional
   source example returns a complete review before any file selection.
