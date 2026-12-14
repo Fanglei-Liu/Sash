@@ -1,6 +1,10 @@
 //! Strict, line-oriented search. Display excerpts never determine offsets.
 
-use std::{borrow::Cow, collections::BinaryHeap, iter::Peekable};
+use std::{
+    borrow::Cow,
+    collections::{BTreeSet, BinaryHeap},
+    iter::Peekable,
+};
 
 use encoding_rs::{GBK, UTF_16BE, UTF_16LE};
 use regex::{Regex, RegexBuilder};
@@ -324,6 +328,77 @@ pub(crate) fn replacement_sha256(
     new: &str,
     expected_count: usize,
 ) -> Result<String, &'static str> {
+    let (codec, skip, text) = replacement_source(raw, encoding, old, new)?;
+    hash_matches(
+        raw,
+        codec,
+        skip,
+        &text,
+        new,
+        expected_count,
+        text.match_indices(old),
+    )
+}
+
+/// Keep every OLD on each specified one-based physical line. The search still
+/// counts every occurrence. Return only the number projected to change.
+pub(crate) fn selective_sha256(
+    raw: &[u8],
+    encoding: &str,
+    old: &str,
+    new: &str,
+    expected_count: usize,
+    keep_lines: &BTreeSet<usize>,
+) -> Result<(String, usize), &'static str> {
+    let (codec, skip, text) = replacement_source(raw, encoding, old, new)?;
+    // Walk to each requested line once, recording only its decoded byte
+    // interval. This also bounds expansion by the number of actual edits.
+    let mut ranges = Vec::new();
+    let mut pending = keep_lines.iter().copied().peekable();
+    let mut start = 0;
+    let mut planned = expected_count;
+    for (i, physical) in text.split_inclusive('\n').enumerate() {
+        if pending.peek().is_none() {
+            break;
+        }
+        let end = start + physical.len();
+        if pending.next_if_eq(&(i + 1)).is_some() {
+            let kept = physical.matches(old).count();
+            if kept == 0 {
+                return Err("keep_line_without_match");
+            }
+            planned = planned
+                .checked_sub(kept)
+                .ok_or("replacement_count_mismatch")?;
+            ranges.push(start..end);
+        }
+        start = end;
+    }
+    if pending.next().is_some() {
+        return Err("keep_line_without_match");
+    }
+    let mut ranges = ranges.into_iter().peekable();
+    let mut changes = text.match_indices(old).filter(|&(at, _)| {
+        while ranges.next_if(|line| line.end <= at).is_some() {}
+        ranges.peek().is_none_or(|line| at < line.start)
+    });
+    if planned == 0 {
+        if changes.next().is_some() {
+            return Err("replacement_count_mismatch");
+        }
+        // A protected file need not support the new text in its encoding.
+        return Ok((format!("{:x}", Sha256::digest(raw)), 0));
+    }
+    let hash = hash_matches(raw, codec, skip, &text, new, planned, changes)?;
+    Ok((hash, planned))
+}
+
+fn replacement_source<'a>(
+    raw: &'a [u8],
+    encoding: &str,
+    old: &str,
+    new: &str,
+) -> Result<(Encoding, usize, Cow<'a, str>), &'static str> {
     if raw.len() > MAX_FILE_BYTES {
         return Err("replacement_too_large");
     }
@@ -335,7 +410,18 @@ pub(crate) fn replacement_sha256(
     }) {
         return Err("invalid_replacement");
     }
-    let (codec, skip, text) = decoded(raw, encoding).map_err(|_| "replacement_decode_failed")?;
+    decoded(raw, encoding).map_err(|_| "replacement_decode_failed")
+}
+
+fn hash_matches<'a>(
+    raw: &[u8],
+    codec: Encoding,
+    skip: usize,
+    text: &str,
+    new: &str,
+    expected_count: usize,
+    matches: impl Iterator<Item = (usize, &'a str)>,
+) -> Result<String, &'static str> {
     let replacement = codec.replacement_bytes(new)?;
     // Reject large expansions before hashing even the first occurrence.
     let mut remaining = MAX_FILE_BYTES
@@ -351,7 +437,7 @@ pub(crate) fn replacement_sha256(
     };
     original(&raw[..skip], &mut hash)?;
     let (mut decoded_pos, mut raw_pos, mut count) = (0, skip, 0);
-    for (start, matched) in text.match_indices(old) {
+    for (start, matched) in matches {
         count += 1;
         if count > expected_count {
             return Err("replacement_count_mismatch");
@@ -560,6 +646,69 @@ mod tests {
         assert_eq!(
             replacement_sha256(raw, "gbk", "A", "🙂", 1),
             Err("replacement_unencodable")
+        );
+    }
+
+    #[test]
+    fn protected_lines_preserve_every_original_byte() {
+        let original = "\u{feff}🙂aaaaa\r\naa\n\r\n中aaaa\naaaa";
+        let expected = "\u{feff}🙂aaaaa\r\n🚲\n\r\n中🚲🚲\naaaa";
+        let keep = BTreeSet::from([1, 5]);
+        let check = |raw: &[u8], after: &[u8]| {
+            let found = scan(raw, "auto", "aa", 0, 1).unwrap();
+            assert_eq!(found.total, 7);
+            assert_eq!(
+                selective_sha256(raw, "auto", "aa", "🚲", found.total, &keep),
+                Ok((crate::search::hash(after), 3))
+            );
+        };
+        check(original.as_bytes(), expected.as_bytes());
+        for le in [true, false] {
+            check(&utf16(original, le), &utf16(expected, le));
+        }
+        // The apparent A on line two is a GBK trail byte.
+        let raw = b"\xa2\xe3\x80AA\r\n\x81A\nA";
+        assert_eq!(
+            selective_sha256(raw, "gbk", "A", "中", 3, &BTreeSet::from([1])),
+            Ok((crate::search::hash(b"\xa2\xe3\x80AA\r\n\x81A\n\xd6\xd0"), 1))
+        );
+        assert_eq!(
+            selective_sha256(raw, "gbk", "A", "🙂", 3, &BTreeSet::from([1, 3])),
+            Ok((crate::search::hash(raw), 0))
+        );
+        assert_eq!(
+            selective_sha256(raw, "gbk", "A", "🙂", 3, &BTreeSet::from([1])),
+            Err("replacement_unencodable")
+        );
+        for bad in [0, 2, 4, usize::MAX] {
+            assert_eq!(
+                selective_sha256(raw, "gbk", "A", "中", 3, &BTreeSet::from([1, bad])),
+                Err("keep_line_without_match")
+            );
+        }
+    }
+
+    #[test]
+    fn protected_lines_require_exact_counts_and_bounded_output() {
+        let keep = BTreeSet::from([1]);
+        for count in [0, 1, 2, 4] {
+            assert_eq!(
+                selective_sha256(b"xx\nx", "auto", "x", "y", count, &keep),
+                Err("replacement_count_mismatch")
+            );
+        }
+        let long = "a".repeat(MAX_TERM_BYTES);
+        let mut raw = b"x".repeat(3000);
+        raw.extend_from_slice(b"\nx");
+        let mut expected = raw[..3001].to_vec();
+        expected.extend_from_slice(long.as_bytes());
+        assert_eq!(
+            selective_sha256(&raw, "auto", "x", &long, 3001, &keep),
+            Ok((crate::search::hash(&expected), 1))
+        );
+        assert_eq!(
+            selective_sha256(&raw, "auto", "x", &long, 3001, &BTreeSet::from([2])),
+            Err("replacement_too_large")
         );
     }
 

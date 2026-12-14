@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-14 · Preserve unrelated versions in an exact edit
+
+The 0.11.1 version string occurs seven times in three release files.
+Two matches in Cargo.lock belong to strsim and wasi. A global replacement
+would change unrelated dependencies. Checking the two counts alone could
+accept the right number of changes in the wrong places.
+
+[Protected lines](cli.md#preserve-specific-lines) fix the intended
+exceptions before the edit. The [release fixture](../tests/selective_cases.rs)
+requires five byte-exact changes, checks staged entries and rejects a
+swap with the same totals. Ordinary presence checks still find both
+protected occurrences.
+
 ## 2026-12-14 · Put saved log positions ahead of the preview
 
 The [log replay](../evals/output_pages.py) captures 8 KiB each on

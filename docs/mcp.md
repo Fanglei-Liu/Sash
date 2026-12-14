@@ -86,6 +86,12 @@ an OLD, NEW search. Omit the presence checks. Inspect
 `replacement.complete`, `mismatch_count` and `unavailable_count`
 alongside the verdict. See [exact replacement](cli.md#verify-an-exact-replacement).
 
+Since 0.12.0, `sash_find` accepts `"keep_lines":["src/app.ini:3"]`.
+This [protects every OLD on line 3](cli.md#preserve-specific-lines)
+when checking the expected bytes. Review the lines and
+`baseline.planned_replacements` before editing. Counts and presence
+checks still include these occurrences.
+
 Version 0.10.0 also returns `baseline` on a two-literal working-tree
 `sash_find`. Check `baseline.exact_ready` before editing. For a staged entry
 check, also require `baseline.index_ready`. A complete search alone says
@@ -146,6 +152,9 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 需核对暂存时还要确认 `baseline.index_ready`。即使搜索完整，新文本也可能无法用原编码表示。
 仅替换两个字面量时，按旧名、新名的顺序查询，再向 `sash_verify` 传
 `{"id":"RESULT_ID","exact_replacement":true}`，核对 `verdict` 和 `replacement` 中的缺口及不符项。
+从 0.12.0 起，可在编辑前用 `sash_find` 的 `"keep_lines":["src/app.ini:3"]` 指定保留
+第三行的全部旧词。位置从 1 开始，路径相对工作区根目录。核对上下文和
+`baseline.planned_replacements`，确认数量符合预期。搜索和存在性检查仍包含这些旧词。
 从 0.8.0 起，在 Git 根目录还可同时加 `"same_index":true`，比较整个仓库的
 暂存条目，包含搜索范围之外的条目。查看 `index_entries.verdict` 和 `replacement.verdict`。
 复查的 `counts` 已按旧名、新名顺序给出数量，确认覆盖完整后即可判断是否有残留。

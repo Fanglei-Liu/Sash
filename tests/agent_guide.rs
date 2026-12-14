@@ -57,6 +57,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "--exact-replacement",
                     "--same-index",
                     "--hit-pattern 0",
+                    "--keep-line",
                 ] {
                     assert!(guide.contains(term));
                 }
@@ -71,6 +72,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "exact_replacement",
                     "same_index",
                     "\"hit_pattern\":0",
+                    "\"keep_lines\"",
                 ] {
                     assert!(guide.contains(term));
                 }

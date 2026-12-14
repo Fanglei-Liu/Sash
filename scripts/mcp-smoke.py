@@ -15,7 +15,7 @@ from threading import Timer
 
 PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
-    "sash_find": {"query", "also", "hit_pattern", "regex", "scope", "paths", "globs", "encoding", "context", "limit", "compact"},
+    "sash_find": {"query", "also", "hit_pattern", "keep_lines", "regex", "scope", "paths", "globs", "encoding", "context", "limit", "compact"},
     "sash_show": {"id", "page"},
     "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "same_index", "compact"},
     "sash_read": {"paths", "start", "lines", "encoding"},
@@ -460,6 +460,12 @@ def exercise(exe, base):
             check(hit[key] == first["hits"][0][key], f"compact baseline changed {key}")
         fields("full saved baseline", client.call("sash_show", id=short["id"]), hits=first["hits"])
         literal = client.call("sash_find", query="OLD", also=["NEW"], globs=["*.txt"], limit=1)
+        plan = client.call("sash_find", query="OLD", also=["NEW"], keep_lines=[f"{FILE}:3"],
+                           hit_pattern=0, limit=1, compact=True)
+        fields("protected selection", plan, keep_line_count=1, counts=[2, 0], has_more=True)
+        fields("one edit", plan["baseline"], exact_ready=True, index_ready=True, planned_replacements=1)
+        selection = dict(id=plan["id"], exact_replacement=True, same_index=True, compact=True)
+        fields("protected page", client.call("sash_show", id=plan["id"], page=2), keep_line_count=1)
         fields("one-pass query", first, observation="single_pass")
         terms = client.call("sash_find", query="OL[D]", also=["NEW"], regex=True)
         check("baseline" not in terms, "regex cannot supply an exact replacement baseline")
@@ -472,6 +478,12 @@ def exercise(exe, base):
         check(source.read_bytes() == ORIGINAL, "tool modified the tracked file")
 
         source.write_bytes(ORIGINAL.replace(b"OLD", b"NEW", 1))
+        saved = client.call("sash_verify", **selection)
+        fields("selective edit", saved, verdict="passed", compact=True, counts=[1, 1], keep_line_count=1)
+        fields("actual edit count", saved["replacement"], original_occurrences=2,
+               planned_replacements=1, verified_replacements=1)
+        fields("OLD is still present", client.call("sash_verify", id=plan["id"], pattern=0),
+               confirmed=1, verdict="failed")
         def exact():
             return client.call("sash_verify", id=literal["id"], exact_replacement=True)
 
@@ -494,6 +506,7 @@ def exercise(exe, base):
         result(client.call("sash_verify", id=snapshot, expect="absent"), "unknown", 0, issue=True)
         source.write_bytes(UPDATED)
         checked = exact()
+        fields("changed protected line", client.call("sash_verify", **selection), verdict="failed")
         passed = client.call("sash_verify", id=literal["id"], exact_replacement=True, compact=True)
         fields("compact confirmation", passed, compact=True, verdict="passed", hits=[],
                omitted_hits=1, total=2, has_more=True, replacement=checked["replacement"])
