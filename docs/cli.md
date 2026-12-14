@@ -541,7 +541,7 @@ Page through hits as needed. If the flag is missing, supply the lines to
 `find` before editing.
 
 Through 0.15.0 this requires UTF-8 or UTF-16 for every OLD hit.
-On the development branch a fresh search also checks whether encoding OLD
+From 0.16.0 a fresh search also checks whether encoding OLD
 as GBK reproduces **every** original GBK match byte for byte. If so, you
 can select protected lines from that search in `plan` and `verify`.
 Mixed byte spellings of OLD or a GBK baseline saved without this check
@@ -682,7 +682,7 @@ retained hits. Plan replies themselves omit excerpts.
 
 ### Host checks
 
-On the development branch a separate [Python host](edit-host.md)
+From 0.16.0 a separate [Python host](edit-host.md)
 implements the steps below for an explicit allowlist. It requires
 isolated Python and write approval. The CLI itself still only plans
 and verifies these changes.
