@@ -12,6 +12,7 @@ pub(super) fn eligible(old: &Snapshot) -> bool {
     // partially retained list must never qualify by its total hit count.
     if old.query.simultaneous
         && (!old.query.source_hits_only
+            || !matches!(old.observation, Some(search::Observation::SinglePass))
             || old.boundary != Some(scope::Boundary::GitRoot)
             || old.index_sha256.is_none()
             || old.counts.iter().step_by(2).any(|&n| n == 0)

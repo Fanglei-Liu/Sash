@@ -146,6 +146,29 @@ fn paired_exceptions_chosen_after_review_match_a_fresh_baseline() {
 }
 
 #[test]
+fn only_the_original_paired_review_can_defer_choices() {
+    let (_temp, root) = repo("A B\nA B\n");
+    let saved = call(&root, &[CHAIN, &["--review"]].concat(), 0);
+    let id = saved["id"].as_str().unwrap();
+    let failed = call(&root, &["verify", id, "--receipt"], 1);
+    let rechecked = failed["id"].as_str().unwrap();
+    assert_ne!(rechecked, id);
+
+    // Both snapshots observed identical bytes and complete source positions.
+    // Only the first one issued a review for choosing original lines.
+    fs::write(root.join("app.ini"), "B C\nA B\n").unwrap();
+    let check = |baseline, exit| {
+        call(
+            &root,
+            &["verify", baseline, "--receipt", "--keep-line", "app.ini:2"],
+            exit,
+        )
+    };
+    assert_eq!(check(rechecked, 3)["error"], "keep_on_verify_unavailable");
+    assert_eq!(check(id, 0)["replacement"]["verified_replacements"], 2);
+}
+
+#[test]
 fn an_exception_cannot_hide_an_entire_canceled_edit() {
     let (_temp, root) = repo("ABC\nA");
     let saved = call(
