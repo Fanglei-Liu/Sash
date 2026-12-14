@@ -17,6 +17,7 @@ def fixture(root, n=20):
     tasks = [
         dict(
             id=f"synthetic-{i}", batch=str(i % 3), repo=f"synthetic-repo-{i % 5}",
+            scenario=("rename" if i % 2 == 0 else "preserve"),
             brief=marker(f"brief-{i}"), kind="normal" if i < n * 3 // 5 else "edge",
             language="zh" if i % 2 else "en", cache="warm" if i % 4 < 2 else "cold",
             **shared,
@@ -26,7 +27,8 @@ def fixture(root, n=20):
     spec = dict(
         mode="synthetic", model="SYNTHETIC-NO-MODEL", host="synthetic", workflow="synthetic",
         seed=17, arms=arms, conditions=marker("conditions"), development_repos=[],
-        candidate="example", native="native", preselected="selected", tasks=tasks,
+        candidate="example", native="native", preselected="selected",
+        competitors=["selected"], tasks=tasks,
         budget=dict(timeout_ms=10000, max_tokens=100, max_cost_microusd=0),
     )
     lock = trial.freeze(spec, root)

@@ -25,6 +25,9 @@ These fixtures provide no measured evidence about Sash or any other tool.
 1. Pilot the native host, optimized shell workflows and specialist tools on
    development repositories. Select the fastest applicable control meeting the
    quality requirement. Record its settings, exclusions and justification.
+   Include applicable independently distributed competitor workflows. A
+   study-specific helper can be a strong control, but beating only that
+   helper cannot establish an advantage over existing tools.
 2. Use fresh repositories for the holdout. Freeze three independent batches
    of at least 20 tasks each. Each batch needs at least two-thirds routine edits
    and at least one edge task. Include routine tasks in both English and Chinese
@@ -62,6 +65,7 @@ paths must be files under the design directory. Keep the lock beside it.
 | conditions | File documenting hardware, tool and host versions, configuration, permissions, cache preparation, concurrency, prompts, invalid-run rules and the budget rationale |
 | arms | Map of arm IDs to distinct files. Use the candidate executable and pinned control recipes or bundles with component hashes |
 | candidate, native, preselected | Three different arm IDs. Include other applicable competitors in arms |
+| competitors | List of distinct arm IDs for existing competitor workflows. Can include preselected. Exclude the candidate, plain native arm and study-specific helpers. Required for a definitive decision |
 | budget | Positive integer timeout_ms and max_tokens per session, plus max_cost_microusd for the whole study. One USD is 1,000,000 microdollars |
 | development_repos | Nonempty list of canonical development repository IDs for final analysis. Use consistent identities for forks and mirrors |
 | development_source_sha256 | Optional additional list of lowercase SHA-256 strings for the exact bytes of known development snapshots |
@@ -73,6 +77,24 @@ as en or zh, **kind** (normal or edge), **cache** (cold or warm), and four
 file paths. **source** is an immutable repository snapshot, **brief** the
 task description, **prompt** the exact host input and **checker** the independent
 grader with its reference data. Repeated source and brief pairs are rejected.
+Every normal task also needs a nonempty **scenario** name. Use consistent
+spelling without surrounding spaces. A scenario groups whole development
+tasks across batches, for example a project-wide rename, changing API
+references while keeping historical examples, or migrating settings in a
+mixed-encoding tree. Define the categories, task mix and assignment rule
+before collecting results. Use at least two distinct routine scenarios
+for a definitive comparison. A single slow command, cache state or session
+does not define a scenario. Edge observations remain separate.
+
+Pin the actual product versions, command recipes, helper code and install
+conditions in the arm inputs. Give each competitor an appropriate setup
+and access to equivalent host features. Count the complete task through
+verified delivery. Include attempts where an agent ignores the offered tool.
+An independent reviewer must check the competitor labels, the scope each
+workflow can handle, and the reasons for any exclusions. The offline
+scorer cannot establish these facts from arm IDs. Limit any claim to the
+workflows compared.
+
 For a holdout, the same source bytes and host prompt bytes cannot count
 as two tasks, even across batches with different briefs or filenames.
 Keep each source digest in one batch under one repository ID. Multiple
@@ -655,9 +677,10 @@ the observed sessions with at least one call. An empty denominator yields
 null. These descriptive statistics use the same retained blocks as timing
 and leave the primary decision unchanged.
 
-Compare every control. Require the preselected and fastest observed routine
-control, breaking speed ties by higher accuracy then arm ID. The latter
-comparison is descriptive after selection. The intervals do not adjust for
+Compare every control. Require the preselected control, fastest observed
+routine control and fastest existing competitor overall. One arm can fill
+several roles. Break speed ties by higher accuracy then arm ID. Comparisons
+selected after observation are descriptive. The intervals do not adjust for
 multiple comparisons. Use 4,000 seeded paired bootstrap draws, resampling
 repositories with replacement and then tasks within each sampled repository.
 Keep every arm and repetition of a task together. Use nearest-rank 2.5% and
@@ -666,19 +689,34 @@ efficiency interval. If a required 95% quality interval collapses to a point,
 the assessment stays preliminary. Resampling identical outcomes cannot
 measure how often rare regressions occur.
 
-For each required comparison, the candidate needs at least 15% time savings
-and a strictly positive lower bound. It must win at least two-thirds of the
-batches, lose none by more than 10%, and keep p95 growth within 10%. Its
-success rate must be at least the control rate and the lower bound on the
-difference must reach −2 percentage points.
+For each required overall comparison, `checks.saved_10pct` requires
+**at least 10% less time per correct routine task**. Use the totals of
+charged time and correct answers across all routine attempts. Never average
+percentages or construct an overall opponent from individual task winners.
+The time interval and batch savings remain visible. Neither a positive
+lower time bound nor a minimum number of winning batches is required.
 
-The performance target remains **20%**. New freezes and reports record
-both percentages in `savings_policy`. The required `checks.saved_15pct`
-compares time per correct task before rounding. Each comparison also
-reports `saved_20pct` outside the required checks. A true value alone
-does not establish a stable advantage. The interval, batch, accuracy
-and tail requirements apply at both levels. Use the original frozen
-scorer to reproduce earlier studies with the former 20% minimum.
+**No routine scenario may be slower.** Pool each scenario across batches
+and compare its time per correct task against the required arms and the
+fastest control in that scenario. A tie passes. A specialist can set
+this floor even if it trails on the whole study. Inspect `scenarios`,
+`scenario_leaders`, `scenario_competitors` and each comparison's
+`scenario_savings_pct` and `worst_scenario`. A missing scenario or zero
+correct answers on either side of a required comparison leaves it
+undefined. Missing competitor coverage leaves the assessment preliminary.
+
+For example, with equal counts of correct answers and a control taking
+1,000 ms per task in both scenarios, 800 and 1,000 ms meet the timing
+criteria. Results of 790 and 1,010 ms fail even though both pairs
+average 900 ms. The scorer checks the thresholds before rounding.
+The frozen `savings_policy` records the 10% overall minimum, 0% scenario
+floor and 20% stretch target. `saved_20pct` is descriptive.
+
+Keep aggregate p95 growth within 10%, success at least as high as the
+control and the lower quality bound at or above −2 percentage points.
+These checks remain independent of the scenario floor. Reproduce older
+studies with their original scoring program, frozen design and development
+list. Do not relabel old tasks to score them under the new rules.
 
 Confirmed candidate safety violations or failed fixed regressions block a
 real study. Missing evidence, insufficient coverage, other tracks or known

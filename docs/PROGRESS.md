@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-15 · Compare complete tasks with specialist workflows
+
+The [trial protocol](../evals/trials/README.md#interpret-the-report)
+now requires 10% less total time per correct routine task and no
+regression in any predeclared scenario. A specialist can set a scenario's
+floor even when another control leads overall. Trials without an existing
+competitor workflow stay preliminary. Batch wins and timing intervals
+remain descriptive. Quality, tail and safety checks still apply. The
+[synthetic tests](../evals/trials/test_trial.py) check the arithmetic
+and cannot establish an observed speedup.
+
 ## 2026-12-15 · Keep a rename in one host session
 
 The optional [Node.js session](../examples/review/README.md#run-one-approved-rename)
