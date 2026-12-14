@@ -203,6 +203,46 @@ fn review_retains_distinct_gbk_bytes_and_context_across_files() {
 }
 
 #[test]
+fn gbk_aliases_need_a_fresh_baseline_to_protect_one_line() {
+    let raw = b"\x80\r\n\xa2\xe3";
+    let (_dir, root) = repo(raw);
+    let query = [
+        "find",
+        "€",
+        "--also",
+        "x",
+        "--encoding",
+        "a.ini=gbk",
+        "--ascii-json",
+    ];
+    let first = call(&root, &[&query[..], &["--review"]].concat(), 0);
+    assert_eq!(first["review"]["files"][0]["count"], 2);
+    assert_ne!(first["baseline"]["keep_on_verify"], true);
+    let keep = ["--keep-line", "a.ini:2"];
+    call(&root, &[&query[..], &["--review"], &keep].concat(), 3);
+    let new = call(&root, &[&query[..], &keep].concat(), 0);
+    assert_ne!(new["id"], first["id"]);
+    assert_eq!(new["baseline"]["exact_ready"], true);
+    assert_eq!(new["baseline"]["index_ready"], true);
+    assert_eq!(new["baseline"]["planned_replacements"], 1);
+    let file = root.join("a.ini");
+    assert_eq!(fs::read(&file).unwrap(), raw);
+    let verify = [
+        "verify",
+        new["id"].as_str().unwrap(),
+        "--exact-replacement",
+        "--same-index",
+        "--ascii-json",
+    ];
+    fs::write(&file, b"x\r\n\xa2\xe3").unwrap();
+    let verified = call(&root, &verify, 0);
+    assert_eq!(verified["replacement"]["verified_replacements"], 1);
+    assert_eq!(verified["index_entries"]["verdict"], "passed");
+    fs::write(&file, b"x\r\n\x80").unwrap();
+    call(&root, &verify, 1);
+}
+
+#[test]
 fn incompatible_modes_never_issue_a_review() {
     let (_dir, root) = repo(b"OLD");
     for args in [

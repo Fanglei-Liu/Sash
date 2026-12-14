@@ -1,5 +1,22 @@
 # Development log
 
+## 2026-12-14 · Check the 0.17.0 download and protected lines
+
+All [57 fixed checks](../evals/trials/README.md#windows-0170-receipt)
+passed on the published Windows executable. The verified release
+archive also passed the packaged editor and read-only MCP checks.
+These results cover specific regressions. Measuring agent task time
+still requires a separate study.
+
+We reproduced a case where two GBK byte sequences display as the same
+euro sign. A review can show both lines but may lack the evidence
+needed to select an exception later. The [new test](../tests/native_review.rs)
+repeats the search with a protected line, then checks that verification
+rejects an edit which changed its bytes without changing its appearance.
+The source guides now explain how to repeat the search without
+`--review` and check the new result before writing. The downloadable
+0.17.0 guides predate this clarification.
+
 ## 2026-12-14 · Prepare the Windows 0.17.0 preview
 
 For this [preview](releases/v0.17.0.md), we used native review on

@@ -1,0 +1,7 @@
+{
+  "candidate_sha256": "81f7006cd4c28d36687fc74ded2954fb0278196ff5c5dc9fc29780745d9e3523",
+  "missing": [],
+  "observations": {
+    "host_truncation": "A 230-token Codex output limit clipped a 620-token response. The saved ID, CLI exit 1 and child exit 7 remained visible. Two 10-byte reads at offset 960 recovered the hidden RANGE_1700 marker. The child counter remained at one."
+  }
+}

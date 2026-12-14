@@ -414,7 +414,12 @@ any data is missing. Narrow the query only if the task permits it.
 Use `tracked` or `working`. This mode excludes regular expressions,
 fixed commits, `--compact`, `--plan`, `--no-store`, `--hit-pattern 1`
 and preselected `--keep-line` arguments. Choose exceptions after
-review when `baseline.keep_on_verify` permits them. Follow the same
+review when `baseline.keep_on_verify` permits them. If an exception
+is required but this flag is absent, repeat the same `find` without
+`--review` and include each `--keep-line PATH:LINE`. For example, two
+different GBK byte sequences can both display as **€**. A new search
+can preserve the exact bytes of the protected line. Check the new
+hits, baseline, planned count and staging. Use the new ID for the
 [approval and byte checks](edit-host.md) before any write.
 
 ### Verify an exact replacement
