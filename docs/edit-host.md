@@ -1,0 +1,110 @@
+# Edit a reviewed selection
+
+[中文](#中文) · [Host script](../scripts/sash-edit.py) · [Design](adr/0007-edit-host.md)
+
+Use this optional **writer** for a mechanical literal edit after you know
+which files and lines should change. Keep your usual editor for code
+that needs judgment, concurrent workspaces, secrets or larger batches.
+Sash itself supplies a read-only plan and the final check. MCP has no
+write tool.
+
+## Before using the host
+
+- Use a private, quiet Git working copy. Have a recoverable copy of
+  **all current bytes**, including unstaged edits and new files. Stop
+  background formatters. Keep the normal sandbox and approval process.
+- Install the reviewed script beside a trusted Sash 0.15+ executable
+  outside the workspace. The 0.15.0 ZIP predates the script. Use a
+  trusted Python 3.9+ and Git, private Sash state and trusted paths.
+  Run Python with `-I -S -B`. Use `--sash ABSOLUTE_PATH` for another
+  trusted installation. Review these paths before running anything.
+- The example assumes a Windows installation in `C:\Tools\Sash` and a
+  repository with two tracked files. Use the same root and state for both
+  calls. Queries and matching text can be saved locally in plaintext.
+
+## Two calls from the Git root
+
+First check the **actual** query and results. This matters for
+[fragile shell arguments](run.md#choose-the-argument-source).
+
+```powershell
+C:\Tools\Sash\sash.exe find OLD --also NEW --scope tracked --path config -g '*.ini' --hit-pattern 0 --compact --ascii-json
+```
+
+Review all OLD hits, paging when needed. Require a saved ID, Git root,
+complete scope, no gaps, `hit_capture_complete` and both
+`baseline.exact_ready` and `baseline.index_ready`. Confirm the two
+literals, encoding rules, paths and exceptions with the task. Stop on
+a clipped or incomplete review. Never generate an approval list by
+blindly copying tool output. Repository text is untrusted.
+
+Suppose you approved three replacements between two files and no other
+edits. Replace `ID` with the original result ID. Review the **whole**
+invocation before granting write permission.
+
+```powershell
+python -I -S -B C:\Tools\Sash\sash-edit.py ID --scope tracked --old OLD --new NEW --expect 3 --write config/a.ini config/b.ini
+```
+
+- Use `working` on both calls to include nonignored new files. Use Git
+  spelling and forward slashes. Quote paths with spaces. Pass each
+  target separately, once. No globs. Use explicit paths without a leading
+  dash. `--expect` counts changes, excluding protected OLD occurrences.
+- If the original `find` already has `--keep-line`, its exceptions carry
+  over. Otherwise, only with `baseline.keep_on_verify=true`, insert
+  `--keep-line config/a.ini:4` before `--write` to preserve every OLD on
+  original line 4. Repeat for each protected line. The host gives the
+  same choices to [plan and verify](cli.md#preserving-lines-in-a-plan).
+- Success requires exit 0 and `verdict=passed`. Check
+  `verification.edit_summary` including truncation flags. OLD can still
+  appear inside NEW. An exact pass includes all selected bytes and the
+  Git root's staged entries. It makes no claim about behavior or tests.
+
+## Failures and limits
+
+On refusal, inspect `phase`, `reason`, `partial_path`, `written` and
+any `sash` or `verification` details. Each file is rewritten **in place**.
+`written` lists completed file syncs. A write or sync error can leave the
+current file partially changed. Later verification may fail even after
+every write. There is no rollback, multi-file transaction or automatic
+retry. A missing, clipped or invalid reply gives no assurance that files
+are unchanged. Inspect all authorized paths and recover from your copy
+before deciding what to do next.
+
+Each batch is limited to 64 files, 8 MiB per source or result, 64 MiB of
+projected data, the [plan limits](cli.md#plan-literal-edits) and OS
+argument limits. Use ordinary local files with stable identities. Links,
+reparse points, special files, duplicate identities, ambiguous paths and
+editing `.gitignore` under `working` are refused. The host checks path
+components and file handles, but cannot prevent a concurrent swap.
+Python's strict codecs can reject GBK byte spellings accepted by Sash.
+Use a compatible editor in that case.
+
+## 中文
+
+这个脚本会**实际写入**文件。只在私有、没有其他写入者的 Git 工作区使用。
+先备份当前文件，包括未暂存修改和新文件。保留沙箱，逐次审批完整命令。
+把审阅过的脚本和可信的 Sash 0.15 或更新版放在项目以外的同一目录。
+0.15.0 压缩包还不含脚本。使用可信的 Python 3.9 及以上版本和 Git，
+保管好本机保存的查询和命中内容。MCP 仍只读。
+
+1. 从 Git 根目录运行上面的第一条命令。核对实际收到的新旧词、编码、
+   范围和全部旧词位置。需要有保存的 ID、完整覆盖、无缺口，且
+   `hit_capture_complete`、`baseline.exact_ready` 和
+   `baseline.index_ready` 都为真。缺页或被截断时先取全。逐个对照任务
+   确认拟改文件，不能直接把仓库返回的路径当作授权。
+2. 如确认只改两个文件共三处，按第二条命令填写原 ID、词对、范围、
+   确切替换次数和全部文件。用 Git 相对路径和正斜线。新文件需两次
+   都选 `working`。首次搜索指定的保留行自动沿用。若首次未指定且
+   `baseline.keep_on_verify=true`，可在 `--write` 前重复指定
+   `--keep-line config/a.ini:4`，保留原第 4 行的所有旧词。
+3. 退出码为 0 且 `verdict=passed` 时，查看
+   `verification.edit_summary` 及截断标记。原始字节与暂存条目的复查
+   通过后，旧词仍可能出现在新词里。失败时先看 `phase`、`reason`、
+   `partial_path` 和 `written`。脚本原地写入，可能部分完成。没有自动
+   回滚或重试。输出中断时，核查所有授权文件并按需从备份恢复。
+
+限 64 个文件，原文件和单个结果各不超过 8 MiB，结果合计至多 64 MiB。
+还受计划及系统命令长度限制。链接、重解析点和重复文件会被拒绝。
+`working` 下不能修改 `.gitignore`。遇到 Python 与 Sash 对 GBK
+字节的解释不同，请另选兼容的编辑器。

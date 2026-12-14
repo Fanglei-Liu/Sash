@@ -44,6 +44,10 @@ jobs:
         if: runner.os == 'Windows'
       - run: python3 -B scripts/plan-demo.py target/debug/sash
         if: runner.os != 'Windows'
+      - run: python -I -B scripts/edit-smoke.py target/debug/sash.exe
+        if: runner.os == 'Windows'
+      - run: python3 -I -B scripts/edit-smoke.py target/debug/sash
+        if: runner.os != 'Windows'
       - run: python scripts/mcp-smoke.py target/debug/sash.exe
         if: runner.os == 'Windows'
       - run: python3 scripts/mcp-smoke.py target/debug/sash

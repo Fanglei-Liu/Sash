@@ -24,3 +24,11 @@ Review any argument file and the actual program before authorizing the call.
 Do not grant unattended approval to a generic execution wrapper. The MCP
 server has no such execution tool. Saved output can contain secrets. Use
 `--no-store` for sensitive tasks and control access to your state directory.
+
+The optional [Python editing host](docs/edit-host.md) **writes files**.
+Keep the reviewed script, interpreter, Git, Sash and saved state outside
+workspace control. Use an isolated interpreter and retain the filesystem
+sandbox. Approve each exact invocation after reviewing the search, paths,
+counts and exceptions. Do not use the host around concurrent writers or
+without a recoverable copy of the original working files. Writes are in
+place and an interruption can leave a partial edit.

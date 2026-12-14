@@ -4,6 +4,11 @@ Choose one guide for the task and the tools the agent has. These commands
 print short Markdown snippets. They do not change
 the project, register a server or grant permission.
 
+For an approved edit in a private, quiet checkout with a recoverable
+copy, the optional [Python host](edit-host.md) can consume a reviewed
+search ID. It writes only an explicit list and verifies in the same call.
+This is a separate installation and permission from the read-only tools.
+
 | Available interface | Preview | When to use it |
 | --- | --- | --- |
 | Trusted Sash CLI available to PowerShell | `sash guide --agent cli` | Native commands, batch reads, migration checks and saved output |
