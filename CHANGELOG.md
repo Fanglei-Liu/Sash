@@ -2,10 +2,16 @@
 
 ## Unreleased
 
+## 0.18.0 · 2026-12-14
+
 - Add [`verify --receipt`](docs/cli.md#get-every-verified-location-in-one-response)
   for complete changed paths and remaining OLD positions from the same
   byte and index checks. The [optional editor](docs/edit-host.md)
   accepts the same flag after approval.
+- Connect native review and the approved edit in
+  [two host calls](examples/review/README.md#two-calls-from-a-host).
+  The host checks all returned paths and positions before handing
+  them to the caller.
 - Clarify how to keep a line when a [review](docs/cli.md#review-all-old-lines-together)
   needs a new search before edits. Both guides now describe when to
   drop `--review` and check the new ID.

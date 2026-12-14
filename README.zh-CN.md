@@ -92,7 +92,13 @@ sash verify $base.id --exact-replacement --same-index --compact
 `counts` 按旧名、新名的顺序给出计数。[精简回复](docs/cli.md#compact-replies)在完整复查
 通过时省略重复的命中行。用新结果 ID 调用 `show` 可取回保留的完整页面。
 
-**0.17.0 新增** · 命中跨多页或多行内容相同时，可用
+**0.18.0 新增** · 完成已批准的修改后，用原始搜索 ID 运行
+`sash verify ID --receipt --ascii-json`，并重复指定需要保护的 `--keep-line`。
+[复查回执](docs/cli.md#get-every-verified-location-in-one-response)列出所有改动文件和
+剩余旧词的位置，包括新名称中的旧词。请核对范围、字节和暂存条目的检查结果。
+缺少回执时请先查看已有证据，切勿为补全输出重复写入。
+
+命中跨多页或多行内容相同时，可用
 `sash find OLD --also NEW --review --context 1 --ascii-json`。
 [原生审阅](docs/cli.md#review-all-old-lines-together)按文件和行汇总旧词的所有列号，
 相邻行只展示一次。用原始 ID 生成计划和复查，无需 Node.js。
