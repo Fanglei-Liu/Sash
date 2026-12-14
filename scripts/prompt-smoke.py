@@ -52,22 +52,27 @@ def main(exe):
                 instructions.write_bytes(raw)
                 check_prompt(codex, env, root, guide, "Review the sample rename.")
                 print(f"PASS Codex input, {mode}/{lang}, {len(raw)} UTF-8 bytes before user request")
-        for lang in ("en", "zh-CN"):
-            snippet = Path(__file__).resolve().parents[1] / "docs" / f"edits.{lang}.md"
-            flags = ["--lang", "zh"] if lang == "zh-CN" else []
-            raw = subprocess.check_output(
-                [exe, "guide", "--agent", "edits", *flags],
-                cwd=root, env=env, timeout=10,
-            )
-            if raw != snippet.read_bytes():
-                raise ValueError("embedded edit guide differs from the reviewed snippet")
-            guide = raw.decode().replace("\r\n", "\n").strip()
-            if len(raw) > 1400 or "--exact-replacement --same-index" not in guide:
-                raise ValueError("unexpected edit guide")
-            prior = "Preserve this sample project rule."
-            instructions.write_bytes(prior.encode() + b"\n\n" + raw)
-            check_prompt(codex, env, root, guide, "Check a literal edit and staged entries.", prior)
-            print(f"PASS Codex input, edits/{lang}, {len(raw)} UTF-8 bytes before user request")
+        snippets = {
+            "edits": ("--exact-replacement --same-index",),
+            "writer": ("sash-edit.exe ID --replace", "edit_receipt", "baseline_id", "index_entries"),
+        }
+        prior = "Preserve this sample project rule."
+        for mode, markers in snippets.items():
+            for lang in ("en", "zh-CN"):
+                snippet = Path(__file__).resolve().parents[1] / "docs" / f"{mode}.{lang}.md"
+                flags = ["--lang", "zh"] if lang == "zh-CN" else []
+                raw = subprocess.check_output(
+                    [exe, "guide", "--agent", mode, *flags],
+                    cwd=root, env=env, timeout=10,
+                )
+                if raw != snippet.read_bytes():
+                    raise ValueError(f"embedded {mode} guide differs from the reviewed snippet")
+                guide = raw.decode().replace("\r\n", "\n").strip()
+                if len(raw) > 1400 or not all(marker in guide for marker in markers):
+                    raise ValueError(f"unexpected {mode} guide")
+                instructions.write_bytes(prior.encode() + b"\n\n" + raw)
+                check_prompt(codex, env, root, guide, "Check a literal edit and staged entries.", prior)
+                print(f"PASS Codex input, {mode}/{lang}, {len(raw)} UTF-8 bytes before user request")
 
 
 if __name__ == "__main__":

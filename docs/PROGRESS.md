@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-15 · Verify the downloaded writer and its instructions
+
+The [0.21.0 receipt](../evals/trials/README.md#windows-0210-receipt)
+covers 57 checks on the downloaded CLI. The extracted Windows writer
+also passed the [edit tests](../examples/review/writer.test.cjs) and
+both guide examples. The [Codex check](../scripts/prompt-smoke.py)
+now verifies that each writer snippet appears once after the existing
+project rule and before the sample request. It uses a temporary profile
+and makes no model request.
+
 ## 2026-12-15 · Prepare the Windows 0.21.0 preview
 
 The [ZIP](releases/v0.21.0.md) pairs the CLI and separate Windows editor.

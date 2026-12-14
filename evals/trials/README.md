@@ -164,6 +164,44 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.21.0 receipt
+
+We checked the origin of the [0.21.0 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.21.0)
+with GitHub attestations for the ZIP, dependency report and checksums.
+Each attestation matched the release workflow, tag and source commit
+`66eeefb47666b3e47d90ff8128a2f1593ee259bb`.
+
+| Download or extracted file | SHA-256 |
+| --- | --- |
+| ZIP | `6fa54363636a601ffd0ba0d454af5f2291a9620d204a06980b6a8507617387a4` |
+| sash.exe | `98b09db91cc70c49afbd2061220c4032a7096e9531c1b18476c521e4a2732e81` |
+| sash-edit.exe | `5d9bddfcce9219bfccb948b38933f83d0fc0cd0b9e861544da684822276d6d0c` |
+
+The [collector](../results/windows-0.21.0-regressions/receipt.json)
+covered 54 cases on the extracted CLI. The [Windows packaging job](https://github.com/Fanglei-Liu/Sash/actions/runs/49369119031/job/151936827506)
+recorded both [link checks](../results/windows-0.21.0-regressions/links.json)
+for that same executable. In the [host check](../results/windows-0.21.0-regressions/host.json),
+Codex clipped a 620-token response at 230 tokens. The run ID and both
+exit codes remained visible. Two reads of 10 bytes at offset 960 returned
+the hidden marker. The child ran once.
+
+To reproduce the [57-case summary](../results/windows-0.21.0-regressions/reviewed.json),
+set `$exe` to the verified CLI and choose a new output directory.
+Compare both generated files with the committed ones.
+
+~~~powershell
+$dir = 'evals/results/windows-0.21.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+The separate [writer checks](../../scripts/writer-smoke.cjs) exercised
+both languages of the example and the approval modules from the ZIP.
+We also checked 15 [native edit cases](../../examples/review/writer.test.cjs),
+read a saved GBK search and its receipt in both directions between
+0.20.0 and 0.21.0, and tested [Codex instruction delivery](../../scripts/prompt-smoke.py)
+in an isolated profile. These checks are outside the 57 cases.
+Agent performance requires a separate study.
+
 ### Windows 0.20.0 receipt
 
 We verified the [Windows ZIP, dependency report and checksums](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.20.0)
