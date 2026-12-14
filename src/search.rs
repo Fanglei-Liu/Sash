@@ -31,6 +31,10 @@ pub struct Query {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[arg(long)]
     pub hit_pattern: Option<usize>,
+    /// Preserve all OLD matches on this exact path and line during byte verification
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[arg(long = "keep-line", value_name = "PATH:LINE")]
+    pub keep_lines: Vec<String>,
     /// Treat each term as a Rust regular expression
     #[serde(default)]
     #[arg(long)]
@@ -61,6 +65,38 @@ pub struct Query {
 }
 
 impl Query {
+    // These names are only looked up in the selected file map. They never
+    // expand the scan or cause a path supplied here to be opened.
+    pub(crate) fn kept(&self) -> Result<BTreeMap<&str, BTreeSet<usize>>, &'static str> {
+        if self.keep_lines.len() > 128 {
+            return Err("too_many_keep_lines");
+        }
+        if !self.keep_lines.is_empty() && self.replacement().is_none() {
+            return Err("keep_line_requires_two_distinct_working_tree_literals");
+        }
+        let mut rows = BTreeMap::<&str, BTreeSet<usize>>::new();
+        for spec in &self.keep_lines {
+            let (path, n) = spec.rsplit_once(':').ok_or("invalid_keep_line")?;
+            if path.len() > 4096
+                || path.split('/').any(|p| matches!(p, "" | "." | ".."))
+                || path.contains(['\\', ':'])
+                || path.chars().any(char::is_control)
+                || !n.bytes().all(|c| c.is_ascii_digit())
+            {
+                return Err("invalid_keep_line");
+            }
+            let line = n
+                .parse::<usize>()
+                .ok()
+                .filter(|n| *n > 0)
+                .ok_or("invalid_keep_line")?;
+            if !rows.entry(path).or_default().insert(line) {
+                return Err("duplicate_keep_line");
+            }
+        }
+        Ok(rows)
+    }
+
     pub(crate) fn guarded_encoding(&self) -> bool {
         self.encoding.iter().any(|rule| {
             rule.rsplit_once('=')
@@ -146,6 +182,9 @@ pub struct File {
     // For a file with no OLD matches, the original hash already suffices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replacement: Option<Result<String, String>>,
+    // Present only for a file with validated kept rows. Zero is meaningful.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planned: Option<usize>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -194,6 +233,7 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
 
 pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<Snapshot, String> {
     let rules = query.rules()?;
+    let kept = query.kept()?;
     let globs = Globs::compile(&query.globs)?;
     let mut terms = vec![query.query.clone()];
     terms.extend_from_slice(&query.also);
@@ -255,6 +295,7 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
                 remaining -= bytes;
                 hits.push(entry);
             }
+            let mut planned = None;
             let replacement = query
                 .replacement()
                 .filter(|_| save && result.counts[0] > 0)
@@ -266,10 +307,17 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
                     }
                     projection_bytes -= bytes;
                     projection_count -= n;
+                    if let Some(lines) = kept.get(path) {
+                        let (hash, count) =
+                            text::selective_sha256(raw, codec, &query.query, new, n, lines)?;
+                        planned = Some(count);
+                        return Ok(hash);
+                    }
                     text::replacement_sha256(raw, codec, &query.query, new, n)
                         .map_err(str::to_owned)
                 });
             Ok(File {
+                planned,
                 replacement,
                 sha256,
                 count: result.total,
@@ -360,6 +408,7 @@ mod tests {
         Query {
             query: "Y".into(),
             hit_pattern: None,
+            keep_lines: Vec::new(),
             commit: None,
             also: vec![],
             regex: false,

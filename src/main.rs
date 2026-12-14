@@ -219,6 +219,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             query,
             also,
             hit_pattern,
+            keep_lines,
             regex,
             scope,
             paths,
@@ -236,6 +237,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
                     query,
                     also,
                     hit_pattern,
+                    keep_lines,
                     regex,
                     scope,
                     paths,
@@ -715,7 +717,24 @@ fn human(d: &Value, zh: bool) {
             "{label} · {mode} · {total} matches · {files} files read · {issues} gaps · result {id}"
         );
     }
+    if let Some(lines) = d["keep_line_count"].as_u64() {
+        if zh {
+            println!("请求保留 {lines} 行的旧词，搜索仍统计所有命中");
+        } else {
+            println!("Requested preservation on {lines} lines. Counts include all matches.");
+        }
+    }
     if let Some(base) = d.get("baseline") {
+        if let Some(n) = base["planned_replacements"].as_u64() {
+            println!(
+                "{} {n}",
+                if zh {
+                    "计划替换"
+                } else {
+                    "Planned replacements"
+                }
+            );
+        }
         if base["exact_ready"] == false && d["id"].is_string() {
             let reason = clean(&base["reason"]);
             let path = clean(&base["path"]);
@@ -743,11 +762,19 @@ fn human(d: &Value, zh: bool) {
     }
     if let Some(replacement) = d["replacement"].as_object() {
         let verified = &replacement["verified_replacements"];
-        let original = &replacement["original_occurrences"];
+        let original = replacement
+            .get("planned_replacements")
+            .unwrap_or(&replacement["original_occurrences"]);
         let checked = &replacement["checked_files"];
         let mismatches = &replacement["mismatch_count"];
         let gaps = &replacement["unavailable_count"];
-        if zh {
+        if original.is_null() {
+            if zh {
+                println!("无法确定计划替换数 · 已核对 {checked} 个文件 · 不符 {mismatches} 项 · 基线缺口 {gaps} 项");
+            } else {
+                println!("Plan unavailable · {checked} files compared · {mismatches} mismatches · {gaps} baseline gaps");
+            }
+        } else if zh {
             println!("精确替换 · 已核对 {checked} 个文件 · 确认 {verified}/{original} 处 · 不符 {mismatches} 项 · 基线缺口 {gaps} 项");
         } else {
             println!("Exact replacement · {checked} files compared · {verified}/{original} replacements verified · {mismatches} mismatches · {gaps} baseline gaps");

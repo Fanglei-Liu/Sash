@@ -306,7 +306,7 @@ Unmatched files use their original SHA-256. Sash never writes project files.
 
 | Verdict | Evidence |
 | --- | --- |
-| `passed` | At least one OLD occurrence, stable coverage, the same file set, and all expected hashes match |
+| `passed` | At least one OLD to replace, stable coverage, the same file set, and all expected hashes match |
 | `failed` | A confirmed file differs from its expected bytes or a new file appears after a complete baseline |
 | `unknown` | No decisive mismatch, but a missing file, unstable read, unavailable digest, earlier gap or zero initial OLD matches prevents confirmation |
 
@@ -321,7 +321,7 @@ all items. Each example list shows at most 20, possibly fewer in MCP.
 for two distinct working-tree literals. The guards above and below require
 0.10.0 or later. Older builds lack this check.
 
-- `exact_ready` requires a saved ID, complete coverage, an OLD match and
+- `exact_ready` requires a saved ID, complete coverage, an unprotected OLD match and
   every expected file hash. If false, check the first blocker in `reason`
   and `path` (`.` for a query-wide problem). A complete search can still
   report `replacement_unencodable`, for example with an emoji in a GBK
@@ -345,6 +345,41 @@ This includes names that were already present. NEW may contain OLD, so a
 correct substitution can leave the old text present. If other edits are
 intentional, choose the presence checks below. Neither operation checks
 permissions, working files outside the selection or application behavior.
+
+### Preserve specific lines
+
+Use this when unrelated occurrences of the same text must stay intact.
+For example, if `Cargo.lock` has three OLD versions but the two under
+other package names must stay, inspect the names and line numbers first.
+Use the actual lines from that checkout. Start a **new** baseline before
+editing. In 0.12.0 or later the following example protects lines 7 and 11.
+
+```powershell
+$base = sash find 0.11.1 --also 0.12.0 --path Cargo.lock --keep-line Cargo.lock:7 --keep-line Cargo.lock:11 --context 1 --json | ConvertFrom-Json
+if (!$base.baseline.exact_ready -or !$base.baseline.index_ready -or $base.baseline.planned_replacements -ne 1) { throw 'Check package names and positions.' }
+# Edit the other version with the host.
+sash verify $base.id --exact-replacement --same-index --json
+```
+
+Paths are exact, root-relative and use forward slashes. Names containing
+colons or backslashes are unsupported. Specify up to
+128 distinct `PATH:LINE` pairs. Lines start at one. Each line must
+contain OLD. **All** occurrences on that line stay byte-for-byte
+unchanged. At least one occurrence elsewhere must change. These
+instructions affect only the expected bytes for two distinct working-tree
+literals. Counts, hits and presence checks still include protected lines.
+A wrong position that also contains OLD is a valid instruction, so
+review the context before making changes. The scan budget still counts
+all OLD occurrences, including those on protected lines.
+
+The read-only MCP equivalent in `sash_find` is
+`"keep_lines":["Cargo.lock:7","Cargo.lock:11"]`. Use the returned ID
+with `sash_verify` and `"exact_replacement":true`. The response retains
+`keep_line_count` even when a large query is omitted. Check
+`replacement.verified_replacements` against `planned_replacements`.
+`original_occurrences` includes every OLD in the selection. Earlier
+versions reject these IDs. Omit the option to require all occurrences
+to change.
 
 ### Preserve staged entries
 

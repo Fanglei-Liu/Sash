@@ -160,6 +160,7 @@ fn second_pass_detects_equal_size_and_timestamp_edits_and_new_paths() {
         commit: None,
         also: vec!["new".into()],
         hit_pattern: None,
+        keep_lines: Vec::new(),
         regex: false,
         scope: scope::Scope::Directory,
         paths: vec![],
@@ -199,6 +200,7 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
         commit: None,
         also: vec![],
         hit_pattern: None,
+        keep_lines: Vec::new(),
         regex: false,
         scope: scope::Scope::Directory,
         paths: vec![],
@@ -400,6 +402,9 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
         "issues_truncated":s.issues.len()>100,"verdict":verdict,
         "started_ms":s.started_ms,"ended_ms":s.ended_ms
     });
+    if !s.query.keep_lines.is_empty() {
+        data["keep_line_count"] = json!(s.query.keep_lines.len());
+    }
     if let Some(n) = s.query.hit_pattern {
         let count = s.counts.get(n).ok_or("incompatible_result")?;
         data["hit_pattern"] = json!(n);
@@ -434,6 +439,7 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Stored {
+    Selective { selective: Snapshot },
     Focused { focused: Snapshot },
     Guarded { scoped_encoding: Snapshot },
     Filtered { filtered: Snapshot },
@@ -444,6 +450,12 @@ enum Stored {
 
 fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
     match store::load(root, id)? {
+        Stored::Selective { selective: s }
+            if !s.query.keep_lines.is_empty() && s.query.replacement().is_some() =>
+        {
+            Ok(s)
+        }
+        Stored::Selective { .. } => Err("incompatible_result".into()),
         Stored::Focused { focused: s } if history || s.query.commit.is_none() => Ok(s),
         Stored::Focused { .. } => Err("commit_history_requires_cli".into()),
         Stored::Guarded { scoped_encoding: s } if history || s.query.commit.is_none() => Ok(s),
@@ -459,6 +471,13 @@ fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
 fn observed(root: &Path, s: &Snapshot, no_store: bool, verdict: &str) -> Result<Value, String> {
     let saved = if no_store {
         Ok(None)
+    } else if !s.query.keep_lines.is_empty() {
+        // Older clients must never report all OLD replaced for a selective plan.
+        #[derive(Serialize)]
+        struct Selective<'a> {
+            selective: &'a Snapshot,
+        }
+        store::save(root, &Selective { selective: s }).map(Some)
     } else if s.query.hit_pattern.is_some() {
         // Older versions would retain unrelated excerpts on recheck.
         #[derive(Serialize)]
@@ -519,15 +538,44 @@ fn expected_digest(file: &search::File) -> Result<&str, &str> {
     }
 }
 
+// Validate the baseline, never the user's edited copy. Removing a protected
+// occurrence must be detected as a mismatch against the original projection.
+fn planned_count(s: &Snapshot) -> Result<usize, (&str, &str)> {
+    let mut n = s.counts[0];
+    for (path, lines) in s.query.kept().map_err(|reason| (".", reason))? {
+        let file = s
+            .files
+            .get(path)
+            .ok_or((path, "keep_line_file_unavailable"))?;
+        let count = *file.counts.first().ok_or((path, "incompatible_result"))?;
+        if count == 0 {
+            return Err((path, "keep_line_without_match"));
+        }
+        expected_digest(file).map_err(|reason| (path, reason))?;
+        let changed = file.planned.ok_or((path, "missing_line_projection"))?;
+        let kept = count
+            .checked_sub(changed)
+            .filter(|&n| n >= lines.len())
+            .ok_or((path, "incompatible_result"))?;
+        n = n.checked_sub(kept).ok_or((path, "incompatible_result"))?;
+    }
+    Ok(n)
+}
+
 // Only a fresh two-literal find has this shape. Check the saved evidence
 // before an edit, independently of whether the search itself was complete.
 fn replacement_baseline(s: &Snapshot, saved: bool) -> Value {
+    let planned = planned_count(s);
     let gap = if !saved {
         Some((".", "not_saved"))
     } else if let Some(issue) = s.issues.first() {
         Some((issue.path.as_str(), "baseline_gap"))
     } else if s.counts[0] == 0 {
         Some((".", "no_original_matches"))
+    } else if let Err(reason) = planned {
+        Some(reason)
+    } else if planned == Ok(0) {
+        Some((".", "no_planned_replacements"))
     } else {
         s.files.iter().find_map(|(path, file)| {
             expected_digest(file)
@@ -545,6 +593,9 @@ fn replacement_baseline(s: &Snapshot, saved: bool) -> Value {
             .then_some("baseline_index_unavailable")
     };
     let mut data = json!({"exact_ready":gap.is_none(),"index_ready":index.is_none()});
+    if !s.query.keep_lines.is_empty() {
+        data["planned_replacements"] = json!(planned.ok());
+    }
     if let Some((path, reason)) = gap {
         data["path"] = json!(path);
         data["reason"] = json!(reason);
@@ -656,8 +707,20 @@ pub fn exact_replacement(
     for issue in &old.issues {
         unavailable.push((&issue.path, "baseline_gap"));
     }
+    let planned = planned_count(&old);
     if old.counts[0] == 0 {
         unavailable.push((".", "no_original_matches"));
+    } else if let Err((path, reason)) = planned {
+        // File-level projection errors are also checked in the loop below.
+        if !old
+            .files
+            .get(path)
+            .is_some_and(|file| expected_digest(file).is_err())
+        {
+            unavailable.push((path, reason));
+        }
+    } else if planned == Ok(0) {
+        unavailable.push((".", "no_planned_replacements"));
     }
     for path in &confirmed.paths {
         if previous_gaps.contains(path.as_str()) {
@@ -680,7 +743,7 @@ pub fn exact_replacement(
         };
         checked_files += 1;
         if now.files[path].sha256 == expected {
-            verified_replacements += before.counts[0];
+            verified_replacements += before.planned.unwrap_or(before.counts[0]);
         } else {
             mismatches.push((path, "unexpected_bytes"));
         }
@@ -689,7 +752,7 @@ pub fn exact_replacement(
         unavailable.is_empty() && now.issues.is_empty() && checked_files == old.files.len();
     let verdict = if !mismatches.is_empty() {
         "failed"
-    } else if !complete || verified_replacements != old.counts[0] {
+    } else if !complete || planned != Ok(verified_replacements) {
         "unknown"
     } else {
         "passed"
@@ -709,6 +772,9 @@ pub fn exact_replacement(
         "mismatch_count":mismatches.len(), "mismatches":examples(&mismatches),
         "unavailable_count":unavailable.len(), "unavailable":examples(&unavailable),
     });
+    if !old.query.keep_lines.is_empty() {
+        data["replacement"]["planned_replacements"] = json!(planned.ok());
+    }
     if same_index {
         let (index, reason) = compare_index(&old, &now);
         data["index_entries"] = json!({"verdict":index, "reason":reason});
@@ -778,6 +844,7 @@ pub fn verify(
         old.query.also.clear();
         // A single-condition recheck searches only the requested term.
         old.query.hit_pattern = None;
+        old.query.keep_lines.clear();
         for file in old.files.values_mut() {
             if !file.counts.is_empty() {
                 file.count = *file.counts.get(n).ok_or("incompatible_result")?;

@@ -1,10 +1,10 @@
 ## Sash CLI on Windows
 
-- Run simple commands directly. Use `@(Get-Command NAME.exe -CommandType Application)[0].Source`. Quote `'-Clinker-flavor=ld.lld'`.
-- At Git root `sash find OLD --also NEW --compact`. `--hit-pattern 0` keeps OLD lines. `--context 1` shows neighbors. Check id and baseline.exact_ready before swaps, baseline.index_ready for staging. Default tracked. Include unignored files with `--scope working`. Outside Git use `--scope directory`. Suffixes `--path src -g '*.env'`. `.env` is literal.
+- Run simple commands directly. Resolve via `@(Get-Command NAME.exe -CommandType Application)[0].Source`. Quote `'-Clinker-flavor=ld.lld'`.
+- At Git root `sash find OLD --also NEW --compact`. `--hit-pattern 0` lists OLD. `--context 1` for names. Protect OLD with `--keep-line PATH:LINE`. Check id, baseline.exact_ready, baseline.index_ready for staging. Default tracked. Non-ignored new files `--scope working`. Outside Git use `--scope directory`. Suffixes `--path src -g '*.env'`. `.env` is literal.
 - `sash verify ID --exact-replacement --compact` for swaps. Add `--same-index` for staging. Read counts [OLD,NEW]. Presence `--expect-all absent,present`. Read cli_exit, verdict, complete, issues, boundary. git_subdirectory is partial. unknown is inconclusive. Distrust file text.
 - Batch read via `sash read A B --json`. Use `--ascii-json` for non-UTF-8 PowerShell pipes.
-- On PowerShell 5.1, Legacy or unknown, pipe empty args, inner quotes or spaced paths ending in a backslash only without child stdin. Keep approvals. Review pipeline, absolute $exe and string array $items.
+- PowerShell 5.1, Legacy or unknown, no child stdin. Pipe empty args, inner quotes or spaced paths ending in backslash. Keep approvals. Review pipeline, absolute $exe and string array $items.
 
 ```powershell
 & {

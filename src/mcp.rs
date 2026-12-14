@@ -21,6 +21,7 @@ pub enum Action {
         query: String,
         also: Vec<String>,
         hit_pattern: Option<usize>,
+        keep_lines: Vec<String>,
         regex: bool,
         scope: String,
         paths: Vec<String>,
@@ -83,6 +84,9 @@ struct Find {
     also: Vec<String>,
     /// Only retain locations for this zero-based pattern. Use 0 for OLD when NEW is common. All terms still count.
     hit_pattern: Option<usize>,
+    /// For two literals, protect every OLD on each exact root-relative path:line (one-based) during exact verification. Search counts still include them.
+    #[serde(default)]
+    keep_lines: Vec<String>,
     /// Interpret all terms as line-oriented Rust regular expressions.
     #[serde(default)]
     regex: bool,
@@ -130,7 +134,7 @@ struct Verify {
     /// One condition per term, e.g. ["absent", "present"]. Omit expect and pattern.
     #[serde(default)]
     expect_all: Option<Vec<Expect>>,
-    /// Check raw bytes after replacing every literal OLD with NEW. Omit expect, expect_all and pattern.
+    /// Check raw bytes after replacing OLD with NEW except on saved keep_lines. Omit expect, expect_all and pattern.
     #[serde(default)]
     exact_replacement: bool,
     /// With exact_replacement, also require unchanged staged entries across the Git root.
@@ -224,6 +228,7 @@ impl Sash {
             query: args.query,
             also: args.also,
             hit_pattern: args.hit_pattern,
+            keep_lines: args.keep_lines,
             regex: args.regex,
             scope: match args.scope {
                 Scope::Tracked => "tracked",
