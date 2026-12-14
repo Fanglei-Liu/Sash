@@ -18,6 +18,34 @@ sash find OLD --also NEW -g '*.ini' --encoding '**/*.ini=auto' --encoding '*.ini
 The read-only MCP equivalent uses `globs` and `encoding` arrays. For
 example, pass `"globs":["*.ini"],"encoding":["**/*.ini=gbk"]`.
 
+## Literal files and directories
+
+In 0.19.0 or later, use an exact path for a known encoding. This example
+searches all selected INI files under `services`. It uses GBK under
+`services/legacy` and automatic decoding for the other INI files.
+
+```powershell
+sash find OLD --also NEW --path services --suffix .ini --encoding-path services/legacy=gbk --review --ascii-json
+```
+
+- The path is relative to the starting directory even with `--path`.
+  It selects a decoder within the search. It never adds files.
+- Matching is case-sensitive and stops at a path boundary. `legacy` has
+  no effect on `legacy2`. In `--encoding-path 'data/[A]=1.ini=gbk'` the
+  brackets and first equals sign are part of the file name.
+- Specify up to 64 separate files or directories. Overlaps, the root,
+  parent traversal and mixing with `--encoding` are rejected. Use
+  `--encoding '**/*.ini=gbk'` for a pattern covering every level.
+- If a path matches no candidate, expect `encoding_path_unmatched`.
+  Check spelling, Git scope and file filters. Until resolved, coverage
+  is incomplete. Observed hits cannot confirm presence or absence.
+  `read --if-unchanged` with this ID returns no text.
+  A recheck includes newly selected files under the same directory.
+- Inspect `query.encoding_paths` and the returned files before editing.
+  Use 0.19.0 or later for these IDs across CLI and MCP. Readers that
+  ignore a decoder could interpret the same bytes as different text,
+  so older versions reject the record.
+
 ## Current-directory prefixes
 
 For a new search Sash removes `.` components from encoding patterns.
@@ -63,10 +91,18 @@ overrides so they cannot silently skip this check.
 
 ## 中文
 
+从 0.19.0 起，`--suffix .ini` 按后缀递归选文件。
+`--encoding-path 'services/legacy=gbk'` 只为已选文件中的该目录及其子目录指定编码。
+路径始终从起始目录算起，区分大小写，按完整路径段匹配。
+文件名中的方括号和最后一个等号前的等号都按原样处理。
+最多指定 64 个互不重叠的文件或目录，不能与 `--encoding` 混用。
+遇到 `encoding_path_unmatched`，请核对拼写、Git 范围和文件筛选条件。
+此时无法确认已清零，条件读取也不会给出正文。旧版无法读取带有新编码路径的记录。
+
 0.18.0 及更早版本中，编码规则里出现 `./` 时，可能漏掉真实命中并错误确认不存在。
 新版查询会去掉独立的 `.` 路径段，Windows 下也会把反斜线转为正斜线。
 例如 `.\src\*.ini=gbk` 会保存为 `src/*.ini=gbk`。请核对返回的 `query.encoding`。
-规则区分大小写。仅写目录名不能指定整个子树的编码。
+规则区分大小写。在 `--encoding` 中仅写目录名不能指定整个子树的编码。
 遇到 `encoding_rule_requires_new_search` 时，旧页仅供查阅，内容复查需要新查询。
 旧的独立暂存核对仍可使用。若之前已经写入，请先比对原始内容，不要重复执行。
 

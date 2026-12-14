@@ -14,6 +14,19 @@ MCP response limits still apply to every call.
 For GBK files at every depth, use `"encoding":["**/*.ini=gbk"]`.
 See [encoding scope](encoding.md) before relying on a zero count.
 
+In 0.19.0 or later, `sash_find` accepts literal suffixes and decoder paths.
+
+```json
+{"query":"OLD","also":["NEW"],"paths":["services"],"suffixes":[".ini",".env"],"encoding_paths":["services/legacy=gbk"]}
+```
+
+Use `suffixes` in place of `globs`. The saved `query.globs` contains
+`["*.ini","*.env"]`. Use `encoding_paths` in place of `encoding` for
+disjoint literal files or directories relative to the workspace. If
+`encoding_path_unmatched` appears, verify the scope and path spelling.
+从 0.19.0 起，`suffixes` 可直接指定后缀，`encoding_paths` 按字面路径指定编码。
+无法匹配编码路径时，请核对范围和大小写后重新搜索。
+
 从 0.8.0 起，查询和复查可用 `"compact":true`。完整且已保存的复查
 通过后不重复展示命中，`omitted_hits` 表示本页省略的条数。用新结果的 ID 调
 `sash_show` 从第一页取回。失败、存在缺口或未保存时保留原有详情，仍受响应大小限制。

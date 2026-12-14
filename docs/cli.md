@@ -149,6 +149,23 @@ the result was unsaved, `compact: false` indicates normal detail. This
 also applies to a presence check that passed despite a gap. Plain
 `--json` always requests the full format. See [response sizes](../evals/README.md#compact-replies).
 
+## Literal suffixes
+
+Starting in 0.19.0, repeat `--suffix` to include any of the specified
+endings at any depth inside the selected paths. Matching is case-sensitive.
+`.env` includes both `.env` and `app.env`. Use `-g '.env'` for only the
+exact name. A compound suffix such as `.d.ts` must match in full.
+
+```powershell
+sash find OLD --also NEW --path services --suffix .env --suffix .ini --encoding-path services/legacy=gbk --review --ascii-json
+```
+
+Supply the leading dot, with no wildcard, path separator, whitespace or
+trailing dot. Use `--suffix` or `--glob` within one query. The query saves
+the equivalent `globs` array, here `["*.env","*.ini"]`, with the same
+limits. [Literal encoding paths](encoding.md#literal-files-and-directories)
+only affect decoding. Check the selection and coverage before editing.
+
 ## File globs
 
 In 0.7.0 or later, quote file patterns and give them to Sash with

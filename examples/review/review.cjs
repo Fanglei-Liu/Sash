@@ -15,34 +15,63 @@ function reviewQuery(input) {
   const resultId = value => string(value) && /^R[A-Za-z0-9]{24}$/.test(value);
   const count = n => Number.isSafeInteger(n) && n >= 0;
   const options = (flag, values) => values.flatMap(v => [flag, v]);
-  const literals = values => {
+  const literals = (values = []) => {
     requireThat(list(values, x => string(x) && !x.startsWith("-")), "invalid argument");
     return [...values];
   };
-  keys(input, ["old","new","scope","paths","globs","encoding"]);
+  keys(input, ["old","new","scope","paths","globs","suffixes","encoding","encoding_paths"]);
   const [old, next] = literals([input.old, input.new]);
   const {scope} = input;
   requireThat(old !== next && ["working","tracked"].includes(scope), "invalid literal or scope");
-  const paths = literals(input.paths === undefined ? [] : input.paths);
-  const globs = literals(input.globs === undefined ? [] : input.globs);
-  const encoding = literals(input.encoding === undefined ? [] : input.encoding).map(rule => {
+  const paths = literals(input.paths), patterns = literals(input.globs), suffixes = literals(input.suffixes);
+  requireThat(!patterns.length || !suffixes.length, "choose globs or suffixes");
+  const globs = suffixes.length ? suffixes.map(s => {
+    requireThat(s.startsWith(".") && !s.startsWith("..") && !s.endsWith(".") &&
+      !/[\s\\/:*?\[\]{}]/u.test(s), "invalid suffix");
+    return "*" + s;
+  }) : patterns;
+  const portable = s => process.platform === "win32" ? s.replaceAll("\\", "/") : s;
+  const encoding = literals(input.encoding).map(rule => {
     const split = rule.lastIndexOf("=");
     requireThat(split > 0, "expected GLOB=ENCODING");
-    const pattern = rule.slice(0,split);
-    const parts = (process.platform === "win32" ? pattern.replaceAll("\\", "/") : pattern).split("/");
+    const parts = portable(rule.slice(0,split)).split("/");
     requireThat(parts.at(-1) !== "." && parts.every(s => s && s !== ".." && !/[\\:]/.test(s)),
       "invalid encoding path");
     return parts.filter(s => s !== ".").join("/") + rule.slice(split);
   });
+  const roots = [];
+  const encodingPaths = literals(input.encoding_paths).map(rule => {
+    const split = rule.lastIndexOf("=");
+    requireThat(split > 0 && /^(auto|gbk|utf-?(8|16le|16be))$/i.test(rule.slice(split+1)),
+      "expected PATH=ENCODING");
+    const raw = portable(rule.slice(0,split));
+    const parts = raw.split("/").filter(s => s && s !== ".");
+    const path = parts.join("/");
+    requireThat(path && !raw.startsWith("/") && !path.startsWith("-") && !parts.includes("..") &&
+      !/[\\:*?]/.test(path), "invalid literal encoding path");
+    if (process.platform === "win32") {
+      const device = /^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³])$/i;
+      requireThat(parts.every(s => !/[ .]$/.test(s) && !device.test(s.split(".",1)[0].trimEnd())),
+        "invalid Windows encoding path");
+    }
+    requireThat(!roots.some(p => p === path || p.startsWith(path+"/") || path.startsWith(p+"/")),
+      "overlapping encoding paths");
+    roots.push(path);
+    return path + rule.slice(split);
+  });
+  requireThat(!encoding.length || !encodingPaths.length, "choose encoding or encoding_paths");
   const args = ["find", old, "--also", next, "--scope", scope, ...options("--path", paths),
-    ...options("-g", globs), ...options("--encoding", encoding)];
+    ...options("-g", patterns), ...options("--suffix", suffixes),
+    ...options("--encoding", encoding), ...options("--encoding-path", encodingPaths)];
   const find = [...args, "--hit-pattern","0","--limit","100","--compact","--ascii-json"];
 
   function checkQuery(doc) {
     const q = doc.query;
     requireThat(q?.query === old && same(q.also,[next]) && q.scope === scope && q.regex === false &&
       q.commit === null && q.context === 0 && q.limit === 100 && q.hit_pattern === 0 &&
-      same(q.paths,paths) && same(q.globs === undefined ? [] : q.globs, globs) && same(q.encoding,encoding) &&
+      same(q.paths,paths) && same(q.globs === undefined ? [] : q.globs, globs) &&
+      (q.suffixes === undefined || same(q.suffixes, [])) && same(q.encoding,encoding) &&
+      same(q.encoding_paths === undefined ? [] : q.encoding_paths, encodingPaths) &&
       q.keep_lines === undefined && doc.keep_line_count === undefined, "query mismatch");
   }
 
@@ -186,7 +215,8 @@ function reviewQuery(input) {
     const groups = groupHits(hits);
     const files = [...groups.values()];
     requireThat(files.length <= read, "file count");
-    const view = {id,old,new:next,scope,paths,globs,encoding,read,counts,allowKeep,files};
+    const view = {id,old,new:next,scope,paths,globs,encoding,
+      ...(encodingPaths.length ? {encoding_paths:encodingPaths} : {}),read,counts,allowKeep,files};
     const snapshot = JSON.stringify(view);
     const original = counts[0];
     let selection;
@@ -256,6 +286,7 @@ function reviewQuery(input) {
       const {approved, edits} = selection;
       const matches = names => list(names, string) && same([...names].sort(), [...approved].sort());
       const v = report.verification, exact = v?.replacement, summary = v?.edit_summary;
+      if (v?.query !== undefined) checkQuery(v);
       requireThat(report.verdict === "passed" && report.phase === "done" && report.reason === null &&
         report.partial_path === null && report.baseline_id === id && matches(report.written),
         "inspect the original editor response");

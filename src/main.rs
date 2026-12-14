@@ -108,6 +108,9 @@ enum Action {
     Find {
         #[command(flatten)]
         query: Query,
+        /// Match a literal suffix at any depth, e.g. .env includes app.env and .env. Repeat instead of --glob
+        #[arg(long = "suffix", value_name = "SUFFIX")]
+        suffixes: Vec<String>,
         /// For two literal terms, return a checked byte plan instead of a page of hits
         #[arg(long)]
         plan: bool,
@@ -196,11 +199,13 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
         ),
         Action::Find {
             query,
+            suffixes,
             plan,
             review,
             no_store,
             compact,
         } => {
+            let query = query.with_suffixes(suffixes)?;
             if review {
                 return verify::find_review(root, query);
             }
@@ -326,6 +331,21 @@ fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
         } else {
             "This baseline cannot select lines at verification time. Specify --keep-line in find before editing."
         })
+    } else if matches!(reason, "invalid_suffix" | "conflicting_file_filters") {
+        Some(if zh {
+            "使用带点的字面后缀，例如 --suffix .env 或 --suffix .d.ts。不要与 --glob 混用。"
+        } else {
+            "Use a dotted suffix like --suffix .env or --suffix .d.ts without wildcards or --glob."
+        })
+    } else if matches!(
+        reason,
+        "invalid_encoding_path" | "overlapping_encoding_paths" | "conflicting_encoding_rules"
+    ) {
+        Some(if zh {
+            "使用互不重叠的相对文件或目录，例如 --encoding-path legacy=gbk。不要与 --encoding 混用。"
+        } else {
+            "Use disjoint relative files or directories, e.g. --encoding-path legacy=gbk without --encoding."
+        })
     } else if reason == "invalid_encoding_glob" {
         Some(if zh {
             "编码规则使用相对文件模式，例如 src/**/*.ini=gbk。不要使用绝对路径、父目录、空路径段或尾斜线。"
@@ -376,7 +396,9 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
             scope,
             paths,
             globs,
+            suffixes,
             encoding,
+            encoding_paths,
             context,
             limit,
             ..
@@ -395,9 +417,11 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
                     paths,
                     globs,
                     encoding,
+                    encoding_paths,
                     context,
                     limit,
-                },
+                }
+                .with_suffixes(suffixes)?,
                 false,
             )?
         }
@@ -902,6 +926,8 @@ fn human(d: &Value, zh: bool) {
             "{}",
             if zh && d["hint_code"] == "encoding_rule_requires_new_search" {
                 "仅供查阅历史结果。旧编码规则可能漏掉文件，请核对规则后重新查询。"
+            } else if zh && d["hint_code"] == "encoding_path_unmatched" {
+                "所选文件没有匹配某条编码路径。请核对大小写、路径及文件筛选条件后重新查询。"
             } else if zh && d["hint_code"] == "encoding_scope_ambiguous" {
                 "编码规则从根目录匹配。递归使用 **/*.ini=gbk。仅根目录使用 GBK 时，依次指定 **/*.ini=auto 和 *.ini=gbk。按实际后缀和编码重新查询。"
             } else if zh && d["hint_code"] == "literal_dotfile" {

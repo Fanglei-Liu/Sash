@@ -280,7 +280,7 @@ pub fn ranges(
             let expected = saved
                 .as_ref()
                 .map(|s| {
-                    if s.issues.iter().any(|issue| issue.path == path) {
+                    if s.unmatched_encoding() || s.issues.iter().any(|issue| issue.path == path) {
                         return Err("search_gap");
                     }
                     s.files.get(path).ok_or("not_in_search")
