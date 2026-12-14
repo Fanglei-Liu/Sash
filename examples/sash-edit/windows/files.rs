@@ -11,8 +11,8 @@ use windows_sys::Win32::{
         FileIdInfo, FileStandardInfo, FindClose, FindFirstFileW, GetDriveTypeW,
         GetFileInformationByHandleEx, GetFinalPathNameByHandleW, FILE_ATTRIBUTE_REPARSE_POINT,
         FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO,
-        FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_STANDARD_INFO,
-        WIN32_FIND_DATAW,
+        FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        FILE_STANDARD_INFO, WIN32_FIND_DATAW,
     },
 };
 
@@ -69,15 +69,23 @@ fn check_type(file: &File, directory: bool) -> Result<(), &'static str> {
     Ok(())
 }
 
+// Retain the ancestors through both opens and the file identity comparison.
+struct Probe {
+    path: PathBuf,
+    file: File,
+    _parents: Vec<File>,
+}
+
 // The caller supplies a canonical root and a validated slash-separated name.
-// Hold each directory without delete sharing while resolving its descendants.
-fn probe(root: &Path, name: &str) -> Result<(PathBuf, File), &'static str> {
+fn probe(root: &Path, name: &str) -> Result<Probe, &'static str> {
     local_drive(root)?;
     let mut parents = Vec::new();
     let mut path = root.to_owned();
     for part in name.split('/') {
+        // An attributes-only open can still allow a directory rename on Windows.
+        // Request list access for sharing checks, without enumerating any names.
         let parent = OpenOptions::new()
-            .access_mode(FILE_READ_ATTRIBUTES)
+            .access_mode(FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
             .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
             .open(&path)
@@ -92,7 +100,11 @@ fn probe(root: &Path, name: &str) -> Result<(PathBuf, File), &'static str> {
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
         .open(&path)
         .map_err(|_| "open_failed")?;
-    Ok((path, file))
+    Ok(Probe {
+        path,
+        file,
+        _parents: parents,
+    })
 }
 
 fn identity(path: &Path, file: &File) -> Result<Identity, &'static str> {
@@ -136,17 +148,17 @@ fn identity(path: &Path, file: &File) -> Result<Identity, &'static str> {
 }
 
 pub(super) fn open(root: &Path, name: &str) -> Result<(File, Identity), &'static str> {
-    let (path, observed) = probe(root, name)?;
-    let id = identity(&path, &observed)?;
+    let observed = probe(root, name)?;
+    let id = identity(&observed.path, &observed.file)?;
     // Keep the observed object alive through the second open to prevent ID reuse.
     let file = OpenOptions::new()
         .read(true)
         .write(true)
         .share_mode(FILE_SHARE_READ)
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-        .open(&path)
+        .open(&observed.path)
         .map_err(|_| "open_failed")?;
-    if identity(&path, &file)? != id {
+    if identity(&observed.path, &file)? != id {
         return Err("file_identity_changed");
     }
     Ok((file, id))
@@ -158,8 +170,8 @@ pub(super) fn recheck(
     file: &File,
     id: &Identity,
 ) -> Result<(), &'static str> {
-    let (path, current) = probe(root, name)?;
-    if identity(&path, &current)? != *id || identity(&path, file)? != *id {
+    let current = probe(root, name)?;
+    if identity(&current.path, &current.file)? != *id || identity(&current.path, file)? != *id {
         return Err("file_identity_changed");
     }
     Ok(())
@@ -192,14 +204,37 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         fs::write(root.join("source"), b"text").unwrap();
-        let (path, observed) = probe(&root, "source").unwrap();
-        let id = identity(&path, &observed).unwrap();
+        let observed = probe(&root, "source").unwrap();
+        let id = identity(&observed.path, &observed.file).unwrap();
         fs::hard_link(root.join("source"), root.join("alias")).unwrap();
-        assert_eq!(recheck(&root, "source", &observed, &id), Err("unsafe_file"));
+        assert_eq!(
+            recheck(&root, "source", &observed.file, &id),
+            Err("unsafe_file")
+        );
         assert!(open(&root, "source").is_err());
         assert!(open(&root, "alias").is_err());
         assert!(open(&root, "missing").is_err());
         assert!(!root.join("missing").exists());
+    }
+
+    #[test]
+    fn parent_rename_is_blocked_until_the_probe_releases_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let parent = root.join("src");
+        let moved = root.join("moved");
+        fs::create_dir(&parent).unwrap();
+        fs::write(parent.join("item"), b"original").unwrap();
+        let observed = probe(&root, "src/item").unwrap();
+        // An open child can itself block a rename. Isolate the parent guard.
+        drop(observed.file);
+        assert_eq!(parent.canonicalize().unwrap(), parent);
+        assert_eq!(moved.parent(), Some(root.as_path()));
+        assert!(!moved.exists());
+        assert!(fs::rename(&parent, &moved).is_err());
+        drop(observed._parents);
+        fs::rename(&parent, &moved).unwrap();
+        assert_eq!(fs::read(moved.join("item")).unwrap(), b"original");
     }
 
     #[test]

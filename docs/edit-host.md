@@ -111,6 +111,9 @@ C:\Tools\Sash\sash-edit.exe ID --scope tracked --old OLD --new NEW --expect 3 --
 This invocation **writes files**. It calls the library for a fresh plan
 and a full verification in one process. It requires `--receipt`, exact
 long path spelling, a fixed local drive and file identity support.
+The writer requests list access on the root and parent directories
+while it opens and checks each target. It stops if access is denied.
+Keep other writers and directory renames out of the checkout.
 Supply at most 128 additional protected lines. Leading dashes, controls
 and bidirectional formatting characters in the selection are rejected.
 Use an external timeout. Require exit 0, no diagnostics, a complete
@@ -144,7 +147,8 @@ Windows 用户还可以[从源码构建独立的编辑程序](#windows-writer-fr
 使用同一版源码构建的两个程序，放在待改项目之外。先用 `sash.exe` 搜索并完成
 下述审阅。单独批准 `sash-edit.exe` 的完整命令，必须包含 `--receipt`。
 它会原地写文件，计划和复查直接调用同一版本的库。仅用于支持文件身份查询的
-本地固定盘，路径必须与实际长文件名完全一致。最多另指定 128 条保留行。
+本地固定盘，路径必须与实际长文件名完全一致。打开并检查目标时，
+需要工作区根目录及各级父目录的列目录权限。权限不足时停止。最多另指定 128 条保留行。
 由宿主设置超时，要求退出码为零、无诊断、完整 JSON 和通过核对的回执。
 超时、异常或缺失回执都要先检查现场，不能换用脚本重试。发布包尚未包含此示例。
 
