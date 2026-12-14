@@ -506,7 +506,7 @@ enum Stored {
     Legacy(Snapshot),
 }
 
-fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
+pub(crate) fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
     match store::load(root, id)? {
         Stored::Selective { selective: s }
             if !s.query.keep_lines.is_empty() && s.query.replacement().is_some() =>

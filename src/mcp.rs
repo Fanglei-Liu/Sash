@@ -45,12 +45,7 @@ pub enum Action {
         pattern: Option<usize>,
         compact: bool,
     },
-    Read {
-        paths: Vec<String>,
-        start: usize,
-        lines: usize,
-        encoding: String,
-    },
+    Read(Read),
 }
 
 #[derive(Default, Serialize, Deserialize, JsonSchema)]
@@ -67,12 +62,6 @@ fn first() -> usize {
 }
 fn page_size() -> usize {
     10
-}
-fn line_count() -> usize {
-    100
-}
-fn auto() -> String {
-    "auto".into()
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -153,20 +142,21 @@ struct Verify {
     compact: bool,
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Read {
-    /// One to sixteen literal file paths relative to the workspace.
-    paths: Vec<String>,
-    /// One-based first line for each file.
-    #[serde(default = "first")]
-    start: usize,
-    /// Requested line count per file, up to 2000.
-    #[serde(default = "line_count")]
-    lines: usize,
+pub struct Read {
+    /// Literal paths sharing the same options. Omit when using ranges.
+    pub paths: Option<Vec<String>>,
+    /// Independent ranges instead of paths and shared options.
+    pub ranges: Option<Vec<sash_agent::read::Range>>,
+    /// First line for paths, default 1.
+    pub start: Option<usize>,
+    /// Lines per path, default 100, maximum 2000.
+    pub lines: Option<usize>,
     /// auto, utf-8, utf-16le, utf-16be, or gbk.
-    #[serde(default = "auto")]
-    encoding: String,
+    pub encoding: Option<String>,
+    /// Saved search ID. Use its encoding rules and require its file hashes.
+    pub if_unchanged: Option<String>,
 }
 
 #[derive(Clone)]
@@ -294,7 +284,7 @@ impl Sash {
     }
 
     #[tool(
-        description = "Read current lines from up to 16 workspace-relative paths in one call. Use literal paths, inspect each issue and compare sha256 before joining pages.",
+        description = "Read up to 16 workspace-relative paths or ranges=[{path,start,lines}]. Use if_unchanged with a search id to require its sha256 and inherit encoding. Check each issue.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -302,13 +292,7 @@ impl Sash {
         )
     )]
     async fn sash_read(&self, Parameters(args): Parameters<Read>) -> CallToolResult {
-        self.query(Action::Read {
-            paths: args.paths,
-            start: args.start,
-            lines: args.lines,
-            encoding: args.encoding,
-        })
-        .await
+        self.query(Action::Read(args)).await
     }
 }
 

@@ -4,6 +4,7 @@ mod reply;
 use clap::{Parser, Subcommand, ValueEnum};
 use reply::CliJson;
 use sash_agent::{
+    read,
     search::Query,
     verify::{self, Expect},
 };
@@ -73,16 +74,26 @@ enum Action {
         #[arg(long)]
         root: std::path::PathBuf,
     },
-    /// Read a range from one or more files in the working tree
+    /// Read current lines from literal paths or independently positioned ranges
     Read {
-        #[arg(required = true)]
+        /// One to sixteen workspace-relative paths with shared options
+        #[arg(required_unless_present = "ranges")]
         paths: Vec<String>,
-        #[arg(long, default_value_t = 1)]
-        start: usize,
-        #[arg(long, default_value_t = 100)]
-        lines: usize,
-        #[arg(long, default_value = "auto")]
-        encoding: String,
+        /// Repeat for up to 16 ranges. Line numbers are one-based and inclusive.
+        #[arg(long="range", value_name="PATH:START[-END][:ENCODING]", conflicts_with_all=["paths","start","lines","encoding"])]
+        ranges: Vec<read::Range>,
+        /// Require the same bytes and use the encoding from a working-tree search
+        #[arg(long, value_name = "ID", conflicts_with = "encoding")]
+        if_unchanged: Option<String>,
+        /// First line for all paths (default 1)
+        #[arg(long)]
+        start: Option<usize>,
+        /// Number of lines per path (default 100, maximum 2000)
+        #[arg(long)]
+        lines: Option<usize>,
+        /// Shared encoding for paths (default auto)
+        #[arg(long)]
+        encoding: Option<String>,
     },
     /// Check native argument and stream handling in this environment
     #[command(after_help = doctor::HANDOFF_HELP)]
@@ -151,10 +162,22 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
         Action::Output(page) => sash_agent::run::output(root, page),
         Action::Read {
             paths,
+            ranges,
+            if_unchanged,
             start,
             lines,
             encoding,
-        } => batch(root, &paths, start, lines, &encoding),
+        } => batch(
+            root,
+            mcp::Read {
+                paths: (!paths.is_empty()).then_some(paths),
+                ranges: (!ranges.is_empty()).then_some(ranges),
+                start,
+                lines,
+                encoding,
+                if_unchanged,
+            },
+        ),
         Action::Find {
             query, no_store, ..
         } => verify::find(root, query, no_store),
@@ -198,17 +221,29 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
     }
 }
 
-fn batch(
-    root: &Path,
-    paths: &[String],
-    start: usize,
-    lines: usize,
-    encoding: &str,
-) -> Result<Value, String> {
-    let batch = sash_agent::read::batch(root, paths, start, lines, encoding)?;
-    Ok(
-        json!({"schema_version":1,"items":batch.items,"complete":batch.complete,"verdict":"observed"}),
-    )
+fn batch(root: &Path, args: mcp::Read) -> Result<Value, String> {
+    let guard = args.if_unchanged.as_deref();
+    let batch = match (args.paths, args.ranges) {
+        (Some(paths), None) => read::read_paths(
+            root,
+            &paths,
+            args.start.unwrap_or(1),
+            args.lines.unwrap_or(100),
+            args.encoding.as_deref(),
+            guard,
+        )?,
+        (None, Some(ranges))
+            if args.start.is_none() && args.lines.is_none() && args.encoding.is_none() =>
+        {
+            read::ranges(root, &ranges, guard)?
+        }
+        _ => return Err("choose_paths_with_shared_options_or_ranges".into()),
+    };
+    let mut data = json!({"schema_version":1,"items":batch.items,"complete":batch.complete,"verdict":"observed"});
+    if let Some(id) = guard {
+        data["baseline_id"] = json!(id);
+    }
+    Ok(data)
 }
 
 fn git_listing_failed(error: &str) -> bool {
@@ -350,12 +385,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<Value, String> {
                 )?
             }
         }
-        mcp::Action::Read {
-            paths,
-            start,
-            lines,
-            encoding,
-        } => batch(root, &paths, start, lines, &encoding)?,
+        mcp::Action::Read(args) => batch(root, args)?,
     };
     if compact {
         reply::compact(&mut data);
@@ -756,7 +786,11 @@ fn human(d: &Value, zh: bool) {
                 println!("! {reason}");
             }
             if let Some(next) = item["next_line"].as_u64() {
-                println!("  --start {next}");
+                if zh {
+                    println!("  下一行 {next}");
+                } else {
+                    println!("  Next line {next}");
+                }
             }
         }
         return;

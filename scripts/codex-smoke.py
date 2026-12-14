@@ -103,6 +103,14 @@ def main(executable):
                 raise ValueError("missing filtered two-term baseline")
             if not first["compact"] or "sha256" in first["hits"][0]:
                 raise ValueError("expected compact hits through Codex")
+            batch = call(104, "sash_read", if_unchanged=first["id"],
+                         ranges=[dict(path=sample.name, start=2), dict(path=sample.name, start=1)])
+            if (not batch["complete"] or batch["baseline_id"] != first["id"]
+                    or [(i["start"], i["end"], i["text"]) for i in batch["items"]]
+                    != [(2, 2, "OLD_FLAG\n"), (1, 1, "OLD_FLAG\n")]
+                    or batch["items"][0]["sha256"] != batch["items"][1]["sha256"]):
+                raise ValueError("out-of-order ranges lost the search guard through Codex RPC")
+            print("PASS two guarded ranges in one Codex RPC")
             sample.write_bytes(b"NEW_FLAG\nNEW_FLAG\n")
             page = call(5, "sash_show", id=first["id"], page=2)
             if page["stale_paths"] != [sample.name] or page["hits"][0]["text"] != "OLD_FLAG":

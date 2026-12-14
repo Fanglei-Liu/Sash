@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "python": "3.9.7",
+  "windows": "10.0.26300",
+  "executable_sha256": "74e6469322b8ee359e8d88b306e0c64cdd941d6f64b6842f1b8b92d678e617e9",
+  "pwsh_sha256": "f2833e07a5a7d59153ffc63db83bd6b62f6c63ffd8b5b5099a2feadf6b605336",
+  "script_sha256": "c47689b57cae30429ee70704ee09b0e5bd25c136f4addcead3e35c5ec5f71992",
+  "pwsh": "7.7.0",
+  "seed": 420,
+  "warmups_per_mode": 1,
+  "rows": [
+    {
+      "order": [
+        "one_shell",
+        "one_shell_batch",
+        "separate_shells",
+        "direct_reads",
+        "direct_batch"
+      ],
+      "ns": {
+        "one_shell": 211471300,
+        "one_shell_batch": 186617600,
+        "separate_shells": 737857700,
+        "direct_reads": 51628500,
+        "direct_batch": 13025100
+      }
+    },
+    {
+      "order": [
+        "direct_batch",
+        "direct_reads",
+        "one_shell_batch",
+        "one_shell",
+        "separate_shells"
+      ],
+      "ns": {
+        "direct_batch": 13370900,
+        "direct_reads": 52340500,
+        "one_shell_batch": 191688700,
+        "one_shell": 208198900,
+        "separate_shells": 745029000
+      }
+    },
+    {
+      "order": [
+        "separate_shells",
+        "one_shell_batch",
+        "one_shell",
+        "direct_reads",
+        "direct_batch"
+      ],
+      "ns": {
+        "separate_shells": 738850200,
+        "one_shell_batch": 184649100,
+        "one_shell": 206699100,
+        "direct_reads": 52811400,
+        "direct_batch": 13599900
+      }
+    },
+    {
+      "order": [
+        "direct_batch",
+        "direct_reads",
+        "one_shell_batch",
+        "separate_shells",
+        "one_shell"
+      ],
+      "ns": {
+        "direct_batch": 13165700,
+        "direct_reads": 52097300,
+        "one_shell_batch": 186585400,
+        "separate_shells": 762045500,
+        "one_shell": 202040500
+      }
+    },
+    {
+      "order": [
+        "one_shell",
+        "separate_shells",
+        "one_shell_batch",
+        "direct_reads",
+        "direct_batch"
+      ],
+      "ns": {
+        "one_shell": 199227500,
+        "separate_shells": 726674300,
+        "one_shell_batch": 188274500,
+        "direct_reads": 51915400,
+        "direct_batch": 12752100
+      }
+    },
+    {
+      "order": [
+        "direct_batch",
+        "direct_reads",
+        "separate_shells",
+        "one_shell",
+        "one_shell_batch"
+      ],
+      "ns": {
+        "direct_batch": 13397600,
+        "direct_reads": 52170900,
+        "separate_shells": 748381100,
+        "one_shell": 200750700,
+        "one_shell_batch": 186424800
+      }
+    }
+  ],
+  "median_ms": {
+    "separate_shells": 741.94,
+    "one_shell": 204.37,
+    "one_shell_batch": 186.601,
+    "direct_reads": 52.134,
+    "direct_batch": 13.268
+  },
+  "requests": [
+    [
+      "notes.txt",
+      7,
+      9
+    ],
+    [
+      "\u65e7 [2].ini",
+      2,
+      5
+    ],
+    [
+      "wide.txt",
+      4,
+      4
+    ],
+    [
+      "notes.txt",
+      23,
+      33
+    ]
+  ],
+  "files_sha256": {
+    "notes.txt": "80a9c30bd18a70ef054fbe0ee664593a45c327fa834ebf7c39ec510995bf0b6d",
+    "\u65e7 [2].ini": "ac8083c42807ddf72e56756f5bdfcd4a63b31d3dd08d87e94a48e3575e2ff616",
+    "wide.txt": "97ca8d41dbb0a32f8a9b110ae5f8cfdaf3df8b43100f26a434b303da0ca252b2"
+  },
+  "scope": "Warm synthetic files. Fresh processes through captured stdout and stderr. Excludes external JSON validation, model decisions and persistent hosts."
+}

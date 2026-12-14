@@ -135,6 +135,11 @@ Use `sash guide` or follow the [MCP setup](docs/mcp.md)
 for a workspace-bound server. Use `sash read a.txt b.txt --lines 40` to read a
 range across files. Compare content hashes before joining successive ranges.
 
+Development builds can [read different ranges in one call](docs/cli.md#read-different-ranges-together).
+For example, `sash read --range a.rs:9-14 --range b.ini:23:gbk` reads six
+lines of Rust and one line of GBK text. With `--if-unchanged ID`, omit
+encodings and let a saved search supply them and check the file hashes.
+
 ## Evidence and scope
 
 The [offline comparison](docs/comparison.md) covers 20 synthetic cases and
