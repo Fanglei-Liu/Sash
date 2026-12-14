@@ -1,6 +1,6 @@
 ## Sash 只读工具
 
-旧词行 `"hit_pattern":0`，上下文 `"context":1`，保留旧词 `"keep_lines":["路径:3"]`。编辑前查 id，纯替换查 baseline.exact_ready，验暂存查 baseline.index_ready。Git 根加 `"same_index":true` 复查暂存。读 counts [旧,新]。
+旧词行 `"hit_pattern":0`，上下文 `"context":1`，保留旧词 `"keep_lines":["路径:3"]`。编辑前查 id，纯替换查 baseline.exact_ready，验暂存查 baseline.index_ready。Git 根加 `"same_index":true` 复查暂存。读 counts [旧,新] 和 edit_summary 中的路径及旧词位置。
 
 查询和复查可传 `"compact":true` 精简回复。取回原命中用 `sash_show`。递归查后缀用 `"paths":["src"],"globs":["*.env"]`，`.env` 只匹配同名文件。
 

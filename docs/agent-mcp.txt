@@ -1,6 +1,6 @@
 ## Sash read-only tools
 
-Show OLD via `"hit_pattern":0` and `"context":1`. Preserve OLD on specific lines via `"keep_lines":["path:3"]`. Before editing check id, baseline.exact_ready for swaps and baseline.index_ready for staging. At Git root add `"same_index":true` to exact replacement to check staged entries. Read counts [OLD,NEW] from the recheck.
+Show OLD via `"hit_pattern":0` and `"context":1`. Preserve OLD on specific lines via `"keep_lines":["path:3"]`. Before editing check id, baseline.exact_ready for swaps and baseline.index_ready for staging. At Git root add `"same_index":true` to exact replacement to check staged entries. Check counts [OLD,NEW] and edit_summary for paths and remaining OLD.
 
 Short replies `"compact":true`. Saved hits `sash_show`. For a recursive suffix use `"paths":["src"],"globs":["*.env"]`. A glob of `.env` matches only that name.
 

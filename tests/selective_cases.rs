@@ -105,9 +105,28 @@ fn release_edit_preserves_two_dependency_versions_and_the_index() {
     assert_eq!(exact["planned_replacements"], 5);
     assert_eq!(exact["verified_replacements"], 5);
     assert_eq!(exact["checked_files"], 3);
+    assert_eq!(checked["hits"], json!([]));
+    // The first page was limited to one hit. Both retained OLD locations
+    // must still be visible, without mistaking any NEW hit for an OLD one.
+    assert_eq!(
+        checked["edit_summary"],
+        json!({
+            "changed_path_count": 3,
+            "changed_paths": ["Cargo.lock", "Cargo.toml", "docs/install.md"],
+            "changed_paths_truncated": false,
+            "protected_occurrences": 2,
+            "old_count": 2,
+            "old_locations": [
+                {"path": "Cargo.lock", "line": 7, "column": 12},
+                {"path": "Cargo.lock", "line": 11, "column": 12}
+            ],
+            "old_locations_truncated": false
+        })
+    );
     let absent = call(&["verify", id, "--pattern", "0", "--expect", "absent"]);
     assert_eq!(absent["verdict"], "failed", "{absent}");
     assert_eq!(absent["confirmed"], 2);
+    assert!(absent.get("edit_summary").is_none());
 
     // Identical totals cannot justify edits at the wrong locations.
     for wrong in [
@@ -120,6 +139,7 @@ fn release_edit_preserves_two_dependency_versions_and_the_index() {
         let failed = verify();
         assert_eq!(failed["cli_exit"], 1, "{failed}");
         assert_eq!(failed["replacement"]["mismatches"][0]["path"], "Cargo.lock");
+        assert!(failed.get("edit_summary").is_none());
     }
     write("Cargo.lock", &expected);
     git(&root, &["add", "--", "Cargo.toml"]);
@@ -127,6 +147,7 @@ fn release_edit_preserves_two_dependency_versions_and_the_index() {
     assert_eq!(staged["cli_exit"], 1, "{staged}");
     assert_eq!(staged["replacement"]["verdict"], "passed");
     assert_eq!(staged["index_entries"]["verdict"], "failed");
+    assert_eq!(staged["edit_summary"], checked["edit_summary"]);
 }
 
 #[test]
@@ -166,9 +187,122 @@ fn an_entirely_protected_file_still_requires_matching_bytes() {
         )
     };
     fs::write(root.join("b"), "NEW").unwrap();
-    assert_eq!(verify()["verdict"], "passed");
+    let result = verify();
+    assert_eq!(result["verdict"], "passed");
+    assert_eq!(
+        result["edit_summary"],
+        json!({
+            "changed_path_count": 1,
+            "changed_paths": ["b"],
+            "changed_paths_truncated": false,
+            "protected_occurrences": 2,
+            "old_count": 2,
+            "old_locations": [],
+            "old_locations_truncated": true
+        })
+    );
     fs::write(root.join("a"), "OLD OLD\n").unwrap();
     assert_eq!(verify()["verdict"], "failed");
+}
+
+#[test]
+fn a_new_match_across_a_replacement_boundary_is_not_a_protected_occurrence() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap().join("work");
+    fs::create_dir(&root).unwrap();
+    let file = root.join("配置.txt");
+    fs::write(&file, "🙂 abb\r\nab\r\n").unwrap();
+    let plan = invoke(
+        &root,
+        &[
+            "find",
+            "ab",
+            "--also",
+            "a",
+            "--scope",
+            "directory",
+            "--keep-line",
+            "配置.txt:2",
+            "--hit-pattern",
+            "0",
+        ],
+    );
+    fs::write(file, "🙂 ab\r\nab\r\n").unwrap();
+    let checked = invoke(
+        &root,
+        &[
+            "verify",
+            plan["id"].as_str().unwrap(),
+            "--exact-replacement",
+            "--compact",
+            "--ascii-json",
+        ],
+    );
+    assert_eq!(checked["cli_exit"], 0, "{checked}");
+    assert_eq!(checked["replacement"]["verified_replacements"], 1);
+    let summary = &checked["edit_summary"];
+    assert_eq!(summary["protected_occurrences"], 1);
+    assert_eq!(summary["old_count"], 2);
+    assert_eq!(summary["old_locations_truncated"], false);
+    assert_eq!(
+        summary["old_locations"],
+        json!([
+            {"path": "配置.txt", "line": 1, "column": 3},
+            {"path": "配置.txt", "line": 2, "column": 1}
+        ])
+    );
+}
+
+#[test]
+fn edit_lists_are_bounded_by_items_and_utf8_bytes_without_losing_counts() {
+    for suffix in [String::new(), "界".repeat(73)] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap().join("work");
+        fs::create_dir(&root).unwrap();
+        let names: Vec<_> = (0..21).map(|n| format!("{n:02}{suffix}")).collect();
+        for name in names.iter().rev() {
+            fs::write(root.join(name), "OLD").unwrap();
+        }
+        let plan = invoke(
+            &root,
+            &["find", "OLD", "--also", "OLD_NEW", "--scope", "directory"],
+        );
+        for name in &names {
+            fs::write(root.join(name), "OLD_NEW").unwrap();
+        }
+        let checked = invoke(
+            &root,
+            &[
+                "verify",
+                plan["id"].as_str().unwrap(),
+                "--exact-replacement",
+                "--compact",
+            ],
+        );
+        assert_eq!(checked["cli_exit"], 0, "{checked}");
+        let summary = &checked["edit_summary"];
+        assert_eq!(summary["changed_path_count"], 21);
+        assert_eq!(summary["old_count"], 21);
+        assert_eq!(summary["protected_occurrences"], 0);
+        assert_eq!(summary["changed_paths_truncated"], true);
+        assert_eq!(summary["old_locations_truncated"], true);
+        for key in ["changed_paths", "old_locations"] {
+            let rows = summary[key].as_array().unwrap();
+            assert!(serde_json::to_vec(rows).unwrap().len() <= 4096);
+            if suffix.is_empty() {
+                assert_eq!(rows.len(), 20);
+            } else {
+                assert!((1..20).contains(&rows.len()));
+            }
+            for (row, name) in rows.iter().zip(&names) {
+                if key == "changed_paths" {
+                    assert_eq!(row.as_str(), Some(name.as_str()));
+                } else {
+                    assert_eq!(row, &json!({"path": name, "line": 1, "column": 1}));
+                }
+            }
+        }
+    }
 }
 
 #[test]
@@ -192,6 +326,7 @@ fn invalid_or_empty_plans_never_authorize_a_full_replacement() {
             fs::write(&file, text).unwrap();
             let result = invoke(&root, &["verify", id, "--exact-replacement"]);
             assert_ne!(result["cli_exit"], 0, "{args:?}: {result}");
+            assert!(result.get("edit_summary").is_none());
         }
         fs::write(&file, before).unwrap();
     };

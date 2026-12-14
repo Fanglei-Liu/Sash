@@ -323,9 +323,15 @@ fn limit_response(data: &mut Value) -> Result<(), String> {
     }
     data["display_limited"] = json!(true);
     if data.get("hint").is_none() {
-        data["hint"] = json!("Narrow the paths, context or page size and repeat the query.");
+        data["hint"] = if data.get("baseline_id").is_some() {
+            json!("Keep baseline_id for rechecks. Check truncation flags. Use sash_show with the new id for saved hit pages if available.")
+        } else {
+            json!("Narrow the paths, context or page size and repeat the query.")
+        };
     }
     data.as_object_mut().unwrap().remove("query");
+    // Both edit_summary arrays are independently bounded to 4 KiB.
+    // Preserve them even when the query or match excerpts do not fit.
     if let Some(changes) = data
         .pointer_mut("/delta/changes")
         .and_then(Value::as_array_mut)
@@ -385,6 +391,20 @@ fn escaped_text_copy_counts_against_the_response_limit() {
 }
 
 #[test]
+fn edit_summary_survives_oversized_queries_and_hits() {
+    let summary = json!({"changed_path_count":2,"changed_paths":["a", "b"],
+        "changed_paths_truncated":false,"old_count":2,"old_locations":[{"path":"a","line":1,"column":2}],
+        "old_locations_truncated":true,"protected_occurrences":1});
+    let mut data = json!({"verdict":"passed","baseline_id":"R123","query":{"keep_lines":["x".repeat(66000)]},
+        "hits":[{"text":"x".repeat(66000)}],"edit_summary":summary});
+    limit_response(&mut data).unwrap();
+    assert_eq!(data["display_limited"], true);
+    assert_eq!(data["omitted_hits"], 1);
+    assert_eq!(data["edit_summary"], summary);
+    assert!(data["hint"].as_str().unwrap().contains("Keep baseline_id"));
+}
+
+#[test]
 fn large_pages_keep_verdict_and_freshness() {
     let hit = json!({"path":"x","text":"a".repeat(1024)});
     let mut data = json!({"hits":vec![hit;100],"stale_paths":["x","y"],"issues":[{"path":"a"},{"path":"b"}],
@@ -402,13 +422,22 @@ fn large_pages_keep_verdict_and_freshness() {
 fn clean(value: &Value) -> String {
     let mut out = String::new();
     for c in value.as_str().unwrap_or("-").chars() {
-        if c.is_control() {
+        if c.is_control()
+            || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        {
             out.extend(c.escape_default());
         } else {
             out.push(c);
         }
     }
     out
+}
+
+#[test]
+fn human_paths_cannot_insert_line_breaks_or_change_text_direction() {
+    let path = json!("文\u{2028}档\u{202e}.ini\u{2069}");
+    assert_eq!(clean(&path), r"文\u{2028}档\u{202e}.ini\u{2069}");
+    assert_eq!(path, "文\u{2028}档\u{202e}.ini\u{2069}");
 }
 
 fn print_storage_warning(d: &Value, zh: bool) {
@@ -793,6 +822,48 @@ fn human(d: &Value, zh: bool) {
             for item in replacement[key].as_array().into_iter().flatten() {
                 println!("! {}  {}", clean(&item["path"]), clean(&item["reason"]));
             }
+        }
+    }
+    if let Some(summary) = d.get("edit_summary") {
+        let changed = &summary["changed_path_count"];
+        let protected = &summary["protected_occurrences"];
+        let old = &summary["old_count"];
+        if zh {
+            println!("范围内改动 {changed} 个文件 · 保护 {protected} 处 · 当前旧词 {old} 处");
+        } else {
+            println!("Changed files in scope {changed} · protected {protected} · current OLD matches {old}");
+        }
+        for path in summary["changed_paths"].as_array().into_iter().flatten() {
+            println!("  {}  {}", if zh { "改动" } else { "changed" }, clean(path));
+        }
+        if summary["changed_paths_truncated"] == true {
+            println!(
+                "! {}",
+                if zh {
+                    "改动路径未列全"
+                } else {
+                    "Changed path list incomplete"
+                }
+            );
+        }
+        for hit in summary["old_locations"].as_array().into_iter().flatten() {
+            println!(
+                "  {}  {}:{}:{}",
+                if zh { "旧词" } else { "OLD" },
+                clean(&hit["path"]),
+                hit["line"],
+                hit["column"]
+            );
+        }
+        if summary["old_locations_truncated"] == true {
+            println!(
+                "! {}",
+                if zh {
+                    "旧词位置未列全"
+                } else {
+                    "OLD location list incomplete"
+                }
+            );
         }
     }
     for check in d["checks"].as_array().into_iter().flatten() {

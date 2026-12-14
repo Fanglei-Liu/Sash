@@ -1,5 +1,25 @@
 # Development log
 
+## 2026-12-14 · Report exactly what changed
+
+An agent reporting a rename needs the files that actually changed and
+the old names that remain. The first page can omit both. The new
+[edit summary](cli.md#report-the-changed-files) uses the verified file
+hashes and current matches. It adds no filesystem reads.
+
+With scripted decisions in Windows Codex, all four development fixtures
+returned the expected file lists in the compact recheck. The package
+update reported three changed paths and two remaining version strings.
+The other three reported zero old matches. In separate executable tests,
+an extra byte suppressed the summary on each fixture. A staging change
+preserved the byte evidence and failed the overall check in all four.
+
+On the [48-file fixture](../evals/compact_replies.py) with eight changes,
+combined compact stdout grew from 2,422 to 2,783 bytes compared with
+0.12.1. Full output grew from 5,495 to 5,856 bytes. The extra 361 bytes
+give the caller the file list. Whether agents skip a follow-up command
+or finish sooner remains unmeasured.
+
 ## 2026-12-14 · Windows 0.12.1 download and shorter edit instructions
 
 The [download](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.12.1)

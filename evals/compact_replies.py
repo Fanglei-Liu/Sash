@@ -38,6 +38,10 @@ def compare(full, compact, shown, hits, index):
                checked_files=FILES, baseline_files_read=FILES, original_occurrences=CHANGED,
                verified_replacements=CHANGED, mismatch_count=0, mismatches=[],
                unavailable_count=0, unavailable=[])
+        if "edit_summary" in full:  # Also accept historical releases without this field.
+            fields(full["edit_summary"], changed_path_count=CHANGED, changed_paths=sorted(hits),
+                   changed_paths_truncated=False, protected_occurrences=0,
+                   old_count=0, old_locations=[], old_locations_truncated=False)
 
     # Only the declared presentation changes and run-specific IDs/times may differ.
     expected = dict(full, compact=True)
