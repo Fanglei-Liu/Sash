@@ -142,6 +142,39 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.18.0 receipt
+
+The [published archive, checksums and dependency report](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.18.0)
+have verified build attestations for the release workflow, tag and
+commit `af77195d42335e3dc51dc3ad7626df1ef04c4c7b`. The ZIP SHA-256 is
+`b4be86e6231fafcc56dc627835b038c90945c448eb8130f3c43ce7259ca8fdb6`. The executable SHA-256 is
+`60bc3f2cfb5815fd024c605ee964d3c6e3fdf2c3ab4e4d712fb2575a24b5d211`.
+
+- The [local collector](../results/windows-0.18.0-regressions/receipt.json) ran 54 checks.
+- The Windows [packaging job](https://github.com/Fanglei-Liu/Sash/actions/runs/49278651041/job/151615389918)
+  checked [both link types](../results/windows-0.18.0-regressions/links.json)
+  on the same executable.
+- The [clipped response](../results/windows-0.18.0-regressions/host.json)
+  retained the result ID and both exit codes. Two reads retrieved the
+  hidden bytes. The child ran once.
+
+The bundled editor's SHA-256 matches the source at
+`724cd44a39bc6939895929f1eb6f034546da18438a49864dcb388335bbc1a01d`.
+Separate [editor](../../scripts/edit-smoke.py) and
+[MCP](../../scripts/mcp-smoke.py) checks passed on the download.
+The [native host example](../../examples/review/native.test.cjs)
+also checked both a name containing OLD and two protected positions
+on one UTF-16 line. These extra checks do not increase the case count.
+
+To reproduce the [57 fixed checks](../results/windows-0.18.0-regressions/reviewed.json),
+use the verified executable and a new output directory. Compare both
+outputs with the committed files.
+
+~~~powershell
+$dir = 'evals/results/windows-0.18.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
 ### Windows 0.17.0 receipt
 
 We verified the [three release files](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.17.0)
