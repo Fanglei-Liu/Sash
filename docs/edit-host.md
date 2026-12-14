@@ -24,6 +24,10 @@ write tool.
 
 ## Two calls from the Git root
 
+Hosts that keep the original search in memory can use the
+[Node.js example](../examples/review/README.md) to translate explicit
+file and line selections into the literal arguments below.
+
 First check the **actual** query and results. This matters for
 [fragile shell arguments](run.md#choose-the-argument-source).
 
@@ -81,6 +85,9 @@ Python's strict codecs can reject GBK byte spellings accepted by Sash.
 Use a compatible editor in that case.
 
 ## 中文
+
+如果宿主能在内存中保留原始搜索结果，可参考 [Node.js 示例](../examples/review/README.md#中文)，
+将逐项选择的文件和行展开为下述参数，供审批者核对。
 
 这个脚本会**实际写入**文件。只在私有、没有其他写入者的 Git 工作区使用。
 先备份当前文件，包括未暂存修改和新文件。保留沙箱，逐次审批完整命令。
