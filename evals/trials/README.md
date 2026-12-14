@@ -142,6 +142,29 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.12.1 receipt
+
+The [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.12.1)
+from commit `17686bc4c6444f1d83cd37fae627f80607016ce3` passed
+[57 fixed checks](../results/windows-0.12.1-regressions/reviewed.json).
+The [local receipt](../results/windows-0.12.1-regressions/receipt.json)
+covers 54 checks, including both incompatible CLI combinations.
+The [build job](https://github.com/Fanglei-Liu/Sash/actions/runs/49202133489/job/151361938330)
+provided [two link checks](../results/windows-0.12.1-regressions/links.json).
+The [host check](../results/windows-0.12.1-regressions/host.json)
+recovered a clipped marker twice from one execution. All three
+sources identify the same executable.
+
+To reconstruct the receipt, set `$exe` to the downloaded executable.
+Use a fresh output directory and compare both files with the published
+[observations](../results/windows-0.12.1-regressions/observations.json)
+and receipt. Use the scorer at tag v0.12.1 if the suite changes.
+
+~~~powershell
+$dir = 'evals/results/windows-0.12.1-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
 ### Windows 0.12.0 receipt
 
 The [Windows release](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.12.0)
