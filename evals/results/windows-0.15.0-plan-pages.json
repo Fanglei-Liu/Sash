@@ -1,0 +1,1570 @@
+{
+  "schema": 1,
+  "system": "Windows",
+  "system_version": "10.0.26300",
+  "python": "3.9.7",
+  "versions": {
+    "git": "git version 2.55.0.windows.3",
+    "sash": "sash 0.15.0"
+  },
+  "sha256": {
+    "script": "eff1b20d6ced561475068f2a7af752d6bdabe2768cd2f9b97bc1535935236ac2",
+    "sash": "017805b3488ebda0e8399afea874cbf4750b045ce4494a099cbb1a13020a8623",
+    "git": "7b7971dd13f0c3a284e538601f2f9770b3a87dfaccb5fb52d68141c67ed22364"
+  },
+  "page_size": 100,
+  "warmups_per_arm": 1,
+  "cases": [
+    {
+      "old_hits": 48,
+      "before_sha256": {
+        "a.txt": "0642304e3b741de6777a05305e65726c9d8d86ade43f54d877204b157be427d2",
+        "b.txt": "e3690883b1c78c132ad6aa8fecd9a69056cfe54aea196b9703d444652e75b75c",
+        "c.txt": "119d2b6af3fa0d4535c75a7618f91cf5903ca1fa84564339b0bde35c7e6e34c1",
+        "\u65e7 [2].ini": "05bc6681aca71eaad2d92c9b5721f396f4f261a9962edd97aeb002d3f145d183",
+        "untouched.txt": "b28e4f96f4ba413dea933375a5338d4dcee785dd2c017e57996bd1794f8d46bb"
+      },
+      "after_sha256": {
+        "a.txt": "916569d3dc4c1fbf363ba53642640719ac5bcba2c2a9353f0e0911f61a7013ad",
+        "b.txt": "63d2999001dc299b5a9b99922840a7880998a3fd38564b10de4cdff67350d484",
+        "c.txt": "76cba3d81cc13d1de84600f385995e07a580a8cf8cf564b38fad45398549d46b",
+        "\u65e7 [2].ini": "dd09c21548acf93147b27218cbc903c2af4df05600324716f799d9e631f8f10e",
+        "untouched.txt": "b28e4f96f4ba413dea933375a5338d4dcee785dd2c017e57996bd1794f8d46bb"
+      },
+      "pages": {
+        "calls": 1,
+        "median_stdout_bytes": 13511.0,
+        "median_ms": 32.686
+      },
+      "plan": {
+        "calls": 2,
+        "median_stdout_bytes": 9152.0,
+        "median_ms": 87.988
+      },
+      "find_plan": {
+        "calls": 1,
+        "median_stdout_bytes": 1890.0,
+        "median_ms": 54.86
+      },
+      "rows": [
+        {
+          "order": [
+            "pages",
+            "plan",
+            "find_plan"
+          ],
+          "pages": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 13511,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 13511,
+                "ns": 33316000
+              }
+            ],
+            "total_ns": 33316000
+          },
+          "plan": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 9152,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 7262,
+                "ns": 34102500
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 1890,
+                "ns": 56761500
+              }
+            ],
+            "total_ns": 90864000
+          },
+          "find_plan": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 1890,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 1890,
+                "ns": 54889500
+              }
+            ],
+            "total_ns": 54889500
+          }
+        },
+        {
+          "order": [
+            "pages",
+            "find_plan",
+            "plan"
+          ],
+          "pages": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 13511,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 13511,
+                "ns": 33040500
+              }
+            ],
+            "total_ns": 33040500
+          },
+          "find_plan": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 1890,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 1890,
+                "ns": 54303400
+              }
+            ],
+            "total_ns": 54303400
+          },
+          "plan": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 9152,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 7262,
+                "ns": 33026300
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 1890,
+                "ns": 55018400
+              }
+            ],
+            "total_ns": 88044700
+          }
+        },
+        {
+          "order": [
+            "plan",
+            "pages",
+            "find_plan"
+          ],
+          "plan": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 9152,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 7262,
+                "ns": 32930200
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 1890,
+                "ns": 55000300
+              }
+            ],
+            "total_ns": 87930500
+          },
+          "pages": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 13511,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 13511,
+                "ns": 32285900
+              }
+            ],
+            "total_ns": 32285900
+          },
+          "find_plan": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 1890,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 1890,
+                "ns": 54831300
+              }
+            ],
+            "total_ns": 54831300
+          }
+        },
+        {
+          "order": [
+            "plan",
+            "find_plan",
+            "pages"
+          ],
+          "plan": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 9152,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 7262,
+                "ns": 33020200
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 1890,
+                "ns": 57840200
+              }
+            ],
+            "total_ns": 90860400
+          },
+          "find_plan": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 1890,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 1890,
+                "ns": 55413900
+              }
+            ],
+            "total_ns": 55413900
+          },
+          "pages": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 13511,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 13511,
+                "ns": 32331000
+              }
+            ],
+            "total_ns": 32331000
+          }
+        },
+        {
+          "order": [
+            "find_plan",
+            "pages",
+            "plan"
+          ],
+          "find_plan": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 1890,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 1890,
+                "ns": 56245900
+              }
+            ],
+            "total_ns": 56245900
+          },
+          "pages": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 13511,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 13511,
+                "ns": 31391700
+              }
+            ],
+            "total_ns": 31391700
+          },
+          "plan": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 9152,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 7262,
+                "ns": 32697700
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 1890,
+                "ns": 55032600
+              }
+            ],
+            "total_ns": 87730300
+          }
+        },
+        {
+          "order": [
+            "find_plan",
+            "plan",
+            "pages"
+          ],
+          "find_plan": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 1890,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 1890,
+                "ns": 53767100
+              }
+            ],
+            "total_ns": 53767100
+          },
+          "plan": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 9152,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 7262,
+                "ns": 32556700
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 1890,
+                "ns": 54754300
+              }
+            ],
+            "total_ns": 87311000
+          },
+          "pages": {
+            "recovered": 48,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 13511,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 13511,
+                "ns": 33534600
+              }
+            ],
+            "total_ns": 33534600
+          }
+        }
+      ]
+    },
+    {
+      "old_hits": 250,
+      "before_sha256": {
+        "a.txt": "e239c284409c2be3f8e1952989fbf639dc087f025cfd098ce40a8d35a5ce2bb0",
+        "b.txt": "a695c89ec1ff797099b8f770de17db118d2d45d09f8bbe6936569c0e5c5cd3e9",
+        "c.txt": "2396d2ea05407be37594fd5e1856a66968dc47dbf36641291fccfc6ad58ebebb",
+        "\u65e7 [2].ini": "3e59083ab4575b88abd5fc81d8b5759dd55025908175538aae9b01cda80cba8a",
+        "untouched.txt": "b28e4f96f4ba413dea933375a5338d4dcee785dd2c017e57996bd1794f8d46bb"
+      },
+      "after_sha256": {
+        "a.txt": "062a62ad7edef4b472c98a32aeed93d57e28b2255f57d7890c6085843ada85b3",
+        "b.txt": "1616f056b007a5b17f4eead17656b24fea3a0cac7d93065a16cba11c21c976da",
+        "c.txt": "c406e64a5e56b26d4e3c2b9d9c129bc05cb7e6823807a840c637198c2939c9ac",
+        "\u65e7 [2].ini": "a4dcc422343b27f6ad141b705339fb10ccc24f845b6a50afde0582a97c506dac",
+        "untouched.txt": "b28e4f96f4ba413dea933375a5338d4dcee785dd2c017e57996bd1794f8d46bb"
+      },
+      "pages": {
+        "calls": 3,
+        "median_stdout_bytes": 69262.0,
+        "median_ms": 52.318
+      },
+      "plan": {
+        "calls": 2,
+        "median_stdout_bytes": 18640.0,
+        "median_ms": 90.114
+      },
+      "find_plan": {
+        "calls": 1,
+        "median_stdout_bytes": 4073.0,
+        "median_ms": 54.727
+      },
+      "rows": [
+        {
+          "order": [
+            "pages",
+            "plan",
+            "find_plan"
+          ],
+          "pages": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 3,
+            "stdout_bytes": 69262,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 27693,
+                "ns": 33863000
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27793,
+                "ns": 10071600
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 13776,
+                "ns": 9801100
+              }
+            ],
+            "total_ns": 53735700
+          },
+          "plan": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 18640,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 14567,
+                "ns": 33274900
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 4073,
+                "ns": 56303700
+              }
+            ],
+            "total_ns": 89578600
+          },
+          "find_plan": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 4073,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 4073,
+                "ns": 57803000
+              }
+            ],
+            "total_ns": 57803000
+          }
+        },
+        {
+          "order": [
+            "pages",
+            "find_plan",
+            "plan"
+          ],
+          "pages": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 3,
+            "stdout_bytes": 69262,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 27693,
+                "ns": 34025400
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27793,
+                "ns": 10844800
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 13776,
+                "ns": 8488700
+              }
+            ],
+            "total_ns": 53358900
+          },
+          "find_plan": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 4073,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 4073,
+                "ns": 54978000
+              }
+            ],
+            "total_ns": 54978000
+          },
+          "plan": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 18640,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 14567,
+                "ns": 34880700
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 4073,
+                "ns": 60468800
+              }
+            ],
+            "total_ns": 95349500
+          }
+        },
+        {
+          "order": [
+            "plan",
+            "pages",
+            "find_plan"
+          ],
+          "plan": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 18640,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 14567,
+                "ns": 33650900
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 4073,
+                "ns": 55856700
+              }
+            ],
+            "total_ns": 89507600
+          },
+          "pages": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 3,
+            "stdout_bytes": 69262,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 27693,
+                "ns": 31787400
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27793,
+                "ns": 9562300
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 13776,
+                "ns": 8689600
+              }
+            ],
+            "total_ns": 50039300
+          },
+          "find_plan": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 4073,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 4073,
+                "ns": 53261500
+              }
+            ],
+            "total_ns": 53261500
+          }
+        },
+        {
+          "order": [
+            "plan",
+            "find_plan",
+            "pages"
+          ],
+          "plan": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 18640,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 14567,
+                "ns": 34547200
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 4073,
+                "ns": 56037300
+              }
+            ],
+            "total_ns": 90584500
+          },
+          "find_plan": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 4073,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 4073,
+                "ns": 54476300
+              }
+            ],
+            "total_ns": 54476300
+          },
+          "pages": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 3,
+            "stdout_bytes": 69262,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 27693,
+                "ns": 34766700
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27793,
+                "ns": 9891400
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 13776,
+                "ns": 8672400
+              }
+            ],
+            "total_ns": 53330500
+          }
+        },
+        {
+          "order": [
+            "find_plan",
+            "pages",
+            "plan"
+          ],
+          "find_plan": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 4073,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 4073,
+                "ns": 55429300
+              }
+            ],
+            "total_ns": 55429300
+          },
+          "pages": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 3,
+            "stdout_bytes": 69262,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 27693,
+                "ns": 32515300
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27793,
+                "ns": 9961200
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 13776,
+                "ns": 8771300
+              }
+            ],
+            "total_ns": 51247800
+          },
+          "plan": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 18640,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 14567,
+                "ns": 33324400
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 4073,
+                "ns": 57535500
+              }
+            ],
+            "total_ns": 90859900
+          }
+        },
+        {
+          "order": [
+            "find_plan",
+            "plan",
+            "pages"
+          ],
+          "find_plan": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 4073,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 4073,
+                "ns": 53892400
+              }
+            ],
+            "total_ns": 53892400
+          },
+          "plan": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 18640,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 14567,
+                "ns": 32834600
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 4073,
+                "ns": 56809700
+              }
+            ],
+            "total_ns": 89644300
+          },
+          "pages": {
+            "recovered": 250,
+            "reconstructed": true,
+            "calls": 3,
+            "stdout_bytes": 69262,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 27693,
+                "ns": 32537600
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27793,
+                "ns": 10050800
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 13776,
+                "ns": 8716800
+              }
+            ],
+            "total_ns": 51305200
+          }
+        }
+      ]
+    },
+    {
+      "old_hits": 950,
+      "before_sha256": {
+        "a.txt": "da2bb66f433be367e72a1811072d5a5407151d1dd173f216d7aa7c5ca5a77e99",
+        "b.txt": "7821974bbdd58a561838557d1885853084c71d543794ab78fa2d6674a1d07f02",
+        "c.txt": "1520e29cdf6ec0a2452924f0ec935ad71b7b556db06858e11eb066b2d1e7a3aa",
+        "\u65e7 [2].ini": "c8c5c11620b73baea2649749485c3cb07599e40fb0cedc86f32632e25ffa6bb6",
+        "untouched.txt": "b28e4f96f4ba413dea933375a5338d4dcee785dd2c017e57996bd1794f8d46bb"
+      },
+      "after_sha256": {
+        "a.txt": "073c6670cf188abde67478c3554321841174e7c991b5dde1ac5ea53e48bca1a7",
+        "b.txt": "2d36d7c4efaabfeab5c66191e929bb8fdc16522142ae248bd5aef7d8e8815ad8",
+        "c.txt": "8aa262a55627a5a34869dee47489a03194eafd0e335137e5d5821146c2235a5d",
+        "\u65e7 [2].ini": "f4cc7c55d5f1da41cf4f6e429bd9a4ea7e7867640ab9b691f97d094c03d49c8a",
+        "untouched.txt": "b28e4f96f4ba413dea933375a5338d4dcee785dd2c017e57996bd1794f8d46bb"
+      },
+      "pages": {
+        "calls": 10,
+        "median_stdout_bytes": 263882.0,
+        "median_ms": 125.766
+      },
+      "plan": {
+        "calls": 2,
+        "median_stdout_bytes": 26939.0,
+        "median_ms": 90.42
+      },
+      "find_plan": {
+        "calls": 1,
+        "median_stdout_bytes": 12473.0,
+        "median_ms": 56.548
+      },
+      "rows": [
+        {
+          "order": [
+            "pages",
+            "plan",
+            "find_plan"
+          ],
+          "pages": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 10,
+            "stdout_bytes": 263882,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 27664,
+                "ns": 36600800
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27823,
+                "ns": 10744000
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27867,
+                "ns": 10825300
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28087,
+                "ns": 11039100
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28039,
+                "ns": 10628300
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28029,
+                "ns": 10601600
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28123,
+                "ns": 10279900
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27113,
+                "ns": 10274200
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27212,
+                "ns": 10293200
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 13925,
+                "ns": 10556400
+              }
+            ],
+            "total_ns": 131842800
+          },
+          "plan": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 26939,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 14466,
+                "ns": 33005500
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 12473,
+                "ns": 58488700
+              }
+            ],
+            "total_ns": 91494200
+          },
+          "find_plan": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 12473,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 12473,
+                "ns": 58097200
+              }
+            ],
+            "total_ns": 58097200
+          }
+        },
+        {
+          "order": [
+            "pages",
+            "find_plan",
+            "plan"
+          ],
+          "pages": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 10,
+            "stdout_bytes": 263882,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 27664,
+                "ns": 33934100
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27823,
+                "ns": 10532500
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27867,
+                "ns": 10627100
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28087,
+                "ns": 10154300
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28039,
+                "ns": 10159500
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28029,
+                "ns": 9791600
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28123,
+                "ns": 10024300
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27113,
+                "ns": 9932900
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27212,
+                "ns": 10312600
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 13925,
+                "ns": 9512500
+              }
+            ],
+            "total_ns": 124981400
+          },
+          "find_plan": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 12473,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 12473,
+                "ns": 55517700
+              }
+            ],
+            "total_ns": 55517700
+          },
+          "plan": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 26939,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 14466,
+                "ns": 32950000
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 12473,
+                "ns": 54791600
+              }
+            ],
+            "total_ns": 87741600
+          }
+        },
+        {
+          "order": [
+            "plan",
+            "pages",
+            "find_plan"
+          ],
+          "plan": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 26939,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 14466,
+                "ns": 33244500
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 12473,
+                "ns": 55992400
+              }
+            ],
+            "total_ns": 89236900
+          },
+          "pages": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 10,
+            "stdout_bytes": 263882,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 27664,
+                "ns": 33795200
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27823,
+                "ns": 10066000
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27867,
+                "ns": 11110900
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28087,
+                "ns": 10246500
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28039,
+                "ns": 9758500
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28029,
+                "ns": 9667600
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28123,
+                "ns": 10133900
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27113,
+                "ns": 9800500
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27212,
+                "ns": 9991000
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 13925,
+                "ns": 10546400
+              }
+            ],
+            "total_ns": 125116500
+          },
+          "find_plan": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 12473,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 12473,
+                "ns": 56228000
+              }
+            ],
+            "total_ns": 56228000
+          }
+        },
+        {
+          "order": [
+            "plan",
+            "find_plan",
+            "pages"
+          ],
+          "plan": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 26939,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 14466,
+                "ns": 34665900
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 12473,
+                "ns": 56099900
+              }
+            ],
+            "total_ns": 90765800
+          },
+          "find_plan": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 12473,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 12473,
+                "ns": 55213600
+              }
+            ],
+            "total_ns": 55213600
+          },
+          "pages": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 10,
+            "stdout_bytes": 263882,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 27664,
+                "ns": 33287100
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27823,
+                "ns": 10554300
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27867,
+                "ns": 11176000
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28087,
+                "ns": 9972200
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28039,
+                "ns": 10316100
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28029,
+                "ns": 10008800
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28123,
+                "ns": 10749200
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27113,
+                "ns": 10293200
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27212,
+                "ns": 10383400
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 13925,
+                "ns": 9675700
+              }
+            ],
+            "total_ns": 126416000
+          }
+        },
+        {
+          "order": [
+            "find_plan",
+            "pages",
+            "plan"
+          ],
+          "find_plan": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 12473,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 12473,
+                "ns": 57152100
+              }
+            ],
+            "total_ns": 57152100
+          },
+          "pages": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 10,
+            "stdout_bytes": 263882,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 27664,
+                "ns": 34734700
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27823,
+                "ns": 10818500
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27867,
+                "ns": 10091700
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28087,
+                "ns": 11277000
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28039,
+                "ns": 10119300
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28029,
+                "ns": 10386200
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28123,
+                "ns": 10151900
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27113,
+                "ns": 10132500
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27212,
+                "ns": 10448000
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 13925,
+                "ns": 10189900
+              }
+            ],
+            "total_ns": 128349700
+          },
+          "plan": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 26939,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 14466,
+                "ns": 34568200
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 12473,
+                "ns": 57148300
+              }
+            ],
+            "total_ns": 91716500
+          }
+        },
+        {
+          "order": [
+            "find_plan",
+            "plan",
+            "pages"
+          ],
+          "find_plan": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 1,
+            "stdout_bytes": 12473,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 12473,
+                "ns": 56868000
+              }
+            ],
+            "total_ns": 56868000
+          },
+          "plan": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 2,
+            "stdout_bytes": 26939,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 14466,
+                "ns": 32755900
+              },
+              {
+                "command": "plan",
+                "stdout_bytes": 12473,
+                "ns": 57318400
+              }
+            ],
+            "total_ns": 90074300
+          },
+          "pages": {
+            "recovered": 950,
+            "reconstructed": true,
+            "calls": 10,
+            "stdout_bytes": 263882,
+            "processes": [
+              {
+                "command": "find",
+                "stdout_bytes": 27664,
+                "ns": 33587300
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27823,
+                "ns": 10502300
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27867,
+                "ns": 10274100
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28087,
+                "ns": 10614500
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28039,
+                "ns": 9977600
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28029,
+                "ns": 10429700
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 28123,
+                "ns": 10159800
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27113,
+                "ns": 9919000
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 27212,
+                "ns": 9593200
+              },
+              {
+                "command": "show",
+                "stdout_bytes": 13925,
+                "ns": 9840100
+              }
+            ],
+            "total_ns": 124897600
+          }
+        }
+      ]
+    },
+    {
+      "old_hits": 2100,
+      "before_sha256": {
+        "a.txt": "35d1a89a63a1555786336d4573e84b65215a6090d9eb21ffd3d5728cd826da54",
+        "b.txt": "3ac66afe5bd5d4f619f8b9cc041843e256d6d50b77f634fed4d52156ca49be11",
+        "c.txt": "5853938834ac1c413f5b91694e2827676b3f09363cc2cd07f66c61ce73c56e20",
+        "\u65e7 [2].ini": "8c800d9db268542c3184ea13e24087d0585739c4b0352370bc2979d62f612153",
+        "untouched.txt": "b28e4f96f4ba413dea933375a5338d4dcee785dd2c017e57996bd1794f8d46bb"
+      },
+      "after_sha256": {
+        "a.txt": "edfa137d0a71b28732e7bd01b9fa8454e85643124c03d21848bcdceafa82d45a",
+        "b.txt": "e36783934bf56d936e498b0e62cc5b2935cdb30407e173ef83cc61670b7068da",
+        "c.txt": "6d4042d10d24d90e83690177adc84bae10c571d638fa1c96c9b2a160e828d06d",
+        "\u65e7 [2].ini": "1afabb06407ff7b397b59751ff8942ff1eefd57be67cef425e6f70fca8e7c7dc",
+        "untouched.txt": "b28e4f96f4ba413dea933375a5338d4dcee785dd2c017e57996bd1794f8d46bb"
+      },
+      "coverage_only": {
+        "pages": {
+          "recovered": 2048,
+          "reconstructed": false,
+          "calls": 21,
+          "stdout_bytes": 570690,
+          "processes": [
+            {
+              "command": "find",
+              "stdout_bytes": 27668
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 27827
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 27827
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 27827
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 27996
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 27947
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 28104
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 28127
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 28165
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 28328
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 28098
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 28080
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 28128
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 28128
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 28316
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 27960
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 27083
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 27228
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 27228
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 27228
+            },
+            {
+              "command": "show",
+              "stdout_bytes": 13397
+            }
+          ]
+        },
+        "plan": {
+          "recovered": 2100,
+          "reconstructed": true,
+          "calls": 2,
+          "stdout_bytes": 41640,
+          "processes": [
+            {
+              "command": "find",
+              "stdout_bytes": 14470
+            },
+            {
+              "command": "plan",
+              "stdout_bytes": 27170
+            }
+          ]
+        },
+        "find_plan": {
+          "recovered": 2100,
+          "reconstructed": true,
+          "calls": 1,
+          "stdout_bytes": 27170,
+          "processes": [
+            {
+              "command": "find",
+              "stdout_bytes": 27170
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "synthetic": true,
+  "model_sessions": 0,
+  "methods": {
+    "pages": "find then show each remaining page",
+    "plan": "find --compact then plan ID",
+    "find_plan": "find --plan in one process"
+  },
+  "scope": "Each arm starts in a fresh equivalent Git fixture. CLI time sums direct processes from launch through captured output and exit. Excludes setup, JSON parsing by the driver, external byte checks, editing and agent decisions. Pages provide cached hits, with show checking only files on that page. Plan ID rescans scope and checks the prior index. Find --plan checks a new baseline without comparing against an earlier search. The over-limit case reports coverage only. No worktree edits are performed."
+}

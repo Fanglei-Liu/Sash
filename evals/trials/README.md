@@ -142,6 +142,28 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.15.0 receipt
+
+We checked the three [downloaded assets](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.15.0)
+against the release workflow, tag and source revision `a35a93a7d62d7bc820a8669eea7e7ec6f0c779f4`.
+The ZIP SHA-256 is `3706220c062822f17c1c90abc5d88d17fcf8bc0314e22b0bd9a52c2c34e48779`.
+The executable SHA-256 is `017805b3488ebda0e8399afea874cbf4750b045ce4494a099cbb1a13020a8623`.
+
+- The [local collector](../results/windows-0.15.0-regressions/receipt.json) checked 54 cases.
+- The Windows [packaging job](https://github.com/Fanglei-Liu/Sash/actions/runs/49232299760/job/151458817083)
+  exercised [a junction and symbolic links](../results/windows-0.15.0-regressions/links.json) with that executable.
+- The [host observation](../results/windows-0.15.0-regressions/host.json) confirms that
+  the caller recovered the hidden marker twice without relaunching the child.
+
+Reproduce the [57 checks](../results/windows-0.15.0-regressions/reviewed.json)
+by merging the evidence with the verified executable and a fresh output
+directory. Compare both generated files with the committed bundle.
+
+~~~powershell
+$dir = 'evals/results/windows-0.15.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
 ### Windows 0.14.0 receipt
 
 We verified the three [release assets](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.14.0)
