@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Isolate the standalone guide check
+
+An [Ubuntu run](https://github.com/Fanglei-Liu/Sash/actions/runs/49398895078/job/152042915921)
+could not start the temporary copy of Sash. The [portability check](../tests/guide_portability.rs)
+now runs in its own integration test process. It still copies the built
+binary, checks both languages in plain text and JSON, and verifies that
+no project instructions change. The other [guide examples](../tests/agent_guide.rs)
+run in parallel as before.
+
 ## 2026-12-15 · Reserve review space for the names being changed
 
 Existing destination names could exhaust the location budget before
