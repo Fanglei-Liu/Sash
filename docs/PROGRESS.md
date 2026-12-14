@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-14 · Prepare the Windows 0.19.0 preview
+
+The [release notes](releases/v0.19.0.md) include a migration check
+for searches affected by a current-directory prefix. To update Sash
+itself, we reviewed five version references in three files, used the
+editor with a verified receipt and independently compared each file
+with the expected bytes. Staged entries stayed unchanged.
+
 ## 2026-12-14 · Select files and decoders without writing globs
 
 The same hit count can identify different files. An encoding glob

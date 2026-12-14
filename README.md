@@ -105,7 +105,13 @@ Read `counts` in old, new order. [Compact replies](docs/cli.md#compact-replies)
 avoid repeating matches on a clean pass. Use the returned ID with `show`
 for the full retained page.
 
-**New in 0.18.0** · After an approved edit, use
+**New in 0.19.0** · Use `--suffix .ini --encoding-path legacy=gbk`
+to search INI files at every depth and decode the selected files under
+`legacy` as GBK. If you used a pattern starting with `./` in an older
+`--encoding` rule, [check the scope and search again](docs/encoding.md).
+The earlier result could have missed a match.
+
+After an approved edit, use 0.18.0 or later to run
 `sash verify ID --receipt --ascii-json` with the original search ID
 and any `--keep-line` choices. The [receipt](docs/cli.md#get-every-verified-location-in-one-response)
 lists all changed files and every remaining OLD position, even inside
