@@ -186,6 +186,8 @@ try {
     Test-SashArchive $archive $scratch $version
     & python -B (Join-Path $PSScriptRoot 'doctor-handoff.py') (Join-Path $scratch 'unpacked/sash.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Packaged shell handoff check failed.' }
+    & python -X utf8 -B (Join-Path $root 'evals/json_handoff.py') (Join-Path $scratch 'unpacked/sash.exe') --ascii-json
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged JSON handoff check failed.' }
     if ($CheckLinks) {
         & python -I -B (Join-Path $root 'evals/trials/link_checks.py') (Join-Path $scratch 'unpacked/sash.exe')
         if ($LASTEXITCODE -ne 0) { throw 'Packaged filesystem link checks failed.' }

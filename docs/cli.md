@@ -6,6 +6,23 @@ if your machine already has a command named `sash`. Do not replace a system tool
 
 ## Reading an observation
 
+Use `--json` with a UTF-8 reader. If PowerShell decodes a native pipe
+using another code page, choose `--ascii-json` on the first call.
+Both return the same JSON values. ASCII mode escapes non-ASCII text,
+so even a legacy pipe can carry Chinese paths and supplementary
+characters into `ConvertFrom-Json`. It can increase response size.
+
+~~~powershell
+$page = sash read '文档.txt' --ascii-json | ConvertFrom-Json
+$page.items[0].text
+~~~
+
+This global flag implies JSON and can accompany `--compact`. It also
+applies to JSON errors. It does not change file decoding, saved bytes,
+arguments, child streams or MCP messages. Use `output --raw` separately
+to retrieve retained bytes. A shell can still change arguments before
+Sash starts. See [argument handoff](run.md).
+
 ```powershell
 sash doctor --json
 sash find OLD_FLAG --scope tracked --encoding 'legacy/*.ini=gbk' --context 1 --limit 10 --json

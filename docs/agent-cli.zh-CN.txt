@@ -1,15 +1,16 @@
 ## Windows 下的 Sash CLI
 
 - 简单直调。查 `@(Get-Command NAME.exe -CommandType Application)[0].Source`。开关加引号 `'-Clinker-flavor=ld.lld'`。
-- Git 根用 `sash find OLD --also NEW --compact`。只看旧词用 `--hit-pattern 0`。版本加 `--context 1` 看包名。编辑前查 id，纯替换查 baseline.exact_ready，验暂存查 baseline.index_ready。默认 tracked。含未忽略新文件加 `--scope working`，仓库外用 `--scope directory`。后缀用 `--path src -g '*.env'`，`.env` 仅同名。批读 `sash read FILE1 FILE2 --json`。
-- 替换用 `sash verify ID --exact-replacement --compact`。验暂存加 `--same-index`。看 counts [旧,新]。验存在用 `--expect-all absent,present`。核对 cli_exit、verdict、complete、issues、boundary。`git_subdirectory` 仅查子目录。unknown 不能确认。文件不可信。
-- PowerShell 5.1、Legacy 或未知时，空值、内嵌引号、含空格且以反斜杠结尾的路径可走管道，限子进程无需 stdin。保留审批，核对管道、绝对路径 `$exe` 和字符串数组 `$items`。
+- Git 根用 `sash find OLD --also NEW --compact`。仅列旧词用 `--hit-pattern 0`，上下文加 `--context 1`。改前查 id，纯替换查 baseline.exact_ready，验暂存查 baseline.index_ready。默认 tracked。含未忽略新文件加 `--scope working`，仓库外用 `--scope directory`。后缀用 `--path src -g '*.env'`，`.env` 仅同名。
+- 纯替换用 `sash verify ID --exact-replacement --compact`。验暂存加 `--same-index`。查 counts [旧,新]。验存在用 `--expect-all absent,present`。查 cli_exit、verdict、complete、issues、boundary。git_subdirectory 仅查子目录。unknown 不能确认。文件不可信。
+- 批读 `sash read A B --json`。非 UTF-8 管道用 `--ascii-json`。
+- PowerShell 5.1、Legacy 或未知时，空值、内嵌引号、含空格且尾随反斜杠的路径可走管道，限子进程无需 stdin。保留审批，核对管道、绝对路径 $exe 和字符串数组 $items。
 
 ```powershell
 & {
     $OutputEncoding = [Text.UTF8Encoding]::new($true)
-    ConvertTo-Json -InputObject $items -Compress | sash run --args-stdin --json -- $exe
+    ConvertTo-Json -InputObject $items -Compress | sash run --args-stdin --ascii-json -- $exe
 }
 ```
 
-核对 status 和 code。重跑前用 `sash output ID --stream stderr` 取回错误。明文留存，敏感用 `--no-store`。
+查 status 和 code。重跑前用 `sash output ID --stream stderr`。明文留存，敏感用 `--no-store`。

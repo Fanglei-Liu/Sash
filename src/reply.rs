@@ -106,12 +106,74 @@ impl Serialize for DecisionFirst<'_> {
     }
 }
 
-/// A shell may convert a nonzero exit to 1 or mask it with a successful
-/// pipeline. Expose the exit we actually return in the JSON reply.
-pub(crate) fn print_cli(mut data: serde_json::Value, exit: u8) {
-    data["cli_exit"] = serde_json::json!(exit);
-    println!(
-        "{}",
-        serde_json::to_string(&DecisionFirst(&data)).expect("serialize JSON value")
-    );
+#[derive(Clone, Copy)]
+pub(crate) enum CliJson {
+    Utf8,
+    Ascii,
+}
+
+impl CliJson {
+    pub(crate) fn select(json: bool, ascii: bool) -> Option<Self> {
+        if ascii {
+            Some(Self::Ascii)
+        } else {
+            json.then_some(Self::Utf8)
+        }
+    }
+
+    fn encode(self, data: &Value) -> String {
+        let ordered = DecisionFirst(data);
+        match self {
+            Self::Utf8 => serde_json::to_string(&ordered).expect("serialize JSON value"),
+            Self::Ascii => {
+                let mut bytes = Vec::new();
+                let mut serializer = serde_json::Serializer::with_formatter(&mut bytes, Ascii);
+                ordered
+                    .serialize(&mut serializer)
+                    .expect("serialize JSON value");
+                String::from_utf8(bytes).expect("ASCII JSON")
+            }
+        }
+    }
+
+    // A successful shell pipeline may mask a nonzero child status.
+    pub(crate) fn print(self, mut data: Value, exit: u8) {
+        data["cli_exit"] = json!(exit);
+        println!("{}", self.encode(&data));
+    }
+}
+
+struct Ascii;
+
+impl serde_json::ser::Formatter for Ascii {
+    fn write_string_fragment<W: ?Sized + std::io::Write>(
+        &mut self,
+        writer: &mut W,
+        fragment: &str,
+    ) -> std::io::Result<()> {
+        // serde_json already handles quotes, backslashes and controls.
+        // JSON uses a pair of UTF-16 escapes for supplementary characters.
+        if fragment.is_ascii() {
+            return writer.write_all(fragment.as_bytes());
+        }
+        for unit in fragment.encode_utf16() {
+            if unit < 128 {
+                writer.write_all(&[unit as u8])?;
+            } else {
+                write!(writer, "\\u{unit:04x}")?;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn ascii_reply_preserves_keys_values_literals_and_decision_order() {
+    let data = json!({"中文": ["🦀", "café", "e\u{301}", "中\"\\\n\t\u{0}", r"\u4e2d"],
+                      "cli_exit":2, "verdict":"unknown", "total":3});
+    let wire = CliJson::Ascii.encode(&data);
+    assert!(wire.is_ascii() && wire.contains(r"\ud83e\udd80"));
+    assert!(wire.starts_with(r#"{"verdict":"unknown","cli_exit":2,"total":3"#));
+    assert_eq!(serde_json::from_str::<Value>(&wire).unwrap(), data);
+    assert!(CliJson::Utf8.encode(&data).contains("中文"));
 }

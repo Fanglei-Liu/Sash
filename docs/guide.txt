@@ -1,6 +1,7 @@
 Sash · check a change in the current directory
 
   sash doctor                           Check native argument and stream handling
+  sash read FILE --ascii-json           Use Unicode escapes for non-UTF-8 shell pipes
   sash changes --json                   Inspect staged edits, renames and new files
   sash find OLD --context 1 --json       Search tracked files and keep the result ID
   sash find OLD --also NEW --json        Count both names in one pass
