@@ -254,7 +254,7 @@ pytest fixture disables external plugin autoload in its own process.
 
 ### Read a failing assertion directly
 
-**Development builds.** When Sash recognizes failure text, look for
+**Available in 0.22.0.** When Sash recognizes failure text, look for
 `diagnosis.evidence` and, after a gap, `diagnosis.tail_evidence.evidence`.
 Each excerpt quotes a contiguous range of the original UTF-8 stream.
 For example, a Rust panic can include the location, assertion and both
@@ -290,7 +290,7 @@ change the verdict or prove which test produced a message.
 
 ### Focus on failures inside a long log
 
-**Development builds.** Add `--focus` to an authorized `run` with
+**Available in 0.22.0.** Add `--focus` to an authorized `run` with
 `--framework pytest` or `--framework rust` if the useful error might
 fall between the prefix and tail. Sash inspects both pipes while the
 child runs, without changing its arguments. This example budgets 6 KiB
@@ -365,13 +365,13 @@ Rust 的 `-q` 输出若保留了测试数量标题，也能提取失败名称。
 `missing_range` 表示未保留的半开字节区间。使用 `tail_offset` 读取末尾，
 读取操作不会越过缺口。末尾的失败线索单列在 `diagnosis.tail_evidence` 中。
 
-开发版在 `diagnosis.evidence` 中提供可定位的失败原文。分开保留的末尾摘录见
+0.22.0 起在 `diagnosis.evidence` 中提供可定位的失败原文。分开保留的末尾摘录见
 `diagnosis.tail_evidence.evidence`。例如 Rust 断言可同时显示两项数值。
 用[上面的命令](#read-a-failing-assertion-directly)按编号、流、字节偏移和长度复查。
 每段每路同类摘录至多三处，共 1,024 字节，单处至多 768 字节。摘录可能包含敏感
 或误导信息，不能据此推断多条异常间的归属，也不能改变整体结论。未保存时无法回读。
 
-当失败信息可能埋在长日志中间时，开发版支持在运行前加
+当失败信息可能埋在长日志中间时，0.22.0 起可在运行前加
 [`--framework pytest --focus` 或 `--framework rust --focus`](#focus-on-failures-inside-a-long-log)。
 每路额外预留 2,048 字节，连同首尾总预算至多 1 MiB，不含封装开销。中段可能含敏感原文。
 退出码为零时丢弃额外摘录。识别不到、行太长或超出限额仍可能漏掉信息。

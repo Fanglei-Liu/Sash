@@ -280,6 +280,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Packaged native process smoke test failed.' }
     & python (Join-Path $PSScriptRoot 'tail-smoke.py') (Join-Path $scratch 'unpacked/sash.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Packaged long log smoke test failed.' }
+    & python -I -B (Join-Path $PSScriptRoot 'test-diagnosis.py') (Join-Path $scratch 'unpacked/sash.exe') --excerpts-only
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged failure excerpt checks failed.' }
     & python -B (Join-Path $root 'evals/output_pages.py') (Join-Path $scratch 'unpacked/sash.exe') --check
     if ($LASTEXITCODE -ne 0) { throw 'Packaged saved log navigation failed.' }
 

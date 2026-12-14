@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.22.0 · 2026-12-15
+
+- The [Windows x64 preview](docs/releases/v0.22.0.md) includes these
+  review and log features. Keep 0.22.0 available to read new paired
+  searches and focused recordings if you switch back to an earlier version.
+
 - Use [paired reviews](docs/cli.md#review-the-original-names-in-a-batch)
   to keep source positions available even when existing target names
   fill the ordinary search pages. Both CLI and MCP group each row once.

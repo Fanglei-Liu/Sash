@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Prepare the 0.22.0 Windows preview
+
+The [release notes](releases/v0.22.0.md) cover simultaneous renames,
+numbered approvals and focused test output. The [packaging check](../scripts/package.ps1)
+now runs the [excerpt tests](../scripts/test-diagnosis.py) against the
+extracted CLI. It compares original bytes on both pipes, follows a
+saved middle range and checks that missing bytes stay unavailable.
+Keep the [matching version](install.md) for records created by the new options.
+
 ## 2026-12-15 · Isolate the standalone guide check
 
 An [Ubuntu run](https://github.com/Fanglei-Liu/Sash/actions/runs/49398895078/job/152042915921)

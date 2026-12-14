@@ -10,7 +10,7 @@ and tell a clean rename from a search that skipped files.
 For Codex or Claude Code, start with the [project instructions](docs/agents.md)
 or the [read-only MCP setup](docs/mcp.md).
 For edits with your own editor, run `sash guide --agent edits`.
-For the optional Windows writer in [0.21.0](docs/releases/v0.21.0.md),
+For the optional Windows writer in [0.22.0](docs/releases/v0.22.0.md),
 run `sash guide --agent writer`. Both commands only print instructions.
 
 ## Try it
@@ -70,12 +70,12 @@ If the edit should **only replace one literal with another**, use
 This catches an accidentally deleted line even when the new name already
 existed. The check never edits project files.
 
-**Multiple renames in a source build** · If `sash find --help` lists
-`--pair`, use [one baseline for all the names](docs/cli.md#verify-several-renames-together).
+**Multiple renames in 0.22.0** · Use [one baseline for all the names](docs/cli.md#verify-several-renames-together).
 With `sash find --pair A B --pair B C --json`, the expected result for
 `A B` is `B C`. Only the original B becomes C. Add [`--review`](docs/cli.md#review-the-original-names-in-a-batch)
-at the Git root to see each source row once. The 0.21.0 download
-supports a single replacement per exact check.
+at the Git root to see each source row once. Apply the batch in your editor,
+then check `sash verify ID --receipt --json`. The bundled writers accept
+one pair per edit.
 
 If some occurrences must stay, start a new baseline with
 [`--keep-line PATH:LINE`](docs/cli.md#preserve-specific-lines) for each
@@ -157,7 +157,7 @@ Use `--no-store` to skip saving. See [limits and storage](docs/cli.md).
 The host controls writing. [Try the example](scripts/plan-demo.py)
 in a disposable repository.
 
-**Windows writer in 0.21.0** · After reviewing a search, approve the exact
+**Windows writer** · After reviewing a search, approve the exact
 files, count and exceptions. The separate [`sash-edit.exe`](docs/edit-host.md#short-windows-receipt)
 plans, writes and verifies in one process without Python. Its short
 receipt lists changed paths, every remaining OLD position and the Git
@@ -166,10 +166,10 @@ remains available. Choose one before approval. Use only with a backed-up,
 quiet checkout. An interrupted write can leave partial changes. Never
 repeat a write to recover a reply.
 
-**From source** · For paths with spaces, brackets or non-ASCII characters,
+**Numbered approvals** · For paths with spaces, brackets or non-ASCII characters,
 [select by file number](docs/edit-host.md#approve-numbered-files-on-windows)
-after checking the complete mapping. This requires matching builds of
-both executables. The 0.21.0 download uses literal paths.
+after checking the complete mapping. Use both executables from the
+same 0.22.0 archive. The 0.21.0 download uses literal paths.
 
 Building an agent host? The [Node.js example](examples/review/README.md)
 can gather saved pages for one review, lets a caller select files by
@@ -195,7 +195,7 @@ by its trusted absolute path. The host supplies the approval UI.
 Use [native runs](docs/run.md) for an authorized local process. The CLI captures stdout
 and stderr separately. Ask for a byte range with `sash output` or use `sash diagnose`
 for pytest and Rust test logs. Reading stored output never starts the program again.
-Development builds can [quote failing assertions](docs/run.md#read-a-failing-assertion-directly)
+Version 0.22.0 can [quote failing assertions](docs/run.md#read-a-failing-assertion-directly)
 with their original stream and byte range.
 For long logs, [`--focus`](docs/run.md#focus-on-failures-inside-a-long-log)
 can preserve evidence between the prefix and tail.

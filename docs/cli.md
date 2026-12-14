@@ -259,7 +259,7 @@ tree, keep the default search scope.
   legacy text. Explicit UTF-16LE and UTF-16BE also work. Use forward slashes.
   A star stays within a path component. Last matching rule wins. Binary-looking
   control characters, invalid sequences and conflicting BOMs cause gaps.
-  In current development builds, a search issue with `code: "decoded_nul"`
+  A search issue with `code: "decoded_nul"`
   means the decoded text contained U+0000. Ordinary zero bytes in valid
   UTF-16 do not imply a NUL character. The existing `reason` still groups
   suspicious control characters together. A missing code is inconclusive,
@@ -441,7 +441,7 @@ hits, baseline, planned count and staging. Use the new ID for the
 
 ### Shorten a successful review
 
-In a source build with `--brief` in `find --help`, add it to `--review`
+In 0.22.0 or later, add `--brief` to `--review`
 to reduce the text a CLI client must read before choosing lines.
 The 0.21.0 ZIP still uses the full form.
 
@@ -467,7 +467,7 @@ another edit preview. This option does not affect MCP.
 
 ### Number the files in a review
 
-With matching source builds, use `--review --numbered` to get a short
+With the matching 0.22.0 tools, use `--review --numbered` to get a short
 header and a one-based `file` on each entry of `review.files`. Require
 `kind: "numbered_review"` and the [same checks as for a brief review](#shorten-a-successful-review).
 Keep the ID and the entire original mapping together. Only paths with
@@ -582,7 +582,7 @@ permissions, working files outside the selection or application behavior.
 
 ### Verify several renames together
 
-Use a source build whose `find --help` includes `--pair`. Two successive
+Version 0.22.0 introduces `--pair`. Two successive
 searches for `A` then `B` can also change the B just introduced by the first
 edit. Use one saved search when both rules refer to the original file.
 
@@ -863,7 +863,7 @@ only the requested text or byte checks.
 
 ### Check staging after a stop
 
-**Current development builds.** A saved `find OLD --also NEW` at the Git
+A saved `find OLD --also NEW` at the Git
 root with a coverage gap and `baseline.index_ready: true` also returns
 `baseline.index_recheck`. Its `verdict` compares the original staged entries
 with a stable reread at the end of this request. A match gives `passed`.
