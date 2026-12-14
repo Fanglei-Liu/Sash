@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-15 · Choose protected lines from a paired review
+
+A [complete paired review](cli.md#choose-exceptions-from-a-paired-review)
+can support line choices after the initial search. Check
+`baseline.keep_on_verify` first and decide before editing. The
+[verification code](../src/verify/selection.rs) checks the original
+file hash and reapplies the selected changes. The [CLI tests](../tests/pairs.rs)
+cover ambiguous GBK bytes, protected source positions, staging changes
+and edits that cancel each other out. The saved search stays unchanged.
+
 ## 2026-12-15 · Check the 0.22.0 download
 
 The [verified preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.22.0)

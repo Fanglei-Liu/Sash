@@ -135,7 +135,7 @@ order. This example changes A to B and only original B to C.
 ```
 
 Apply the [same guards and limits](cli.md#verify-several-renames-together)
-as the CLI. Choose any protected lines in this first request. Check
+as the CLI. Bind known protected lines in this first request. Check
 `baseline.exact_ready` and `baseline.index_ready` before an approved
 external edit. At the Git root send `{"id":"RESULT_ID","receipt":true}`
 to `sash_verify`. A passed receipt groups final positions by path and
@@ -146,6 +146,14 @@ Each source row identifies all matching pattern indices and columns.
 Omit previews and compact mode. Check for a complete `pair_review`
 with `review.files`. A response over the MCP budget loses the entire
 review and returns `unknown`. Never act on a partial list.
+
+If a complete paired review reports `baseline.keep_on_verify=true`,
+you may [choose whole rows](cli.md#choose-exceptions-from-a-paired-review)
+from the original lines before approving the external edit. Pass
+`"keep_lines":["src/app.ini:2"]` with the original ID and `"receipt":true`
+on each check. This protects all sources on that row. Do not change
+choices already bound at search. Version 0.22.0 requires those choices
+at search for simultaneous edits.
 
 ### Review a literal change and get a receipt
 
@@ -257,12 +265,16 @@ Claude Code 用户可在项目目录按上例注册，使用 `claude mcp get sas
 改名前用 `sash_find` 一次查两个词，传入 `{"query":"OLD_FLAG","also":["NEW_FLAG"]}`。
 若工具声明支持 `simultaneous`，可传
 `{"query":"A","also":["B","B","C"],"simultaneous":true}`，
-在同一份原文上把 A 改为 B，原有的 B 改为 C。先在查询时指定所有保留行，
+在同一份原文上把 A 改为 B，原有的 B 改为 C。可在查询时指定已知的保留行，
 检查两项基线，再用外部编辑器改动。在 Git 根目录用原 ID 和 `"receipt":true`
 复查。剩余位置按路径和旧词下标分组，0 表示 A，2 表示 B。
 在 Git 根目录加 `"review":true` 可只保留旧词位置，同时统计所有词。
 要求 `pair_review` 返回完整的 `review.files`，逐行核对模式下标、列号与原文。
 输出超限或旧词位置不全时不得据此修改。
+如果完整配对审阅返回 `baseline.keep_on_verify=true`，可在读完原文后、批准编辑前
+选定要保留的整行。每次复查在原 ID 和 `"receipt":true` 上加
+`"keep_lines":["src/app.ini:2"]`。保留行内所有旧词。检索时已指定的例外不可更改。
+0.22.0 的多项改名须在查询时指定例外。
 从 0.11.0 起可加 `"hit_pattern":0` 只保留旧词位置，仍统计两个词。核对 `complete` 判断查询范围，
 用 `hit_capture_complete` 查看已观察的旧词位置是否全部留存，另看 `has_more` 和 `display_limited`。
 Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.md)。

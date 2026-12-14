@@ -162,6 +162,13 @@ impl Query {
         })
     }
 
+    pub(crate) fn terms(&self) -> Vec<String> {
+        std::iter::once(&self.query)
+            .chain(&self.also)
+            .cloned()
+            .collect()
+    }
+
     pub(crate) fn replacement(&self) -> Option<&str> {
         match self.also.as_slice() {
             [new]
@@ -467,8 +474,7 @@ fn scan_with(
     let mut seen = vec![false; rules.paths.len()];
     let kept = query.kept()?;
     let globs = Globs::compile(&query.globs)?;
-    let mut terms = vec![query.query.clone()];
-    terms.extend_from_slice(&query.also);
+    let terms = query.terms();
     let pattern = text::Pattern::compile(&terms, query.regex)?;
     let pattern = if query.source_hits_only {
         pattern.with_sources()
@@ -500,7 +506,13 @@ fn scan_with(
     let mut projection_count = 4_000_000usize;
     let mut after_budget = MAX_SCAN;
     let project = save && (query.simultaneous || query.replacement().is_some());
-    let gbk_old = std::cell::LazyCell::new(|| text::literal_bytes("gbk", &query.query));
+    let gbk_old = std::cell::LazyCell::new(|| {
+        terms
+            .iter()
+            .step_by(2)
+            .map(|old| text::literal_bytes("gbk", old))
+            .collect::<Vec<_>>()
+    });
     let mut consume = |path: &str, raw: Result<&[u8], String>| {
         let codec = rules.resolve(path, Some(&mut seen));
         let result = raw.and_then(|raw| {
@@ -558,34 +570,35 @@ fn scan_with(
                 projection_bytes -= bytes;
                 projection_count -= n;
                 let lines = kept.get(path);
-                let projection = if query.simultaneous {
-                    text::project_pairs(&source, &terms, &result.counts, lines, |_, _| Ok(()))
-                        .map_err(|error| {
-                            conflict = error.conflict;
-                            error.reason.to_owned()
-                        })?
-                } else {
-                    // Only single-pair baselines support deferred line selection.
-                    // GBK can decode distinct byte sequences to the same text.
-                    let encoded = if result.encoding == "gbk" && kept.is_empty() {
-                        gbk_old.as_deref()
-                    } else {
-                        None
-                    };
-                    let mut reversible = encoded.is_some();
-                    let projection =
-                        text::project(&source, &query.query, &terms[1], n, lines, |range| {
-                            if reversible && raw.get(range[0]..range[1]) != encoded {
-                                reversible = false;
-                            }
-                            if let Some(emit) = record.as_mut() {
-                                emit(path, &result.encoding, range)?;
-                            }
-                            Ok(())
-                        })?;
-                    gbk_old_roundtrips = reversible;
-                    projection
+                // Reversing an edited interval requires its original bytes.
+                // Distinct GBK spellings can decode to the same literal.
+                let mut reversible = result.encoding == "gbk"
+                    && kept.is_empty()
+                    && (!query.simultaneous || query.source_hits_only);
+                let mut check_old = |pair: usize, [from, to]: [usize; 2]| {
+                    if reversible && gbk_old[pair].as_deref() != raw.get(from..to) {
+                        reversible = false;
+                    }
                 };
+                let projection = if query.simultaneous {
+                    text::project_pairs(&source, &terms, &result.counts, lines, |pair, range| {
+                        check_old(pair, range);
+                        Ok(())
+                    })
+                    .map_err(|error| {
+                        conflict = error.conflict;
+                        error.reason.to_owned()
+                    })?
+                } else {
+                    text::project(&source, &query.query, &terms[1], n, lines, |range| {
+                        check_old(0, range);
+                        if let Some(emit) = record.as_mut() {
+                            emit(path, &result.encoding, range)?;
+                        }
+                        Ok(())
+                    })?
+                };
+                gbk_old_roundtrips = reversible;
                 planned = lines.map(|_| projection.changed);
                 after_bytes = projection.bytes;
                 if query.simultaneous && projection.changed > 0 && projection.digest == sha256 {

@@ -606,8 +606,10 @@ original source. The separate Windows writer and `plan` accept single pairs.
   `sash find --simultaneous --also=--style --also color_key --also style_key --json -- --color`.
   This pairs `--color` with `--style` and `color_key` with `style_key`.
   An ordinary multi-pattern search without either opt-in stays a search.
-- Each OLD matches left to right without self-overlap. Add `--keep-line PATH:LINE`
-  at **find** time to protect all sources on that original line.
+- Each OLD matches left to right without self-overlap. To bind an exception
+  up front, use `find --keep-line PATH:LINE`. All sources on that original
+  line stay unchanged. Some [paired reviews](#choose-exceptions-from-a-paired-review)
+  also allow the decision after reading the rows.
   If active ranges from different rules overlap, stop. See `baseline.path`
   and `baseline.conflict` for the second start (one-based line and Unicode
   scalar column) and both zero-based pair numbers. A whole file whose
@@ -659,6 +661,43 @@ unknown review without a file list. Never edit from that response.
 If a post-edit receipt lacks positions, use the separate byte and staging
 verdicts for diagnosis. Do not repeat the write. An explicit
 `verify --pattern N` searches only that term and clears the source filter.
+
+### Choose exceptions from a paired review
+
+A review might reveal that a sample line still needs the old names.
+In a build with paired line selection, check for
+`baseline.keep_on_verify=true` in a **complete** paired review.
+If present, choose whole original lines before approving the edit and
+pass them to verification. The Windows 0.22.0 preview needs the choices
+on `find` instead.
+
+```powershell
+$batch = sash find --pair A B --pair B C --path config --review --ascii-json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or !$batch.id -or !$batch.complete -or !$batch.review.files -or
+    !$batch.baseline.exact_ready -or !$batch.baseline.index_ready -or !$batch.baseline.keep_on_verify) {
+    throw 'Inspect the review before editing.'
+}
+$batch.review.files | ConvertTo-Json -Depth 10
+# After approval, edit the original matches in your editor except config/app.ini line 2.
+sash verify $batch.id --receipt --keep-line config/app.ini:2 --ascii-json
+```
+
+For two original `A B` lines in that file, approve two changes on the
+first line. Expect `B C` there and `A B` on line 2. The initial plan
+counts **four** matches. The receipt verifies two replacements and
+lists three remaining source positions, including the new B.
+
+- Require the saved ID, original rows, exact and index readiness, and
+  an unclipped reply. Compare the approved count with the initial plan
+  minus every protected source occurrence. Keep at least one edit.
+- Use the original path and one-based line number once per protected row.
+  The choice applies to this verification only. The original ID still
+  describes the full batch. A later check needs the same ID and options.
+- If the flag is absent, stop before writing. Bind known exceptions
+  on the initial search or obtain a fresh review with the chosen lines.
+  An ordinary paired search, clipped rows, a saved exception, or ambiguous
+  GBK source bytes cannot support this choice. A positive number of edits
+  that would leave an entire file unchanged cannot be verified.
 
 ### Diagnose a line ending mismatch
 
