@@ -9,6 +9,18 @@ the project, register a server or grant permission.
 | Trusted Sash CLI available to PowerShell | `sash guide --agent cli` | Native commands, batch reads, migration checks and saved output |
 | Four [MCP tools](mcp.md) connected to this workspace | `sash guide --agent mcp` | Read-only search, pagination, file reads and verification |
 
+For a project focused on literal replacements with unchanged staging,
+try the shorter [English](edits.en.md) or [Chinese](edits.zh-CN.md)
+instructions on their own with CLI 0.12.1 or later. Adjust the sample
+path, suffix and encoding to the task. Skip the encoding rule on a
+UTF-8 tree. For a selective edit, confirm that every old occurrence on
+a protected line should stay. [See the limits](cli.md#preserve-specific-lines).
+
+A complete exact pass already checks the selected bytes. With
+`--same-index` it also checks the staged entries across the Git root.
+Inspect additional files or run tests when the task needs evidence
+outside that result. A saved page alone cannot verify a later edit.
+
 Review one snippet. Adjust executable paths and commands to the project.
 If useful, merge the relevant lines into the existing project instructions
 for [Codex (`AGENTS.md`)](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
@@ -58,6 +70,11 @@ approval of an execution wrapper. The MCP server cannot run commands.
 
 先根据 Agent 实际能用的接口选择一种。已在 PowerShell 配好可信的 Sash 命令行时，
 查看第一种。只接入四个只读 MCP 工具时，查看第二种。
+
+在 0.12.1 及后续版本中，若项目经常做字面替换且需要保持暂存区不变，可单独试用
+[中文短指引](edits.zh-CN.md)或[英文短指引](edits.en.md)。按题目替换示例中的路径、
+后缀和编码规则。纯 UTF-8 项目省略编码规则。保留一行前，确认该行全部旧词都应保留。
+复查通过且证据完整时，指定文件字节和全仓暂存条目已经核对。如需判断实际行为，另跑相应测试。
 
 ```powershell
 sash guide --agent cli --lang zh

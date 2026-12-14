@@ -50,6 +50,15 @@ def main(exe):
                 instructions.write_bytes(raw)
                 check_prompt(codex, env, root, guide, "Review the sample rename.")
                 print(f"PASS Codex input, {mode}/{lang}, {len(raw)} UTF-8 bytes before user request")
+        for lang in ("en", "zh-CN"):
+            snippet = Path(__file__).resolve().parents[1] / "docs" / f"edits.{lang}.md"
+            raw = snippet.read_bytes()
+            guide = raw.decode().replace("\r\n", "\n").strip()
+            if len(raw) > 1400 or "--exact-replacement --same-index" not in guide:
+                raise ValueError("unexpected edit guide")
+            instructions.write_bytes(raw)
+            check_prompt(codex, env, root, guide, "Check a literal edit and staged entries.")
+            print(f"PASS Codex input, edits/{lang}, {len(raw)} UTF-8 bytes before user request")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,30 @@
 # Development log
 
+## 2026-12-14 · Windows 0.12.1 download and shorter edit instructions
+
+The [download](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.12.1)
+passed the [expanded suite](../evals/trials/README.md#windows-0121-receipt).
+We verified the three published files against the release workflow,
+tag and commit. We also read saved searches from 0.6.0 onward. Version
+0.12.0 and the patch could each read the other's protected-line search
+and reject the same-count edit at the wrong location.
+
+The development sessions below repeated searches and Git checks. We
+added [optional project instructions](agents.md) for literal edits that
+must preserve staging. We then replayed four fixtures using **scripted
+decisions** with local responses in Windows Codex CLI 0.177.4. The
+English and Chinese snippets loaded in full. The script requested the
+initial search, then grouped the prepared edit and exact recheck in a
+second shell request. The package update needed one additional search
+to protect two lines. All four final trees and staged entries matched.
+An independent executable replay rejected both an extra byte and a
+staging change on each fixture.
+
+The host replay required a separate Codex workspace. Starting a nested
+Windows desktop inside the outer sandbox failed before the first shell
+command. This exercise tests whether a short sequence can work. It
+cannot show how often an agent will choose it or how fast it will be.
+
 ## 2026-12-14 · 0.12.1 Windows candidate
 
 The version edit had five old references and one pre-existing match
