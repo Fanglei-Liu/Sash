@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-14 · 0.12.1 Windows candidate
+
+The version edit had five old references and one pre-existing match
+for the new version. The exact check confirmed all five substitutions
+and unchanged staged entries. Independent byte and Git comparisons
+agreed. The [release notes](releases/v0.12.1.md) describe which older
+results require a new check.
+
+The [0.12.0 Windows comparison](../evals/recheck.md#0120-release-binaries)
+shows the latest release improved combined time on the larger fixture
+relative to 0.11.1. An optimized Python and Git workflow remained
+faster there. Neither result measures agent task completion.
+
 ## 2026-12-14 · Two CLI checks missed by the 0.12.0 suite
 
 A Windows Codex session asked for both presence and unchanged staging.
