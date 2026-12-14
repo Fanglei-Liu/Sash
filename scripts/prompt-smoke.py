@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 
-def check_prompt(codex, env, root, guide, prompt):
+def check_prompt(codex, env, root, guide, prompt, prior=None):
     output = subprocess.check_output(
         [codex, "debug", "prompt-input", prompt], cwd=root, env=env, timeout=30,
         stderr=subprocess.DEVNULL,
@@ -24,6 +24,8 @@ def check_prompt(codex, env, root, guide, prompt):
     if (len(where) != 1 or texts[where[0]].count(guide) != 1
             or prompt not in texts[where[0] + 1:]):
         raise ValueError("expected the entire guide once before the user request")
+    if prior and (prior not in texts[where[0]] or texts[where[0]].index(prior) > texts[where[0]].index(guide)):
+        raise ValueError("expected existing project guidance before the appended edit snippet")
 
 
 def main(exe):
@@ -52,12 +54,19 @@ def main(exe):
                 print(f"PASS Codex input, {mode}/{lang}, {len(raw)} UTF-8 bytes before user request")
         for lang in ("en", "zh-CN"):
             snippet = Path(__file__).resolve().parents[1] / "docs" / f"edits.{lang}.md"
-            raw = snippet.read_bytes()
+            flags = ["--lang", "zh"] if lang == "zh-CN" else []
+            raw = subprocess.check_output(
+                [exe, "guide", "--agent", "edits", *flags],
+                cwd=root, env=env, timeout=10,
+            )
+            if raw != snippet.read_bytes():
+                raise ValueError("embedded edit guide differs from the reviewed snippet")
             guide = raw.decode().replace("\r\n", "\n").strip()
             if len(raw) > 1400 or "--exact-replacement --same-index" not in guide:
                 raise ValueError("unexpected edit guide")
-            instructions.write_bytes(raw)
-            check_prompt(codex, env, root, guide, "Check a literal edit and staged entries.")
+            prior = "Preserve this sample project rule."
+            instructions.write_bytes(prior.encode() + b"\n\n" + raw)
+            check_prompt(codex, env, root, guide, "Check a literal edit and staged entries.", prior)
             print(f"PASS Codex input, edits/{lang}, {len(raw)} UTF-8 bytes before user request")
 
 

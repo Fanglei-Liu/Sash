@@ -1,5 +1,24 @@
 # Development log
 
+## 2026-12-14 · Ship the edit instructions with the CLI
+
+Three local development agents received the earlier short instructions
+and a trusted executable path on separate disposable workspaces. We
+checked final files and Git state independently. All three reports
+identified the changed paths, remaining old names and unchanged staged
+entries. The agents reported two shell calls for TypeScript, three for
+mixed encodings and six for a selective version update. In the last
+case a fixed-column assumption stopped an edit after two files. The
+agent finished the third file before rechecking. This exercise reused
+development cases without a timed control.
+
+The [focused guide](agents.md) now asks for all targets to be checked
+before writing. A standalone executable prints the reviewed text in
+English and Chinese. Local Codex prompt inspection found each snippet
+once after an existing project rule. Scripted replay from the exported
+guides passed the four development fixtures. Whether the new wording
+prevents the partial-write mistake in practice remains open.
+
 ## 2026-12-14 · Decode once per observation
 
 Saved searches decoded a matching file again to hash the expected

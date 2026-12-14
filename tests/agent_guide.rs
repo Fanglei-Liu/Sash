@@ -4,15 +4,19 @@ use std::{fs, process::Command};
 
 #[test]
 fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
+    let bin = tempfile::tempdir().unwrap();
+    let suffix = std::env::consts::EXE_SUFFIX;
+    let exe = bin.path().join(format!("sash{suffix}"));
+    fs::copy(env!("CARGO_BIN_EXE_sash"), &exe).unwrap();
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
     let existing = "untrusted project text 048fg";
     for name in ["AGENTS.md", "CLAUDE.md"] {
         fs::write(root.join(name), existing).unwrap();
     }
-    for mode in ["cli", "mcp"] {
+    for mode in ["cli", "mcp", "edits"] {
         for lang in ["en", "zh"] {
-            let mut command = Command::new(env!("CARGO_BIN_EXE_sash"));
+            let mut command = Command::new(&exe);
             command
                 .current_dir(root)
                 .args(["guide", "--agent", mode, "--lang", lang]);
@@ -27,6 +31,17 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
             assert!(!guide.contains(existing));
             assert!(!guide.contains(root.file_name().unwrap().to_str().unwrap()));
             assert!(guide.len() <= 1400);
+            if mode == "edits" {
+                let expected = if lang == "zh" {
+                    include_str!("../docs/edits.zh-CN.md")
+                } else {
+                    include_str!("../docs/edits.en.md")
+                };
+                assert_eq!(guide, expected);
+                assert!(guide.contains("--exact-replacement --same-index"));
+                assert!(guide.contains("edit_summary"));
+                continue;
+            }
             for term in [
                 "working",
                 "directory",
@@ -86,4 +101,5 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
         assert_eq!(fs::read_to_string(root.join(name)).unwrap(), existing);
     }
     assert_eq!(fs::read_dir(root).unwrap().count(), 2);
+    assert_eq!(fs::read_dir(bin.path()).unwrap().count(), 1);
 }

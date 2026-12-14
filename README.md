@@ -9,6 +9,8 @@ and tell a clean rename from a search that skipped files.
 
 For Codex or Claude Code, start with the [project instructions](docs/agents.md)
 or the [read-only MCP setup](docs/mcp.md).
+For cross-file literal edits, development builds can print the focused
+instructions with `sash guide --agent edits`.
 
 ## Try it
 
