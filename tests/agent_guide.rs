@@ -5,7 +5,10 @@ use std::{fs, process::Command};
 #[test]
 fn edit_examples_cover_direct_and_nested_gbk_in_the_first_search() {
     let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("repo");
+    // macOS can reach the temporary directory through a symlink. Keep
+    // the state store on its physical path as required by the CLI.
+    let base = temp.path().canonicalize().unwrap();
+    let root = base.join("repo");
     fs::create_dir_all(root.join("config/legacy/region")).unwrap();
     assert!(Command::new("git")
         .current_dir(&root)
@@ -30,7 +33,7 @@ fn edit_examples_cover_direct_and_nested_gbk_in_the_first_search() {
             .unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_sash"))
             .current_dir(&root)
-            .env("SASH_STATE_DIR", temp.path().join("state"))
+            .env("SASH_STATE_DIR", base.join("state"))
             .arg("find")
             .args(
                 sample
@@ -42,8 +45,8 @@ fn edit_examples_cover_direct_and_nested_gbk_in_the_first_search() {
         let data: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
         assert!(output.status.success(), "{data}");
         assert_eq!(data["complete"], true);
-        assert_eq!(data["baseline"]["exact_ready"], true);
-        assert_eq!(data["baseline"]["index_ready"], true);
+        assert_eq!(data["baseline"]["exact_ready"], true, "{data}");
+        assert_eq!(data["baseline"]["index_ready"], true, "{data}");
         assert_eq!(data["files_read"], 3);
         assert_eq!(data["counts"], serde_json::json!([3, 0]));
         let texts: Vec<_> = data["hits"]
