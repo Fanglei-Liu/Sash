@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Let a [Node.js host](examples/review/README.md#start-with-a-search-form)
+  submit an authorized search alongside a structured task. The optional
+  source example returns a complete review before any file selection.
+  It cannot run an editor.
+
 ## 0.19.0 · 2026-12-14
 
 - Add [literal suffixes](docs/cli.md#literal-suffixes) and

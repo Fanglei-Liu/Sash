@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-// Synchronous test and demo runner. Never operate on the caller's checkout.
+// Test and demo runner. Never operate on the caller's checkout.
 module.exports = function withCheckout(body) {
   const [, script, executable, python] = process.argv;
   assert(executable && python, "Usage: node " + path.basename(script) + " SASH_EXE PYTHON");
@@ -14,6 +14,12 @@ module.exports = function withCheckout(body) {
   const writer = fs.realpathSync(path.join(__dirname, "../../scripts/sash-edit.py"));
   const temp = fs.realpathSync(os.tmpdir());
   const base = fs.mkdtempSync(path.join(temp, "sash-review-"));
+  function cleanup() {
+    assert.equal(path.dirname(base), temp);
+    assert.equal(fs.realpathSync(base), base);
+    fs.rmSync(base, {recursive: true, maxRetries: 3});
+  }
+  let result;
   try {
     const cwd = path.join(base, "project");
     fs.mkdirSync(cwd);
@@ -32,10 +38,9 @@ module.exports = function withCheckout(body) {
       return p.stdout;
     }
     run("git", ["init", "-q", "--template="]);
-    body({cwd, run, sash, writer, python});
+    result = body({cwd, env, run, sash, writer, python});
   } finally {
-    assert.equal(path.dirname(base), temp);
-    assert.equal(fs.realpathSync(base), base);
-    fs.rmSync(base, {recursive: true, maxRetries: 3});
+    if (!(result instanceof Promise)) cleanup();
   }
+  if (result instanceof Promise) return result.finally(cleanup);
 };

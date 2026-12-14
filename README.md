@@ -152,7 +152,9 @@ Building an agent host? The [Node.js example](examples/review/README.md)
 can gather saved pages for one review, lets a caller select files by
 number, shows every literal path for approval
 and returns the verified changes and remaining locations. It can recover
-shortened lists without another write. It runs from source.
+shortened lists without another write. It runs from source. With an
+[authorized search form](examples/review/README.md#start-with-a-search-form),
+the host can include the complete review with the initial task.
 
 ## Inspect a failure once
 
