@@ -22,6 +22,20 @@ preview decodes as UTF-8 with replacement and carries a `lossy` flag. Read
 at `next_offset` while it is non-null. A last retained page can be truncated.
 Check `complete` for that stream before drawing conclusions.
 
+**A complete stream can span several pages.** When a saved run has
+retained bytes outside the preview, `run` prints the next read before
+either stream. JSON includes `resume_offsets` in this case. Each entry
+is the first unshown retained byte for that stream or null if none
+remain. The offset may be the start of a separate tail. Check the
+stream's `missing_range` before joining any fragments.
+
+Plain `output` shows the next command above the text, including a
+separate tail when one follows a gap. JSON keeps `next_offset` null at
+a gap and lists `tail_offset` separately. Offsets, loss information and
+text precede the longer hex field. For a split UTF-8 character, recover
+the bytes and decode them together. Never print untrusted raw bytes
+directly to a terminal.
+
 ## Choose the argument source
 
 Use positional arguments for simple, already quoted values. If a PowerShell
@@ -199,6 +213,10 @@ pytest fixture disables external plugin autoload in its own process.
 整条管道及参数都要经过宿主审批。参数占用标准输入，不能与 `--stdin`、
 `--args-file` 或额外的位置参数混用。子程序也需要输入时请用参数文件。
 `output` 按原编号和字节位置取回，不会重跑。双路输出分别保留、计数和标记截断。
+完整保留的输出也可能有多页。若已保存的输出还有未展示的字节，`run` 会在预览前显示
+续读命令，JSON 的 `resume_offsets` 分别给出两路未显示内容的起点。普通 `output`
+在正文前提示下一页或缺口后的尾段。JSON 在缺口处保留空的 `next_offset`，
+尾段另看 `tail_offset`。遇到跨页字符时先取回原始字节，再合并解码。
 退出码、超时、输出是否完整、屏幕是否展示完整需要分开判断。日志默认明文保存，
 处理敏感输出时使用 `--no-store`。
 使用 `--framework pytest` 或 `--framework rust` 查看此次测试输出中的失败阶段和位置。

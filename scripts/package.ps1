@@ -207,6 +207,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Packaged native process smoke test failed.' }
     & python (Join-Path $PSScriptRoot 'tail-smoke.py') (Join-Path $scratch 'unpacked/sash.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Packaged long log smoke test failed.' }
+    & python -B (Join-Path $root 'evals/output_pages.py') (Join-Path $scratch 'unpacked/sash.exe') --check
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged saved log navigation failed.' }
 
     Copy-Item -LiteralPath (Join-Path $payload 'DEPENDENCIES.json') -Destination $scratch
     $lines = foreach ($name in @($zipName, 'DEPENDENCIES.json')) {

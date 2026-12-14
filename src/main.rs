@@ -434,6 +434,63 @@ fn print_storage_warning(d: &Value, zh: bool) {
     }
 }
 
+fn show_gap(stream: &Value, zh: bool) {
+    if stream["missing_range"].is_array() {
+        println!(
+            "! {} {}",
+            if zh {
+                "未保留字节区间"
+            } else {
+                "Missing byte range"
+            },
+            stream["missing_range"]
+        );
+    }
+}
+
+fn show_resume(id: &Value, key: &str, offset: u64) {
+    println!(
+        "  sash output {} --stream {key} --offset {offset}",
+        clean(id)
+    );
+}
+
+// Show navigation for both streams before an untrusted excerpt can fill
+// the host response. A preview can be short even if the capture was complete.
+fn run_header(d: &Value, zh: bool) {
+    println!(
+        "{} · {} · {} ms · {} {}",
+        clean(&d["status"]),
+        d["code"],
+        d["elapsed_ms"],
+        if zh { "结果" } else { "result" },
+        clean(&d["id"])
+    );
+    print_storage_warning(d, zh);
+    for key in ["stdout", "stderr"] {
+        let stream = &d[key];
+        let shown = stream["preview_bytes"].as_u64().unwrap_or(0)
+            + stream["tail_preview_bytes"].as_u64().unwrap_or(0);
+        println!(
+            "{key}  {}/{} bytes  complete={}  preview={shown}",
+            stream["retained"], stream["total"], stream["complete"]
+        );
+        show_gap(stream, zh);
+        if let Some(next) = d["resume_offsets"][key].as_u64() {
+            show_resume(&d["id"], key, next);
+        } else if d["id"].is_null() && stream["retained"].as_u64().is_some_and(|n| n > shown) {
+            println!(
+                "! {}",
+                if zh {
+                    "仅显示预览，结果未保存"
+                } else {
+                    "Preview only, result not saved"
+                }
+            );
+        }
+    }
+}
+
 fn human(d: &Value, zh: bool) {
     if let Some(changes) = d["changes"].as_array() {
         println!(
@@ -469,6 +526,9 @@ fn human(d: &Value, zh: bool) {
             );
         }
         return;
+    }
+    if d["kind"] == "run" {
+        run_header(d, zh);
     }
     if let Some(diag) = d.get("diagnosis") {
         println!(
@@ -513,7 +573,6 @@ fn human(d: &Value, zh: bool) {
         }
     }
     if d["kind"] == "output" {
-        println!("{}", clean(&d["text"]));
         if d["complete"] == false {
             println!(
                 "! {}",
@@ -524,37 +583,38 @@ fn human(d: &Value, zh: bool) {
                 }
             );
         }
+        show_gap(d, zh);
+        let tail = d["tail_offset"]
+            .as_u64()
+            .filter(|&tail| d["offset"].as_u64().is_some_and(|offset| offset < tail));
+        if let Some(next) = d["next_offset"].as_u64().or(tail) {
+            show_resume(&d["id"], &clean(&d["stream"]), next);
+        }
+        if d["lossy"] == true {
+            println!(
+                "! {}",
+                if zh {
+                    "此页文本有损。用 --raw 将原始字节写入文件或二进制管道。"
+                } else {
+                    "Lossy text. Send --raw to a file or binary pipe to preserve bytes."
+                }
+            );
+        }
+        println!("{}", clean(&d["text"]));
         return;
     }
     if d["kind"] == "run" {
-        println!(
-            "{} · {} · {} ms · {} {}",
-            clean(&d["status"]),
-            d["code"],
-            d["elapsed_ms"],
-            if zh { "结果" } else { "result" },
-            clean(&d["id"])
-        );
         for key in ["stdout", "stderr"] {
             let stream = &d[key];
-            println!(
-                "{key}  {}/{} bytes  complete={}",
-                stream["retained"], stream["total"], stream["complete"]
-            );
+            if stream["retained"] == 0 {
+                continue;
+            }
+            println!("{key}");
             for line in stream["preview"].as_str().unwrap_or("").lines() {
                 println!("  {}", clean(&json!(line)));
             }
             if let Some(suffix) = stream["tail_preview"].as_str() {
-                println!(
-                    "  {} {} · --stream {key} --offset {}",
-                    if zh {
-                        "未保留字节区间"
-                    } else {
-                        "Missing byte range"
-                    },
-                    stream["missing_range"],
-                    stream["tail_offset"]
-                );
+                println!("  … {}", if zh { "末尾预览" } else { "Tail preview" });
                 for line in suffix.lines() {
                     println!("  {}", clean(&json!(line)));
                 }
@@ -570,7 +630,6 @@ fn human(d: &Value, zh: bool) {
                 }
             );
         }
-        print_storage_warning(d, zh);
         return;
     }
     if let Some(items) = d["items"].as_array() {

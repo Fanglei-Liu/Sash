@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-14 · Put saved log positions ahead of the preview
+
+The [log replay](../evals/output_pages.py) captures 8 KiB each on
+stdout and stderr. On the first full JSON page, `next_offset` moved
+from byte 8328 in 0.11.1 to byte 121 and `text` from 8465 to 194
+(zero-based). Plain output shows both reads before the excerpts.
+With a gap, the first retained tail byte was 3584. Requests for
+missing byte 1024 failed explicitly. Both versions recovered the
+two end markers with one child invocation per case. This measures
+where a reader can find the next command, not agent retry rates.
+
 ## 2026-12-14 · Preserve JSON values across PowerShell code pages
 
 We sent two Unicode files through `sash read` and `ConvertFrom-Json`

@@ -139,14 +139,45 @@ fn stats(s: &Stream) -> Value {
         "missing_range": (gap_end > s.data.len() as u64).then_some([s.data.len() as u64,gap_end])})
 }
 
+const PREVIEW: usize = 2048;
+
+// Start with the first retained byte omitted from the displayed prefix.
+// If only the beginning of the tail was omitted, jump over the gap explicitly.
+fn resume_offset(s: &Stream) -> Option<u64> {
+    if s.data.len() > PREVIEW {
+        Some(PREVIEW as u64)
+    } else if s.tail.len() > PREVIEW {
+        s.total.checked_sub(s.tail.len() as u64)
+    } else {
+        None
+    }
+}
+
+#[test]
+fn resume_only_at_unshown_retained_bytes() {
+    let offset = |prefix: usize, gap: usize, tail: usize| {
+        resume_offset(&Stream {
+            data: vec![0; prefix],
+            tail: vec![0; tail],
+            total: (prefix + gap + tail) as u64,
+            complete: gap == 0,
+        })
+    };
+    assert_eq!(offset(PREVIEW, 0, 0), None);
+    assert_eq!(offset(PREVIEW + 1, 0, 0), Some(PREVIEW as u64));
+    assert_eq!(offset(PREVIEW, 47, PREVIEW), None);
+    assert_eq!(offset(10, 47, PREVIEW + 1), Some(57));
+    assert_eq!(offset(PREVIEW + 1, 47, PREVIEW + 1), Some(PREVIEW as u64));
+}
+
 fn preview(s: &Stream) -> Value {
-    let bytes = &s.data[..s.data.len().min(2048)];
+    let bytes = &s.data[..s.data.len().min(PREVIEW)];
     let mut result = stats(s);
     result["preview"] = json!(String::from_utf8_lossy(bytes));
     result["preview_bytes"] = json!(bytes.len());
     result["preview_lossy"] = json!(std::str::from_utf8(bytes).is_err());
     if !s.tail.is_empty() {
-        let suffix = &s.tail[s.tail.len().saturating_sub(2048)..];
+        let suffix = &s.tail[s.tail.len().saturating_sub(PREVIEW)..];
         result["tail_preview"] = json!(String::from_utf8_lossy(suffix));
         result["tail_preview_bytes"] = json!(suffix.len());
         result["tail_preview_lossy"] = json!(std::str::from_utf8(suffix).is_err());
@@ -283,7 +314,14 @@ pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
     }
     if !options.no_store {
         match store::save(root, &run) {
-            Ok(id) => report["id"] = json!(id),
+            Ok(id) => {
+                report["id"] = json!(id);
+                let stdout = resume_offset(&run.stdout);
+                let stderr = resume_offset(&run.stderr);
+                if stdout.is_some() || stderr.is_some() {
+                    report["resume_offsets"] = json!({"stdout":stdout,"stderr":stderr});
+                }
+            }
             Err(error) => store::unsaved(&mut report, error),
         }
     }
