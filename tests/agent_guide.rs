@@ -131,6 +131,25 @@ fn edit_examples_cover_direct_and_nested_gbk_in_the_first_search() {
             checked["receipt"]["remaining"],
             serde_json::json!([{"path":"config/current.cfg","positions":[[2,3],[2,7]]}])
         );
+        // Isolate the paired example from the earlier working-tree files.
+        fs::write(&current, "A B\n").unwrap();
+        assert!(Command::new("git")
+            .current_dir(&root)
+            .args(["add", "-f", "--", "config/current.cfg"])
+            .status()
+            .unwrap()
+            .success());
+        let paired = run(sample("sash find --pair"));
+        assert_eq!(paired["kind"], "pair_review");
+        assert_eq!(
+            paired["review"]["files"][0]["rows"],
+            serde_json::json!([[1, [[0, 1], [2, 3]], "A B"]])
+        );
+        fs::write(&current, "B C\n").unwrap();
+        let receipt = run(&sample("sash verify ")
+            .replace(" ID ", &format!(" {} ", paired["id"].as_str().unwrap())));
+        assert_eq!(receipt["verdict"], "passed");
+        assert_eq!(receipt["receipt"]["remaining"][0]["pattern"], 2);
     }
 }
 
@@ -270,6 +289,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "\"hit_pattern\":0",
                     "\"keep_lines\"",
                     "\"review\":true",
+                    "\"simultaneous\":true",
                     "\"preview_all\":true",
                     "\"preview_keep_prefix\":\"#\"",
                     "\"receipt\":true",

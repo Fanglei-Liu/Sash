@@ -287,6 +287,91 @@ fn missing_pair_values_cannot_consume_storage_or_format_flags() {
 }
 
 #[test]
+fn frequent_destinations_do_not_hide_source_rows_or_final_positions() {
+    let padding = "C\r\n".repeat(2500);
+    let (_temp, root) = repo(&format!("{padding}🚢 A B A\r\nA B\n"));
+    let standard = call(&root, CHAIN, 0);
+    assert_eq!(standard["retained"], 2048);
+    assert_eq!(standard["capture_complete"], false);
+    let flags = [
+        "--review",
+        "--keep-line",
+        "app.ini:2502",
+        "--context",
+        "1",
+        "--limit",
+        "1",
+    ];
+    let report = call(&root, &[CHAIN, &flags].concat(), 0);
+    assert_eq!(report["kind"], "pair_review");
+    assert_eq!(report["counts"], json!([3, 2, 2, 2500]));
+    assert_eq!(report["hit_capture_complete"], true);
+    assert_eq!(report["capture_complete"], false);
+    assert_eq!(report["source_count"], 5);
+    assert_eq!(report["baseline"]["planned_replacements"], 3);
+    assert_eq!(
+        report["review"]["files"],
+        json!([{
+            "path":"app.ini", "encoding":"utf-8", "count":5,
+            "rows":[[2501,[[0,3],[2,5],[0,7]],"🚢 A B A"],[2502,[[0,1],[2,3]],"A B"]],
+            "nearby":[[2500,"C"]]
+        }])
+    );
+    let brief = call(&root, &[CHAIN, &flags, &["--brief"]].concat(), 0);
+    assert_eq!(brief["kind"], "brief_pair_review");
+    assert_eq!(brief["review"], report["review"]);
+    assert_eq!(brief["query"]["keep_lines"], json!(["app.ini:2502"]));
+    let id = report["id"].as_str().unwrap();
+    fs::write(root.join("app.ini"), format!("{padding}🚢 B C B\r\nA B\n")).unwrap();
+    let before = call(&root, &["show", id, "--page", "2"], 0);
+    assert_eq!(before["hits"][0]["pattern"], 2);
+    assert_eq!(before["hits"][0]["text"], "🚢 A B A");
+    let after = call(&root, &["verify", id, "--receipt"], 0);
+    assert_eq!(after["counts"], json!([1, 3, 3, 2501]));
+    assert_eq!(after["source_count"], 4);
+    assert_eq!(after["hit_capture_complete"], true);
+    assert_eq!(
+        after["receipt"]["remaining"],
+        json!([
+            {"path":"app.ini","pattern":0,"positions":[[2502,1]]},
+            {"path":"app.ini","pattern":2,"positions":[[2501,3],[2501,7],[2502,3]]}
+        ])
+    );
+    let after_id = after["id"].as_str().unwrap();
+    let page = call(&root, &["show", after_id, "--page", "3"], 0);
+    assert_eq!(page["hits"][0]["line"], 2502);
+    let single = call(
+        &root,
+        &["verify", id, "--pattern", "3", "--expect", "present"],
+        0,
+    );
+    assert_eq!(single["counts"], json!([2501]));
+    assert!(single["query"].get("source_hits_only").is_none());
+}
+
+#[test]
+fn paired_review_refuses_ambiguous_or_partial_source_information() {
+    let (_temp, root) = repo("A B\n");
+    let args = [CHAIN, &["--review", "--brief"]].concat();
+    for (text, reason) in [
+        ("A\n".to_owned(), "review_baseline_unavailable"),
+        (format!("{}A B\n", "x".repeat(1100)), "review_clipped_line"),
+        (
+            format!("{}B\n", "A\n".repeat(2048)),
+            "review_incomplete_capture",
+        ),
+    ] {
+        fs::write(root.join("app.ini"), text).unwrap();
+        let result = call(&root, &args, 2);
+        assert_eq!(result["verdict"], "unknown");
+        assert_eq!(result["kind"], "pair_review");
+        assert_eq!(result["reason"], reason);
+        assert!(result.get("review").is_none());
+        assert!(result.get("hits").is_some());
+    }
+}
+
+#[test]
 fn paired_search_is_explicit_and_cannot_mix_single_pair_modes() {
     let (_temp, root) = repo("A B C\n");
     for extra in [
@@ -295,7 +380,9 @@ fn paired_search_is_explicit_and_cannot_mix_single_pair_modes() {
         &["--regex"],
         &["--commit", "HEAD"],
         &["--hit-pattern", "0"],
-        &["--review"],
+        &["--review", "--preview-all"],
+        &["--review", "--preview-keep-prefix", "x"],
+        &["--review", "--numbered"],
         &["--plan"],
         &["--no-store"],
     ] {

@@ -6,7 +6,8 @@ use serde_json::{json, Value};
 /// Keep the selection, evidence, hints and future query options by default.
 pub(crate) fn brief_review(data: &mut Value) {
     let numbered = data["kind"] == "numbered_review";
-    if (!numbered && data["kind"] != "search_review")
+    let pairs = data["kind"] == "pair_review";
+    if (!numbered && !pairs && data["kind"] != "search_review")
         || data["verdict"] != "observed"
         || data["complete"] != true
         || data["boundary"] != "git_root"
@@ -20,7 +21,7 @@ pub(crate) fn brief_review(data: &mut Value) {
     {
         return;
     }
-    // Review always uses two working-tree literals and only retains OLD.
+    // Reviews retain source hits only, including for simultaneous pairs.
     // NEW can contribute to counts even when its locations were not saved.
     let query = data["query"].as_object_mut().expect("review query");
     for key in ["regex", "commit", "hit_pattern", "limit"] {
@@ -38,7 +39,9 @@ pub(crate) fn brief_review(data: &mut Value) {
             query.remove(key);
         }
     }
-    if !numbered {
+    if pairs {
+        data["kind"] = json!("brief_pair_review");
+    } else if !numbered {
         data["kind"] = json!("brief_review");
     }
     let object = data.as_object_mut().expect("review object");
@@ -127,6 +130,7 @@ impl Serialize for DecisionFirst<'_> {
             "total",
             "issue_count",
             "capture_complete",
+            "source_count",
             "hit_pattern",
             "hit_capture_complete",
             "keep_line_count",

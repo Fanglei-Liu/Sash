@@ -33,9 +33,12 @@ pub struct Query {
     #[arg(long)]
     pub also: Vec<String>,
     /// Pair QUERY and --also in order. For leading dashes use --also=VALUE and put -- QUERY last
-    #[arg(long, conflicts_with_all = ["regex", "commit", "hit_pattern", "plan", "review", "no_store"])]
+    #[arg(long, conflicts_with_all = ["regex", "commit", "hit_pattern", "plan", "no_store"])]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub simultaneous: bool,
+    #[arg(skip)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub source_hits_only: bool,
     /// Only retain locations for this zero-based pattern. Count all patterns
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[arg(long)]
@@ -199,6 +202,8 @@ impl Query {
     pub(crate) fn rules(&self) -> Result<Rules, String> {
         if self.simultaneous {
             self.check_pairs()?;
+        } else if self.source_hits_only {
+            return Err("source_hits_require_pairs".into());
         }
         if !(1..=100).contains(&self.limit)
             || self.context > 5
@@ -464,8 +469,12 @@ fn scan_with(
     let globs = Globs::compile(&query.globs)?;
     let mut terms = vec![query.query.clone()];
     terms.extend_from_slice(&query.also);
-    let pattern =
-        text::Pattern::compile(&terms, query.regex)?.with_hit_pattern(query.hit_pattern)?;
+    let pattern = text::Pattern::compile(&terms, query.regex)?;
+    let pattern = if query.source_hits_only {
+        pattern.with_sources()
+    } else {
+        pattern.with_hit_pattern(query.hit_pattern)?
+    };
     let mut counts = vec![0; terms.len()];
     let started_ms = timestamp();
     let fixed = query
@@ -700,6 +709,7 @@ mod tests {
         Query {
             query: "Y".into(),
             simultaneous: false,
+            source_hits_only: false,
             hit_pattern: None,
             keep_lines: Vec::new(),
             commit: None,

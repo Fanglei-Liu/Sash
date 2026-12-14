@@ -73,7 +73,8 @@ existed. The check never edits project files.
 **Multiple renames in a source build** · If `sash find --help` lists
 `--pair`, use [one baseline for all the names](docs/cli.md#verify-several-renames-together).
 With `sash find --pair A B --pair B C --json`, the expected result for
-`A B` is `B C`. Only the original B becomes C. The 0.21.0 download
+`A B` is `B C`. Only the original B becomes C. Add [`--review`](docs/cli.md#review-the-original-names-in-a-batch)
+at the Git root to see each source row once. The 0.21.0 download
 supports a single replacement per exact check.
 
 If some occurrences must stay, start a new baseline with

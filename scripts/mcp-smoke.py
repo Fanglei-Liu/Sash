@@ -688,7 +688,7 @@ def simultaneous_edits(exe, base, env):
                  keep_lines=[f"{FILE}:2"], paths=[FILE], limit=1)
     with session(exe, root, env) as client:
         for extra in (dict(regex=True), dict(hit_pattern=0), dict(also=["B", "B"]),
-                      dict(review=True), dict(also=["B", "A", "C"])):
+                      dict(review=True, preview_all=True), dict(also=["B", "A", "C"])):
             client.request("tools/call", {"name": "sash_find", "arguments": {
                 **query, **extra,
             }}, reject=True)
@@ -696,6 +696,11 @@ def simultaneous_edits(exe, base, env):
         fields("pair counts", saved, counts=[2, 2, 2, 0], complete=True)
         fields("paired baseline", saved["baseline"], exact_ready=True, index_ready=True,
                planned_replacements=2)
+        reviewed = client.call("sash_find", review=True, **query)
+        fields("paired sources", reviewed, kind="pair_review", source_count=4,
+               hit_capture_complete=True, capture_complete=False)
+        fields("paired rows", reviewed["review"]["files"][0],
+               rows=[[n, [[0, 1], [2, 3]], "A B"] for n in (1, 2)])
         check(source.read_bytes() == original, "paired search wrote files")
         verify = dict(id=saved["id"], receipt=True)
         source.write_bytes(original.replace(b"A B", b"C C", 1))
@@ -710,8 +715,17 @@ def simultaneous_edits(exe, base, env):
         ])
         page = client.call("sash_show", id=saved["id"], page=3)
         fields("original before edit", page["hits"][0], pattern=2, text="A B")
+        focused = client.call("sash_verify", id=reviewed["id"], receipt=True)
+        fields("source receipt", focused, verdict="passed", receipt=result["receipt"],
+               counts=result["counts"], source_count=3, hit_capture_complete=True)
         check(source.read_bytes() == correct and index.read_bytes() == staged,
               "paired verification changed workspace")
+
+        source.write_bytes((b"A B " + b"x" * 760 + b"\n") * 100)
+        too_big = client.call("sash_find", **{**query, "review": True, "keep_lines": []})
+        fields("oversized paired review", too_big, verdict="unknown",
+               reason="review_response_too_large", display_limited=True)
+        check("review" not in too_big, "returned a partial paired selection")
 
 
 def oversized_receipt(exe, base, env):
@@ -939,6 +953,7 @@ def main():
     print("PASS CLI and MCP boundaries, four read-only tools, workspace isolation, paging and verification")
     print("PASS MCP review, protected lines, staged drift and bounded receipts")
     print("PASS MCP simultaneous literal pairs, historical pages and final source positions")
+    print("PASS MCP paired source reviews, receipt and oversized refusal")
 
 
 if __name__ == "__main__":

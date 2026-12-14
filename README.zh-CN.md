@@ -66,7 +66,8 @@ sash verify $both.id --expect-all absent,present
 **多项改名** · 如果源码构建的 `sash find --help` 中有 `--pair`，
 可用[一次查询同时核验多项改名](docs/cli.md#verify-several-renames-together)。
 例如 `sash find --pair A B --pair B C --json` 预期把 `A B` 改为 `B C`，
-只有原有的 B 会变为 C。0.21.0 下载版每次只能精确核验一对替换。
+只有原有的 B 会变为 C。在 Git 根目录加 [`--review`](docs/cli.md#review-the-original-names-in-a-batch)
+可按行查看各组旧词，每行只列一次。0.21.0 下载版每次只能精确核验一对替换。
 
 有些旧词需要保留，例如其他依赖恰好用了同一版本号。可以在编辑前加
 [`--keep-line 路径:行号`](docs/cli.md#preserve-specific-lines) 重新查询，每个保留行指定一次。
