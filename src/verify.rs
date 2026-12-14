@@ -91,9 +91,8 @@ fn check_selected(
             (path, file, expected)
         })
         .collect();
-    crate::ordered::visit(
+    crate::ordered::visit_all(
         &entries,
-        usize::MAX,
         |&(path, file, expected)| {
             let bytes = scope::read_file(root, path, MAX_FILE).ok()?;
             (search::hash(&bytes) == file.sha256).then(|| {
@@ -130,7 +129,6 @@ fn check_selected(
                 }
                 _ => {}
             }
-            usize::MAX
         },
     );
     let mut boundary_changed =
@@ -394,6 +392,46 @@ fn final_git_inventory_checks_spelling_and_type_without_reading_contents() {
         .any(|i| i.path == "locked" && i.reason == "changed_during_verify"));
     drop(writer);
     assert_eq!(scope::read_file(&root, "locked", MAX_FILE).unwrap(), b"OLD");
+}
+
+#[test]
+fn batched_recheck_detects_content_stage_and_inventory_changes() {
+    use std::fs;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    fixture_git(&root, &["init", "--quiet", "--template="]);
+    for i in 0..257 {
+        fs::write(root.join(format!("item{i:03}")), "OLD").unwrap();
+    }
+    fixture_git(&root, &["add", "-f", "--", "."]);
+    let query: Query = serde_json::from_value(json!({
+        "query":"OLD","also":["NEW"],"scope":"working","paths":[],
+        "encoding":[],"context":0,"limit":10
+    }))
+    .unwrap();
+    let old = search::scan(&root, query.clone()).unwrap();
+    let mut now = search::scan(&root, query).unwrap();
+    assert_eq!(now.counts, [257, 0]);
+    assert_eq!(compare_index(&old, &now), ("passed", None));
+    // Both sides of a batch boundary and the last single-item batch.
+    for name in ["item007", "item008", "item256"] {
+        fs::write(root.join(name), "NEW").unwrap();
+    }
+    fixture_git(&root, &["add", "-f", "--", "item007"]);
+    fs::write(root.join("extra"), "OLD").unwrap();
+    assert_eq!(check_current(&root, &mut now, &old).counts, [254, 0]);
+    assert!(now.index_sha256.is_none());
+    for name in ["item007", "item008", "item256"] {
+        assert!(now
+            .issues
+            .iter()
+            .any(|i| i.path == name && i.reason == "changed_during_verify"));
+    }
+    assert!(now
+        .issues
+        .iter()
+        .any(|i| i.path == "extra" && i.reason == "scope_changed_during_verify"));
 }
 
 #[test]

@@ -22,6 +22,37 @@ pub(crate) fn visit<T: Sync, U: Send>(
     run(items, allowance, &read, accept, width)
 }
 
+/// Visit every item in order when only small results cross the worker boundary.
+/// Never batch a first read with a shared byte budget or an early stop.
+pub(crate) fn visit_all<T: Sync, U: Send>(
+    items: &[T],
+    read: impl Fn(&T) -> U + Sync,
+    mut accept: impl FnMut(&T, U),
+) {
+    const BATCH: usize = 8;
+    if items.len() < MIN_PARALLEL * BATCH {
+        visit(items, usize::MAX, read, |item, result| {
+            accept(item, result);
+            usize::MAX
+        });
+        return;
+    }
+    // Keep one pending batch per worker. Reads still validate each path
+    // independently and drop the file bytes before starting the next path.
+    let batches = items.chunks(BATCH).collect::<Vec<_>>();
+    visit(
+        &batches,
+        usize::MAX,
+        |batch| batch.iter().map(&read).collect::<Vec<_>>(),
+        |batch, results| {
+            for (item, result) in batch.iter().zip(results) {
+                accept(item, result);
+            }
+            usize::MAX
+        },
+    );
+}
+
 fn run<T: Sync, U: Send>(
     items: &[T],
     mut allowance: usize,
@@ -75,6 +106,34 @@ fn run<T: Sync, U: Send>(
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[test]
+    fn complete_visits_preserve_order_errors_and_short_final_batches() {
+        for len in [0, 1, 31, 32, 255, 256, 257, 1023] {
+            let items = (0..len).collect::<Vec<_>>();
+            let reads = Mutex::new(Vec::new());
+            let mut accepted = Vec::new();
+            let result = |i| match i % 8 {
+                0 | 7 => Err(i),
+                _ => Ok(i * 2),
+            };
+            visit_all(
+                &items,
+                |&i| {
+                    reads.lock().unwrap().push(i);
+                    result(i)
+                },
+                |&i, value| {
+                    assert_eq!(value, result(i));
+                    accepted.push(i);
+                },
+            );
+            let mut reads = reads.into_inner().unwrap();
+            reads.sort_unstable();
+            assert_eq!(reads, items);
+            assert_eq!(accepted, items);
+        }
+    }
 
     #[test]
     fn second_read_can_finish_before_the_first_without_reordering_results() {
