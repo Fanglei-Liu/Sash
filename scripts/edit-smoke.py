@@ -199,22 +199,33 @@ def check(folder, git, exe, script):
     # Use one native review for 101 matches, then pass its unchanged ID
     # to the packaged writer. Only the line under [archive] stays intact.
     name = "panel.ini"
-    panel = f"[live]\n{OLD}\n" * 100 + f"[archive]\n{OLD}\n"
+    panel = f"[live]\n{OLD}\n" * 100 + f"[archive]\n# {OLD}\n"
     (repo / name).write_bytes(panel.encode())
     before = contents()
     result = subprocess.run([exe, "find", OLD, "--also", NEW, "--scope", "working",
                              "--path", name, "--limit", "100", "--context", "1",
-                             "--review", "--ascii-json"], check=True, **options)
+                             "--review", "--preview-keep-prefix", "#", "--ascii-json"],
+                            check=True, **options)
     review = json.loads(result.stdout.decode("ascii"))
     file, = review["review"]["files"]
-    require(review["cli_exit"] == 0 and review["counts"] == [101, 0] and review["complete"]
+    require(review["cli_exit"] == 0 and review["verdict"] == "observed"
+            and review["counts"] == [101, 0] and review["complete"]
             and review["baseline"]["keep_on_verify"] and file["path"] == name
-            and file["rows"] == [[i, [1], OLD] for i in range(2, 203, 2)]
+            and file["rows"] == [[i, [1], OLD] for i in range(2, 201, 2)] + [[202, [3], "# " + OLD]]
             and file["nearby"] == [[i, "[live]"] for i in range(1, 201, 2)] + [[201, "[archive]"]]
             and contents() == before, "incomplete or mutating native review")
-    edit(review["id"], [name], scope="working", count=100, extra=("--keep-line", name + ":202"),
-         expected={name: panel.replace(OLD, NEW, 100).encode()})
+    require(review["preview"] == {"rule": {"keep_prefix": "#"}, "expect": 100,
+                                  "write": [name], "keep_lines": [name + ":202"]}, review["preview"])
+    # The saved ID must not inherit the suggestion. Without the independent
+    # line selection, the plan still has 101 edits and must refuse a count of 100.
+    edit(review["id"], [name], scope="working", count=100, extra=("--receipt",))
+    proof = edit(review["id"], [name], scope="working", count=100,
+                 extra=("--keep-line", name + ":202", "--receipt"),
+                 expected={name: panel.replace(OLD, NEW, 100).encode()})
+    require(proof["counts"] == [1, 100] and proof["receipt"] == {
+        "changed": [name], "remaining": [{"path": name, "positions": [[202, 3]]}]}, proof)
     print("PASS native review and 100 edits with one protected line")
+    print("PASS packaged CLI rule preview and receipt after independent selection")
 
     # Both summary arrays truncate at 20. NEW contains OLD, so two positions
     # on each edited UTF-16 line remain, plus a wholly protected file.

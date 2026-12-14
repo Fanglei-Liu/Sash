@@ -9,11 +9,11 @@ using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
 程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
 
 ```powershell
-$zip = 'sash-0.19.0-windows-x86_64.zip'
+$zip = 'sash-0.20.0-windows-x86_64.zip'
 $line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
 if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.19.0
-$env:Path = "$(Resolve-Path .\Sash-0.19.0);$env:Path"
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.20.0
+$env:Path = "$(Resolve-Path .\Sash-0.20.0);$env:Path"
 sash doctor --lang zh
 ```
 
@@ -44,6 +44,20 @@ same installation across projects, keeping result state private.
 
 [原生审阅](cli.md#review-all-old-lines-together)已包含在 `sash.exe` 中。
 建议让 Agent 使用可信的绝对路径。不同项目可复用同一份程序，各自保管结果。
+
+When the host starts each command in a separate sandbox, check that
+both commands can access the same private state directory. A temporary
+directory may change between invocations. For a new integration, test
+`find` and `show ID` across calls on a disposable project before editing.
+If you set `SASH_STATE_DIR`, use the same authorized absolute path outside
+the workspace for both calls. Saved excerpts are plaintext. If a result
+is missing after an edit, recover the original evidence or compare with
+an independent baseline. Never repeat the write to obtain another ID.
+
+宿主为每条命令启动独立沙箱时，临时目录可能每次不同。首次接入时先用临时项目分两次
+调用 `find` 和 `show ID`，确认能读取同一份记录。若指定 `SASH_STATE_DIR`，
+各次调用应使用工作区外同一处已获授权的私有绝对路径。记录含明文片段。
+写后找不到原记录时，先恢复原证据或用独立基线核对，不要为获得新 ID 重复写入。
 
 ## Upgrade, rollback and removal · 升级、回退与清理
 

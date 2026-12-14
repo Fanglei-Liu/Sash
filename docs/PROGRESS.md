@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-14 · Windows 0.20.0 preview
+
+The [release notes](releases/v0.20.0.md) cover grouped MCP review,
+receipts and optional CLI and MCP previews. The package check reviews
+101 occurrences and rejects a count of 100 without the separate line
+selection. After the editor gets that selection it must report the
+single remaining occurrence at line 202, column 3. The separate native
+writer remains a source example.
+
 ## 2026-12-14 · Review all matches over MCP
 
 An agent can request [all original rows](mcp.md#review-a-literal-change-and-get-a-receipt)

@@ -125,7 +125,7 @@ The [native review](docs/cli.md#review-all-old-lines-together) groups
 all OLD columns by file and line and shows adjacent text once.
 Use the saved ID for planning and verification. No Node.js required.
 
-**From source** · If the task specifies a literal rule, add
+**New in 0.20.0** · If the task specifies a literal rule, add
 [`--preview-all` or `--preview-keep-prefix`](docs/cli.md#preview-a-literal-rule)
 to see the count, files and exceptions alongside the original lines.
 [Read-only MCP](docs/mcp.md#review-a-literal-change-and-get-a-receipt)

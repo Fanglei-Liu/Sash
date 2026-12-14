@@ -441,7 +441,7 @@ hits, baseline, planned count and staging. Use the new ID for the
 
 ### Preview a literal rule
 
-In a source build, add one optional rule to `--review` when the task
+In 0.20.0 or later, add one optional rule to `--review` when the task
 already specifies it. Use `--preview-all` for every OLD or
 `--preview-keep-prefix TEXT` to leave whole matching lines alone.
 Omit both when choosing lines by meaning or context. For example,

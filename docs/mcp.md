@@ -127,7 +127,8 @@ NEW order and check coverage before concluding that the old name is gone.
 
 ### Review a literal change and get a receipt
 
-In a source build, check that `tools/list` advertises `review` on
+In 0.20.0 or later, restart the server after upgrading. Check that
+`tools/list` advertises `review` on
 `sash_find` and `receipt` on `sash_verify`. Both tools remain read-only.
 For example, to replace OLD in tracked INI files under `config` and
 leave every line starting with `# legacy ` untouched, call `sash_find` with
@@ -262,7 +263,8 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 
 ### 一次审阅和一次复查
 
-源码版在原有四个只读工具内提供[完整示例](#review-a-literal-change-and-get-a-receipt)。
+从 0.20.0 起，原有四个只读工具支持[完整审阅和回执](#review-a-literal-change-and-get-a-receipt)。
+升级后需重启服务器。
 先从 `tools/list` 确认支持新参数。在 Git 根目录对两个不同字面量用 `sash_find`
 加 `"review":true`，省略 `compact` 和 `keep_lines`。只有任务明确要求全改或
 保留固定行首时，才加 `"preview_all":true` 或 `"preview_keep_prefix":"# legacy "`。
