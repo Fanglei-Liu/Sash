@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Use [paired reviews](docs/cli.md#review-the-original-names-in-a-batch)
+  to keep source positions available even when existing target names
+  fill the ordinary search pages. Both CLI and MCP group each row once.
+
 - Check two to eight [simultaneous literal changes](docs/cli.md#verify-several-renames-together)
   against the original bytes. The CLI and read-only MCP server can flag
   intersecting edits and report final positions for every source name.

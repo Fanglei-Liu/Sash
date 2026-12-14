@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Reserve review space for the names being changed
+
+Existing destination names could exhaust the location budget before
+the first source. A [paired review](cli.md#review-the-original-names-in-a-batch)
+counts all terms and retains source positions. [Tests](../tests/pairs.rs)
+put 2,500 destination rows before a small edit. The full review and
+its receipt fit. Too many source matches still prevent a full review.
+
 ## 2026-12-15 · Check dependent renames together
 
 Two individually correct edits can cascade into the wrong result.

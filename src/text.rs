@@ -55,7 +55,14 @@ enum Term {
 #[derive(Debug)]
 pub struct Pattern {
     terms: Vec<Term>,
-    hit_pattern: Option<usize>,
+    retain: Retain,
+}
+
+#[derive(Debug)]
+enum Retain {
+    All,
+    One(usize),
+    Sources,
 }
 
 // Lexicographic order is start byte, input pattern index, then end byte.
@@ -105,7 +112,7 @@ impl Pattern {
         }
         Ok(Self {
             terms: compiled,
-            hit_pattern: None,
+            retain: Retain::All,
         })
     }
 
@@ -115,8 +122,14 @@ impl Pattern {
         if index.is_some_and(|n| n >= self.terms.len()) {
             return Err("invalid_pattern_index".into());
         }
-        self.hit_pattern = index;
+        self.retain = index.map_or(Retain::All, Retain::One);
         Ok(self)
+    }
+
+    /// Validated simultaneous pairs use even indices for the sources.
+    pub(crate) fn with_sources(mut self) -> Self {
+        self.retain = Retain::Sources;
+        self
     }
 
     pub fn scan(
@@ -152,7 +165,11 @@ impl Pattern {
         let mut counts = vec![0; self.terms.len()];
         let mut work = REGEX_WORK;
         for (index, term) in self.terms.iter().enumerate() {
-            let selected = self.hit_pattern.is_none_or(|n| index == n);
+            let selected = match self.retain {
+                Retain::All => true,
+                Retain::One(n) => index == n,
+                Retain::Sources => index.is_multiple_of(2),
+            };
             match term {
                 Term::Literal(needle) => {
                     // Newline-free literals cannot cross a physical line.

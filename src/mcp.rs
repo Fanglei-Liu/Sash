@@ -77,7 +77,7 @@ struct Find {
     /// Additional terms in the same scan. Hit indices start at zero.
     #[serde(default)]
     also: Vec<String>,
-    /// Pair query and also in order as OLD, NEW, OLD, NEW (2 to 8 pairs). Verify all changes against one original. Omit review, hit_pattern and regex.
+    /// Pair query and also in order as OLD, NEW, OLD, NEW (2 to 8 pairs). Verify against one original. Add review to retain source rows. Omit hit_pattern and regex.
     #[serde(default)]
     simultaneous: bool,
     /// Only retain locations for this zero-based pattern. Use 0 for OLD when NEW is common. All terms still count.
@@ -115,7 +115,7 @@ struct Find {
     /// Return match lines without hashes or byte offsets. Use sash_show for full hits.
     #[serde(default)]
     compact: bool,
-    /// Group every OLD line for a Git-root literal pair. Omit compact and keep_lines.
+    /// Group OLD lines at a Git root. Omit compact. For simultaneous pairs, rows identify pattern and column. Only paired reviews accept keep_lines.
     #[serde(default)]
     review: bool,
     /// With review, suggest changing every OLD. No approval or write.

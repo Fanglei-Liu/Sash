@@ -141,6 +141,12 @@ external edit. At the Git root send `{"id":"RESULT_ID","receipt":true}`
 to `sash_verify`. A passed receipt groups final positions by path and
 source pattern index. Even indices 0 and 2 refer to A and B respectively.
 
+Add `"review":true` at a Git root for a [paired review](cli.md#review-the-original-names-in-a-batch).
+Each source row identifies all matching pattern indices and columns.
+Omit previews and compact mode. Check for a complete `pair_review`
+with `review.files`. A response over the MCP budget loses the entire
+review and returns `unknown`. Never act on a partial list.
+
 ### Review a literal change and get a receipt
 
 In 0.20.0 or later, restart the server after upgrading. Check that
@@ -254,6 +260,9 @@ Claude Code 用户可在项目目录按上例注册，使用 `claude mcp get sas
 在同一份原文上把 A 改为 B，原有的 B 改为 C。先在查询时指定所有保留行，
 检查两项基线，再用外部编辑器改动。在 Git 根目录用原 ID 和 `"receipt":true`
 复查。剩余位置按路径和旧词下标分组，0 表示 A，2 表示 B。
+在 Git 根目录加 `"review":true` 可只保留旧词位置，同时统计所有词。
+要求 `pair_review` 返回完整的 `review.files`，逐行核对模式下标、列号与原文。
+输出超限或旧词位置不全时不得据此修改。
 从 0.11.0 起可加 `"hit_pattern":0` 只保留旧词位置，仍统计两个词。核对 `complete` 判断查询范围，
 用 `hit_capture_complete` 查看已观察的旧词位置是否全部留存，另看 `has_more` 和 `display_limited`。
 Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.md)。

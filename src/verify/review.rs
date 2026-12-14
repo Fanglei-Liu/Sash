@@ -1,5 +1,5 @@
 //! A complete, read-only projection of the original OLD hits. Saved pages
-//! keep their ordinary shape and remain usable for plan, show and verify.
+//! remain usable for show and verify. Plans accept only single pairs.
 use super::{scope, search_result, Query, Selection, Snapshot};
 use crate::text::Hit;
 use serde::{Deserialize, Serialize};
@@ -205,18 +205,29 @@ fn review(
     numbered: bool,
 ) -> Result<Value, String> {
     preview.validate()?;
-    if query.replacement().is_none() {
+    let pairs = query.simultaneous;
+    if pairs && (numbered || preview.requested()) {
+        return Err("paired_review_requires_external_selection".into());
+    }
+    if !pairs && query.replacement().is_none() {
         return Err("replacement_requires_two_distinct_working_tree_literals".into());
     }
     if query.scope == scope::Scope::Directory {
         return Err("git_root_required".into());
     }
-    if !query.keep_lines.is_empty() || query.hit_pattern.is_some_and(|p| p != 0) {
+    if pairs {
+        query.source_hits_only = true;
+    } else if !query.keep_lines.is_empty() || query.hit_pattern.is_some_and(|p| p != 0) {
         return Err("review_requires_old_hits_before_line_selection".into());
+    } else {
+        query.hit_pattern = Some(0);
     }
-    query.hit_pattern = Some(0);
     let (s, mut data) = search_result(root, query, false, numbered)?;
-    data["kind"] = json!("search_review");
+    data["kind"] = json!(if pairs {
+        "pair_review"
+    } else {
+        "search_review"
+    });
     if let Some(reason) = refusal(&s, &data) {
         // Keep counts, the diagnostic first page, and any saved ID. A
         // complete scan can still be insufficient to review every line.
@@ -236,7 +247,11 @@ fn review(
         .into_iter()
         .enumerate()
         .map(|(i, ((path, encoding), hits))| {
-            let mut file = file_review(path, encoding, &hits);
+            let mut file = if pairs {
+                file_review(path, encoding, &hits, |h| [h.pattern, h.column])
+            } else {
+                file_review(path, encoding, &hits, |h| h.column)
+            };
             if numbered {
                 file["file"] = json!(i + 1);
             }
@@ -261,14 +276,20 @@ fn refusal(s: &Snapshot, data: &Value) -> Option<&'static str> {
         Some("review_incomplete_capture")
     } else if s.hits.iter().any(|e| e.hit.clipped) {
         Some("review_clipped_line")
-    } else if s.counts[0] != 0 && data["baseline"]["exact_ready"] != true {
+    } else if (s.query.simultaneous || s.counts[0] != 0) && data["baseline"]["exact_ready"] != true
+    {
         Some("review_baseline_unavailable")
     } else {
         None
     }
 }
 
-fn file_review(path: &str, encoding: &str, hits: &[&Hit]) -> Value {
+fn file_review<T: Serialize>(
+    path: &str,
+    encoding: &str,
+    hits: &[&Hit],
+    position: impl Fn(&Hit) -> T,
+) -> Value {
     // A line may recur across pages or in overlapping context windows.
     // Only the matched rows carry selectable OLD columns.
     let mut rows = BTreeMap::new();
@@ -283,7 +304,7 @@ fn file_review(path: &str, encoding: &str, hits: &[&Hit]) -> Value {
             }
             (Vec::new(), &h.text)
         });
-        columns.push(h.column);
+        columns.push(position(h));
     }
     for line in rows.keys() {
         nearby.remove(line);

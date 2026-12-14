@@ -234,6 +234,7 @@ fn second_pass_detects_equal_size_and_timestamp_edits_and_new_paths() {
     let query = Query {
         query: "old".into(),
         simultaneous: false,
+        source_hits_only: false,
         commit: None,
         also: vec!["new".into()],
         hit_pattern: None,
@@ -276,6 +277,7 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
     let query = Query {
         query: "old".into(),
         simultaneous: false,
+        source_hits_only: false,
         commit: None,
         also: vec![],
         hit_pattern: None,
@@ -537,6 +539,10 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
         let count = s.counts.get(n).ok_or("incompatible_result")?;
         data["hit_pattern"] = json!(n);
         data["hit_capture_complete"] = json!(*count == s.hits.len());
+    } else if s.query.source_hits_only {
+        let count = originals(&s.counts);
+        data["source_count"] = json!(count);
+        data["hit_capture_complete"] = json!(count == s.hits.len());
     }
     if s.unmatched_encoding() {
         data["hint_code"] = json!("encoding_path_unmatched");
@@ -571,6 +577,7 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Stored {
+    Sources { paired_sources_v1: Snapshot },
     Pairs { simultaneous_v1: Snapshot },
     Numbered(review::Numbered<Snapshot>),
     Literal { literal_encoding: Snapshot },
@@ -584,9 +591,14 @@ enum Stored {
 }
 
 pub(crate) fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
-    let loaded = match store::load(root, id)? {
-        Stored::Pairs { simultaneous_v1: s } => {
-            if !s.query.simultaneous {
+    let record = store::load(root, id)?;
+    let sources = matches!(&record, Stored::Sources { .. });
+    let loaded = match record {
+        Stored::Pairs { simultaneous_v1: s }
+        | Stored::Sources {
+            paired_sources_v1: s,
+        } => {
+            if !s.query.simultaneous || sources != s.query.source_hits_only {
                 return Err("incompatible_result".into());
             }
             s.query.check_pairs()?;
@@ -604,7 +616,11 @@ pub(crate) fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, Str
                     *total = total.checked_add(*n).ok_or("incompatible_result")?;
                 }
             }
-            if totals != s.counts || s.hits.iter().any(|h| h.hit.pattern >= len) {
+            if totals != s.counts
+                || s.hits
+                    .iter()
+                    .any(|h| h.hit.pattern >= len || (sources && !h.hit.pattern.is_multiple_of(2)))
+            {
                 return Err("incompatible_result".into());
             }
             return Ok(s);
@@ -641,13 +657,26 @@ pub(crate) fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, Str
         Stored::Extended { extended: s } | Stored::Legacy(s) => Ok(s),
     };
     match loaded {
-        Ok(s) if s.query.simultaneous => Err("incompatible_result".into()),
+        Ok(s) if s.query.simultaneous || s.query.source_hits_only => {
+            Err("incompatible_result".into())
+        }
         other => other,
     }
 }
 
 fn save_snapshot(root: &Path, s: &Snapshot) -> Result<String, String> {
-    if s.query.simultaneous {
+    if s.query.source_hits_only {
+        #[derive(Serialize)]
+        struct Sources<'a> {
+            paired_sources_v1: &'a Snapshot,
+        }
+        store::save(
+            root,
+            &Sources {
+                paired_sources_v1: s,
+            },
+        )
+    } else if s.query.simultaneous {
         // Never let a client unaware of simultaneous rules replay one pair.
         #[derive(Serialize)]
         struct Pairs<'a> {
@@ -1327,6 +1356,7 @@ pub fn verify(
         }
         old.query.also.clear();
         old.query.simultaneous = false;
+        old.query.source_hits_only = false;
         // A single-condition recheck searches only the requested term.
         old.query.hit_pattern = None;
         old.query.keep_lines.clear();

@@ -112,7 +112,7 @@ enum Action {
         query: Query,
         /// Save a baseline for 2 to 8 simultaneous literal changes. Repeat for each pair
         #[arg(long, value_names = ["OLD", "NEW"], num_args = 2,
-            conflicts_with_all = ["query", "also", "simultaneous", "regex", "commit", "hit_pattern", "plan", "review", "no_store"])]
+            conflicts_with_all = ["query", "also", "simultaneous", "regex", "commit", "hit_pattern", "plan", "no_store"])]
         pair: Vec<String>,
         /// Match a literal suffix at any depth, e.g. .env includes app.env and .env. Repeat instead of --glob
         #[arg(long = "suffix", value_name = "SUFFIX")]
@@ -120,7 +120,7 @@ enum Action {
         /// For two literal terms, return a checked byte plan instead of a page of hits
         #[arg(long)]
         plan: bool,
-        /// Group all retained OLD matches by file and line for review (JSON, requires --also NEW)
+        /// Review every original source by file and line for --also NEW or simultaneous pairs (JSON)
         #[arg(long, conflicts_with_all = ["plan", "compact", "no_store"])]
         review: bool,
         /// With --review, shorten the header on success. Keep every OLD row and diagnostic
@@ -453,6 +453,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<(Value, String), String
                 query,
                 also,
                 simultaneous,
+                source_hits_only: false,
                 hit_pattern,
                 keep_lines,
                 regex,
@@ -1386,6 +1387,13 @@ fn human(d: &Value, zh: bool) {
             println!("仅保留模式 [{n}] 的位置 · {retained}/{selected}");
         } else {
             println!("Locations for pattern [{n}] only · {retained}/{selected} retained");
+        }
+    } else if let Some(selected) = d["source_count"].as_u64() {
+        let retained = &d["retained"];
+        if zh {
+            println!("仅保留各规则的旧词位置 · {retained}/{selected}");
+        } else {
+            println!("Source positions only · {retained}/{selected} retained");
         }
     } else if d["capture_complete"] == false {
         println!(

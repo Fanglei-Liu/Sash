@@ -613,7 +613,7 @@ original source. The separate Windows writer and `plan` accept single pairs.
   scalar column) and both zero-based pair numbers. A whole file whose
   edits cancel out also blocks the baseline with `pairs_cancel_out`.
 - The scan limits and byte checks above apply across the batch. Omit
-  `--regex`, `--commit`, `--hit-pattern`, `--review`, `--plan` and `--no-store`
+  `--regex`, `--commit`, `--hit-pattern`, `--plan` and `--no-store`
   on the initial search. Keep the ID. A completed search can still have
   `baseline.exact_ready=false`. An older client cannot open a paired ID.
 
@@ -625,6 +625,40 @@ and group in `receipt.remaining` identifies its even `pattern` index
 (0, 2, …). A name introduced by another rule can correctly appear there.
 Totals count original intervals whose final file bytes agree with the
 expected result. They cannot establish which writes took place.
+
+### Review the original names in a batch
+
+At the Git root add `--review` to keep existing destination matches
+from crowding out source rows. The saved pages and subsequent checks
+keep only source locations while counting every term. For both sets of
+locations use an ordinary paired search without `--review`.
+
+```powershell
+sash find --pair A B --pair B C --path config --review --ascii-json
+```
+
+For a file containing `A B A`, the counts are `[2,1,1,0]`. The review
+shows B once as source pattern 2. Every row gives the one-based line,
+all pairs of pattern index and one-based column, then the original text.
+Rows selected with `--keep-line` still appear. Check the protected paths
+and lines in `query.keep_lines` before editing.
+
+```json
+{"path":"config/app.ini","encoding":"utf-8","count":3,"rows":[[1,[[0,1],[2,3],[0,5]],"A B A"]]}
+```
+
+Require a complete observed `pair_review`, both baseline flags, a saved
+ID and `review.files`. Compare the sum of file counts to `source_count`.
+`hit_capture_complete` covers only sources. `capture_complete` covers
+every pattern. A short CLI `--brief` success uses `brief_pair_review`
+and keeps every row. Omit numbering and rule previews. Independently
+approve the external edit. Verify with the original ID and `--receipt`.
+
+Clipping, missing source locations or an unusable baseline leaves an
+unknown review without a file list. Never edit from that response.
+If a post-edit receipt lacks positions, use the separate byte and staging
+verdicts for diagnosis. Do not repeat the write. An explicit
+`verify --pattern N` searches only that term and clears the source filter.
 
 ### Diagnose a line ending mismatch
 
