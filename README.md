@@ -105,7 +105,15 @@ Read `counts` in old, new order. [Compact replies](docs/cli.md#compact-replies)
 avoid repeating matches on a clean pass. Use the returned ID with `show`
 for the full retained page.
 
-**New in 0.17.0** · For repeated lines across many pages, try
+**New in 0.18.0** · After an approved edit, use
+`sash verify ID --receipt --ascii-json` with the original search ID
+and any `--keep-line` choices. The [receipt](docs/cli.md#get-every-verified-location-in-one-response)
+lists all changed files and every remaining OLD position, even inside
+a new name. Check the scope and both verdicts. If the receipt is
+missing, inspect the checks before taking further action. Never
+repeat a write to retrieve missing output.
+
+For repeated lines across many pages, try
 `sash find OLD --also NEW --review --context 1 --ascii-json`.
 The [native review](docs/cli.md#review-all-old-lines-together) groups
 all OLD columns by file and line and shows adjacent text once.

@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-14 · Prepare the 0.18.0 Windows preview
+
+We used a local development build to update the package version,
+lockfile and installation commands. A native review with a page
+limit of one showed all five occurrences across three files. After
+approval the editor reported exactly those changed files and no
+remaining old versions in scope. An independent comparison checked
+the expected bytes and original Git index entries.
+[Release notes](releases/v0.18.0.md) explain what to check when
+a new name still contains the old name.
+
 ## 2026-12-14 · Connect native review and verification in a host
 
 The [Node.js example](../examples/review/README.md#two-calls-from-a-host)
