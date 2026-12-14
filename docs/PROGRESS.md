@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-15 · Verify the 0.20.0 download
+
+The [published Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.20.0)
+passed [57 fixed checks](../evals/trials/README.md#windows-0200-receipt).
+A separate [Codex RPC check](../scripts/codex-smoke.py) reviewed five
+occurrences, protected two on one line and verified three edits. All
+five OLD positions remained visible because the replacement contained
+OLD. Making a previously unmatched file unreadable prevented a
+successful review or receipt. The test uses an isolated Codex home
+and sends no model request. Agent completion time remains unmeasured.
+
 ## 2026-12-14 · Windows 0.20.0 preview
 
 The [release notes](releases/v0.20.0.md) cover grouped MCP review,

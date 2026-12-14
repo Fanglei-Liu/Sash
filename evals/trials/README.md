@@ -142,6 +142,42 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.20.0 receipt
+
+We verified the [Windows ZIP, dependency report and checksums](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.20.0)
+against the release workflow, tag and source commit
+`3ddbb8c14d029e6e46156001a6893f2b86227362`. The downloaded ZIP SHA-256 is
+`638651819f1ab5a387c938631f896f3ca9a5ad58441abdf2c4092f2fa281bc2c`. The executable SHA-256 is
+`fff27e189457f9265d2138371514c8e05701c1f6b6aea7390f6142d96f61650e`.
+
+- The [local collector](../results/windows-0.20.0-regressions/receipt.json)
+  covered 54 cases.
+- The [packaging job](https://github.com/Fanglei-Liu/Sash/actions/runs/49327642287/job/151787767251)
+  supplied the two [link checks](../results/windows-0.20.0-regressions/links.json)
+  on the same executable.
+- A [real host limit](../results/windows-0.20.0-regressions/host.json)
+  cut off a known marker. The ID and both exit codes survived. Two
+  range reads recovered the marker with one child invocation.
+
+The optional Python editor matched its source at SHA-256
+`bf1462cf22704ba046bb3986796d175fdff89b1ffbe3bfe86c2df37cf108eccf`. The [editor](../../scripts/edit-smoke.py)
+verified 100 changes and the one remaining position after a literal
+prefix preview. The [stdio](../../scripts/mcp-smoke.py) and isolated
+[Codex RPC](../../scripts/codex-smoke.py) checks also passed.
+A separate upgrade and rollback exercise reused review IDs between
+0.19.0 and 0.20.0 for a GBK file. The original staged entries and
+the chosen line stayed intact. These extra checks contribute no cases
+to the fixed suite and measure no model performance.
+
+To reproduce the [57-case result](../results/windows-0.20.0-regressions/reviewed.json),
+set `$exe` to the verified executable, use a fresh output directory
+and compare both generated files with the committed ones.
+
+~~~powershell
+$dir = 'evals/results/windows-0.20.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
 ### Windows 0.19.0 receipt
 
 The [published archive, checksums and dependency report](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.19.0)
