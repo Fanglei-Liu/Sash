@@ -1,0 +1,7 @@
+{
+  "candidate_sha256": "c53dde660426cbc2271a9d800bf4d21655f5ab303a95a2fd01082f342bbdc2b1",
+  "missing": [],
+  "observations": {
+    "host_truncation": "A 230-token Codex command limit clipped the 620-token response. CLI exit 1, native exit 7 and the ID were visible. Two 10-byte reads at offset 960 retrieved the hidden MIDDLE_831 marker. The child invocation counter remained one."
+  }
+}

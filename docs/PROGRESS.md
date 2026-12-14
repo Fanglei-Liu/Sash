@@ -1,5 +1,23 @@
 # Development log
 
+## 2026-12-14 · Windows 0.13.0 download
+
+The [published archive](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.13.0)
+passed [57 fixed checks](../evals/trials/README.md#windows-0130-receipt).
+We checked provenance for the archive, dependency list and checksums,
+then matched the extracted executable with the release job.
+
+The new reader opened saved pages from 0.6.0 onward and kept older
+index evidence gaps visible. Both 0.12.x releases and 0.13.0 read each
+other's protected-line baselines and rejected a same-count edit at
+the wrong location. Only the new reader supplied the edit summary.
+
+Isolated Codex RPC, both languages and four scripted workspace edits
+passed with the downloaded binary. The scripts checked changed paths
+and remaining OLD locations, including the two protected version
+strings. An extra byte and a staging change were rejected separately
+on each fixture. The release stays in preview pending full agent trials.
+
 ## 2026-12-14 · 0.13.0 Windows candidate
 
 We checked the release edit with the new summary before building the
