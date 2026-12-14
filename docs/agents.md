@@ -24,6 +24,13 @@ lockfile. MCP callers can add `"context":1` to `sash_find`. Check that
 the lines identify the intended package and that you have a saved ID
 before relying on a later recheck. Context may include sensitive text.
 
+Choose scope and any known encoding on the initial search, for example
+`--scope working --encoding 'legacy/*.ini=gbk'`. Save the `baseline`
+flags from `find`. A `show` page gives the original hits, without those
+flags. For a literal swap that must leave staging unchanged, check both
+verdicts in [one exact verification](cli.md#preserve-staged-entries).
+Keep presence checks separate.
+
 If the host's argument handling is uncertain, run the
 [fixed shell sample](cli.md#check-the-current-shell-invocation) once
 from the agent's own command tool before sending fragile values.
@@ -62,6 +69,9 @@ sash guide --agent mcp --lang zh
 指引不会授予权限。执行前核对绝对路径、完整参数和输入，保留宿主审批。
 查版本号时可用 `--context 1` 或 MCP 的 `"context":1`，核对相邻行中的包名。
 相邻行可能包含敏感内容。需要复查时，在编辑前确认已拿到查询 ID。
+已知编码和范围在首次搜索指定，例如 `--scope working --encoding 'legacy/*.ini=gbk'`。
+保留 `find` 返回的 `baseline`，翻页 `show` 不返回该字段。纯替换需保留暂存内容时，
+用[精确复查](cli.md#preserve-staged-entries)同时检查两项结果。存在性另查。
 从 0.9.0 起，可在 Agent 实际使用的命令工具中运行一次
 [固定样本](cli.md#check-the-current-shell-invocation)，逐项检查空串、JSON 引号、
 中文和带空格的尾斜杠路径。请原样复制，不要填入真实参数或敏感信息。

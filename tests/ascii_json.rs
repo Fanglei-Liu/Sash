@@ -57,12 +57,16 @@ fn unicode_survives_compact_search_saved_pages_and_recheck() {
 #[test]
 fn ascii_json_applies_to_errors_and_preserves_doctor_redaction() {
     let temp = tempfile::tempdir().unwrap();
-    let error = check(
-        temp.path(),
-        &["output", "invalid", "--ascii-json", "--raw"],
-        3,
-    );
-    assert!(error["error"].as_str().unwrap().contains("--raw"));
+    for flag in ["--ascii-json", "--json"] {
+        for args in [
+            [flag, "output", "invalid", "--raw"],
+            ["output", "invalid", flag, "--raw"],
+            ["output", "invalid", "--raw", flag],
+        ] {
+            let error = check(temp.path(), &args, 3);
+            assert!(error["error"].as_str().unwrap().contains("--raw"));
+        }
+    }
     let bad = check(
         temp.path(),
         &[

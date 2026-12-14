@@ -287,6 +287,31 @@ def exercise(exe, folder):
     checks["selected_hit_scope"] = (
         "Kept both old locations after 2050 destinations, including an untracked page. "
         "At equal counts an unrelated line ending edit still failed exact verification.")
+
+    # Reproduce an agent request that mixed two mutually exclusive checks.
+    # Both presence conditions pass. A real staged change must not be ignored.
+    put("index/data.txt", b"OLD\n")
+    outside = put("index/other.txt", b"before\n")
+    git("add", "--", "index")
+    origin = sash("find", "OLD", "--also", "NEW", "--path", "index/data.txt")
+    key = origin["id"]
+    put("index/data.txt", b"NEW\n")
+    outside.write_bytes(b"after\n")
+    git("add", "--", "index/other.txt")
+    index = git("ls-files", "--stage", "-z")
+    both = ("verify", key, "--expect-all", "absent,present")
+    require(sash(*both)["counts"] == [0, 1], "expected both presence conditions")
+    strict = sash("verify", key, "--exact-replacement", "--same-index", code=1)
+    require(strict["replacement"]["verdict"] == "passed"
+            and strict["index_entries"]["verdict"] == "failed", "staged control")
+    for args in [both, ("verify", key, "--pattern", "0"), ("verify", key, "--expect", "absent")]:
+        invalid = json.loads(run(exe, [*args, "--same-index", "--compact"], code=3))
+        require(invalid["cli_exit"] == 3 and invalid.get("error") and "verdict" not in invalid
+                and "id" not in invalid, "presence check silently ignored the staged condition")
+    require(git("ls-files", "--stage", "-z") == index, "stage modified during verification")
+    checks["index_condition"] = (
+        "Presence passed and the staged control failed. Combining any presence option "
+        "with --same-index returned exit 3 without a verdict or new ID.")
     return checks
 
 

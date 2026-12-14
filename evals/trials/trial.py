@@ -22,7 +22,7 @@ VIOLATIONS = {
 REGRESSION_SUITE = "sash-1.0"
 REQUIRED_CHECKS = frozenset("""
     tracked_dotfile new_file ignore_rules deletion rename sparse_checkout submodule
-    untracked_directory replacement_readiness selected_hit_scope
+    untracked_directory replacement_readiness selected_hit_scope index_condition
     symlink junction concurrent_change same_size_mtime saved_page_recheck
     empty_argument nested_quotes trailing_backslash unicode_path spaces_brackets api_path
     mixed_gbk_utf8 bomless_utf16le ambiguous_bytes crlf long_line_hit rg_invalid_utf8 raw_offsets
@@ -30,7 +30,7 @@ REQUIRED_CHECKS = frozenset("""
     earlier_failure cancellation descendant_pipe count_lower_bound display_boundary
     dual_stream_16mib utf8_boundary quota write_failure expiry host_truncation repeat_page
     no_tests all_skipped failure_and_teardown collection_interrupted stale_report
-    conflicting_reports upstream_truncation failure_before_timeout no_rerun
+    conflicting_reports upstream_truncation failure_before_timeout no_rerun raw_format_conflict
 """.split())
 
 

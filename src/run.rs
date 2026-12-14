@@ -131,6 +131,12 @@ pub struct Page {
     raw: bool,
 }
 
+impl Page {
+    pub fn is_raw(&self) -> bool {
+        self.raw
+    }
+}
+
 fn stats(s: &Stream) -> Value {
     let tail_offset = (!s.tail.is_empty()).then(|| s.total.saturating_sub(s.tail.len() as u64));
     let gap_end = tail_offset.unwrap_or(s.total);
