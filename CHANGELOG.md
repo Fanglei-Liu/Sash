@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add [read-only byte plans](docs/cli.md#plan-literal-edits) to the CLI.
+  Use `find OLD --also NEW --plan` for known edits across many lines, or
+  `plan ID` to recheck a saved search before the host edits. Withhold the
+  entire plan if the original bytes, scope or staged entries have changed.
+- Reject exact replacement projections that would create a new byte order
+  mark, including one formed where two GBK byte sequences meet.
+
 - Explain UTF-8 and UTF-16 BOM detection and page limits in the edit
   guides, CLI help and read-only MCP search schema. Ask for full hits
   when the first search needs byte offsets.

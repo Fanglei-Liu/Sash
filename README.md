@@ -117,6 +117,11 @@ the same commit, even after a local edit.
 **Privacy** · Matching excerpts and queries are stored locally as plaintext.
 Use `--no-store` to skip saving. See [limits and storage](docs/cli.md).
 
+**From source, after 0.14.0** · For replacements that span many pages,
+[plan the byte ranges](docs/cli.md#plan-literal-edits) in one search.
+The host controls writing. [Try the example](scripts/plan-demo.py)
+in a disposable repository.
+
 ## Inspect a failure once
 
 Use [native runs](docs/run.md) for an authorized local process. The CLI captures stdout

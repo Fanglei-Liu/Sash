@@ -354,17 +354,14 @@ pub(crate) fn decode_text<'a>(
     Ok((source.codec.name(), source.text))
 }
 
-/// Hash the byte stream produced by replacing every non-overlapping literal.
-/// Walk the decoded text independently of retained hits. Copy unchanged spans
-/// from the original bytes, including the BOM and noncanonical GBK spellings.
-pub(crate) fn replacement_sha256(
+#[cfg(test)]
+fn replacement_sha256(
     source: &Decoded<'_>,
     old: &str,
     new: &str,
     expected_count: usize,
 ) -> Result<String, &'static str> {
-    validate_replacement(source, old, new)?;
-    hash_matches(source, new, expected_count, source.text.match_indices(old))
+    project(source, old, new, expected_count, None, |_| Ok(())).map(|p| p.digest)
 }
 
 /// Keep every OLD on each specified one-based physical line. The search still
@@ -376,8 +373,34 @@ pub(crate) fn selective_sha256(
     expected_count: usize,
     keep_lines: &BTreeSet<usize>,
 ) -> Result<(String, usize), &'static str> {
+    project(source, old, new, expected_count, Some(keep_lines), |_| {
+        Ok(())
+    })
+    .map(|p| (p.digest, p.changed))
+}
+
+pub(crate) struct Projection {
+    pub digest: String,
+    pub changed: usize,
+    pub bytes: usize,
+}
+
+/// Derive explicit byte ranges and the expected digest in the same pass.
+/// This is independent of both the display page and the retained hit budget.
+/// Copy unchanged bytes, including the BOM and noncanonical GBK spellings.
+pub(crate) fn project(
+    source: &Decoded<'_>,
+    old: &str,
+    new: &str,
+    expected_count: usize,
+    keep_lines: Option<&BTreeSet<usize>>,
+    emit: impl FnMut([usize; 2]) -> Result<(), &'static str>,
+) -> Result<Projection, &'static str> {
     validate_replacement(source, old, new)?;
     let text = &source.text;
+    let Some(keep_lines) = keep_lines else {
+        return hash_matches(source, new, expected_count, text.match_indices(old), emit);
+    };
     // Walk to each requested line once, recording only its decoded byte
     // interval. This also bounds expansion by the number of actual edits.
     let mut ranges = Vec::new();
@@ -414,10 +437,13 @@ pub(crate) fn selective_sha256(
             return Err("replacement_count_mismatch");
         }
         // A protected file need not support the new text in its encoding.
-        return Ok((format!("{:x}", Sha256::digest(source.raw)), 0));
+        return Ok(Projection {
+            digest: format!("{:x}", Sha256::digest(source.raw)),
+            changed: 0,
+            bytes: source.raw.len(),
+        });
     }
-    let hash = hash_matches(source, new, planned, changes)?;
-    Ok((hash, planned))
+    hash_matches(source, new, planned, changes, emit)
 }
 
 fn validate_replacement(source: &Decoded<'_>, old: &str, new: &str) -> Result<(), &'static str> {
@@ -440,22 +466,33 @@ fn hash_matches<'a>(
     new: &str,
     expected_count: usize,
     matches: impl Iterator<Item = (usize, &'a str)>,
-) -> Result<String, &'static str> {
+    mut emit: impl FnMut([usize; 2]) -> Result<(), &'static str>,
+) -> Result<Projection, &'static str> {
     let (raw, codec, skip, text) = (source.raw, source.codec, source.skip, &source.text);
     let replacement = codec.replacement_bytes(new)?;
     // Reject large expansions before hashing even the first occurrence.
-    let mut remaining = MAX_FILE_BYTES
-        .checked_sub(replacement.len().saturating_mul(expected_count))
-        .ok_or("replacement_too_large")?;
+    if replacement.len().saturating_mul(expected_count) > MAX_FILE_BYTES {
+        return Err("replacement_too_large");
+    }
+    let mut remaining = MAX_FILE_BYTES;
     let mut hash = Sha256::new();
-    let mut original = |part: &[u8], hash: &mut Sha256| -> Result<(), &'static str> {
+    // A new leading character or the join of two GBK spans can form a
+    // BOM. Verification must decode the same payload we are projecting.
+    let mut prefix = [0; 4];
+    let mut used = 0;
+    let mut append = |part: &[u8]| -> Result<(), &'static str> {
         remaining = remaining
             .checked_sub(part.len())
             .ok_or("replacement_too_large")?;
+        if used < prefix.len() {
+            let len = part.len().min(prefix.len() - used);
+            prefix[used..used + len].copy_from_slice(&part[..len]);
+            used += len;
+        }
         hash.update(part);
         Ok(())
     };
-    original(&raw[..skip], &mut hash)?;
+    append(&raw[..skip])?;
     let (mut decoded_pos, mut raw_pos, mut count) = (0, skip, 0);
     for (start, matched) in matches {
         count += 1;
@@ -463,17 +500,26 @@ fn hash_matches<'a>(
             return Err("replacement_count_mismatch");
         }
         let before = codec.raw_len(&text[decoded_pos..start], &raw[raw_pos..]);
-        original(&raw[raw_pos..raw_pos + before], &mut hash)?;
-        hash.update(replacement.as_ref());
+        append(&raw[raw_pos..raw_pos + before])?;
+        append(&replacement)?;
         raw_pos += before;
+        let from = raw_pos;
         raw_pos += codec.raw_len(matched, &raw[raw_pos..]);
+        emit([from, raw_pos])?;
         decoded_pos = start + matched.len();
     }
     if count != expected_count {
         return Err("replacement_count_mismatch");
     }
-    original(&raw[raw_pos..], &mut hash)?;
-    Ok(format!("{:x}", hash.finalize()))
+    append(&raw[raw_pos..])?;
+    if Encoding::detect(&prefix[..used], codec.name()) != Ok((codec, skip)) {
+        return Err("replacement_changes_bom");
+    }
+    Ok(Projection {
+        digest: format!("{:x}", hash.finalize()),
+        changed: count,
+        bytes: MAX_FILE_BYTES - remaining,
+    })
 }
 
 /// Lines and Unicode scalar columns start at one. Byte ranges are zero-based,
@@ -632,6 +678,23 @@ mod tests {
         text.encode_utf16()
             .flat_map(|c| if le { c.to_le_bytes() } else { c.to_be_bytes() })
             .collect()
+    }
+
+    #[test]
+    fn projected_length_counts_raw_spans_and_only_unprotected_edits() {
+        let raw = utf16("\u{feff}X\nXX", true);
+        let source = decoded(&raw, "auto").unwrap();
+        for (keep, expected, changed) in [
+            (vec![], "\u{feff}🚲\n🚲🚲", 3),
+            (vec![1], "\u{feff}X\n🚲🚲", 2),
+            (vec![1, 2], "\u{feff}X\nXX", 0),
+        ] {
+            let lines: BTreeSet<_> = keep.into_iter().collect();
+            let selection = (!lines.is_empty()).then_some(&lines);
+            let result = project(&source, "X", "🚲", 3, selection, |_| Ok(())).unwrap();
+            assert_eq!(result.bytes, utf16(expected, true).len());
+            assert_eq!(result.changed, changed);
+        }
     }
 
     #[test]

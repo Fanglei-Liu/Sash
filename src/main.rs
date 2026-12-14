@@ -108,6 +108,9 @@ enum Action {
     Find {
         #[command(flatten)]
         query: Query,
+        /// For two literal terms, return a checked byte plan instead of a page of hits
+        #[arg(long)]
+        plan: bool,
         /// Emit compact JSON with match lines. Use show for full saved coordinates
         #[arg(long)]
         compact: bool,
@@ -120,6 +123,13 @@ enum Action {
         id: String,
         #[arg(long, default_value_t = 1)]
         page: usize,
+    },
+    /// Preview byte ranges for a saved OLD/NEW search at the Git root. Never write files
+    Plan {
+        id: String,
+        /// Protect all OLD matches on this line. Repeat these options on verify
+        #[arg(long = "keep-line", value_name = "PATH:LINE")]
+        keep_lines: Vec<String>,
     },
     /// Recheck a saved search or compare its staged entries
     Verify {
@@ -179,9 +189,22 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             },
         ),
         Action::Find {
-            query, no_store, ..
-        } => verify::find(root, query, no_store),
+            query,
+            plan,
+            no_store,
+            compact,
+        } => {
+            if plan && (no_store || compact) {
+                return Err("plan_requires_storage_and_full_output".into());
+            }
+            if plan {
+                verify::find_plan(root, query)
+            } else {
+                verify::find(root, query, no_store)
+            }
+        }
         Action::Show { id, page } => verify::show(root, &id, page, true),
+        Action::Plan { id, keep_lines } => verify::replacement_plan(root, &id, &keep_lines),
         Action::Verify {
             id,
             expect,
@@ -551,7 +574,7 @@ fn print_storage_warning(d: &Value, zh: bool) {
             }
             if d["kind"] == "run" {
                 println!("无法取回完整输出，请勿自动重跑命令。");
-            } else if d["verdict"] == "observed" {
+            } else if d["kind"] == "replacement_plan" || d["verdict"] == "observed" {
                 println!("如需复查，请在编辑前取得已保存的查询 ID。");
             } else {
                 println!("请保留原基线 ID。");
@@ -620,6 +643,53 @@ fn run_header(d: &Value, zh: bool) {
 }
 
 fn human(d: &Value, zh: bool) {
+    if d["kind"] == "replacement_plan" {
+        if d["complete"] != true {
+            println!(
+                "{}  {}  {}  {}",
+                if zh {
+                    "没有生成替换计划"
+                } else {
+                    "No replacement plan"
+                },
+                clean(&d["verdict"]),
+                clean(&d["path"]),
+                clean(&d["reason"])
+            );
+            print_storage_warning(d, zh);
+            return;
+        }
+        println!(
+            "baseline_id={}  {}={}",
+            clean(&d["baseline_id"]),
+            if zh { "目标文件" } else { "targets" },
+            d["files"].as_array().map_or(0, Vec::len)
+        );
+        println!(
+            "{}  {} -> {}  {}={}  {}={}  {}",
+            if zh { "只读计划" } else { "Read-only plan" },
+            clean(&d["old"]),
+            clean(&d["new"]),
+            if zh { "替换" } else { "replace" },
+            d["planned_replacements"],
+            if zh { "保留" } else { "keep" },
+            d["protected_occurrences"],
+            if zh {
+                "未写入文件"
+            } else {
+                "No files written"
+            }
+        );
+        for file in d["files"].as_array().into_iter().flatten() {
+            println!(
+                "{}  {}  {}",
+                clean(&file["path"]),
+                clean(&file["encoding"]),
+                file["ranges"].as_array().map_or(0, Vec::len)
+            );
+        }
+        return;
+    }
     if let Some(changes) = d["changes"].as_array() {
         println!(
             "{} {}  {}  complete={}",

@@ -601,6 +601,83 @@ count separately. Empty or zero-width matches are unsupported. A regex line
 over 256 KiB or a per-file work limit leaves a coverage gap. An older client
 rejects an extended result to avoid interpreting it as a simple literal.
 
+## Plan literal edits
+
+**Unreleased CLI feature.** Build from source for these commands. Use a
+regular `find` when you need to inspect the matching lines. One page of
+full hits is often faster. When the target scope and rule are already
+known, a plan gives a host all the original byte ranges without paging.
+
+```powershell
+$raw = sash find OLD_FLAG --also NEW_FLAG --scope tracked --path src -g '*.rs' --plan --ascii-json
+if ($LASTEXITCODE -ne 0) { throw $raw }
+$p = $raw | ConvertFrom-Json -ErrorAction Stop
+$p | Select-Object baseline_id, files_checked, planned_replacements, protected_occurrences
+# The authorized host checks every target and performs the approved edits.
+# Run the following command only after those edits.
+sash verify $p.baseline_id --exact-replacement --same-index --compact
+```
+
+For an existing two-literal `find`, use `sash plan ID --ascii-json`.
+This compares against the original search, including unchanged files.
+A second `find --plan` starts over and cannot catch changes since that
+search. Both forms require a Git root, `tracked` or `working` scope,
+two distinct literals, a readable scope and a saved baseline. Regular
+expressions, fixed commits, directory walks and combining `--plan` with
+`--no-store` or `--compact` are unsupported. A fresh plan saves an
+ordinary local search with plaintext excerpts. `show` can still read its
+retained hits. Plan replies themselves omit excerpts.
+
+### Preserving lines in a plan
+
+- Set `--keep-line PATH:LINE` on the original `find`, including
+  `find --plan`, to protect all OLD occurrences on that physical line.
+  The baseline remembers the choices. Omit them on `plan` and `verify`.
+- When the original search reports `baseline.keep_on_verify=true`, you
+  can instead use `sash plan ID --keep-line src/example.rs:12 --ascii-json`.
+  Repeat every entry in `verify_keep_lines` as a separate `--keep-line`
+  on the [exact check](#preserve-specific-lines) for that same ID. An
+  empty array requires no extra options. A later selection leaves the
+  saved query unchanged.
+
+### Host checks
+
+Require a complete, parseable reply, exit 0, `kind=replacement_plan`,
+`verdict=observed`, `complete=true` and a passed `index_entries` check.
+The CLI rereads the scoped files and lists the inventory again. This is
+an observation before editing. It grants no permission and locks no files.
+
+1. Review the original query, scope, OLD and NEW, counts, line exceptions
+   and target set. Validate paths against an independent allowlist. Reject
+   aliases, links and duplicate targets. Use a trusted editor with change
+   detection and recovery. Editing ignore rules can change membership of
+   a `working` search. Prefer `tracked` when it covers the intended scope.
+2. For every entry in `files`, check the original bytes against
+   `before_sha256`. Each pair in `ranges` is a zero-based, half-open
+   interval in those bytes, including the BOM in offsets. Check order,
+   bounds, non-overlap and the expected literal in that file's encoding.
+   In memory, copy untouched spans and insert the bytes represented by
+   `replacement_hex` for each pair. Never shift later original offsets.
+3. Check all target hashes against `after_sha256` and the total range count
+   against `planned_replacements` before writing anything. Stop on any
+   drift, incomplete output or failed write. Check the original ID again
+   after the edits. Verification cannot undo a partial write.
+
+Run [the isolated example](../scripts/plan-demo.py) with Python 3.9+ and Git
+using `python -B scripts/plan-demo.py target/release/sash.exe`. It writes
+only its own synthetic files and independently checks their final bytes.
+
+A plan lists only files with edits. It derives ranges from the full scan,
+even when `--hit-pattern`, the page size or the retention cap omit OLD
+locations. Limits include 65,536 edits, 1,024 target files, a 2 MiB
+`files` array in compact UTF-8 JSON and the existing search and projection
+budgets. ASCII escaping may expand the response. Never execute a clipped
+plan. Exceeding a budget, an unintended new BOM, unencodable text, a
+missing baseline save or zero eligible edits withholds the entire list.
+Inspect `reason` and `path` for the first problem. A changed file or
+staged entry can give exit 1, incomplete evidence gives exit 2 and
+invalid input gives exit 3.
+
 ## Verdicts and exits
 
 In 0.7.0 or later, CLI JSON replies include `cli_exit`. Read it

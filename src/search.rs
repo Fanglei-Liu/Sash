@@ -167,7 +167,7 @@ pub(crate) fn codec_for<'a>(
     Ok("auto")
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Entry {
     pub path: String,
     pub encoding: String,
@@ -235,6 +235,31 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
 }
 
 pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<Snapshot, String> {
+    scan_with(root, query, save, MAX_DETAIL, None)
+}
+
+type RecordEdit<'a> = dyn FnMut(&str, &str, [usize; 2]) -> Result<(), &'static str> + 'a;
+
+/// A recorder only sees candidate edits. The caller must discard them on
+/// a projection failure, a coverage gap, or a mismatch against the baseline.
+pub(crate) fn scan_projected(
+    root: &Path,
+    query: Query,
+    retain_hits: bool,
+    record: &mut RecordEdit<'_>,
+) -> Result<Snapshot, String> {
+    // Replaying a baseline needs excerpts only for a new selection of lines.
+    let detail = if retain_hits { MAX_DETAIL } else { 0 };
+    scan_with(root, query, true, detail, Some(record))
+}
+
+fn scan_with(
+    root: &Path,
+    query: Query,
+    save: bool,
+    mut remaining: usize,
+    mut record: Option<&mut RecordEdit<'_>>,
+) -> Result<Snapshot, String> {
     let rules = query.rules()?;
     let kept = query.kept()?;
     let globs = Globs::compile(&query.globs)?;
@@ -261,11 +286,11 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
     let mut auto_utf16 = BTreeSet::new();
     let mut hits = Vec::new();
     let mut total = 0;
-    let mut remaining = MAX_DETAIL;
     // Bound additional work independently of search coverage. The original
     // bytes plus twice the UTF-8 replacement size bound all supported codecs.
     let mut projection_bytes = MAX_SCAN;
     let mut projection_count = 4_000_000usize;
+    let mut after_budget = MAX_SCAN;
     let mut consume = |path: &str, raw: Result<&[u8], String>| {
         let result = raw.and_then(|raw| {
             let codec = codec_for(&rules, path)?;
@@ -299,6 +324,7 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
                 hits.push(entry);
             }
             let mut planned = None;
+            let mut after_bytes = raw.len();
             let replacement = query
                 .replacement()
                 .filter(|_| save && result.counts[0] > 0)
@@ -310,14 +336,25 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
                     }
                     projection_bytes -= bytes;
                     projection_count -= n;
-                    if let Some(lines) = kept.get(path) {
-                        let (hash, count) =
-                            text::selective_sha256(&source, &query.query, new, n, lines)?;
-                        planned = Some(count);
-                        return Ok(hash);
-                    }
-                    text::replacement_sha256(&source, &query.query, new, n).map_err(str::to_owned)
+                    let lines = kept.get(path);
+                    let projection =
+                        text::project(&source, &query.query, new, n, lines, |range| {
+                            if let Some(emit) = record.as_mut() {
+                                emit(path, &result.encoding, range)?;
+                            }
+                            Ok(())
+                        })?;
+                    planned = lines.map(|_| projection.changed);
+                    after_bytes = projection.bytes;
+                    Ok(projection.digest)
                 });
+            // Verification scans the unchanged files too. Do not issue a plan
+            // that would push the projected scope over the scan budget.
+            if record.is_some() {
+                after_budget = after_budget
+                    .checked_sub(after_bytes)
+                    .ok_or("plan_scan_budget")?;
+            }
             Ok(File {
                 planned,
                 replacement,

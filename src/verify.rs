@@ -1,5 +1,6 @@
 //! File checks perform a fresh scan. Staging alone needs only Git entries.
 //! Showing a page never changes the observation.
+mod plan;
 mod selection;
 use crate::{
     filters::Globs,
@@ -7,6 +8,7 @@ use crate::{
     search::{self, Query, Snapshot, MAX_FILE},
     store,
 };
+pub use plan::{find_plan, replacement_plan};
 use selection::Selection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -35,13 +37,15 @@ struct Confirmed {
 }
 
 fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Confirmed {
-    check_selected(root, s, old, None)
+    check_selected(root, s, Some(old), None)
 }
 
+// A new plan also needs a stable second read and a final inventory, even
+// when it has no earlier observation to compare against.
 fn check_selected(
     root: &Path,
     s: &mut Snapshot,
-    old: &Snapshot,
+    old: Option<&Snapshot>,
     selection: Option<&Selection<'_>>,
 ) -> Confirmed {
     let mut verified_selections = BTreeSet::new();
@@ -57,7 +61,7 @@ fn check_selected(
     };
     // A missing UTF-16 BOM can leave perfectly valid UTF-8 for different
     // characters. Keep this evidence through retries, even across read errors.
-    for path in &old.auto_utf16 {
+    for path in old.into_iter().flat_map(|s| &s.auto_utf16) {
         if !s.files.contains_key(path) {
             s.auto_utf16.insert(path.clone());
         }
@@ -75,7 +79,7 @@ fn check_selected(
                 if budget == 0 || plan.changed_count(path).is_some() {
                     return None;
                 }
-                let target = expected_digest(old.files.get(path)?).ok()?;
+                let target = expected_digest(old?.files.get(path)?).ok()?;
                 if target == file.sha256 {
                     return None;
                 }
@@ -93,7 +97,9 @@ fn check_selected(
             (search::hash(&bytes) == file.sha256).then(|| {
                 (
                     bytes.is_empty() || bytes.starts_with(&[0xef, 0xbb, 0xbf]),
-                    selection.is_some_and(|plan| plan.confirmed(old, path, &bytes, &file.sha256)),
+                    selection.zip(old).is_some_and(|(plan, prior)| {
+                        plan.confirmed(prior, path, &bytes, &file.sha256)
+                    }),
                     expected.and_then(|target| {
                         let codec = search::codec_for(rules.as_ref()?, path).ok()?;
                         crate::text::endings::matches_after_conversion(&bytes, codec, target)
@@ -102,7 +108,7 @@ fn check_selected(
             })
         },
         |&(path, _, _), checked| {
-            let prior_utf16 = old.auto_utf16.contains(path);
+            let prior_utf16 = old.is_some_and(|s| s.auto_utf16.contains(path));
             match checked {
                 None => {
                     report(path, "changed_during_verify");
@@ -125,7 +131,8 @@ fn check_selected(
             usize::MAX
         },
     );
-    let mut boundary_changed = old.boundary.is_some() && old.boundary != s.boundary;
+    let mut boundary_changed =
+        old.is_some_and(|s0| s0.boundary.is_some() && s0.boundary != s.boundary);
     let mut last = match Globs::compile(&s.query.globs)
         .and_then(|globs| scope::enumerate_filtered(root, s.query.scope, &s.query.paths, &globs))
     {
@@ -157,21 +164,23 @@ fn check_selected(
             BTreeSet::new()
         }
     };
-    // A budget stop or root listing failure leaves the previous membership
-    // unknowable, even if the current (possibly smaller) tree fits.
-    if old.issues.iter().any(|i| {
-        (i.path == "." && i.reason != "empty_scope")
+    if let Some(old) = old {
+        // A budget stop or root listing failure leaves the previous membership
+        // unknowable, even if the current (possibly smaller) tree fits.
+        if old.issues.iter().any(|i| {
+            (i.path == "." && i.reason != "empty_scope")
             // A failed directory lookup may have hidden a subtree. A
             // regular file with the same name cannot recover that inventory.
             || (old.query.scope == scope::Scope::Directory
                 && (matches!(i.reason.as_str(), "permission_denied" | "not_found")
                     || i.reason.starts_with("io_error:")))
-    }) {
-        report(".", "baseline_membership_unknown");
-    }
-    for path in old.files.keys().chain(old.issues.iter().map(|i| &i.path)) {
-        if path != "." && !s.files.contains_key(path) {
-            report(path, "scope_shrank");
+        }) {
+            report(".", "baseline_membership_unknown");
+        }
+        for path in old.files.keys().chain(old.issues.iter().map(|i| &i.path)) {
+            if path != "." && !s.files.contains_key(path) {
+                report(path, "scope_shrank");
+            }
         }
     }
     s.ended_ms = search::timestamp();
@@ -526,30 +535,28 @@ pub(crate) fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, Str
     }
 }
 
-fn observed(root: &Path, s: &Snapshot, no_store: bool, verdict: &str) -> Result<Value, String> {
-    let saved = if no_store {
-        Ok(None)
-    } else if !s.query.keep_lines.is_empty() {
+fn save_snapshot(root: &Path, s: &Snapshot) -> Result<String, String> {
+    if !s.query.keep_lines.is_empty() {
         // Older clients must never report all OLD replaced for a selective plan.
         #[derive(Serialize)]
         struct Selective<'a> {
             selective: &'a Snapshot,
         }
-        store::save(root, &Selective { selective: s }).map(Some)
+        store::save(root, &Selective { selective: s })
     } else if s.query.hit_pattern.is_some() {
         // Older versions would retain unrelated excerpts on recheck.
         #[derive(Serialize)]
         struct Focused<'a> {
             focused: &'a Snapshot,
         }
-        store::save(root, &Focused { focused: s }).map(Some)
+        store::save(root, &Focused { focused: s })
     } else if s.query.guarded_encoding() {
         // Older versions would decode new nested candidates implicitly.
         #[derive(Serialize)]
         struct Guarded<'a> {
             scoped_encoding: &'a Snapshot,
         }
-        store::save(root, &Guarded { scoped_encoding: s }).map(Some)
+        store::save(root, &Guarded { scoped_encoding: s })
     } else if !s.query.globs.is_empty() {
         // Older readers ignore unknown query fields. Use a distinct envelope
         // so they cannot silently recheck these IDs with a wider scope.
@@ -557,22 +564,26 @@ fn observed(root: &Path, s: &Snapshot, no_store: bool, verdict: &str) -> Result<
         struct Filtered<'a> {
             filtered: &'a Snapshot,
         }
-        store::save(root, &Filtered { filtered: s }).map(Some)
+        store::save(root, &Filtered { filtered: s })
     } else if s.query.commit.is_some() {
         #[derive(Serialize)]
         struct Fixed<'a> {
             pinned: &'a Snapshot,
         }
-        store::save(root, &Fixed { pinned: s }).map(Some)
+        store::save(root, &Fixed { pinned: s })
     } else if s.query.regex || !s.query.also.is_empty() {
         #[derive(Serialize)]
         struct Extended<'a> {
             extended: &'a Snapshot,
         }
-        store::save(root, &Extended { extended: s }).map(Some)
+        store::save(root, &Extended { extended: s })
     } else {
-        store::save(root, s).map(Some)
-    };
+        store::save(root, s)
+    }
+}
+
+fn observed(root: &Path, s: &Snapshot, no_store: bool, verdict: &str) -> Result<Value, String> {
+    let saved = (!no_store).then(|| save_snapshot(root, s)).transpose();
     let mut data = render(
         s,
         saved.as_ref().ok().and_then(|id| id.as_deref()),
@@ -843,7 +854,7 @@ pub fn exact_with_lines(
     }
     let selection = Selection::new(&old, keep_lines)?;
     let mut now = search::scan_for_storage(root, old.query.clone(), !no_store)?;
-    let confirmed = check_selected(root, &mut now, &old, Some(&selection));
+    let confirmed = check_selected(root, &mut now, Some(&old), Some(&selection));
     let mut mismatches: Vec<(&str, &str)> = Vec::new();
     let mut unavailable: Vec<(&str, &str)> = Vec::new();
     let mut checked_files = 0;
