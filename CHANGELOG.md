@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Preview file numbers, replacement counts and lines to keep in the
+  [optional Node.js example](examples/review/README.md#preview-a-literal-selection).
+  The caller still makes an explicit selection before approval.
+
 - Group small verification results in batches of eight for large scans.
   Each file is still checked independently. The initial read keeps its
   original byte budget, and the final Git inventory runs after the reread.

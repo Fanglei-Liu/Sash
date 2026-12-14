@@ -1,5 +1,20 @@
 # Development log
 
+## 2026-12-14 · Preview a selection before approval
+
+The [optional host](../examples/review/README.md#preview-a-literal-selection)
+can count edits and list file numbers and protected lines from a
+complete review. A literal prefix only applies at the start of a line.
+A missing prefix match stops the suggestion. The caller still supplies
+a separate choice, approves the expanded command and checks the receipt.
+
+The [integration test](../examples/review/prepare.test.cjs) checks a
+GBK file with two protected occurrences and a UTF-16LE file with both
+retained and edited lines. It verifies the bytes, remaining positions
+and unchanged Git index. The helper cannot infer which comments to
+preserve. We have not measured its effect on agent completion time
+against an equally configured host.
+
 ## 2026-12-14 · Verify the 0.19.0 download
 
 We verified all three published build attestations and compared the
