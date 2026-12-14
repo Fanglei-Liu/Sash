@@ -115,6 +115,11 @@ sash verify $base.id --exact-replacement --same-index --compact
 使用 `sash guide --lang zh` 查看示例，也可接入[只读 MCP](docs/mcp.md)。
 用 `sash read a.txt b.txt --lines 40` 同时读取多个文件，拼接多次读取结果前请核对内容哈希。
 
+开发版可[一次读取多个行段](docs/cli.md#read-different-ranges-together)。例如
+`sash read --range a.rs:9-14 --range b.ini:23:gbk` 同时读取六行 Rust 和一行 GBK 配置。
+加上 `--if-unchanged ID` 时省略编码，由上次搜索提供编码规则并核对完整文件摘要。
+已变化或有检查缺口的文件不返回文本，其他范围仍可用。
+
 ## 验证范围
 
 [离线对照](docs/comparison.md)覆盖 20 个合成样例，[设计决策](docs/adr/0001-evidence.md)说明复查能证明什么。

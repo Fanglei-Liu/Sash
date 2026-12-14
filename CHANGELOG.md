@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Read disjoint line ranges and mixed encodings in a single CLI or
+  read-only MCP call. [Require unchanged files](docs/cli.md#require-unchanged-bytes)
+  to reuse a saved search's encoding rules and check full-file hashes.
+
 - [Explain line ending changes](docs/cli.md#diagnose-a-line-ending-mismatch)
   in failed CLI and MCP exact checks. A hint requires the full transformed
   file to match the expected digest. The verdict stays failed.

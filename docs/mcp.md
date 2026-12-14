@@ -136,7 +136,21 @@ result is saved. Reuse the original ID for further checks.
 | `sash_verify` | `{"id":"RESULT_ID","expect":"absent"}` | Interpret `failed`, `unknown` and `passed` separately. |
 | `sash_read` | `{"paths":["a.rs","b.rs"],"start":1,"lines":80}` | Inspect every `issue`. Continue at `next_line` only after checking the full-file hash again. |
 
-Read up to 16 paths, 2,000 lines per path and 32 KiB of escaped text per batch.
+Read up to 16 paths or ranges, 2,000 lines per item and 32 KiB of escaped text per batch.
+Development builds also accept independent ranges in one `sash_read` call.
+Use `ranges` instead of `paths` and shared options. Each range starts at
+a one-based line and defaults to one line.
+
+```json
+{"ranges":[{"path":"a.rs","start":8,"lines":3},{"path":"b.ini","start":71,"encoding":"gbk"}]}
+```
+
+For lines from a previous search, omit explicit encodings and add
+`"if_unchanged":"RESULT_ID"` to either form. The search supplies encoding
+rules and full-file hashes. Check every `issue` before using a range.
+[Matching the saved bytes](cli.md#require-unchanged-bytes) can fail for
+one item while other items still return text.
+
 Sash 0.4 accepts extra patterns in `also` and optional `regex`
 in `sash_find`. To check one term in a multi-pattern result, choose a
 zero-based `pattern` in `sash_verify`. See the [CLI example](cli.md).

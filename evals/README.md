@@ -3,6 +3,32 @@
 For full agent sessions, see the [offline paired trial protocol](trials/README.md).
 The checks below cover CLI results and cannot establish agent throughput.
 
+## Independent line ranges
+
+Run `python -B evals/read_ranges.py target/release/sash.exe NEW_OUTPUT.json`
+on Windows with PowerShell 7 and a development build. Four known line
+ranges span three files, including two ranges in the same file, a GBK
+path with spaces and brackets, UTF-16LE and a missing final newline.
+Every arm must reproduce the same text, encoding, line numbers, order,
+full-file SHA-256 and continuation state.
+
+| [Windows x64, PowerShell 7.7](results/windows-dev-read-ranges.json) | Median elapsed |
+| --- | ---: |
+| Four new shells, one read each | 741.94 ms |
+| One new shell, four reads | 204.37 ms |
+| One new shell, one range batch | 186.60 ms |
+| Four direct reads | 52.13 ms |
+| One direct range batch | 13.27 ms |
+
+One warmup per mode precedes six rounds. Each hosted order appears once.
+Direct calls alternate order. All modes use the same binary. Timing ends
+after the last process exits and its output is captured. The host checks
+results outside the timed region. The measurement excludes persistent
+sessions, search, optional digest checking against an earlier search,
+model decisions and editing. The largest saving here comes from starting
+fewer shells. A caller that already combines four reads in one shell sees
+a much smaller difference.
+
 ## Git patches and line endings
 
 Run `python -B evals/git_line_endings.py target/release/sash.exe NEW_OUTPUT.json`

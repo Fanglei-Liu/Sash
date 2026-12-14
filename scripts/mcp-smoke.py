@@ -18,7 +18,7 @@ TOOLS = {
     "sash_find": {"query", "also", "hit_pattern", "keep_lines", "regex", "scope", "paths", "globs", "encoding", "context", "limit", "compact"},
     "sash_show": {"id", "page"},
     "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "same_index", "keep_lines", "compact"},
-    "sash_read": {"paths", "start", "lines", "encoding"},
+    "sash_read": {"paths", "start", "lines", "encoding", "ranges", "if_unchanged"},
 }
 FILE = "设置 [v2].txt"
 TEXT = "开始\r\n🙂 OLD\r\n第二 OLD\r\n结束"
@@ -185,6 +185,28 @@ def glob_queries(exe, root, env, cli):
             check({h["path"] for h in data["hits"]} == {"src/a.rs", "src/sub/b.ini"},
                   "glob escaped a literal path or lost a nested match")
         fields("basename", find(["*.rs"]), files_read=2, total=2)
+        selected = [{"path": "src/sub/b.ini", "start": 1}, {"path": "src/a.rs", "start": 1}]
+        guarded = client.call("sash_read", ranges=selected, if_unchanged=first["id"])
+        fields("guarded reads", guarded, complete=True, baseline_id=first["id"])
+        fields("GBK from saved rule", guarded["items"][0], encoding="gbk", text=LEGACY.decode("gbk"))
+        fields("auto", guarded["items"][1], encoding="utf-8", text="OLD\n")
+        fields("equivalent CLI", cli(root, "read", "--range", "src/sub/b.ini:1", "--range",
+                                    "src/a.rs:1", "--if-unchanged", second["id"]),
+               complete=True, items=guarded["items"], baseline_id=second["id"])
+        fields("direct mixed read", client.call("sash_read", ranges=[
+            dict(selected[0], encoding="gbk"), selected[1]]), complete=True, items=guarded["items"])
+        alias = r"src\sub\b.ini" if os.name == "nt" else "./src/sub/b.ini"
+        aliases = cli(root, "read", "--range", alias + ":1", "--range", "src/sub/b.ini:1",
+                      "--if-unchanged", first["id"])
+        fields("path spelling", aliases, complete=True, items=[
+            dict(guarded["items"][0], path=alias), guarded["items"][0]])
+        for extra in (dict(paths=[]), dict(start=1), dict(lines=1), dict(encoding="auto")):
+            rejected = client.request("tools/call", {"name": "sash_read",
+                                      "arguments": dict(ranges=selected, **extra)})
+            fields("ambiguous ranges", rejected, isError=True)
+        rejected = client.request("tools/call", {"name": "sash_read", "arguments": dict(
+            ranges=[dict(selected[0], encoding="auto")], if_unchanged=first["id"])})
+        fields("conflicting encoding", rejected, isError=True)
         fields("root only", find(["./*.rs"]), files_read=1, total=1)
         (src / "sub/app.env").write_bytes(b"OLD")
         (root / "other.env").write_bytes(b"OLD")
@@ -217,6 +239,12 @@ def glob_queries(exe, root, env, cli):
                    error="invalid_glob")
 
         (src / "a.rs").write_bytes(b"NEW\n")
+        partial = client.call("sash_read", if_unchanged=first["id"],
+                              paths=["src/a.rs", "elsewhere.rs", "src/sub/b.ini"])
+        fields("partial batch", partial, complete=False)
+        fields("stale file", partial["items"][0], issue="changed_since_search", text="", sha256=None)
+        fields("excluded file", partial["items"][1], issue="not_in_search", text="", sha256=None)
+        fields("unchanged file", partial["items"][2], text=LEGACY.decode("gbk"), issue=None)
         (src / "sub/b.ini").write_bytes(LEGACY.replace(b"OLD", b"NEW"))
         fields("saved glob", client.call("sash_show", id=first["id"]), hits=first["hits"])
         fields("filtered recheck", cli(root, "verify", second["id"]), verdict="passed", confirmed=0)
@@ -236,12 +264,27 @@ def glob_queries(exe, root, env, cli):
         fields("implicit decoding blocked", gap, complete=False, total=1, compact=False,
                hint_code="encoding_scope_ambiguous")
         fields("nested gap", gap["issues"][0], path="src/nested.cfg", reason="encoding_scope_ambiguous")
+        mixed = client.call("sash_read", paths=["src/nested.cfg", "root.cfg"], if_unchanged=gap["id"])
+        fields("guarded partial search", mixed, complete=False)
+        fields("preserved gap", mixed["items"][0], text="", issue="search_gap", sha256=None)
+        fields("unambiguous sibling", mixed["items"][1], encoding="gbk", text=both.decode("gbk"))
         explicit = client.call("sash_find", **options, encoding=["**/*.cfg=gbk"])
         fields("recursive override", explicit, complete=True, total=2)
         (root / "root.cfg").write_bytes(b"NEW")
         for base, expected in [(gap, "unknown"), (explicit, "failed")]:
             checked = client.call("sash_verify", id=base["id"], exact_replacement=True)
             fields("encoding recheck", checked, verdict=expected)
+
+        # A first-pass hash in a verification record cannot resolve a lost BOM.
+        wide = root / "wide.txt"
+        wide.write_bytes(codecs.BOM_UTF16_LE + "OLD".encode("utf-16le"))
+        before = cli(root, "find", "OLD", "--scope", "directory", "--path", "wide.txt")
+        wide.write_bytes(b"NEW")
+        unknown = cli(root, "verify", before["id"], "--expect", "absent", code=2)
+        fields("encoding lost", unknown["issues"][0], reason="encoding_changed")
+        for source, issue in [(before, "changed_since_search"), (unknown, "search_gap")]:
+            denied = cli(root, "read", "--range", "wide.txt:1", "--if-unchanged", source["id"], code=2)
+            fields("no ambiguous bytes", denied["items"][0], text="", issue=issue, sha256=None)
 
 
 def boundaries(exe, base, env):
@@ -299,6 +342,15 @@ def boundaries(exe, base, env):
     fields("focused revision", focused, boundary="fixed_commit", counts=[1, 1],
            hit_pattern=1, capture_complete=False, hit_capture_complete=True, retained=1)
     fields("selected revision row", focused["hits"][0], path="src/inside.txt", pattern=1)
+    for invalid in (["--range", "src/inside.txt:3-1"],
+                    ["--range", "src/inside.txt:1", "other.txt"],
+                    ["--range", "src/inside.txt:1", "--start", "1"],
+                    ["--range", "src/inside.txt:1:gbk", "--if-unchanged", focused["id"]]):
+        check("error" in cli(parent, "read", *invalid, code=3), "invalid range returned contents")
+    for baseline in (pinned, filtered, focused):
+        fields("no commit ranges", cli(parent, "read", "--range", "src/inside.txt:1",
+                                       "--if-unchanged", baseline["id"], code=3),
+               error="if_unchanged_requires_working_tree")
     with session(exe, parent, env) as client:
         fields("tracked subtree", client.call("sash_find", query="OLD", globs=["src/*.txt"]),
                boundary="git_root", files_read=1, complete=True, total=0)
@@ -510,6 +562,8 @@ def exercise(exe, base):
     source = root / FILE
     with session(exe, root, env) as client:
         client.inventory()
+        for denied in (dict(path=FILE, start=1, root=str(base)), dict(path=FILE, start=1, command="help")):
+            client.request("tools/call", {"name": "sash_read", "arguments": {"ranges": [denied]}}, reject=True)
         client.request("tools/call", {
             "name": "sash_read", "arguments": {"root": str(base), "paths": ["outside.txt"]},
         }, reject=True)
@@ -547,6 +601,12 @@ def exercise(exe, base):
         original_page(second, 2)
         fields("show", second, id=snapshot)
         check(source.read_bytes() == ORIGINAL, "tool modified the tracked file")
+        positions = client.call("sash_read", if_unchanged=snapshot, ranges=[
+            dict(path=FILE, start=3, lines=2), dict(path=FILE, start=1)])
+        fields("independent positions", positions, complete=True)
+        fields("later first", positions["items"][0], text="第二 OLD\r\n结束", next_line=None)
+        fields("earlier second", positions["items"][1], text="开始\r\n", next_line=2,
+               sha256=positions["items"][0]["sha256"])
 
         source.write_bytes(ORIGINAL.replace(b"OLD", b"NEW", 1))
         saved = client.call("sash_verify", **selection)
@@ -648,6 +708,9 @@ def exercise(exe, base):
         original_page(saved, 2)
         fields("saved page", saved, id=snapshot, hits=second["hits"])
     with session(exe, other, env) as client:
+        client.request("tools/call", {
+            "name": "sash_read", "arguments": {"if_unchanged": snapshot, "paths": [FILE]},
+        }, reject=True)
         for name, args in [("sash_show", {"page": 2}), ("sash_verify", {"expect": "absent"})]:
             client.request("tools/call", {
                 "name": name, "arguments": {"id": snapshot, **args},

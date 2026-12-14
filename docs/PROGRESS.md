@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-14 · Read only the lines needed for a decision
+
+The CLI and read-only MCP accept [independent ranges](cli.md#read-different-ranges-together)
+in a single request. A [saved search](adr/0005-guarded-ranges.md) can supply the expected digest and
+encoding for each path. One changed file leaves the other items usable.
+The [Windows measurement](../evals/README.md#independent-line-ranges)
+separates the cost of starting a shell from launching Sash.
+
 ## 2026-12-14 · Explain a failed byte check
 
 If converting only the current file's line endings would reproduce all

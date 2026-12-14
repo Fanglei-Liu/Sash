@@ -4,6 +4,48 @@ Run Sash in the directory you want to check. Its canonical path binds each
 saved observation. Use an absolute executable path or an explicit relative path
 if your machine already has a command named `sash`. Do not replace a system tool.
 
+## Read different ranges together
+
+Development builds accept up to 16 `--range PATH:START[-END][:ENCODING]`
+arguments. Each selects one line or an inclusive range. Quote the whole
+argument when the path contains spaces or shell punctuation.
+
+```powershell
+sash read --range 'src/lib.rs:31-44' --range '旧 [2].ini:7:gbk' --range 'src/lib.rs:82-91' --ascii-json
+```
+
+For a shared starting point, use `sash read a.txt b.txt --start 4 --lines 8`.
+The defaults are line 1 and 100 lines. Choose either paths with shared
+options or individual ranges. Each item returns its full-file SHA-256,
+actual first and last line, encoding, text, next line and any issue.
+Repeated paths share one file read. Replies preserve request order and
+duplicates. A batch is limited to 32 KiB of JSON-escaped text, 8 KiB of
+escaped paths and 2,000 lines per item. Check `complete` and each `issue`.
+An item can be partial while another succeeds. `next_line` also appears
+when a requested page was complete but more lines exist.
+
+### Require unchanged bytes
+
+To expand a hit from a saved working-tree search, supply
+`--if-unchanged ID` with either form. Sash inherits the saved encoding
+rules. Omit all explicit encodings. Use the relative spelling from the
+search. Windows separators and leading `./` are normalized.
+
+```powershell
+$base = sash find OLD --scope working --encoding '**/*.ini=gbk' --ascii-json | ConvertFrom-Json
+if (!$base.id -or !$base.complete) { throw 'Review the search.' }
+sash read --if-unchanged $base.id --range 'src/lib.rs:31-44' --range '旧 [2].ini:7' --ascii-json
+```
+
+The reply includes `baseline_id`. A changed file (`changed_since_search`),
+an unresolved issue for that path (`search_gap`) or a file missing from the
+saved inventory (`not_in_search`) returns no text for that item. Review
+the original scope or search again. A partial batch exits 2. Invalid
+combinations, incompatible IDs and missing records fail the request.
+The comparison covers the requested files at read time. It does not lock
+them, recheck the search inventory or certify a later edit. Use `show` for
+historical excerpts and `verify` after editing.
+
 ## Reading an observation
 
 Use `--json` with a UTF-8 reader. If PowerShell decodes a native pipe
