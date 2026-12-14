@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix an [encoding path](docs/encoding.md#current-directory-prefixes)
+  starting with `./` that could silently fall back to UTF-8 and yield
+  a false absence. Start a new search for affected saved queries.
 - Let a [Node.js host](examples/review/README.md#require-only-the-protected-positions)
   check that every remaining match is at an explicitly protected position.
   This optional check uses the original selection and never starts an editor.

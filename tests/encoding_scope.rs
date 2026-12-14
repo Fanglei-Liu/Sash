@@ -1,0 +1,176 @@
+//! A valid UTF-8 fallback can hide a GBK match even when every file was read.
+use serde_json::{json, Value};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+fn repo() -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap().join("work");
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(root.join("src/app.ini"), [0xc2, 0xa9]).unwrap(); // GBK 漏, UTF-8 ©
+    for args in [["init", "-q", "--template="], ["add", "--", "src/app.ini"]] {
+        let mut git = Command::new("git");
+        for (key, _) in env::vars_os() {
+            if key
+                .to_string_lossy()
+                .to_ascii_uppercase()
+                .starts_with("GIT_")
+            {
+                git.env_remove(key);
+            }
+        }
+        let out = git
+            .current_dir(&root)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+    }
+    (temp, root)
+}
+
+fn call(root: &Path, args: &[&str], code: i32) -> Value {
+    let out = Command::new(env!("CARGO_BIN_EXE_sash"))
+        .current_dir(root)
+        .env("SASH_STATE_DIR", root.parent().unwrap().join("state"))
+        .args(args)
+        .arg("--ascii-json")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(code), "{args:?}: {out:?}");
+    let data: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(data["cli_exit"], code);
+    data
+}
+
+#[test]
+fn normalized_encoding_prevents_false_absence() {
+    let (_temp, root) = repo();
+    for rule in [
+        "./src/app.ini=gbk",
+        "src/./app.ini=gbk",
+        #[cfg(windows)]
+        r".\src\app.ini=gbk",
+    ] {
+        let found = call(
+            &root,
+            &["find", "漏", "--path", "./src/app.ini", "--encoding", rule],
+            0,
+        );
+        assert_eq!(found["query"]["encoding"], json!(["src/app.ini=gbk"]));
+        assert_eq!(found["total"], 1);
+        assert_eq!(found["hits"][0]["encoding"], "gbk");
+        let id = found["id"].as_str().unwrap();
+        let check = call(&root, &["verify", id, "--expect", "absent"], 1);
+        assert_eq!(check["verdict"], "failed");
+        assert_eq!(check["confirmed"], 1);
+        let read = call(&root, &["read", "src/app.ini", "--if-unchanged", id], 0);
+        assert_eq!(read["items"][0]["text"], "漏");
+    }
+}
+
+#[test]
+fn review_and_plan_save_ordered_canonical_rules() {
+    let (_temp, root) = repo();
+    let find = |mode| {
+        call(
+            &root,
+            &[
+                "find",
+                "漏",
+                "--also",
+                "NEW",
+                mode,
+                "--encoding",
+                "**/*.ini=auto",
+                "--encoding",
+                "./src/./*.ini=gbk",
+            ],
+            0,
+        )
+    };
+    let review = find("--review");
+    let plan = find("--plan");
+    assert_eq!(review["review"]["files"][0]["encoding"], "gbk");
+    assert_eq!(plan["files"][0]["ranges"], json!([[0, 2]]));
+    for id in [&review["id"], &plan["baseline_id"]] {
+        let page = call(&root, &["show", id.as_str().unwrap()], 0);
+        assert_eq!(
+            page["query"]["encoding"],
+            json!(["**/*.ini=auto", "src/*.ini=gbk"])
+        );
+    }
+}
+
+#[test]
+fn dotted_bare_rule_still_guards_nested_files() {
+    let (_temp, root) = repo();
+    let gap = call(&root, &["find", "漏", "--encoding", "./*.ini=gbk"], 2);
+    assert_eq!(gap["query"]["encoding"], json!(["*.ini=gbk"]));
+    assert_eq!(gap["complete"], false);
+    assert_eq!(gap["issues"][0]["reason"], "encoding_scope_ambiguous");
+    let id = gap["id"].as_str().unwrap();
+    assert_eq!(call(&root, &["verify", id], 2)["verdict"], "unknown");
+}
+
+#[test]
+fn invalid_encoding_paths_cannot_silently_fall_back() {
+    let (_temp, root) = repo();
+    for rule in [
+        "src/../src/*.ini=gbk",
+        "src//*.ini=gbk",
+        "src/=gbk",
+        "/src/*.ini=gbk",
+        "C:/src/*.ini=gbk",
+        #[cfg(windows)]
+        r"..\src\*.ini=gbk",
+    ] {
+        let rejected = call(&root, &["find", "漏", "--encoding", rule], 3);
+        assert_eq!(rejected["error"], "invalid_encoding_glob", "{rule}");
+    }
+}
+
+#[test]
+fn legacy_rules_allow_history_and_index_only() {
+    let (_temp, root) = repo();
+    // Reproduce a pre-fix record. The unmatched rule left the UTF-8 hit intact.
+    let base = call(&root, &["find", "©", "--also", "NEW"], 0);
+    let id = base["id"].as_str().unwrap();
+    let path = root
+        .parent()
+        .unwrap()
+        .join("state/results-v1")
+        .join(format!("{id}.json"));
+    let mut record: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    const REASON: &str = "encoding_rule_requires_new_search";
+    for rule in ["./src/*.ini=gbk", "src//*.ini=gbk"] {
+        record["value"]["extended"]["query"]["encoding"] = json!([rule]);
+        fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+        let history = call(&root, &["show", id], 2);
+        assert_eq!(history["hits"], base["hits"]);
+        assert_eq!(history["query"]["encoding"], json!([rule]));
+        assert_eq!(history["verdict"], "unknown");
+        assert_eq!(history["complete"], false);
+        assert_eq!(history["hint_code"], REASON);
+        for args in [
+            &["verify", id, "--pattern", "0"][..],
+            &["verify", id, "--expect-all", "absent,present"],
+            &["verify", id, "--exact-replacement", "--same-index"],
+            &["plan", id],
+            &["read", "src/app.ini", "--if-unchanged", id],
+        ] {
+            assert_eq!(call(&root, args, 3)["error"], REASON, "{args:?}");
+        }
+        let index = call(&root, &["verify", id, "--same-index"], 0);
+        assert_eq!(index["verdict"], "passed");
+        assert_eq!(index["worktree_checked"], false);
+    }
+}

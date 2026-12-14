@@ -394,6 +394,23 @@ function nativeSample() {
   ]}};
 }
 
+test("the host sends the canonical encoding pattern and requires the same rule back", () => {
+  const encoding = ["./settings/./classic/**/*.ini=gbk"];
+  const q = reviewQuery({...query(),encoding}).native;
+  assert.deepEqual(q.find, reviewQuery(query()).native.find);
+  q.inspect(nativeSample());
+  const mismatched = nativeSample();
+  mismatched.query.encoding = encoding;
+  assert.throws(() => q.inspect(mismatched), /query mismatch/);
+  for (const pat of ["/root","app/../x","./","app//dir","app/.","C:/x"]) {
+    assert.throws(() => reviewQuery({...query(),encoding:[pat+"=gbk"]}));
+  }
+  if (process.platform === "win32") {
+    const windows = [String.raw`.\settings\classic\**\*.ini=gbk`];
+    assert.deepEqual(reviewQuery({...query(),encoding:windows}).native.find, q.find);
+  }
+});
+
 test("native review binds the same explicit selection and requests the full receipt", () => {
   const q = reviewQuery(query()), doc = nativeSample();
   assert.deepEqual(q.native.find, [

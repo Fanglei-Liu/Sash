@@ -170,6 +170,11 @@ fn failure(reason: &str) -> CallToolResult {
     let mut data = json!({ "error": reason });
     if crate::git_listing_failed(reason) {
         data["hint"] = json!("Check Git on PATH and the workspace. A separate sash_find with scope=directory can include ignored files.");
+    } else if matches!(
+        reason,
+        "invalid_encoding_glob" | "encoding_rule_requires_new_search"
+    ) {
+        data["hint"] = json!(crate::error_hint(reason, false));
     } else if reason == "invalid_glob" {
         data["hint"] = json!("Use relative globs with forward slashes, e.g. globs=[\"src/*.rs\"]. Negated globs are unsupported.");
     } else if reason == "keep_lines_already_saved" {

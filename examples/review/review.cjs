@@ -25,7 +25,15 @@ function reviewQuery(input) {
   requireThat(old !== next && ["working","tracked"].includes(scope), "invalid literal or scope");
   const paths = literals(input.paths === undefined ? [] : input.paths);
   const globs = literals(input.globs === undefined ? [] : input.globs);
-  const encoding = literals(input.encoding === undefined ? [] : input.encoding);
+  const encoding = literals(input.encoding === undefined ? [] : input.encoding).map(rule => {
+    const split = rule.lastIndexOf("=");
+    requireThat(split > 0, "expected GLOB=ENCODING");
+    const pattern = rule.slice(0,split);
+    const parts = (process.platform === "win32" ? pattern.replaceAll("\\", "/") : pattern).split("/");
+    requireThat(parts.at(-1) !== "." && parts.every(s => s && s !== ".." && !/[\\:]/.test(s)),
+      "invalid encoding path");
+    return parts.filter(s => s !== ".").join("/") + rule.slice(split);
+  });
   const args = ["find", old, "--also", next, "--scope", scope, ...options("--path", paths),
     ...options("-g", globs), ...options("--encoding", encoding)];
   const find = [...args, "--hit-pattern","0","--limit","100","--compact","--ascii-json"];

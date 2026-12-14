@@ -708,8 +708,27 @@ fn search_result(root: &Path, query: Query, no_store: bool) -> Result<(Snapshot,
 }
 
 pub fn show(root: &Path, id: &str, page: usize, history: bool) -> Result<Value, String> {
-    let s = load(root, id, history)?;
-    let mut data = render(&s, Some(id), page, "observed")?;
+    let mut s = load(root, id, history)?;
+    let incompatible = s.query.check_saved_encoding().err();
+    if let Some(reason) = incompatible {
+        s.issues.insert(
+            0,
+            Issue {
+                path: ".".into(),
+                reason: reason.into(),
+            },
+        );
+    }
+    let verdict = if incompatible.is_some() {
+        "unknown"
+    } else {
+        "observed"
+    };
+    let mut data = render(&s, Some(id), page, verdict)?;
+    if let Some(reason) = incompatible {
+        data["hint_code"] = json!(reason);
+        data["hint"] = json!("Historical page only. An old encoding rule may have missed files. Check the encoding paths and start a new search.");
+    }
     let paths: BTreeSet<_> = data["hits"]
         .as_array()
         .unwrap()
@@ -726,6 +745,7 @@ pub fn show(root: &Path, id: &str, page: usize, history: bool) -> Result<Value, 
 
 fn baseline(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
     let mut old = load(root, id, history)?;
+    old.query.check_saved_encoding()?;
     // Recover the available evidence from older, auto-only observations.
     if old.query.encoding.is_empty() && old.auto_utf16.is_empty() {
         old.auto_utf16.extend(
