@@ -109,6 +109,14 @@ function Test-SashArchive {
         throw 'Unexpected filtered replacement baseline.'
     }
     $exact = @('verify', $pair.id, '--exact-replacement', '--json')
+    $ranges = @('read', '--if-unchanged', $pair.id, '--range', '设置 file.txt:2',
+                '--range', '设置 file.txt:1', '--ascii-json')
+    $read = Invoke-SashExample @example -Arguments $ranges | ConvertFrom-Json
+    if (!$read.complete -or $read.baseline_id -cne $pair.id -or $read.items.Count -ne 2 -or
+        $read.items[0].text -cne 'NEW_FLAG' -or $read.items[1].text -cne "OLD_FLAG 中文 OLD_FLAG`r`n" -or
+        $read.items[0].sha256 -cne $read.items[1].sha256) {
+        throw 'Packaged guarded read lost range order or bytes.'
+    }
     # The compact report must recover a kept occurrence even when the
     # initial page shows just one hit. The excluded Markdown file stays out.
     [IO.File]::WriteAllText($sample, "OLD_FLAG 中文 OLD_FLAG`r`nOLD_FLAG")
@@ -132,6 +140,12 @@ function Test-SashArchive {
     }
     [IO.File]::WriteAllText($sample, "NEW_FLAG 中文 NEW_FLAG`r`nNEW_FLAG")
     $good = Invoke-SashExample @example -Arguments $exact | ConvertFrom-Json
+    $stale = Invoke-SashExample @example -Arguments $ranges -ExpectedExit 2 | ConvertFrom-Json
+    if ($stale.complete -or $stale.items.Count -ne 2 -or
+        ($stale.items.issue -join ',') -cne 'changed_since_search,changed_since_search' -or
+        ($stale.items.text -join '') -cne '') {
+        throw 'Packaged guarded read accepted stale ranges.'
+    }
     if ($good.cli_exit -ne 0 -or $good.verdict -cne 'passed' -or
         $good.replacement.verified_replacements -ne 2 -or
         $good.edit_summary.changed_path_count -ne 1 -or $good.edit_summary.old_count -ne 0 -or
@@ -141,6 +155,7 @@ function Test-SashArchive {
     [IO.File]::WriteAllText($sample, "NEW_FLAG 中文 NEW_FLAG`nNEW_FLAG")
     $bad = Invoke-SashExample @example -Arguments $exact -ExpectedExit 1 | ConvertFrom-Json
     if ($bad.cli_exit -ne 1 -or $bad.verdict -cne 'failed' -or $bad.replacement.mismatch_count -ne 1 -or
+        $bad.replacement.mismatches[0].matches_after_eol_conversion -cne 'lf_to_crlf' -or
         $bad.PSObject.Properties['edit_summary']) {
         throw 'Verification missed a line-ending change or reported the wrong native exit.'
     }
@@ -213,6 +228,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Packaged shell handoff check failed.' }
     & python -X utf8 -B (Join-Path $root 'evals/json_handoff.py') (Join-Path $scratch 'unpacked/sash.exe') --ascii-json
     if ($LASTEXITCODE -ne 0) { throw 'Packaged JSON handoff check failed.' }
+    & python -B (Join-Path $root 'evals/byte_handoff.py') (Join-Path $scratch 'unpacked/sash.exe') (Join-Path $scratch 'bytes.json')
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged binary handoff check failed.' }
+    & python -B (Join-Path $root 'evals/git_line_endings.py') (Join-Path $scratch 'unpacked/sash.exe') (Join-Path $scratch 'git-eol.json')
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged Git line ending check failed.' }
     if ($CheckLinks) {
         & python -I -B (Join-Path $root 'evals/trials/link_checks.py') (Join-Path $scratch 'unpacked/sash.exe')
         if ($LASTEXITCODE -ne 0) { throw 'Packaged filesystem link checks failed.' }

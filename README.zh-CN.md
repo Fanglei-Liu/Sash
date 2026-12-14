@@ -81,10 +81,10 @@ sash verify $base.id --exact-replacement --same-index --compact
 
 `--same-index` 配合 `--exact-replacement` 使用，同时核对替换结果和
 [`index_entries.verdict`](docs/cli.md#preserve-staged-entries)。
-开发版还可[单独检查暂存条目](docs/cli.md#check-staging-after-a-stop)。
+0.14.0 起还可[单独检查暂存条目](docs/cli.md#check-staging-after-a-stop)。
 0.12.0 及更早版本在检查词是否存在时，可能静默跳过要求的暂存区检查。
 
-补丁应用成功后，文件的换行仍可能改变。开发版会在精确复查失败时尝试
+补丁应用成功后，文件的换行仍可能改变。0.14.0 起会在精确复查失败时尝试
 [定位换行变化](docs/cli.md#diagnose-a-line-ending-mismatch)。如果只转换换行就能匹配
 预期的完整文件摘要，`replacement.mismatches` 中会给出转换方向。文件保持原样。
 
@@ -105,7 +105,7 @@ sash verify $base.id --exact-replacement --same-index --compact
 
 用[本地执行命令](docs/run.md)启动已授权的程序，分别保留标准输出和错误输出。
 `sash output` 按字节位置读取，`sash diagnose` 定位 pytest 和 Rust 测试中的失败。
-开发版可把[完整保留的标准输出](docs/run.md#send-saved-stdout-as-bytes)按原始字节交给
+0.14.0 起可把[完整保留的标准输出](docs/run.md#send-saved-stdout-as-bytes)按原始字节交给
 另一个已授权的程序，避免 Windows PowerShell 管道改动编码或换行。
 读取旧记录不会再次启动程序。长日志可在 `run` 时加入 `--tail-bytes 65536`，
 从 `tail_evidence` 查看末尾线索。首尾间未保留的字节会明确标出。
@@ -115,7 +115,7 @@ sash verify $base.id --exact-replacement --same-index --compact
 使用 `sash guide --lang zh` 查看示例，也可接入[只读 MCP](docs/mcp.md)。
 用 `sash read a.txt b.txt --lines 40` 同时读取多个文件，拼接多次读取结果前请核对内容哈希。
 
-开发版可[一次读取多个行段](docs/cli.md#read-different-ranges-together)。例如
+0.14.0 起可[一次读取多个行段](docs/cli.md#read-different-ranges-together)。例如
 `sash read --range a.rs:9-14 --range b.ini:23:gbk` 同时读取六行 Rust 和一行 GBK 配置。
 加上 `--if-unchanged ID` 时省略编码，由上次搜索提供编码规则并核对完整文件摘要。
 已变化或有检查缺口的文件不返回文本，其他范围仍可用。

@@ -6,7 +6,7 @@ if your machine already has a command named `sash`. Do not replace a system tool
 
 ## Read different ranges together
 
-Development builds accept up to 16 `--range PATH:START[-END][:ENCODING]`
+Version 0.14.0 accepts up to 16 `--range PATH:START[-END][:ENCODING]`
 arguments. Each selects one line or an inclusive range. Quote the whole
 argument when the path contains spaces or shell punctuation.
 
@@ -317,7 +317,8 @@ before the 2,048-hit and 6 MiB detail limits. Check these fields separately.
 | `hit_pattern`, `hit_capture_complete` | Selected index and whether every observed location for this term was retained |
 | `retained`, `has_more` | Number of retained locations and availability of another saved page |
 
-An empty page can coexist with positive counts for other terms.
+Without `--hit-pattern`, check `capture_complete`. The two selection
+fields are omitted. An empty page can coexist with positive counts for other terms.
 Selected excerpts and their context may still contain those terms.
 `show` can only retrieve the selected locations. Use a fresh search to
 capture other locations. A selected pattern can still exceed the retention
@@ -392,7 +393,7 @@ permissions, working files outside the selection or application behavior.
 
 ### Diagnose a line ending mismatch
 
-Development builds add an optional field to an `unexpected_bytes`
+Version 0.14.0 adds an optional field to an `unexpected_bytes`
 example in `replacement.mismatches`. A line ending change still fails
 the exact check. The field describes a transformation of the **current**
 file that would reproduce the expected SHA-256.
@@ -447,7 +448,7 @@ For example, if `Cargo.lock` has three OLD versions but the two under
 other package names must stay, inspect the names and line numbers first.
 Use the actual lines from that checkout. To save the decision before
 editing, start a **new** baseline. In 0.12.0 or later the following
-example protects lines 7 and 11. Development builds can also
+example protects lines 7 and 11. Version 0.14.0 can also
 [reuse the first search](#choose-protected-lines-at-verification).
 
 ```powershell
@@ -479,7 +480,7 @@ to change.
 
 ### Choose protected lines at verification
 
-Development builds only. If the first search returns
+In 0.14.0 or later, if the first search returns
 `baseline.keep_on_verify=true`, inspect the original hits and decide
 which lines to leave alone **before writing**. You can now skip the
 second search. For example, suppose only one of three versions belongs
@@ -546,7 +547,7 @@ only the requested text or byte checks.
 
 ### Check staging after a stop
 
-Development builds only. The 0.13.0 download requires `--exact-replacement`
+Use 0.14.0 or later. Version 0.13.0 requires `--exact-replacement`
 with `--same-index`. When a file could not be decoded and the task requires
 full coverage, leave the files alone. Keep the original search ID. If you
 also need to check that staging stayed the same, run this from the same

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.0 · 2026-12-14
+
 - Read disjoint line ranges and mixed encodings in a single CLI or
   read-only MCP call. [Require unchanged files](docs/cli.md#require-unchanged-bytes)
   to reuse a saved search's encoding rules and check full-file hashes.
