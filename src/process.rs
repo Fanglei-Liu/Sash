@@ -1,6 +1,9 @@
 //! Execute one explicit native program with bounded, independent byte streams.
 //! Windows requires Rust 1.100 for ChildExt::main_thread_handle.
 
+use crate::diagnose::live::Collector;
+pub use crate::diagnose::live::Fragment;
+use crate::run::Framework;
 use std::{
     collections::VecDeque,
     io::{self, Read, Write},
@@ -30,6 +33,9 @@ pub struct Stream {
     /// Last observed bytes, separate only when bytes in between were omitted.
     #[serde(default)]
     pub tail: Vec<u8>,
+    /// Optional bounded, non-overlapping ranges between prefix and tail.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub focus: Vec<Fragment>,
     /// Bytes observed even after the retention limit. A lower bound on I/O error.
     pub total: u64,
     /// Reached EOF and retained all observed bytes.
@@ -42,10 +48,41 @@ struct Capture {
     tail: VecDeque<u8>,
     total: u64,
     eof: bool,
+    collector: Option<Collector>,
+}
+
+impl Stream {
+    pub(crate) fn first_retained(&self) -> Option<u64> {
+        if !self.data.is_empty() {
+            Some(0)
+        } else if let Some(row) = self.focus.first() {
+            Some(row.offset)
+        } else {
+            (!self.tail.is_empty()).then(|| self.total - self.tail.len() as u64)
+        }
+    }
+
+    pub(crate) fn validate_focus(&self) -> Result<(), String> {
+        if self.focus.is_empty() {
+            return Ok(());
+        }
+        let end = self
+            .total
+            .checked_sub(self.tail.len() as u64)
+            .ok_or("invalid_stream")?;
+        if self.complete || !crate::diagnose::live::valid(&self.focus, self.data.len() as u64, end)
+        {
+            return Err("invalid_stream".into());
+        }
+        Ok(())
+    }
 }
 
 impl Capture {
     fn record(&mut self, chunk: &[u8], (prefix, suffix): (usize, usize)) {
+        if let Some(c) = &mut self.collector {
+            c.record(chunk, self.total, prefix);
+        }
         self.total = self.total.saturating_add(chunk.len() as u64);
         let keep = (prefix - self.data.len()).min(chunk.len());
         let (head, rest) = chunk.split_at(keep);
@@ -67,7 +104,7 @@ impl Capture {
 
     fn finish(mut self) -> Stream {
         let fits = self.total == self.data.len() as u64 + self.tail.len() as u64;
-        let tail = if fits {
+        let mut tail: Vec<u8> = if fits {
             if self.data.is_empty() {
                 self.data = self.tail.into();
             } else {
@@ -77,11 +114,46 @@ impl Capture {
         } else {
             self.tail.into()
         };
+        let (focus, lf) = match self.collector {
+            Some(c) if !fits => c.finish(self.total - tail.len() as u64),
+            _ => (Vec::new(), None),
+        };
+        self.data.extend(lf);
+        // Give a straddling quote its entire original range. Each byte is
+        // stored once, and output can still read across adjacent ranges.
+        if let Some(first) = focus.first() {
+            if first.offset < self.data.len() as u64 {
+                self.data.truncate(first.offset as usize);
+            }
+        }
+        if let Some(last) = focus.last() {
+            let overlap = last.end().saturating_sub(self.total - tail.len() as u64);
+            tail.drain(..overlap as usize);
+        }
+        // A saved LF or one quote can close the last hole. Two quotes
+        // always have at least a newline between them.
+        if self.data.len() as u64
+            + tail.len() as u64
+            + focus.iter().map(|q| q.text.len() as u64).sum::<u64>()
+            == self.total
+        {
+            for quote in focus {
+                self.data.extend_from_slice(quote.text.as_bytes());
+            }
+            self.data.extend(tail);
+            return Stream {
+                data: self.data,
+                total: self.total,
+                complete: self.eof,
+                ..Stream::default()
+            };
+        }
         Stream {
             data: self.data,
             tail,
+            focus,
             total: self.total,
-            complete: self.eof && fits,
+            complete: false,
         }
     }
 }
@@ -357,6 +429,18 @@ pub fn execute_with_tail(
     timeout: Duration,
     limits: (usize, usize),
 ) -> Result<Run, String> {
+    execute_capture(program, args, cwd, env, stdin, timeout, (limits, None))
+}
+
+pub(crate) fn execute_capture(
+    program: &Path,
+    args: &[String],
+    cwd: &Path,
+    env: &[(String, String)],
+    stdin: Vec<u8>,
+    timeout: Duration,
+    capture: ((usize, usize), Option<Framework>),
+) -> Result<Run, String> {
     if timeout.is_zero() {
         return Err("invalid_timeout".into());
     }
@@ -388,7 +472,7 @@ pub fn execute_with_tail(
         .args(args)
         .current_dir(cwd)
         .envs(env.iter().map(|(key, value)| (key, value)));
-    run_command_with_tail(command, stdin, timeout, limits)
+    run_command_with_tail(command, stdin, timeout, capture)
 }
 
 pub(crate) fn run_command(
@@ -397,14 +481,14 @@ pub(crate) fn run_command(
     timeout: Duration,
     limit: usize,
 ) -> Result<Run, String> {
-    run_command_with_tail(command, stdin, timeout, (limit, 0))
+    run_command_with_tail(command, stdin, timeout, ((limit, 0), None))
 }
 
 fn run_command_with_tail(
     mut command: Command,
     stdin: Vec<u8>,
     timeout: Duration,
-    limits: (usize, usize),
+    (limits, focus): ((usize, usize), Option<Framework>),
 ) -> Result<Run, String> {
     command
         .stdin(Stdio::piped())
@@ -413,7 +497,10 @@ fn run_command_with_tail(
     let start = Instant::now();
     let mut deadline = start.checked_add(timeout).ok_or("invalid_timeout")?;
     let mut running = Running::start(command)?;
-    let mut captures: [Capture; 2] = Default::default();
+    let mut captures: [Capture; 2] = std::array::from_fn(|_| Capture {
+        collector: focus.map(Collector::new),
+        ..Capture::default()
+    });
     let mut code = None;
     let mut timed_out = false;
     let mut stdin_complete = stdin.is_empty();
@@ -458,7 +545,13 @@ fn run_command_with_tail(
             Err(RecvTimeoutError::Timeout) => {}
         }
     }
-    let [stdout, stderr] = captures;
+    let [mut stdout, mut stderr] = captures;
+    // User output that merely looks like an error should never extend the
+    // saved log of a successful command.
+    if code == Some(0) {
+        stdout.collector = None;
+        stderr.collector = None;
+    }
     Ok(Run {
         code,
         timed_out,
@@ -475,6 +568,56 @@ mod tests {
     use std::{env, process};
 
     const MODE: &str = "SASH_PROCESS_TEST_MODE";
+
+    #[test]
+    fn focused_quotes_survive_every_prefix_and_tail_cut() {
+        let sample = "noise\nE   critical 数据\r\nnotes\n";
+        let expected = "E   critical 数据";
+        for head in 0..=sample.len() {
+            for tail in 0..=sample.len() - head {
+                let mut capture = Capture {
+                    collector: Some(Collector::new(Framework::Pytest)),
+                    eof: true,
+                    ..Capture::default()
+                };
+                for chunk in sample.as_bytes().chunks(3) {
+                    capture.record(chunk, (head, tail));
+                }
+                let s = capture.finish();
+                s.validate_focus().unwrap();
+                let mut actual = vec![None; sample.len()];
+                for (start, bytes) in std::iter::once((0, s.data.as_slice()))
+                    .chain(
+                        s.focus
+                            .iter()
+                            .map(|q| (q.offset as usize, q.text.as_bytes())),
+                    )
+                    .chain([(sample.len() - s.tail.len(), s.tail.as_slice())])
+                {
+                    for (i, b) in bytes.iter().enumerate() {
+                        assert!(actual[start + i].replace(*b).is_none());
+                        assert_eq!(*b, sample.as_bytes()[start + i]);
+                    }
+                }
+                for i in (0..head)
+                    .chain(sample.len() - tail..sample.len())
+                    .chain(6..6 + expected.len())
+                {
+                    assert!(actual[i].is_some(), "head={head} tail={tail} at {i}");
+                }
+                assert_eq!(s.complete, actual.iter().all(Option::is_some));
+                let prefix = std::str::from_utf8(&s.data).unwrap_or_default();
+                let suffix = std::str::from_utf8(&s.tail).unwrap_or_default();
+                assert!(
+                    s.complete
+                        || prefix.contains(&format!("{expected}\r\n"))
+                        || suffix.contains(&format!("\n{expected}\r\n"))
+                        || s.focus.iter().any(|q| q.text == expected),
+                    "lost quote at head={head} tail={tail}"
+                );
+            }
+        }
+    }
 
     fn capture(bytes: &[u8], chunk_size: usize, limits: (usize, usize), eof: bool) -> Stream {
         let mut capture = Capture::default();

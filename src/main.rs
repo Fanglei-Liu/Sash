@@ -729,7 +729,17 @@ fn print_storage_warning(d: &Value, zh: bool) {
 }
 
 fn show_gap(stream: &Value, zh: bool) {
-    if stream["missing_range"].is_array() {
+    if stream["missing_ranges"].is_array() {
+        println!(
+            "! {} {}",
+            if zh {
+                "未保留字节区间"
+            } else {
+                "Missing byte ranges"
+            },
+            stream["missing_ranges"]
+        );
+    } else if stream["missing_range"].is_array() {
         println!(
             "! {} {}",
             if zh {
@@ -786,7 +796,10 @@ fn run_header(d: &Value, zh: bool) {
 }
 
 fn show_evidence(diag: &Value, zh: bool) {
-    for row in diag["evidence"].as_array().into_iter().flatten() {
+    for row in ["evidence", "focus_evidence"]
+        .into_iter()
+        .flat_map(|key| diag[key].as_array().into_iter().flatten())
+    {
         println!(
             "  {} {} @{} +{}  {}",
             if zh { "日志原文" } else { "Log" },
@@ -943,7 +956,11 @@ fn human(d: &Value, zh: bool) {
         let tail = d["tail_offset"]
             .as_u64()
             .filter(|&tail| d["offset"].as_u64().is_some_and(|offset| offset < tail));
-        if let Some(next) = d["next_offset"].as_u64().or(tail) {
+        if let Some(next) = d["next_offset"]
+            .as_u64()
+            .or(d["next_range"].as_u64())
+            .or(tail)
+        {
             show_resume(&d["id"], &clean(&d["stream"]), next);
         }
         if d["lossy"] == true {
@@ -970,7 +987,7 @@ fn human(d: &Value, zh: bool) {
         }
         for key in ["stdout", "stderr"] {
             let stream = &d[key];
-            if stream["retained"] == 0 {
+            if stream["retained"] == 0 || d["previews_omitted"] == true {
                 continue;
             }
             println!("{key}");

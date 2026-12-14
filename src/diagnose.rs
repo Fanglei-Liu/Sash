@@ -6,6 +6,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 mod excerpts;
+pub(crate) mod live;
 
 const MAX_DETAILS: usize = 24;
 const MAX_FIELD: usize = 512;

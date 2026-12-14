@@ -4,9 +4,9 @@ use super::{number, pytest_node, rust_location};
 use serde::Serialize;
 use serde_json::{json, Value};
 
-const MAX_BYTES: usize = 768;
-const PER_KIND: usize = 3;
-const KIND_BYTES: usize = 1024;
+pub(super) const MAX_BYTES: usize = 768;
+pub(super) const PER_KIND: usize = 3;
+pub(super) const KIND_BYTES: usize = 1024;
 
 #[derive(Serialize)]
 struct Quote<'a> {
@@ -45,7 +45,7 @@ fn pytest_location(line: &str) -> bool {
 
 // Only accept immediate neighbours within an already validated block. Include
 // the original line separators between rows, but not the final line ending.
-fn excerpt(text: &str, pytest: bool) -> Option<(&'static str, &str)> {
+pub(super) fn excerpt(text: &str, pytest: bool) -> Option<(&'static str, &str)> {
     let mut rows = text.lines();
     let first = rows.next()?;
     let line = first.trim();

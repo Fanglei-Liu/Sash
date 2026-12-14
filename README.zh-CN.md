@@ -156,6 +156,7 @@ INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encodi
 用[本地执行命令](docs/run.md)启动已授权的程序，分别保留标准输出和错误输出。
 `sash output` 按字节位置读取，`sash diagnose` 定位 pytest 和 Rust 测试中的失败。
 开发版可[直接显示断言原文](docs/run.md#read-a-failing-assertion-directly)，并给出原始流与字节范围。
+长日志可在运行前加 [`--focus`](docs/run.md#focus-on-failures-inside-a-long-log)，额外保留中间的失败线索。
 0.14.0 起可把[完整保留的标准输出](docs/run.md#send-saved-stdout-as-bytes)按原始字节交给
 另一个已授权的程序，避免 Windows PowerShell 管道改动编码或换行。
 读取旧记录不会再次启动程序。长日志可在 `run` 时加入 `--tail-bytes 65536`，

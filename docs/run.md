@@ -288,6 +288,47 @@ unreadable or oversized rows and never joins text across them, a capture
 gap or two pipes. A test can print misleading text. The examples do not
 change the verdict or prove which test produced a message.
 
+### Focus on failures inside a long log
+
+**Development builds.** Add `--focus` to an authorized `run` with
+`--framework pytest` or `--framework rust` if the useful error might
+fall between the prefix and tail. Sash inspects both pipes while the
+child runs, without changing its arguments. This example budgets 6 KiB
+of source bytes per pipe. Increase the prefix or tail if you need more
+of the surrounding log.
+
+```powershell
+$r = sash run --json --framework pytest --focus --keep-bytes 2048 --tail-bytes 2048 -- $python -m pytest -q | ConvertFrom-Json
+$r.diagnosis
+foreach ($q in $r.diagnosis.focus_evidence) {
+    if ($r.id) {
+        sash output $r.id --stream $q.stream --offset $q.offset --length $q.length --json
+    }
+}
+```
+
+- Allow 2,048 **additional** bytes per pipe for recognized messages.
+  Prefix, tail and this reservation together must fit within 1 MiB.
+  The limit counts source bytes. Storage metadata and JSON take extra space.
+  The collector checks complete, newline-terminated rows. Very long, damaged,
+  late or unrecognized messages can still be lost. Reading a saved run cannot
+  restore bytes that were never captured.
+- The collector may retain sensitive text from the middle of a log. It drops
+  extra ranges on an observed zero exit. For a failed or interrupted command,
+  `diagnosis.focus_evidence` holds the extra excerpts for the chosen framework.
+  Also check the regular and tail excerpts. Once a report with excerpts has
+  been saved, `previews_omitted` is true and `resume_offsets` points to the
+  first retained byte on each available pipe. Unsaved replies keep previews.
+- Read `focus_ranges` and `missing_ranges` when present. Positions are
+  half-open offsets in the original pipe. A quote crossing a cut can move
+  the split between the prefix, quote and tail. Each retained byte counts
+  once. `missing_range` names only the first gap. Follow `next_offset` for
+  contiguous bytes. At a gap use `next_range` for the next available range,
+  or `tail_offset` on ordinary two-range records. No read crosses a gap.
+- A visible assertion can coexist with an `unknown` outcome. Inspect both
+  pipes, the process status and all gaps. The optional excerpts do not
+  make an incomplete stream eligible for `--stdin-from`.
+
 ## 中文速查
 
 `run` 仅限本地命令行，继承调用方权限。先核对程序和全部参数，保留宿主审批和隔离。
@@ -329,3 +370,12 @@ Rust 的 `-q` 输出若保留了测试数量标题，也能提取失败名称。
 用[上面的命令](#read-a-failing-assertion-directly)按编号、流、字节偏移和长度复查。
 每段每路同类摘录至多三处，共 1,024 字节，单处至多 768 字节。摘录可能包含敏感
 或误导信息，不能据此推断多条异常间的归属，也不能改变整体结论。未保存时无法回读。
+
+当失败信息可能埋在长日志中间时，开发版支持在运行前加
+[`--framework pytest --focus` 或 `--framework rust --focus`](#focus-on-failures-inside-a-long-log)。
+每路额外预留 2,048 字节，连同首尾总预算至多 1 MiB，不含封装开销。中段可能含敏感原文。
+退出码为零时丢弃额外摘录。识别不到、行太长或超出限额仍可能漏掉信息。
+中段线索见 `diagnosis.focus_evidence`。有摘录且已保存时省略普通预览，按
+`resume_offsets` 从各路首个可读位置取回。查看 `focus_ranges` 与 `missing_ranges`
+了解各段，`missing_range` 仅表示第一处缺口。连续读取看 `next_offset`，
+跨缺口另用 `next_range`。有诊断线索不代表结果完整。

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Use [`run --focus`](docs/run.md#focus-on-failures-inside-a-long-log)
+  with a framework to preserve bounded failure text between the prefix and tail.
+  Focused records can have multiple gaps. Read `missing_ranges` and `next_range`.
+
 - Inspect [failure excerpts](docs/run.md#read-a-failing-assertion-directly)
   with exact stream offsets in pytest and Rust diagnostics.
 
