@@ -170,6 +170,8 @@ editor command. It can write in place once. Keep a recovery copy.
 For a literal rule, a trusted UI can also [show the original rows and
 the proposed command together](examples/review/README.md#review-a-literal-rule-and-command-together).
 The approver must confirm the exact files, count and exceptions.
+On Windows, [build the native writer](examples/review/README.md#use-the-windows-writer)
+to plan, apply and verify that selection in one process.
 
 ## Inspect a failure once
 

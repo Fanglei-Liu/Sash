@@ -46,7 +46,30 @@ function runEditor(program, argv, cwd, env, check) {
   });
 }
 
-async function openReview({cwd,env,python,editor,sash,signal}, input) {
+// Resolve a single editor before reading. Never switch editors after a
+// refusal or an uncertain write. The Windows writer takes the receipt
+// arguments directly and calls the library for planning and verification.
+async function launchTools(root, sash, python, editor, nativeEditor) {
+  if (nativeEditor !== undefined) {
+    if (python !== undefined || editor !== undefined) {
+      throw Error("choose nativeEditor or python and editor");
+    }
+    if (process.platform !== "win32") throw Error("nativeEditor requires Windows");
+    const [exe,program] = await Promise.all([tool(root,sash),tool(root,nativeEditor)]);
+    if (path.basename(program).toLowerCase() !== "sash-edit.exe") {
+      throw Error("expected the Windows writer sash-edit.exe");
+    }
+    return {exe,program,prefix:[]};
+  }
+  const [program,script,exe] = await Promise.all([python,editor,sash].map(file => tool(root,file)));
+  if (path.basename(script) !== "sash-edit.py" ||
+      (process.platform === "win32" && !program.toLowerCase().endsWith(".exe"))) {
+    throw Error("expected Python and sash-edit.py");
+  }
+  return {exe,program,prefix:["-I","-S","-B",script,"--sash",exe]};
+}
+
+async function openReview({cwd,env,python,editor,nativeEditor,sash,signal}, input) {
   const search = structuredClone(input);
   if (typeof search?.old === "string" && search.old &&
       typeof search.new === "string" && search.new.includes(search.old)) {
@@ -59,15 +82,11 @@ async function openReview({cwd,env,python,editor,sash,signal}, input) {
     throw Error("supply a fixed string environment with one SASH_STATE_DIR");
   }
   const root = await realpath(absolute(cwd));
-  const [program,script,exe] = await Promise.all([python,editor,sash].map(file => tool(root,file)));
-  if (path.basename(script) !== "sash-edit.py" ||
-      (process.platform === "win32" && !program.toLowerCase().endsWith(".exe"))) {
-    throw Error("expected Python and sash-edit.py");
-  }
+  const {exe,program,prefix} = await launchTools(root,sash,python,editor,nativeEditor);
   const review = await prepare({cwd:root,sash:exe,env:environment,signal},search);
 
   function invocation(args) {
-    const argv = ["-I","-S","-B",script,"--sash",exe,...args];
+    const argv = [...prefix,...args];
     if (signal?.aborted) throw Error("Sash request interrupted");
     return {cwd:root,program,argv,search,requireOnlyKept:true};
   }

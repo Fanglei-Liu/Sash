@@ -114,6 +114,11 @@ test("bind trusted launch paths before reading and keep the editor out of the pr
     }
     await assert.rejects(start(host,{...form,new:"NEW_OLD"}), /contains OLD/);
     await assert.rejects(start(host,{...form,approve:true}), /unexpected argument/);
+    await assert.rejects(start(host,{...form,nativeEditor:host.sash}), /unexpected argument/);
+    if (process.platform !== "win32") {
+      const {cwd,env,sash,approve} = host;
+      await assert.rejects(start({cwd,env,sash,approve,nativeEditor:sash},form), /requires Windows/);
+    }
     assert.equal(fs.existsSync(host.env.SASH_STATE_DIR),false);
   }));
 

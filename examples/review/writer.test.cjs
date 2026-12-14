@@ -8,6 +8,7 @@ const test = require("node:test");
 const withCheckout = require("./disposable.cjs");
 const prepare = require("./prepare.cjs");
 const reviewQuery = require("./review.cjs");
+const start = require("./session.cjs");
 
 // The shared fixture uses argv[3] for Python. Here the second tool runs directly.
 const writer = fs.realpathSync(process.argv[3]);
@@ -150,5 +151,133 @@ fixture("missing locations after a write never authorize a retry", async ({host,
   assert.equal(report.verification.replacement.verdict, "passed");
   assert.throws(() => review.receipt(report));
   assert.equal(read("one").toString(), "OLDOLDOLD\n".repeat(700));
+  assert.deepEqual(read(".git/index"), index);
+});
+
+function nativeHost({cwd, env, sash}) {
+  return {cwd:fs.realpathSync.native(cwd), env:{...env}, sash, nativeEditor:fs.realpathSync.native(writer)};
+}
+
+fixture("approve the native invocation in either session API", async ({host, read, write, stage}) => {
+  const a = "a [票] & fare.ini", b = "b.ini";
+  const wide = word => Buffer.from("\ufeff# 🚢漏漏\r\n" + word + "\r\n", "utf16le");
+  const gbk = Buffer.from([0xc2, 0xa9]); // 漏
+  const search = {old:"漏", new:"saved", scope:"working", paths:[a,b], encoding_paths:[b+"=gbk"]};
+  write(a, "staged");
+  stage();
+  const index = read(".git/index");
+  for (const oneCall of [false, true]) {
+    write(a, wide("漏"));
+    write(b, gbk);
+    const config = nativeHost(host), input = structuredClone(search);
+    const {cwd, nativeEditor:program} = config;
+    let id, calls = 0;
+    function choose(review) {
+      id = review.id;
+      assert.deepEqual(review.files, [
+        {file:1,path:a,encoding:"utf-16le",hits:[[1,4,"# 🚢漏漏"],[1,5,"# 🚢漏漏"],[2,1,"漏"]]},
+        {file:2,path:b,encoding:"gbk",hits:[[1,1,"漏"]]},
+      ]);
+      return {id,expect:2,write:[1,2],keep:[[1,1]]};
+    }
+    async function approve(command) {
+      calls++;
+      assert.deepEqual(command, {cwd,program,search,requireOnlyKept:true,
+        argv:[id,"--old","漏","--new","saved","--scope","working","--expect","2",
+          "--keep-line",a+":1","--receipt","--write",a,b]});
+      await Promise.resolve();
+      assert.deepEqual([a,b].map(read), [wide("漏"),gbk]);
+      config.cwd = config.nativeEditor = config.sash = "changed";
+      config.env.SASH_STATE_DIR = path.join(cwd,"changed");
+      return true;
+    }
+    let pending;
+    if (oneCall) {
+      config.chooseAndApprove = async text => {
+        const {review, rule, invocation} = JSON.parse(text);
+        assert.deepEqual(rule, {keepPrefix:"# "});
+        const choice = choose(review);
+        await approve(invocation);
+        return choice;
+      };
+      pending = start.propose(config, input, {keepPrefix:"# "});
+    } else {
+      config.approve = text => approve(JSON.parse(text));
+      const session = await start(config, input);
+      pending = session.request(choose(JSON.parse(session.text)));
+    }
+    input.paths.length = 0;
+    const receipt = await pending;
+    assert.equal(calls, 1);
+    assert.equal(receipt.id, id);
+    assert.deepEqual(receipt.changed, [a,b]);
+    assert.deepEqual(receipt.remaining, [{path:a,line:1,column:4},{path:a,line:1,column:5}]);
+    assert.deepEqual([a,b].map(read), [wide("saved"),Buffer.from("saved")]);
+    assert.deepEqual(read(".git/index"), index);
+    assert.equal(fs.existsSync(config.env.SASH_STATE_DIR), false);
+  }
+  console.log("PASS native Windows request and proposal preserve protected positions and staged bytes");
+});
+
+fixture("reject missing, ambiguous or untrusted session tools before review", async ({host, file, write, stage}) => {
+  write("one", "OLD");
+  stage();
+  const config = {...nativeHost(host), approve:() => assert.fail("unexpected approval")};
+  const name = "sash-edit.exe";
+  write(name, "untrusted");
+  const alias = path.join(path.dirname(config.cwd), "alias");
+  fs.symlinkSync(config.cwd, alias, "junction");
+  for (const tool of [undefined, name, file(name), path.join(alias,name), path.join(config.env.HOME,name)]) {
+    await assert.rejects(start({...config,nativeEditor:tool}, form));
+  }
+  await assert.rejects(start({...config,nativeEditor:host.sash}, form), /sash-edit\.exe/);
+  for (const fields of [{python:host.sash}, {editor:host.writer}, {python:host.sash,editor:host.writer}]) {
+    await assert.rejects(start({...config,...fields}, form), /choose nativeEditor or python and editor/);
+  }
+  await assert.rejects(start(config, {...form,nativeEditor:writer}), /unexpected argument/);
+  assert.equal(fs.existsSync(config.env.SASH_STATE_DIR), false);
+});
+
+fixture("native approval failures retain plan and post-write evidence without retry", async ({host, read, write, stage}) => {
+  const config = nativeHost(host);
+  write("one", "# OLD\nOLD");
+  stage();
+  const index = read(".git/index");
+  const rule = {keepPrefix:"#"};
+  await assert.rejects(start.propose({...config,chooseAndApprove:() => true}, form, rule), /separate choice/);
+  await assert.rejects(start.propose({...config,chooseAndApprove:text => ({
+    id:JSON.parse(text).review.id,expect:1,write:[1],keep:[[1,2]],
+  })}, form, rule), /differs/);
+  assert.equal(read("one").toString(), "# OLD\nOLD");
+
+  const choice = session => ({id:JSON.parse(session.text).id,expect:1,write:[1]});
+  write("one", "OLD");
+  const denied = await start({...config,approve:() => false}, form);
+  await assert.rejects(denied.request(choice(denied)), /not approved/);
+  await assert.rejects(denied.request(choice(denied)), /already selected/);
+  assert.equal(read("one").toString(), "OLD");
+  const drift = await start({...config,approve:() => {
+    write("one", "changed OLD");
+    return true;
+  }}, form);
+  await assert.rejects(drift.request(choice(drift)), ({report}) => {
+    assert.equal(report.phase, "plan");
+    assert.deepEqual(report.written, []);
+    assert.equal(report.sash.reason, "changed_since_search");
+    return true;
+  });
+  assert.equal(read("one").toString(), "changed OLD");
+
+  write("one", "abcc");
+  const edge = await start({...config,approve:() => true}, {...form,old:"abc",new:"ab"});
+  await assert.rejects(edge.request(choice(edge)), ({message,report}) => {
+    assert.match(message, /positions differ/);
+    assert.equal(report.verdict, "passed");
+    assert.deepEqual(report.written, ["one"]);
+    assert.deepEqual(report.verification.receipt.remaining, [{path:"one",positions:[[1,1]]}]);
+    return true;
+  });
+  await assert.rejects(edge.request(choice(edge)), /already selected/);
+  assert.equal(read("one").toString(), "abc");
   assert.deepEqual(read(".git/index"), index);
 });

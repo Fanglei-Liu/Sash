@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Run an approved session with the Windows writer
+
+The [session example](../examples/review/README.md#use-the-windows-writer)
+accepts an explicit path to the separately built `sash-edit.exe`.
+The [Windows tests](../examples/review/writer.test.cjs) exercise both
+approval flows with staged edits, protected lines and mixed encodings.
+They also check refusal before launch and a failed position check after
+writing. A failure never triggers a second writer.
+
 ## 2026-12-15 · Review the proposed command alongside the original lines
 
 The [source host](../examples/review/README.md#review-a-literal-rule-and-command-together)

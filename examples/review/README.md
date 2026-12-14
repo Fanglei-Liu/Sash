@@ -10,8 +10,8 @@ the host can display a checked list of paths and remaining OLD locations.
 This optional source example uses Node.js built-ins. [review.cjs](review.cjs) builds
 argument arrays and checks data. It never starts a process or grants
 permission. [prepare.cjs](prepare.cjs) can also run one authorized read.
-The separate [session](session.cjs) can run the Python editor once
-after the host approves the expanded command.
+The separate [session](session.cjs) can run the Python editor or the
+[Windows writer](#use-the-windows-writer) once after approval.
 The [demo](demo.cjs) runs the actual CLI and Python editor on
 two new disposable Git repositories. It checks the complete argument list
 against the fixture's known targets before writing. In the second run it
@@ -46,8 +46,8 @@ literal paths, tool locations, Git root, environment and result state
 between calls. No command string passes through a shell.
 
 **This source example writes in place.** Use a quiet, recoverable Git
-checkout with [the editor prerequisites](../../docs/edit-host.md#before-using-the-host),
-Node.js 20+ and the Python editor from Sash 0.20.0. Set absolute paths
+checkout with [the editor prerequisites](../../docs/edit-host.md#before-using-the-host)
+and Node.js 20+. The example below uses the Python editor from Sash 0.20.0. Set absolute paths
 to the trusted Sash executable, Python interpreter and `sash-edit.py`
 outside the checkout. Use a trusted environment with a private, stable
 `SASH_STATE_DIR` outside the project. Never accept these settings or
@@ -133,6 +133,39 @@ that protects nothing or everything stops the request. For choices
 based on meaning, context or indentation, use the [two-step session](#run-one-approved-rename).
 After a write, success requires that exactly the selected OLD positions
 remain. Inspect the checkout on errors. Never retry to recover a reply.
+
+## Use the Windows writer
+
+Both `start` and `propose` can use a [Windows build from source](../../docs/edit-host.md#windows-writer-from-source).
+Build the CLI and writer from the same checkout. Keep both outside
+the project being edited. Use a fixed local drive and a trusted Git
+installation. The 0.20.0 ZIP does not include the native writer.
+
+```js
+const start = require("./session.cjs");
+// After permission to read, with trusted absolute paths and private state.
+const tools = {cwd, env, sash, nativeEditor, signal};
+const session = await start({
+  ...tools, approve: text => host.confirmFullInvocation(text),
+}, form);
+const result = await session.request(await host.askForSelection(session.text));
+```
+
+Set `nativeEditor` to the absolute path of `sash-edit.exe`. Omit both
+`python` and `editor`. For a literal rule, use the same `tools` with
+`chooseAndApprove` in [the proposal example](#review-a-literal-rule-and-command-together).
+Show the actual writer, original ID and every argument including
+`--receipt` and the approved paths. The writer plans, writes and verifies
+in one process. If it fails, inspect the files, index and any report.
+The session never switches editors or retries.
+
+To test both entry points in disposable repositories on Windows, run
+these commands at the Sash source root.
+
+```powershell
+cargo build --locked --bin sash --example sash-edit
+node examples/review/writer.test.cjs target/debug/sash.exe target/debug/examples/sash-edit.exe
+```
 
 ## Start with a search form
 
@@ -403,8 +436,8 @@ are in place and have no automatic rollback.
 ### 在同一次会话中审批并执行改名
 
 当旧词仅可在选定的保留位置出现时，可用[宿主会话](session.cjs)。
-这份源码示例会调用 Python 编辑器原地写入。使用 Node.js 20 及以上版本、
-0.20.0 的 Sash 和配套脚本，先备份未提交的内容，确保没有其他写入者。
+这份源码示例会原地写入。使用 Node.js 20 及以上版本，先备份未提交的内容，
+确保没有其他写入者。可选用 0.20.0 的 Sash 和配套 Python 脚本。
 由可信宿主指定项目外工具的绝对路径、工作目录、环境、稳定的私有
 `SASH_STATE_DIR` 和审批函数，不能从任务或项目中取得这些设置。
 
@@ -436,6 +469,16 @@ are in place and have no automatic rollback.
 不能用布尔值、草稿或仓库内容授权。逐个参数或顺序与展示不符时拒绝执行。
 没有默认规则，前缀没有保留命中或全部命中都要保留时也会停止。
 语义、缩进或上下文决定的例外继续用前面的两步会话。
+
+### 在 Windows 会话中使用原生编辑器
+
+按[构建说明](../../docs/edit-host.md#windows-writer-from-source)从同一份源码生成
+`sash.exe` 和 `sash-edit.exe`，将两个程序放在待改项目之外。限本地固定盘。
+在 `start` 或 `propose` 的可信宿主配置中，用 `sash` 和 `nativeEditor`
+分别指定这两个程序的绝对路径，省去 `python` 和 `editor`。
+审批界面须完整展示实际运行的程序、原 ID、含 `--receipt` 的参数和逐个文件路径。
+原生编辑器会在同一进程里计划、写入和核验。失败后检查现场，不自动切换编辑器。
+0.20.0 下载包未包含原生编辑器。可按[示例](#use-the-windows-writer)在临时仓库验证。
 
 ### 单独准备审阅
 
