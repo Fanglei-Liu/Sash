@@ -316,3 +316,35 @@ pair with Python. Editing and grading were outside the timer.
 
 The larger static task remains a weakness. These are scripted fixtures
 on one machine. Compare times within each table only.
+
+## Reusing decoded text
+
+On 2026-12-14 we compared [6df9308](https://github.com/Fanglei-Liu/Sash/commit/6df93084bfd1d4c5e27f839c882d392516a805b8)
+with the change to reuse one validated input per file. Both Windows
+x64 GNU builds used Rust 1.100.1, rust-lld and the locked release profile.
+Git was 2.55.0.windows.3 and Python was 3.9.7.
+
+The [two comparisons](README.md#decoding-during-saved-edits) each ran
+twice. The table pools the timed pairs from seeds 417 and 651. Each arm
+ran first in half the pairs per row. Values cover search plus recheck.
+Savings use the sums of unrounded durations. Medians and nearest-rank
+p95 are in milliseconds. All responses matched after excluding IDs
+and timestamps.
+
+| Input and check | Earlier median | Reuse median | Earlier p95 | Reuse p95 | Time saved | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GBK, exact | 459.2 | 365.7 | 495.7 | 400.5 | 20.46% | 20/20 |
+| UTF-16, exact | 356.2 | 307.6 | 384.1 | 331.0 | 13.30% | 20/20 |
+| UTF-8, exact | 280.2 | 247.9 | 291.2 | 264.4 | 11.88% | 20/20 |
+| 48 small files, presence | 128.2 | 126.6 | 138.7 | 133.2 | 1.26% | 25/40 |
+| 768 small files, presence | 434.1 | 430.5 | 478.8 | 449.7 | 1.93% | 23/40 |
+
+For the eight large files per encoding the improvement held in
+[run 417](results/windows-dev-encoded-417.json) and
+[run 651](results/windows-dev-encoded-651.json). Each contains OLD and
+requires a projection on both calls. For many small files the difference
+was small and individual pairs often reversed in
+[control 417](results/windows-dev-decoding-working-417.json) and
+[control 651](results/windows-dev-decoding-working-651.json).
+These comparisons use two builds of Sash on the same synthetic files.
+They cannot establish an advantage over other tools or faster agent sessions.

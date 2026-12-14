@@ -158,6 +158,33 @@ Each operation preserves the literal counts. Both arms must reject the
 affected assertion and still confirm the other one. The report includes
 all runs, SHA-256 hashes, medians, nearest-rank p95 and paired wins.
 
+## Decoding during saved edits
+
+Build both revisions with the same release profile, target and linker.
+Both must support `edit_summary`. Use fresh output paths and run one
+comparison at a time. Repeat with seed 651 and distinct filenames.
+
+```powershell
+python -I -B evals/encoded_compare.py BASELINE CANDIDATE --pairs 10 --warmups 2 --seed 417 --output encoded-417.json
+python -B evals/strict_recheck.py BASELINE CANDIDATE --scope working --sizes 48 768 --pairs 20 --warmups 2 --seed 417
+```
+
+The [encoding comparison](encoded_compare.py) builds eight tracked files
+of about 2 MiB each per encoding. Each file contains a protected OLD,
+an existing NEW and two OLD occurrences to replace. UTF-16 alternates
+little and big endian with BOMs. The GBK fixture uses an explicit rule.
+Every arm saves the search and rechecks the exact bytes and staged
+entries. The driver checks both replies against independent counts,
+positions, content hashes, file lists and current OLD locations. It
+also compares the complete responses across arms after removing only
+timestamps and generated IDs. Any disagreement aborts the run.
+
+The [small-file control](strict_recheck.py) uses a saved search, eight
+edits and a presence recheck without saving that second result. It
+includes untracked targets. Each driver times fresh CLI processes on
+a warm filesystem, including stdout capture. The shared edits and
+independent grading are outside the timer. [See the measurements](recheck.md#reusing-decoded-text).
+
 ## Interpreting results
 
 Each baseline exit list contains one entry per observation, first the initial

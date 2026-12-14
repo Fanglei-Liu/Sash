@@ -8,6 +8,8 @@
 - Preserve the original baseline in recovery advice for large MCP rechecks.
   Escape line separators and bidirectional controls in human-readable paths.
 - Use a recursive GBK override for nested INI files in the CLI agent guides.
+- Reuse the validated text of each file when computing expected edit
+  hashes. Verification still reads the current bytes independently.
 
 ## 0.12.1 · 2026-12-14
 

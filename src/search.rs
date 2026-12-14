@@ -271,7 +271,7 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
             } else {
                 MAX_HITS - hits.len()
             };
-            let result = pattern.scan(raw, codec, query.context, capacity)?;
+            let (result, source) = pattern.scan_with_source(raw, codec, query.context, capacity)?;
             if codec.eq_ignore_ascii_case("auto") && result.encoding.starts_with("utf-16") {
                 auto_utf16.insert(path.to_owned());
             }
@@ -309,12 +309,11 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
                     projection_count -= n;
                     if let Some(lines) = kept.get(path) {
                         let (hash, count) =
-                            text::selective_sha256(raw, codec, &query.query, new, n, lines)?;
+                            text::selective_sha256(&source, &query.query, new, n, lines)?;
                         planned = Some(count);
                         return Ok(hash);
                     }
-                    text::replacement_sha256(raw, codec, &query.query, new, n)
-                        .map_err(str::to_owned)
+                    text::replacement_sha256(&source, &query.query, new, n).map_err(str::to_owned)
                 });
             Ok(File {
                 planned,

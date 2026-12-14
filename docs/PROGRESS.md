@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-14 · Decode once per observation
+
+Saved searches decoded a matching file again to hash the expected
+replacement. The projection now borrows the validated input of that
+scan. Later reads validate their own bytes, even if they decode to the
+same text. A regression test checks two different GBK spellings of the
+euro sign and rejects a later malformed sequence.
+
+Across two [Windows comparisons](../evals/recheck.md#reusing-decoded-text),
+the time for search and exact recheck fell 20.46% on large GBK files,
+13.30% on UTF-16 and 11.88% on UTF-8. The small-file controls differed
+by less than 2% in aggregate. Most of the cost on a large tree of small
+files remains. These are local CLI timings.
+
 ## 2026-12-14 · Report exactly what changed
 
 An agent reporting a rename needs the files that actually changed and
