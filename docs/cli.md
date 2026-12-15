@@ -269,6 +269,18 @@ the inventory. A displayed list can be truncated even when counting finished.
 The inventory contains names and statuses. To verify the entire tracked
 tree, keep the default search scope.
 
+In Windows builds from current source, the index and status queries
+can overlap after the root and filter checks. Both share the same
+30-second deadline. Their observations can differ if files change.
+Allow up to 8 MiB of retained data per output stream per query, plus
+buffers and parsed results. A status query can already be running
+when the index query fails. The index error takes precedence.
+
+Sash uses the size of a regular local `.git/index` only to schedule
+these queries. At 8 MiB or above, or when the size is unavailable, the
+index check runs first. A smaller index can still yield too much data.
+Both paths check the actual output from Git.
+
 - `tracked` uses Git's index to select names, including dot paths. The bytes come
   from disk, including unstaged edits. Run at the Git root for the whole tree.
 - `working` adds non-ignored, untracked files. Both modes require a trusted Git

@@ -387,6 +387,46 @@ fn tracked(row: &[u8]) -> Result<Change<'_>, String> {
     Ok(change)
 }
 
+// Use the size only to schedule work. A compressed or split index can
+// expand beyond the per-stream limit, so always check Git's actual output.
+// Avoid starting a potentially expensive status scan alongside a large
+// index. Leave worktree indirection and unusual index paths to Git alone.
+fn overlap_inventory(root: &Path, git_dir: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        git_dir.is_dir()
+            && fs::symlink_metadata(root.join(".git/index")).is_ok_and(|m| {
+                m.is_file() && m.file_attributes() & 0x400 == 0 && m.len() < MAX_GIT_BYTES as u64
+            })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (root, git_dir);
+        false
+    }
+}
+
+// Apply index errors first even when status finishes first. If the worker
+// thread cannot be created, neither Git command has started yet.
+fn inventory_pair<I: Send, S>(
+    overlap: bool,
+    index: impl Fn() -> Result<I, String> + Sync,
+    status: impl FnOnce() -> Result<S, String>,
+) -> Result<(I, S), String> {
+    if !overlap {
+        return Ok((index()?, status()?));
+    }
+    std::thread::scope(|scope| {
+        let Ok(worker) = std::thread::Builder::new().spawn_scoped(scope, &index) else {
+            return Ok((index()?, status()?));
+        };
+        let status = status();
+        let index = worker.join().map_err(|_| "git_index_worker_failed")??;
+        Ok((index, status?))
+    })
+}
+
 pub fn changes(root: &Path) -> Result<Value, String> {
     // Porcelain paths always use the repository root. Do not silently widen
     // an MCP binding to a parent repository when called from a subdirectory.
@@ -424,34 +464,44 @@ pub fn changes(root: &Path) -> Result<Value, String> {
         return Err("git_config_warning".into());
     }
     let filters = drivers(&config.stdout.data)?;
-    let mut inventory = Inventory::default();
-    let index = git(
-        root,
-        deadline,
-        &filters,
-        &["ls-files", "-v", "--stage", "-z"],
-        MAX_GIT_BYTES,
-    )?;
-    if index.stderr.total != 0 {
-        inventory.issue(".", "git_index_warning");
-    }
-    inventory.index(&index.stdout.data)?;
-    drop(index);
-    // "dirty" includes Gitlink pointer changes (even staged deletions) but
-    // does not run child status commands inside submodule working trees.
-    let status = git(
-        root,
-        deadline,
-        &filters,
-        &[
-            "status",
-            "--porcelain=v2",
-            "-z",
-            "--untracked-files=all",
-            "--ignore-submodules=dirty",
-            "--renames",
-        ],
-        MAX_GIT_BYTES,
+    drop(config);
+    // Start neither command until root and filter checks have succeeded.
+    // Both use the original deadline. Drop raw index bytes in the reader.
+    let (mut inventory, status) = inventory_pair(
+        overlap_inventory(root, &meta),
+        || {
+            let index = git(
+                root,
+                deadline,
+                &filters,
+                &["ls-files", "-v", "--stage", "-z"],
+                MAX_GIT_BYTES,
+            )?;
+            let mut inventory = Inventory::default();
+            if index.stderr.total != 0 {
+                inventory.issue(".", "git_index_warning");
+            }
+            inventory.index(&index.stdout.data)?;
+            Ok(inventory)
+        },
+        || {
+            // "dirty" includes Gitlink pointer changes (even staged deletions) but
+            // does not run child status commands inside submodule working trees.
+            git(
+                root,
+                deadline,
+                &filters,
+                &[
+                    "status",
+                    "--porcelain=v2",
+                    "-z",
+                    "--untracked-files=all",
+                    "--ignore-submodules=dirty",
+                    "--renames",
+                ],
+                MAX_GIT_BYTES,
+            )
+        },
     )?;
     if status.stderr.total != 0 {
         inventory.issue(".", "git_status_warning");
@@ -463,6 +513,65 @@ pub fn changes(root: &Path) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_index_failure_takes_precedence_over_a_status_failure() {
+        for overlap in [true, false] {
+            assert_eq!(
+                inventory_pair::<(), ()>(overlap, || Err("index".into()), || Err("status".into())),
+                Err("index".into())
+            );
+            assert_eq!(
+                inventory_pair(overlap, || Ok(()), || Err::<(), _>("status".into())),
+                Err("status".into())
+            );
+        }
+        assert_eq!(
+            inventory_pair::<(), ()>(
+                false,
+                || Err("index".into()),
+                || panic!("unexpected status")
+            ),
+            Err("index".into())
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn overlap_only_for_a_small_local_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let git = root.join(".git");
+        fs::create_dir(&git).unwrap();
+        let meta = fs::symlink_metadata(&git).unwrap();
+        assert!(!overlap_inventory(root, &meta));
+        let file = fs::File::create(git.join("index")).unwrap();
+        file.set_len(MAX_GIT_BYTES as u64 - 1).unwrap();
+        assert!(overlap_inventory(root, &meta));
+        file.set_len(MAX_GIT_BYTES as u64).unwrap();
+        assert!(!overlap_inventory(root, &meta));
+    }
+
+    #[test]
+    fn status_can_start_before_the_index_reader_finishes() {
+        let (send, receive) = std::sync::mpsc::channel();
+        let receive = std::sync::Mutex::new(receive);
+        let pair = inventory_pair(
+            true,
+            || {
+                receive
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(5))
+                    .map_err(|e| e.to_string())
+            },
+            || {
+                send.send("index").unwrap();
+                Ok("status")
+            },
+        );
+        assert_eq!(pair.unwrap(), ("index", "status"));
+    }
 
     fn parse(raw: &[u8]) -> Value {
         let mut inventory = Inventory::default();
