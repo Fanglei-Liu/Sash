@@ -671,6 +671,7 @@ function helpCommands({run,sash}) {
       assert.match(help,/require baseline\.keep_on_verify\. Before --write add\s+--keep-line src\/a\.ini:2 /);
       assert.match(help,/COUNT excludes all\s+OLD matches on those lines/);
       assert.match(help,/--suffix \.ini/);
+      assert.match(help,/unknown paths use --read-matches/);
       assert.match(help,/--scope working on find and working on the writer/);
       assert.match(help,/--preview-keep-prefix '# keep'/);
       assert.match(help,/preview\.expect, preview\.write and preview\.keep_lines/);
@@ -799,9 +800,17 @@ function suffixHelpExample({cwd,run,sash}) {
   const before = [read(a),read(b),...untouched()];
   const find = ["find","OLD","--also","NEW","--suffix",".ini","--scope","working",
     "--review","--brief","--ascii-json","--preview-keep-prefix"];
-  const refused = JSON.parse(run(sash,[...find,"# absent"],2));
+  const refused = JSON.parse(run(sash,[...find,"# absent","--read-matches"],2));
   assert.equal(refused.preview.unavailable,"prefix_not_found");
-  const review = JSON.parse(run(sash,[...find,"# keep"]));
+  assert.equal(refused.read,undefined);
+  const combined = JSON.parse(run(sash,[...find,"# keep","--read-matches"]));
+  assert.equal(combined.kind,"review_checks");
+  assert.equal(combined.complete,true);
+  const review = combined.proposal;
+  assert.equal(combined.read.baseline_id,review.id);
+  assert.deepEqual(combined.read.items.map(i => [i.path,i.text,i.next_line]),[
+    [a,"OLD\n# keep OLD\r\n",null],[b,"成本=OLD\r\n",null],[c,"# keep OLD OLD\n",null],
+  ]);
   assert.equal(review.kind,"brief_review");
   assert.equal(review.complete,true);
   assert.deepEqual(review.issues,[]);

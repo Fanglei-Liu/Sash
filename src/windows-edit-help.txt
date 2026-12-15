@@ -1,9 +1,10 @@
 Review a literal replacement in tracked files (Windows)
   Use trusted EXEs from one build in a quiet, backed-up Git root on a local fixed drive.
   sash.exe find OLD --also NEW --path src/a.ini --path src/b.ini --review --brief --read-paths --ascii-json
-  --read-paths reads up to 100 lines per file (1 to 16 files, shared 32 KiB).
-  For more short lines add --lines 250 (1 to 2000). Omit both for directories or hits alone.
-  With --read-paths or --changes (Git inventory), require complete review_checks.
+  --read-paths reads the listed files. For unknown paths use --read-matches instead
+  to see text from every file with OLD hits, even kept lines. Text can include secrets.
+  Both read up to 16 files, 100 lines each by default, shared 32 KiB. For more, add --lines 250.
+  With either read option or --changes (Git inventory), require complete review_checks.
   Inspect read.items, next_line and changes as requested. Use proposal.id as ID,
   or id without extras. Alongside id check query, every review.files row and any preview.
   Require exit 0, complete coverage, no issues, baseline.exact_ready and baseline.index_ready.

@@ -49,8 +49,9 @@ the baseline ID and full-file hashes before joining text. If a guard
 fails or the host clips a reply, stop before proposing an edit.
 
 - `--page-bytes N` implies JSON. Choose at least 512 bytes. Use it with
-  explicit paths on `read` or `find --review --read-paths`. It replaces
-  `--lines` and cannot be combined with `--range`. The usual default
+  explicit paths on `read` or `find --review --read-paths`. Source builds
+  also support [`--read-matches`](#read-files-discovered-by-a-review).
+  `--page-bytes` replaces `--lines` and conflicts with `--range`. The usual default
   of 100 lines applies when neither page option is set.
 - Sash chooses the same line count for all paths, up to 2,000 each,
   keeping whole lines and the shared 32 KiB text limit. A shorter file
@@ -561,6 +562,44 @@ the report. A preview cannot grant approval. A successful
 [editor receipt](edit-host.md#short-windows-receipt) already checks the
 whole scope after writing. Use its actual positions instead of requesting
 another edit preview. This option does not affect MCP.
+
+### Read files discovered by a review
+
+In a source build with `--read-matches`, use the first page of each
+matching file to check details away from the matching lines. For example,
+the first line of a configuration file might tell you which service owns
+a setting much farther down. Run this in a trusted Git root when the host
+may receive text from **every file with an OLD hit**.
+
+```powershell
+sash find OLD --also NEW --scope working --suffix .cfg --review --brief --read-matches --page-bytes 16384 --ascii-json
+```
+
+The [review checks](#read-named-files-with-a-review) return the original
+review under `proposal` and one page per source file under `read.items`.
+Check that `read.baseline_id` equals `proposal.id`. Check each full-file
+digest, `issue` and `next_line` before using the text. To continue,
+[use the same ID](#fit-a-page-to-the-json-reply). A page starts at line 1.
+It may end before an OLD hit. The review still lists every OLD row.
+
+- The file list follows the review order, including files where a preview
+  would keep every occurrence. A file containing only NEW stays in the
+  search scope for later verification but gets no page. For simultaneous
+  pairs, each original source counts, even if it is another pair's target.
+- Choose one of `--read-matches` and `--read-paths`. Both accept `--lines`
+  or `--page-bytes` and optional `--changes`. With `--read-matches`,
+  directories in `--path` still filter the search. There is no need to
+  repeat the discovered filenames. Original text can include secrets.
+- No OLD hits yield an empty `read.items` on a successful review. Above
+  16 matching files, Sash skips the entire read and sets `read.cli_exit`
+  to 2 with `read.reason=too_many_matching_files`. Check `changes.cli_exit`
+  separately if requested. Use `read --if-unchanged ID` on smaller groups
+  from the same proposal. If even the review cannot fit,
+  [check the byte limit](#fit-a-page-to-the-json-reply) first.
+- The [0.28.0 preview](releases/v0.28.0.md) needs two commands. Omit
+  `--read-matches` and its page options, inspect the review, then use
+  `sash read --if-unchanged ID FILE...` with the reviewed source paths.
+  Reading grants no permission to edit.
 
 ### Read named files with a review
 

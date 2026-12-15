@@ -10,7 +10,8 @@ use std::path::Path;
 mod written;
 pub use written::Written;
 
-const MAX_FILES: usize = 16;
+/// Maximum number of paths or ranges in one read, including review pages.
+pub const MAX_FILES: usize = 16;
 const MAX_PATH_BYTES: usize = 8 * 1024;
 const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
 /// Maximum lines per file or range, independent of the shared text budget.

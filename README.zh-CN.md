@@ -147,6 +147,11 @@ ID 不保存例外，写入时须逐项传入获批的 `--keep-line`。
 可[一次查看文件和变动](docs/cli.md#read-files-and-check-changes-together)。
 即使其中一项失败，也请检查两项结果。使用 0.24.0 时需分开运行。
 
+**源码版** · 事先不知道文件名时，可在 `find --review` 后加
+[`--read-matches`](docs/cli.md#read-files-discovered-by-a-review)，
+同时读取命中旧词的文件首页，最多 16 份。含保留行在内的原文可能有敏感信息。
+0.28.0 需先审阅，再用 `--if-unchanged ID` 读取这些文件。
+
 从 0.26.0 起，已知文件和替换规则时，可在 `find --review` 后加 `--read-paths`，
 [审阅时一起读原文](docs/cli.md#read-named-files-with-a-review)。最多明确指定 16 份文件。
 审阅编号在 `proposal.id`，写入仍需单独批准。
