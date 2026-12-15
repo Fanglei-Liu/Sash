@@ -513,6 +513,53 @@ the report. A preview cannot grant approval. A successful
 whole scope after writing. Use its actual positions instead of requesting
 another edit preview. This option does not affect MCP.
 
+### Read named files with a review
+
+In the current source build, when you already know the files and the
+replacement, you can inspect both in one command. Run at the root of a
+trusted, stable Git checkout.
+
+```powershell
+sash find OLD --also NEW --path config/a.ini --path config/b.ini --review --brief --read-paths --changes --ascii-json
+```
+
+Use either extra flag or both. The same flags work with
+[simultaneous pairs](#review-the-original-names-in-a-batch) and numbered
+reviews. Without either flag the usual review format is unchanged.
+
+- `--read-paths` requests the first 100 lines of each of 1 to 16 explicit
+  file paths, in argument order. It never expands a directory into a
+  list of files to read. A path must be a file in the saved search.
+  This uses the same full-file hash guard, encoding rules and shared
+  32 KiB text budget as `read --if-unchanged`. Check every item's
+  `issue` and `next_line`. A complete page can have more lines.
+- `--changes` requests the [checkout inventory](#read-files-and-check-changes-together).
+  It covers the entire repository even when the review covers two files.
+  A failed read can still be followed by Git. The observations are
+  separate. Do not assume the checkout stayed unchanged between them.
+
+If the review exits nonzero, the command returns its original diagnostics
+and skips both extra checks. Otherwise `kind` is `review_checks`, with
+the original review under `proposal` and the requested `read` and
+`changes` results alongside it. Each has its own `cli_exit`. The command
+returns the highest code and sets `complete` only when all codes are zero.
+Inspect each part even if another failed.
+
+Before proposing a write, require intact JSON, exit 0 and all the
+[original checks](#shorten-a-successful-review) on `proposal`. A successful
+observation can have zero OLD matches or a dirty checkout. Check
+`read.baseline_id` against `proposal.id` when reading. Use that review
+ID for any further pages and for separate approval. No check authorizes
+a write. After a successful edit with a full receipt, guard a new read
+with `verification.id` from the receipt.
+
+On 0.25.0, run the same review without either extra flag. Check the
+review and use its top-level `id` as `ID` in a second command.
+
+```powershell
+sash read config/a.ini config/b.ini --if-unchanged ID --changes --ascii-json
+```
+
 ### Number the files in a review
 
 For one rule, use `--review --numbered` with matching tools from 0.22.0

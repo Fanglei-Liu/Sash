@@ -424,7 +424,7 @@ function helpCommands({run,sash}) {
   const expected = [
     "sash.exe find OLD --also NEW --path src --review --brief --ascii-json",
     "sash-edit.exe ID --replace OLD NEW tracked COUNT --write src/a.ini src/b.ini",
-    "sash.exe find --pair A B --pair B C --path src --review --brief --ascii-json",
+    "sash.exe find --pair A B --pair B C --path src/a.ini --path src/b.ini --review --brief --read-paths --changes --ascii-json",
     "sash-edit.exe ID --pair A B --pair B C --scope tracked --expect COUNT --receipt --write src/a.ini src/b.ini",
   ];
   for (const lines of commands) assert.deepEqual(lines,expected);
@@ -493,13 +493,27 @@ function pairedHelpExample({cwd,run,sash},find,write) {
   const before = snapshot();
 
   function inspect() {
-    const review = JSON.parse(run(sash,find));
+    const checks = JSON.parse(run(sash,find));
+    assert.equal(checks.kind,"review_checks");
+    assert.equal(checks.complete,true);
+    const {proposal:review,read,changes} = checks;
+    assert.deepEqual([checks,review,read,changes].map(part => part.cli_exit),[0,0,0,0]);
+    assert.equal(read.baseline_id,review.id);
+    assert.deepEqual(read.items.map(i => [i.path,i.encoding,i.text,i.next_line,i.issue]),[
+      [a,"utf-8","A=1\nB=2\r\n",null,null],
+      [b,"utf-16le","value=A B\r\n",null,null],
+    ]);
+    assert.equal(changes.complete,true);
+    assert.equal(changes.changes_truncated,false);
+    assert.deepEqual(changes.changes.map(i => [i.path,i.xy]).sort(),[
+      ["notes.txt","A."],[a,"AM"],[b,"A."],
+    ]);
     assert.equal(review.kind,"brief_pair_review");
     assert.equal(review.verdict,"observed");
     assert.equal(review.complete,true);
     assert.equal(review.boundary,"git_root");
     assert.deepEqual(review.issues,[]);
-    assert.deepEqual(review.query,{query:"A",also:["B","B","C"],scope:"tracked",paths:["src"],
+    assert.deepEqual(review.query,{query:"A",also:["B","B","C"],scope:"tracked",paths:[a,b],
       simultaneous:true,source_hits_only:true});
     assert.ok(review.baseline.exact_ready && review.baseline.index_ready);
     assert.equal(review.baseline.planned_replacements,4);
@@ -535,6 +549,12 @@ function pairedHelpExample({cwd,run,sash},find,write) {
     {path:a,pattern:2,positions:[[1,1]]},
     {path:b,pattern:2,positions:[[1,7]]},
   ]});
+  assert.deepEqual(snapshot(),[Buffer.from("B=1\nC=2\r\n"),wide("B C"),...before.slice(2)]);
+  // Only when fresh text is needed. The recheck ID now describes the written bytes.
+  const reread = JSON.parse(run(sash,["read",a,b,"--if-unchanged",v.id,"--ascii-json"]));
+  assert.notEqual(v.id,id);
+  assert.equal(reread.baseline_id,v.id);
+  assert.deepEqual(reread.items.map(i => i.text),["B=1\nC=2\r\n","value=B C\r\n"]);
   assert.deepEqual(snapshot(),[Buffer.from("B=1\nC=2\r\n"),wide("B C"),...before.slice(2)]);
 }
 

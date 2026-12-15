@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- [Read named files while reviewing a replacement](docs/cli.md#read-named-files-with-a-review)
+  with `find --review --read-paths`. The saved review guards the bytes
+  and supplies the encoding. Add `--changes` for the repository inventory.
+  Each result reports its own exit code. Existing calls keep their format.
+
 ## 0.25.0 · 2026-12-15
 
 The [Windows x64 preview](docs/releases/v0.25.0.md) shows how to

@@ -15,11 +15,18 @@ Only after separate approval of the exact command, count and target files
   writer instead of tracked. For line exceptions see sash.exe guide --agent writer.
 
 Two to eight rules at once in tracked files (original A B becomes B C)
-  sash.exe find --pair A B --pair B C --path src --review --brief --ascii-json
-  Check every row in brief_pair_review and both readiness flags above. Stop on gaps
-  or clipped output. For review only, stop here. A review saves an ID outside the project.
+  sash.exe find --pair A B --pair B C --path src/a.ini --path src/b.ini --review --brief --read-paths --changes --ascii-json
+  This reads up to 100 lines per named file and checks Git changes. Omit either
+  extra check if unnecessary. Use --read-paths only for 1 to 16 explicit files.
+  With either extra check, require exit 0 and intact review_checks. Inspect
+  each requested result (read.items and next_line, changes),
+  every proposal.review row and both readiness flags. Stop on gaps or clipped output.
+  Use proposal.id as ID. If you omit both extras, check the original review
+  and use its top-level id. For review only, stop here.
   For a write, get separate approval of the ordered rules, ID, edit count and files.
   sash-edit.exe ID --pair A B --pair B C --scope tracked --expect COUNT --receipt --write src/a.ini src/b.ini
   Require exit 0, verdict passed and the approved written paths. Check the matching
   verification.baseline_id, passed index_entries and full verification.receipt.
   Check changed and remaining positions, including new B matches. Never retry a write.
+  A passing receipt already checks the exact bytes in scope and all staged entries.
+  For a later read of those bytes, guard it with --if-unchanged and verification.id.

@@ -57,9 +57,9 @@ def main(exe, root):
             raw = subprocess.check_output([exe, *args, "--json"], cwd=root, env=env, timeout=35)
             return json.loads(raw)
 
-        def check_read(*args, read_code=0, changes_code=0, cwd=root, ascii_json=False,
-                       index=root / ".git/index"):
+        def observer(cwd, index, files=()):
             before = index.read_bytes()
+            contents = {p: p.read_bytes() for p in files}
 
             def observe(code, *cmd):
                 proc = subprocess.run([exe, *cmd], cwd=cwd, env=env,
@@ -67,10 +67,16 @@ def main(exe, root):
                 data = json.loads(proc.stdout)
                 if (proc.returncode != code or data["cli_exit"] != code or proc.stderr
                         or ("--ascii-json" in cmd and not proc.stdout.isascii())
-                        or before != index.read_bytes()):
+                        or before != index.read_bytes()
+                        or any(p.read_bytes() != data for p, data in contents.items())):
                     raise ValueError((cmd, proc, data))
                 return data
 
+            return observe
+
+        def check_read(*args, read_code=0, changes_code=0, cwd=root, ascii_json=False,
+                       index=root / ".git/index"):
+            observe = observer(cwd, index)
             page = observe(read_code, "read", *args, "--json")
             changes = observe(changes_code, "changes", "--json")
             code = max(read_code, changes_code)
@@ -118,15 +124,77 @@ def main(exe, root):
                     or any(p.read_bytes() != data for p, data in files.items())):
                 raise ValueError(reply)
 
+            # Keep the caller's file order even though review rows are sorted.
+            def check_review(*args, read_code=0, changes_code=0, refused=0):
+                observe = observer(example, index, files)
+                query = ("find", *args, "--path", paths[1], "--path", paths[0], "--review")
+                plain = observe(refused, *query, "--json")
+                flags = ["--read-paths"] if read_code is not None else []
+                if changes_code is not None:
+                    flags.append("--changes")
+                code = max(refused, read_code or 0, changes_code or 0)
+                combined = observe(code, *query, *flags, "--ascii-json")
+                proposal = combined if refused else combined["proposal"]
+                # Two fresh reviews have distinct IDs and observation times.
+                for field in ("id", "started_ms", "ended_ms"):
+                    if field in plain:
+                        plain[field] = proposal[field]
+                if proposal != plain:
+                    raise ValueError((plain, proposal))
+                if refused:
+                    return combined
+                expected = dict(schema_version=1, kind="review_checks", cli_exit=code,
+                                complete=code == 0, proposal=proposal)
+                if read_code is not None:
+                    expected["read"] = observe(read_code, "read", *reversed(paths),
+                                               "--if-unchanged", proposal["id"], "--json")
+                if changes_code is not None:
+                    expected["changes"] = observe(changes_code, "changes", "--json")
+                if combined != expected:
+                    raise ValueError(combined)
+                return combined
+
+            single = ("mode", "--also", "setting")
+            pairs = ("--pair", "mode", "name", "--pair", "name", "key", "--brief")
+            both = check_review(*pairs)
+            if (both["proposal"]["kind"] != "brief_pair_review"
+                    or both["read"]["items"] != list(reversed(reply["read"]["items"]))
+                    or both["changes"] != changes):
+                raise ValueError(both)
+            check_review(*single, changes_code=None)
+            check_review(*single, read_code=None)
+            # A filtered-out explicit path rejects the review. Never expand it.
+            blocked = check_review(*single, "-g", "a.ini", refused=2)
+            if "name=新" in json.dumps(blocked, ensure_ascii=False):
+                raise ValueError(blocked)
+            # Page completion does not guarantee every line was returned.
+            a.write_bytes(files[a] + b"# pad\n" * 100)
+            page = check_review(*single, changes_code=None)
+            if page["read"]["items"][1]["next_line"] != 101:
+                raise ValueError(page)
+            # An oversized nonmatching line only affects the guarded read.
+            a.write_bytes(files[a] + b"x" * 32769)
+            partial = check_review(*single, read_code=2)
+            if partial["read"]["items"][1]["issue"] != "line_too_long":
+                raise ValueError(partial)
+            a.write_bytes(files[a])
+            git("update-index", "--assume-unchanged", "--", paths[1], cwd=example)
+            check_review(*pairs, changes_code=2)
+            git("config", "filter.sash invalid.required", "true", cwd=example)
+            check_review(*pairs, changes_code=3)
+            git("config", "--unset", "filter.sash invalid.required", cwd=example)
+
             # Only this disposable checkout gets an invalid index. Even if both
             # Git queries fail, keep the index error and the independent read.
             index.write_bytes(b"invalid test index")
+            check_review(*single, refused=3)
             failed = check_read(*paths, cwd=example, index=index, ascii_json=True, changes_code=3)
             if (failed["changes"]["error"] != "git_ls-files_failed_with_external_filters_disabled"
                     or failed["read"] != reply["read"]
                     or any(p.read_bytes() != data for p, data in files.items())):
                 raise ValueError(failed)
         print("PASS 0.25 release example, mixed encodings, Git status and index error priority")
+        print("PASS review checks, guarded file order, independent Git failures and refused reviews")
 
         check_read("both", "新 name.txt")
         check_read("both", "old.txt", read_code=2, ascii_json=True)

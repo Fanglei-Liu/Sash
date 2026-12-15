@@ -225,6 +225,7 @@ impl Serialize for DecisionFirst<'_> {
             "stale_paths",
             "previews_omitted",
             "diagnosis",
+            "proposal",
             "text",
         ];
         let mut map = serializer.serialize_map(Some(object.len()))?;
@@ -232,7 +233,7 @@ impl Serialize for DecisionFirst<'_> {
             if let Some(value) = object.get(key) {
                 if key == "edit_summary" {
                     map.serialize_entry(key, &EditSummary(value))?;
-                } else if key == "diagnosis" {
+                } else if matches!(key, "diagnosis" | "proposal") {
                     // A clipped JSON view should show uncertainty before child text.
                     map.serialize_entry(key, &DecisionFirst(value))?;
                 } else {
@@ -242,7 +243,12 @@ impl Serialize for DecisionFirst<'_> {
         }
         for (key, value) in object {
             if !first.contains(&key.as_str()) {
-                if matches!(key.as_str(), "read" | "changes") && self.0["kind"] == "read_changes" {
+                if matches!(key.as_str(), "read" | "changes")
+                    && matches!(
+                        self.0["kind"].as_str(),
+                        Some("read_changes" | "review_checks")
+                    )
+                {
                     // A partial Git inventory can contain a long list of paths.
                     // Put each part's own exit code and gaps ahead of its payload.
                     map.serialize_entry(key, &DecisionFirst(value))?;
@@ -333,6 +339,30 @@ impl serde_json::ser::Formatter for Ascii {
             }
         }
         Ok(())
+    }
+}
+
+#[test]
+fn review_checks_put_the_decision_and_saved_id_before_the_rows() {
+    let data = json!({
+        "kind":"review_checks","complete":false,"cli_exit":2,
+        "proposal":{"id":"R1","cli_exit":0,"baseline":{"exact_ready":true},
+                    "review":{"files":[{"path":"配置".repeat(500)}]}},
+        "read":{"items":[{"text":"文档"}],"complete":true,"cli_exit":0},
+        "changes":{"changes":[],"complete":false,"cli_exit":2}
+    });
+    for format in [CliJson::Utf8, CliJson::Ascii] {
+        let wire = format.encode(&data);
+        assert_eq!(serde_json::from_str::<Value>(&wire).unwrap(), data);
+        let (header, proposal) = wire.split_once("\"proposal\":{").unwrap();
+        assert!(header.contains("\"complete\":false") && header.contains("\"cli_exit\":2"));
+        let (status, _) = proposal.split_once("\"review\":{").unwrap();
+        assert!(status.contains("\"id\":\"R1\"") && status.contains("\"exact_ready\":true"));
+        for (part, payload, code) in [("read", "items", 0), ("changes", "changes", 2)] {
+            let (_, part) = wire.split_once(&format!("\"{part}\":{{")).unwrap();
+            let (status, _) = part.split_once(&format!("\"{payload}\":[")).unwrap();
+            assert!(status.contains(&format!("\"cli_exit\":{code}")));
+        }
     }
 }
 

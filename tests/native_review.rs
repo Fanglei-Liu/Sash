@@ -225,6 +225,30 @@ fn numbered_review_never_numbers_a_partial_result_or_a_preview() {
 }
 
 #[test]
+fn failed_review_storage_skips_extra_checks_and_zero_hits_do_not_enable_edits() {
+    let args = [
+        REVIEW,
+        &["--path", "a.ini", "--read-paths", "--changes", "--brief"],
+    ]
+    .concat();
+    let (blocked, root) = repo(b"OLD\nprivate line");
+    fs::write(blocked.path().join("state"), "blocked").unwrap();
+    let failed = call(&root, &args, 2);
+    assert_eq!(failed["reason"], "review_not_saved");
+    assert!(failed["storage_error"].is_string());
+    assert!(failed.get("read").is_none() && failed.get("changes").is_none());
+    assert!(!failed.to_string().contains("private line"));
+
+    let (_empty, root) = repo(b"NEW");
+    let result = call(&root, &args, 0);
+    assert_eq!(result["complete"], true);
+    assert_eq!(result["proposal"]["kind"], "search_review");
+    assert_eq!(result["proposal"]["review"]["files"], json!([]));
+    assert_eq!(result["proposal"]["baseline"]["exact_ready"], false);
+    assert_eq!(result["read"]["items"][0]["text"], "NEW");
+}
+
+#[test]
 fn brief_review_keeps_every_old_row_and_the_saved_page_size() {
     let (_dir, root) = repo("🚢OLD OLD\n# OLD\nNEW\n".as_bytes());
     fs::create_dir(root.join("legacy")).unwrap();
