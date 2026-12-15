@@ -519,6 +519,7 @@ fn run_command_with_tail(
     let mut stdin_complete = stdin.is_empty();
     let rx = pump(&mut running.child, stdin).map_err(|e| format!("pipe_setup: {e}"))?;
     let mut drained = false;
+    let mut first_drained_wait = cfg!(windows);
     loop {
         // A superseded result needs no pipe drain. Dropping Running also
         // closes the private Windows job when the main child already exited.
@@ -550,7 +551,16 @@ fn run_command_with_tail(
             .saturating_duration_since(now)
             .min(Duration::from_millis(5));
         if drained {
-            thread::sleep(tick);
+            // Windows often closes both pipes just before the job becomes
+            // inactive. Check once sooner, then keep the usual cadence for
+            // processes that close their pipes and continue working.
+            let delay = if first_drained_wait {
+                first_drained_wait = false;
+                tick.min(Duration::from_millis(2))
+            } else {
+                tick
+            };
+            thread::sleep(delay);
             continue;
         }
         match rx.recv_timeout(tick) {
@@ -774,15 +784,20 @@ mod tests {
             #[cfg(windows)]
             "wide_exit" => process::exit(3010),
             #[cfg(windows)]
-            "branch" => {
+            "branch" | "silent_branch" => {
                 // Deliberately let the main process exit before the descendant.
+                let output = if mode == "branch" {
+                    Stdio::inherit
+                } else {
+                    Stdio::null
+                };
                 #[allow(clippy::zombie_processes)]
                 let _descendant = Command::new(env::current_exe().unwrap())
                     .args(fixture_args())
                     .env(MODE, "sleep")
                     .stdin(Stdio::null())
-                    .stdout(Stdio::inherit())
-                    .stderr(Stdio::inherit())
+                    .stdout(output())
+                    .stderr(output())
                     .spawn()
                     .unwrap();
                 process::exit(17);
@@ -905,6 +920,15 @@ mod tests {
         assert!(run.timed_out && !run.stdin_complete);
         assert_eq!(run.code, None);
         assert!(run.elapsed_ms < 10_000);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn drained_pipes_still_wait_for_a_silent_descendant() {
+        let run = invoke("silent_branch", vec![], Duration::from_secs(3), 1024);
+        assert!(run.timed_out);
+        assert_eq!(run.code, Some(17));
+        assert!(run.stdout.complete && run.stderr.complete);
     }
 
     #[cfg(windows)]
