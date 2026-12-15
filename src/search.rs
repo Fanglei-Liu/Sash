@@ -65,8 +65,8 @@ pub struct Query {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[arg(short = 'g', long = "glob")]
     pub globs: Vec<String>,
-    /// Default UTF-8. Detect UTF-8 and UTF-16 BOMs. Root-relative GLOB=ENCODING, e.g. '**/*.ini=gbk' at any depth. Last match wins
-    #[arg(long = "encoding")]
+    /// Default UTF-8. Detect UTF-8 and UTF-16 BOMs. Root-relative rules include '**/*.csv=utf-8' to require UTF-8 or '**/*.ini=gbk'. Last match wins
+    #[arg(long = "encoding", value_name = "GLOB=ENCODING")]
     pub encoding: Vec<String>,
     /// Decode a literal file or directory within the selection, e.g. legacy=gbk. Repeat for disjoint paths
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

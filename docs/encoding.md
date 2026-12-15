@@ -18,6 +18,20 @@ sash find OLD --also NEW -g '*.ini' --encoding '**/*.ini=auto' --encoding '*.ini
 The read-only MCP equivalent uses `globs` and `encoding` arrays. For
 example, pass `"globs":["*.ini"],"encoding":["**/*.ini=gbk"]`.
 
+## Require UTF-8
+
+By default, a UTF-16 BOM selects UTF-16. To require UTF-8 for every
+selected CSV file, give `find` a pattern and encoding together.
+
+```powershell
+sash find OLD --path src --suffix .csv --encoding '**/*.csv=utf-8' --ascii-json
+```
+
+For a literal directory, replace the encoding option with
+`--encoding-path src=utf-8`. In `sash_find` use `"encoding":["**/*.csv=utf-8"]`
+or `"encoding_paths":["src=utf-8"]`. Both rules accept a UTF-8 BOM.
+A UTF-16 BOM or invalid UTF-8 leaves coverage incomplete.
+
 ## Literal files and directories
 
 In 0.19.0 or later, use an exact path for a known encoding. This example
@@ -90,6 +104,12 @@ Older readers reject newly saved queries with bare wildcard encoding
 overrides so they cannot silently skip this check.
 
 ## 中文
+
+默认模式遇到 UTF-16 BOM 会按 UTF-16 解码。如果要求所选 CSV 全部使用 UTF-8，
+请用 `sash find OLD --path src --suffix .csv --encoding '**/*.csv=utf-8' --ascii-json`。
+按目录指定时，将编码选项换成 `--encoding-path src=utf-8`。
+在 `sash_find` 中用 `"encoding":["**/*.csv=utf-8"]` 或 `"encoding_paths":["src=utf-8"]`。
+两种规则都接受 UTF-8 BOM。遇到 UTF-16 BOM 或非法 UTF-8 时，核查范围不完整。
 
 从 0.19.0 起，`--suffix .ini` 按后缀递归选文件。
 `--encoding-path 'services/legacy=gbk'` 只为已选文件中的该目录及其子目录指定编码。
