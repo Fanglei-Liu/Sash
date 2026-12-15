@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.29.0 · 2026-12-16
+
+The [Windows x64 preview](docs/releases/v0.29.0.md) shows how to use the
+first line of each matching file to decide which settings to change.
+The writer still requires separate approval.
 
 - Compare file changes once across all conditions in `verify --expect-all`.
   On Windows, overlapping read-only Git requests for the same directory

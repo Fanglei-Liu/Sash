@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-16 · Windows 0.29.0 preview
+
+The [release example](releases/v0.29.0.md) finds two files with identical
+matches and reads their headers in one call. Only one qualifies for the
+edit. The [package check](../scripts/writer-smoke.cjs) checks which file
+changed, both protected occurrences and the staged entries.
+
+For multiple conditions, `verify --expect-all` now compares each file's
+digest once. Concurrent Git scans on Windows can share a parent check
+when they reach the same directory at the same time. Each file still
+gets its own check.
+
 ## 2026-12-16 · Verify the Windows 0.28.0 download
 
 The [published CLI](../evals/trials/README.md#windows-0280-receipt)
