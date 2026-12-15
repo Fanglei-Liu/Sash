@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-15 · Protect a whole line in one approved edit
+
+The [Windows help](../src/windows-edit-help.txt) starts by reading named
+files during a review. It shows where to put line exceptions and how to
+count replacements. The [writer test](../scripts/writer-smoke.cjs)
+uses that example with and without exceptions. It checks that both old
+names on a protected line remain, verifies the exact UTF-8 and UTF-16LE
+bytes and compares the raw index. A later read uses the new receipt ID.
+The [agent guide](agents.md) includes a separate preview for callers
+who need byte offsets before approval.
+
 ## 2026-12-15 · Copy selected Git paths after validation
 
 A search in one directory can encounter many unrelated index entries.

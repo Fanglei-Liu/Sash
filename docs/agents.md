@@ -18,12 +18,27 @@ seeking approval for an edit.
 
 Starting in 0.23.0 on Windows, `sash.exe --help`,
 `sash.exe find --help` and `sash-edit.exe --help` show the same short
-example for a tracked replacement. Use the first command in the example
-to inspect the original lines. Only run the second with separate approval
-of the exact selection. A matching [short receipt](edit-host.md#short-windows-receipt)
+example for a tracked replacement. Inspect the original lines before
+seeking separate approval for the exact writer command.
+A matching [short receipt](edit-host.md#short-windows-receipt)
 already checks bytes in the selected scope and staged entries across the
 repository. It cannot establish that unrelated files outside that scope
 were untouched. With 0.22.0 use `sash.exe guide --agent writer`.
+
+For a single rule, suppose the second line of `src/a.ini` contains two
+old examples to keep. Require `baseline.keep_on_verify`. Insert
+`--keep-line src/a.ini:2` before `--write` and exclude both matches from
+the count. Check both positions in `remaining` after the edit. The
+writer checks its own plan. If you need the byte ranges **before**
+approval, use [a read-only preview](cli.md#plan-literal-edits) with
+the review ID and the same exceptions.
+
+```powershell
+sash.exe plan ID --keep-line src/a.ini:2 --ascii-json
+```
+
+Check the full plan, byte ranges, `planned_replacements` and
+`index_entries.verdict`. Stop on missing or unexpected changes.
 
 Starting in 0.24.0 all three Windows help screens also show a
 [simultaneous rename](edit-host.md#apply-simultaneous-renames).
@@ -168,9 +183,17 @@ approval of an execution wrapper. The MCP server cannot run commands.
 确保两次调用都能访问工作区外的同一私有状态。先备份并审阅原文，
 单独批准完整写入命令。成功回执已包含字节和暂存条目复查。没有回执时检查现场，勿重写。
 从 0.23.0 起，Windows 上的 `sash.exe --help`、`sash.exe find --help` 和
-`sash-edit.exe --help` 都会显示同一份已跟踪文件的替换示例。先用第一条命令审阅，
-对实际选择单独批准后才能执行第二条。回执核对选定范围内的字节和全仓暂存条目，
+`sash-edit.exe --help` 都会显示同一份已跟踪文件的替换示例。先审阅原文，
+单独批准完整的写入命令后才能写入。回执核对选定范围内的字节和全仓暂存条目，
 无法证明范围外的工作区文件未变。
+
+单条规则下，若 `src/a.ini` 第 2 行有两处旧名示例都要保留，先确认
+`baseline.keep_on_verify=true`，再在 `--write` 前加 `--keep-line src/a.ini:2`。
+两处都不计入替换次数，写后检查 `remaining` 中的两个位置。
+写入器会自行检查方案。若审批前就需要查看字节范围，可用原审阅 ID 和相同的保留行
+[只读预演](cli.md#plan-literal-edits)，如 `sash.exe plan ID --keep-line src/a.ini:2 --ascii-json`。
+检查完整性、字节范围、`planned_replacements` 和 `index_entries.verdict`，发现缺漏或意外改动就停止。
+
 从 0.24.0 起，Windows 上的三处帮助还提供[同时改名示例](edit-host.md#apply-simultaneous-renames)。
 0.23.0 下载版已支持这两条命令。按原文同时把 A 改为 B、B 改为 C 时，
 原文 `A B` 会变为 `B C`，因此 `verification.receipt.remaining` 可能包含新产生的 B。
