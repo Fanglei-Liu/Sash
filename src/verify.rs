@@ -1,5 +1,6 @@
 //! File checks perform a fresh scan. Staging alone needs only Git entries.
 //! Showing a page never changes the observation.
+mod paired;
 mod plan;
 mod review;
 mod selection;
@@ -9,6 +10,7 @@ use crate::{
     search::{self, Query, Snapshot, MAX_FILE},
     store, text,
 };
+pub use paired::{paired_plan, PairedPlan};
 pub use plan::{find_plan, numbered_plan, replacement_plan, NumberedPlan};
 pub use review::{find_review, numbered_review, review_with_preview, PreviewOptions};
 use selection::Selection;

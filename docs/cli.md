@@ -596,7 +596,9 @@ sash verify $base.id --receipt --json
 Here `hit_pattern match_pattern` must become `match_pattern filter_pattern`.
 Swapping two names works too. The CLI and [MCP](mcp.md#verify-several-renames-together)
 only observe the workspace. Use an editor that applies all changes to the
-original source. The separate Windows writer and `plan` accept single pairs.
+original source. The [Windows writer on current main](edit-host.md#apply-simultaneous-renames-on-windows)
+can apply an approved batch from a complete paired review. The 0.22.0
+writers and the CLI `plan` command still accept one pair.
 
 - Supply 2 to 8 pairs of nonempty, single-line, case-sensitive literals.
   Each OLD must be unique, differ from its NEW and occur in the selection.

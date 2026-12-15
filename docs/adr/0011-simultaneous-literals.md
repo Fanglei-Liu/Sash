@@ -31,5 +31,6 @@ only in a second file and a chain that leaves a valid source name behind.
 Only exact byte equality establishes the requested outcome. The check
 cannot establish how the editor reached it. Ordinary multi-pattern searches
 retain their original behavior. This decision introduces no write operation
-or grant of permission. Deferred line choices and single-pair writer
-approvals do not apply to these IDs.
+or grant of permission. Later work added [deferred line choices](../cli.md#choose-exceptions-from-a-paired-review)
+and a [separate Windows writer approval](../edit-host.md#apply-simultaneous-renames-on-windows)
+for complete paired reviews. A single-pair approval cannot authorize a batch.

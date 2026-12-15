@@ -51,13 +51,24 @@ pub(super) fn brief(verified: &mut Value, scope: &str) -> Value {
     result
 }
 
+#[derive(Debug, PartialEq)]
+pub(super) struct Expected {
+    pub files: usize,
+    pub protected: usize,
+    pub remaining: Option<Value>,
+}
+
 pub(super) fn check(
     doc: &Value,
     args: &Args,
     written: &[String],
-    files_checked: usize,
-    protected: usize,
+    expected: Expected,
 ) -> Result<(), &'static str> {
+    let Expected {
+        files: files_checked,
+        protected,
+        remaining,
+    } = expected;
     if verify::exit(doc) != 0 {
         return Err("verify_refused");
     }
@@ -103,15 +114,16 @@ pub(super) fn check(
         return Err("receipt_incomplete");
     }
     let counts = &doc["counts"];
-    if query["query"] != args.old
-        || query["also"] != json!([args.new])
+    let paired = args.terms.len() > 2;
+    if query["query"] != args.terms[0]
+        || query["also"] != json!(&args.terms[1..])
+        || (query["simultaneous"] == true) != paired
         || query["regex"] != false
         || query.get("commit") != Some(&Value::Null)
         || !counts
             .as_array()
-            .is_some_and(|n| n.len() == 2 && n.iter().all(Value::is_u64))
+            .is_some_and(|n| n.len() == args.terms.len() && n.iter().all(Value::is_u64))
         || exact["confirmed_counts"] != *counts
-        || edit["old_count"] != counts[0]
         || exact["mismatch_count"] != 0
         || exact["unavailable_count"] != 0
     {
@@ -126,6 +138,23 @@ pub(super) fn check(
         || edit["changed_paths_truncated"] != (paths.len() < written.len())
     {
         return Err("receipt_prefix");
+    }
+    if paired {
+        // A swap can leave both OLDs in the same file. Compare every
+        // position by original source pattern, including fully kept files.
+        let predicted = remaining.ok_or("receipt_mismatch")?;
+        if query["source_hits_only"] != true
+            || query.get("keep_lines").is_some()
+            || exact["planned_replacements"] != args.expect
+            || (!args.keep_line.is_empty() && exact["keep_line_source"] != "verify")
+            || receipt["remaining"] != predicted
+        {
+            return Err("receipt_mismatch");
+        }
+        return Ok(());
+    }
+    if edit["old_count"] != counts[0] || remaining.is_some() {
+        return Err("receipt_mismatch");
     }
     // A fully protected file may have no writes. OLD can also occur inside NEW.
     let saved = match query.get("keep_lines") {
