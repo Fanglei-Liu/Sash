@@ -81,7 +81,7 @@ function Test-SashArchive {
     if (-not $doctor.ok -or $doctor.os -cne 'windows' -or $doctor.arch -cne 'x86_64') {
         throw 'Expected a working Windows x86_64 executable.'
     }
-    $markers = @{ cli = '--args-stdin'; mcp = 'sash_verify'; edits = '--exact-replacement --same-index'; writer = 'sash-edit.exe ID --replace' }
+    $markers = @{ cli = '--args-stdin'; mcp = 'sash_verify'; edits = '--exact-replacement --same-index'; writer = 'sash-edit.exe ID --replace'; rename = '--preview-keep-prefix' }
     foreach ($lang in @('en', 'zh')) {
         foreach ($mode in $markers.Keys) {
             $guide = Invoke-SashExample @example -Arguments @('guide', '--agent', $mode, '--lang', $lang)

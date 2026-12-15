@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-16 · Windows 0.30.0 preview
+
+The [rename guide](releases/v0.30.0.md) shows how to protect a whole
+line even when the file needs no edits. In the Windows package check
+both languages use the same trailing space in the prefix. Omitting the
+exception in the second file stops the writer before it writes anything.
+The approved run changes two UTF-16LE matches and preserves three others.
+
+Read-only Git scans on Windows can keep sharing concurrent checks in
+a dense directory when an unrelated path is deep or the scan sees more
+than 32 parent directories. Scattered paths may get no benefit.
+The effect on full agent tasks across projects still needs measurement.
+
 ## 2026-12-16 · Verify the Windows 0.29.0 download
 
 The [published CLI](../evals/trials/README.md#windows-0290-receipt) passed

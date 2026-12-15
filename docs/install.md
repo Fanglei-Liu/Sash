@@ -9,11 +9,11 @@ using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
 程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
 
 ```powershell
-$zip = 'sash-0.29.0-windows-x86_64.zip'
+$zip = 'sash-0.30.0-windows-x86_64.zip'
 $line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
 if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.29.0
-$tools = (Resolve-Path .\Sash-0.29.0).Path
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.30.0
+$tools = (Resolve-Path .\Sash-0.30.0).Path
 $env:Path = "$tools;$env:Path"
 & "$tools\sash.exe" --version
 & "$tools\sash-edit.exe" --version
@@ -32,7 +32,7 @@ Fixed-commit searches require Git 2.45 or newer.
 固定提交搜索需要 Git 2.45 或更高版本。
 
 Extract into a trusted directory outside any projects. Both versions
-should read `0.29.0`. Use absolute paths including the file extension.
+should read `0.30.0`. Use absolute paths including the file extension.
 The [Windows writer](edit-host.md#short-windows-receipt) is optional.
 It can write files without Python or Node. Run `sash.exe guide --agent writer`
 for a review and approval example. Keep Git, the private state and the
@@ -46,7 +46,7 @@ load `review/session.cjs` by trusted absolute path and supply their own
 [approval callbacks](../examples/review/README.md#use-the-windows-writer).
 There is no npm installation. Neither editor is started by a search or MCP.
 
-解压到项目之外的可信目录。两个程序都应显示 `0.29.0`。使用包含扩展名的绝对路径。
+解压到项目之外的可信目录。两个程序都应显示 `0.30.0`。使用包含扩展名的绝对路径。
 可选的 [Windows 编辑器](edit-host.md#中文)会实际写入，直接调用无需 Python 或 Node。
 先用 `sash.exe guide --agent writer --lang zh` 查看审阅和审批步骤。
 两次调用沿用同一套程序、Git 和私有状态。原有 `sash-edit.py` 需要隔离的 Python 3.9+。
@@ -83,6 +83,11 @@ an independent baseline. Never repeat the write to obtain another ID.
 Keep versioned directories side by side and point a new terminal at the
 preferred version. Switch both executables and the optional `review/`
 modules together. Finish pending reviews in their original version.
+
+On 0.29.0, use `sash.exe guide --agent writer` in place of
+`guide --agent rename`. Review any project instructions copied from
+[0.30.0](releases/v0.30.0.md). The preview flags already work on
+0.29.0. Start a fresh review and get new approval for any new write.
 
 On 0.28.0, omit `--read-matches` and any page options from the review.
 Start a new review. Use its `proposal.id` with `read --if-unchanged ID`
@@ -150,7 +155,12 @@ extracted directory to uninstall. Stored plaintext excerpts live separately.
 Review the [state paths](cli.md) before discarding them. No service is installed.
 
 将新旧版本解压到不同目录，两个程序和可选的 `review/` 模块一起切换。
-未完成的审阅请在原版本中完成。回退到 0.28.0 时，移除 `--read-matches`
+未完成的审阅请在原版本中完成。回退到 0.29.0 时，用
+`sash.exe guide --agent writer --lang zh` 代替 `guide --agent rename`，
+复核曾从 [0.30.0](releases/v0.30.0.md) 复制的项目指引。原有预览参数仍可用。
+请重新审阅，每条新的写入命令都要单独批准。
+
+回退到 0.28.0 时，移除 `--read-matches`
 和分页选项，重新审阅。用新的 `proposal.id` 和命中旧词的路径
 [另行读取](releases/v0.29.0.md)，每组最多 16 份文件，分页选项加在
 `read --if-unchanged ID` 上。[回退检查](../evals/trials/README.md#windows-0290-receipt)

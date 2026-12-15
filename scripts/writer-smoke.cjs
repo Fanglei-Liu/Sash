@@ -32,6 +32,15 @@ function renameGuide({cwd,run,sash},lang) {
     "sash.exe "+find.map(s => s==="# keep " ? "'# keep '" : s).join(" "),
     "sash-edit.exe ID "+write.join(" "),
   ]);
+  const {notes,blocks} = releaseExamples("0.30.0");
+  const bin = "C:\\Tools\\Sash\\";
+  const expected = ["sash.exe guide --agent rename --lang "+lang,...examples].map(s => bin+s+"\n");
+  const sections = notes.split("\n## 中文\n");
+  assert.equal(sections.length,2);
+  assert.equal(blocks.length,6);
+  const index = lang==="en" ? 0 : 1;
+  assert.deepEqual(blocks.slice(index*3,index*3+3),expected);
+  for (const line of expected) assert.ok(sections[index].includes(line));
 
   const file = name => path.join(cwd,name);
   const snapshot = () => [a,b,"skip.ini","other.txt",".gitignore",".git/index"].map(p => fs.readFileSync(file(p)));
