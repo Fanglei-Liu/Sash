@@ -118,6 +118,66 @@ fn review_reads_use_saved_encoding_and_never_expand_directories() {
 }
 
 #[test]
+fn review_page_size_only_changes_the_guarded_read() {
+    let (_temp, root) = repo();
+    let file = "src/app.ini";
+    // The final line and the first both need the saved decoder.
+    let mut bytes = vec![0xc2, 0xa9, b'\r', b'\n'];
+    bytes.extend(b"pad\n".repeat(1999));
+    bytes.extend([0xc2, 0xa9]);
+    fs::write(root.join(file), &bytes).unwrap();
+    let review = |size| {
+        let mut args = vec![
+            "find",
+            "漏",
+            "--also",
+            "NEW",
+            "--path",
+            file,
+            "--encoding-path",
+            "src=gbk",
+            "--review",
+            "--numbered",
+            "--file-table",
+            "--read-paths",
+        ];
+        if let Some(n) = size {
+            args.extend(["--lines", n]);
+        }
+        call(&root, &args, 0)
+    };
+    let default = review(None);
+    assert_eq!(default["read"]["items"][0]["next_line"], 101);
+    for (flag, next) in [("1", 2), ("2000", 2001)] {
+        let result = review(Some(flag));
+        let proposal = &result["proposal"];
+        assert_eq!(proposal["query"], default["proposal"]["query"]);
+        assert_eq!(proposal["counts"], json!([2, 0]));
+        assert_eq!(result["complete"], true);
+        let id = proposal["id"].as_str().unwrap();
+        let read = &result["read"];
+        assert_eq!(read["items"][0]["next_line"], next);
+        assert_eq!(read["items"][0]["encoding"], "gbk");
+        assert_eq!(
+            read,
+            &call(
+                &root,
+                &["read", file, "--if-unchanged", id, "--lines", flag],
+                0
+            )
+        );
+    }
+    let id = default["proposal"]["id"].as_str().unwrap();
+    let tail = ["read", file, "--start", "2001", "--if-unchanged", id];
+    assert_eq!(call(&root, &tail, 0)["items"][0]["text"], "漏");
+    bytes[4] = b'm';
+    fs::write(root.join(file), bytes).unwrap();
+    let changed = call(&root, &tail, 2);
+    assert_eq!(changed["items"][0]["issue"], "changed_since_search");
+    assert_eq!(changed["items"][0]["text"], "");
+}
+
+#[test]
 fn review_and_plan_save_ordered_canonical_rules() {
     let (_temp, root) = repo();
     let find = |mode| {

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Set the first page size with [`find --review --read-paths --lines N`](docs/cli.md#read-named-files-with-a-review).
+  The default stays at 100 lines per file. All files still share the same
+  32 KiB text budget.
 - Show how to include file text and Git status in a review and follow a
   later page with the same review ID in both Windows writer guides.
 - Include [verified file text](docs/edit-host.md#read-the-verified-files-with-the-windows-receipt)

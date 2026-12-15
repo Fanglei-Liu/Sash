@@ -527,12 +527,19 @@ Use either extra flag or both. The same flags work with
 [simultaneous pairs](#review-the-original-names-in-a-batch) and numbered
 reviews. Without either flag the usual review format is unchanged.
 
-- `--read-paths` requests the first 100 lines of each of 1 to 16 explicit
-  file paths, in argument order. It never expands a directory into a
+- `--read-paths` requests the first 100 lines by default from each of 1 to 16
+  explicit file paths, in argument order. It never expands a directory into a
   list of files to read. A path must be a file in the saved search.
   This uses the same full-file hash guard, encoding rules and shared
   32 KiB text budget as `read --if-unchanged`. Check every item's
   `issue` and `next_line`. A complete page can have more lines.
+- In a build that lists `--lines` in `sash find --help`, add e.g.
+  `--read-paths --lines 250` for a configuration with many short rows.
+  Choose 1 to 2,000 lines per file. This only changes the initial text page.
+  The review still covers every matching line. The shared text budget is
+  unchanged, and the host may clip a large reply, especially with
+  `--ascii-json`. Use fewer lines if the full JSON will not fit.
+  The 0.26.0 download supports `--lines` only on `read`.
 - `--changes` requests the [checkout inventory](#read-files-and-check-changes-together).
   It covers the entire repository even when the review covers two files.
   A failed read can still be followed by Git. The observations are

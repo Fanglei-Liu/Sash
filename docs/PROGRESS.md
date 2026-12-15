@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-15 · Choose how many lines to read during review
+
+The first [review page](cli.md#read-named-files-with-a-review) can now
+include up to 2,000 lines per file within the existing text budget.
+[CLI checks](../scripts/changes-smoke.py) compare the result with a
+separate guarded read and keep Git status visible when the text overflows.
+
 ## 2026-12-15 · Follow a review across file pages
 
 The [English](writer.en.md) and [Chinese](writer.zh-CN.md) writer guides

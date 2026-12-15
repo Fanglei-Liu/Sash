@@ -125,12 +125,48 @@ fn additional_review_checks_require_a_saved_review_and_explicit_read_paths() {
         &["--no-store", "--changes"],
         &["--plan", "--path", "x", "--read-paths"],
         &["--compact", "--path", "x", "--read-paths"],
+        &["--review", "--path", "x", "--lines", "150"],
+        &["--review", "--read-paths", "--lines", "150"],
+        &["--path", "x", "--read-paths", "--lines", "150"],
+        &["--no-store", "--path", "x", "--lines", "150"],
+        &["--plan", "--path", "x", "--lines", "150"],
+        &["--compact", "--path", "x", "--lines", "150"],
     ] {
         let mut args = vec!["find", "A", "--also", "B", "--ascii-json"];
         args.extend_from_slice(flags);
         let error = check(&root, &args, 3);
         assert!(error["error"].as_str().unwrap().contains("--"), "{error}");
         assert!(error.get("read").is_none() && error.get("changes").is_none());
+    }
+    assert!(!temp.path().join("state").exists());
+}
+
+#[test]
+fn review_page_size_errors_are_json_before_a_search() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("work");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("x"), "A").unwrap();
+    for flags in [
+        &["--lines", "1"][..],
+        &["--lines=1"],
+        &["--changes", "--review", "--lines", "1"],
+        &["--review", "--read-paths", "--lines=0"],
+        &["--review", "--read-paths", "--lines", "2001"],
+        &[
+            "--review",
+            "--read-paths",
+            "--lines",
+            "18446744073709551616",
+        ],
+        &["--review", "--read-paths", "--lines", "-1"],
+        &["--review", "--read-paths", "--lines", "10", "--lines=11"],
+    ] {
+        let mut args = vec!["find", "A", "--also", "B", "--path", "x"];
+        args.extend_from_slice(flags);
+        let error = check(&root, &args, 3);
+        assert!(error["error"].is_string(), "{error}");
+        assert!(error.get("id").is_none() && error.get("proposal").is_none());
     }
     assert!(!temp.path().join("state").exists());
 }
