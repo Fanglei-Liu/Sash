@@ -9,7 +9,14 @@ use sash_agent::{
     verify::{self, Expect},
 };
 use serde_json::{json, Value};
-use std::{path::Path, process::ExitCode};
+use std::{num::NonZeroUsize, path::Path, process::ExitCode};
+
+fn parse_page_bytes(s: &str) -> Result<NonZeroUsize, &'static str> {
+    s.parse::<NonZeroUsize>()
+        .ok()
+        .filter(|n| n.get() >= 512)
+        .ok_or("expected a JSON page budget of at least 512 bytes")
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
 enum Language {
@@ -110,8 +117,8 @@ enum Action {
         lines: Option<usize>,
         /// Fit a common page to N JSON bytes (min 512). Check next_line. Implies JSON
         #[arg(long, value_name = "N", requires = "paths", conflicts_with_all = ["lines","ranges"],
-              value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(512..))]
-        page_bytes: Option<usize>,
+              value_parser = parse_page_bytes)]
+        page_bytes: Option<NonZeroUsize>,
         /// Shared encoding for paths (default auto)
         #[arg(long)]
         encoding: Option<String>,
@@ -154,8 +161,8 @@ enum Action {
         /// Fit the review and a page of each --read-paths file to N JSON bytes (min 512). Check next_line
         #[arg(long, value_name = "N", requires_all = ["read_paths", "review", "paths"],
               conflicts_with_all = ["lines", "plan", "compact", "no_store"],
-              value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(512..))]
-        page_bytes: Option<usize>,
+              value_parser = parse_page_bytes)]
+        page_bytes: Option<NonZeroUsize>,
         /// After a successful --review, include Git changes for the whole checkout
         #[arg(long, requires = "review", conflicts_with_all = ["plan", "compact", "no_store"])]
         changes: bool,
@@ -1733,7 +1740,9 @@ fn main() -> ExitCode {
         .and_then(|root| execute(&root, cli.command));
     if let Some(limit) = page_bytes {
         let (data, exit) = result.unwrap_or_else(|error| (error_json(&error), 3));
-        let (wire, code) = format.unwrap_or(CliJson::Utf8).page(data, exit, limit);
+        let (wire, code) = format
+            .unwrap_or(CliJson::Utf8)
+            .page(data, exit, limit.get());
         println!("{wire}");
         return ExitCode::from(code);
     }
