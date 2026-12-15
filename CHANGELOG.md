@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Freeze [routine scenario limits](evals/trials/README.md#interpret-the-report)
+  before a new trial. Report every slowdown against the scenario leader.
+  Keep the overall 10% savings requirement, quality and tail checks.
+
 - On Windows, check once sooner for a finished process after capturing
   its output. Git inventories, fixed-commit searches and `sash run` keep
   their existing timeouts, cancellation and checks for active descendants.

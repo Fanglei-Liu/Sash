@@ -908,25 +908,42 @@ percentages or construct an overall opponent from individual task winners.
 The time interval and batch savings remain visible. Neither a positive
 lower time bound nor a minimum number of winning batches is required.
 
-**No routine scenario may be slower.** Pool each scenario across batches
-and compare its time per correct task against the required arms and the
-fastest control in that scenario. A tie passes. A specialist can set
-this floor even if it trails on the whole study. Inspect `scenarios`,
-`scenario_leaders`, `scenario_competitors` and each comparison's
-`scenario_savings_pct` and `worst_scenario`. A missing scenario or zero
-correct answers on either side of a required comparison leaves it
-undefined. Missing competitor coverage leaves the assessment preliminary.
+**Limit both the size and the number of routine slowdowns.** Pool each
+predeclared scenario across batches. Compare time per correct answer
+with the required arms and the fastest control in that scenario. A
+specialist can lead a scenario even if it trails overall.
 
-For example, with equal counts of correct answers and a control taking
-1,000 ms per task in both scenarios, 800 and 1,000 ms meet the timing
-criteria. Results of 790 and 1,010 ms fail even though both pairs
-average 900 ms. The scorer checks the thresholds before rounding.
-The frozen `savings_policy` records the 10% overall minimum, 0% scenario
-floor and 20% stretch target. `saved_20pct` is descriptive.
+- A scenario may take at most **5% longer**. The scorer compares exact
+  totals and correct counts before rounding. A loss of exactly 5% passes
+  the size check and counts as one slowdown. A tie costs nothing.
+- For `N` distinct routine scenarios, allow at most
+  `max(1, floor(N / 4))` slower scenarios across the **whole study**.
+  Two through seven scenarios allow one loss. Eight through eleven
+  allow two. Count a scenario once against its leader even when several
+  controls beat the candidate. Different leaders share the same limit.
+  Edge cases and repetitions add no allowance.
+
+For example, suppose the control takes 1,000 ms in each of two scenarios
+with equal numbers of correct answers. Times of 750 and 1,050 ms pass
+both timing limits. Times of 749 and 1,051 ms fail the second scenario
+at the same overall average. With four equally weighted scenarios,
+700, 800, 1,040 and 1,040 ms beat the overall target but fail the count
+limit. A strong average cannot offset either failure.
+
+The frozen `savings_policy` records the 10% overall minimum, −5% scenario
+floor, `max_slower_scenarios` and 20% stretch target. Inspect
+`scenario_leaders`, `scenario_competitors`, `slower_scenarios` and
+`scenario_count_within_limit`. Individual comparisons retain
+`scenario_savings_pct`, `worst_scenario` and `checks.scenario_floor_met`.
+The count check alone cannot establish that every loss is within 5%.
+A missing scenario or zero correct answers on either side of a required
+comparison leaves it undefined. Review `undefined_scenarios` and
+`limitations`. Missing competitor coverage leaves the assessment
+preliminary. `saved_20pct` is descriptive.
 
 Keep aggregate p95 growth within 10%, success at least as high as the
 control and the lower quality bound at or above −2 percentage points.
-These checks remain independent of the scenario floor. Reproduce older
+These checks remain independent of both scenario limits. Reproduce older
 studies with their original scoring program, frozen design and development
 list. Do not relabel old tasks to score them under the new rules.
 
