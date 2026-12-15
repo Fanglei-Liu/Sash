@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep locations for [pytest errors](docs/run.md#read-a-failing-assertion-directly)
+  in short and one-line tracebacks when excerpt space remains.
 - Set the first page size with [`find --review --read-paths --lines N`](docs/cli.md#read-named-files-with-a-review).
   The default stays at 100 lines per file. All files still share the same
   32 KiB text budget.

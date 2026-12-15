@@ -599,8 +599,17 @@ mod tests {
 
     #[test]
     fn focused_quotes_survive_every_prefix_and_tail_cut() {
-        let sample = "noise\nE   critical 数据\r\nnotes\n";
-        let expected = "E   critical 数据";
+        for expected in [
+            "E   critical 数据",
+            "a.py:3: RuntimeError: 数据",
+            "a.py:3: in f\r\n    data['id']\r\nE   KeyError: 'id'",
+        ] {
+            check_quote_cuts(expected);
+        }
+    }
+
+    fn check_quote_cuts(expected: &str) {
+        let sample = format!("noise\n{expected}\r\nnotes\n");
         for head in 0..=sample.len() {
             for tail in 0..=sample.len() - head {
                 let mut capture = Capture {

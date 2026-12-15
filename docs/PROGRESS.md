@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Keep pytest exception locations
+
+Short and single-line pytest output can now supply locations for errors
+such as `KeyError` and `RuntimeError`. The [excerpt checks](../scripts/test-diagnosis.py)
+read back the exact bytes on both streams, including a failure between
+two unretained regions. [The limits](run.md#read-a-failing-assertion-directly)
+for saved excerpts and the rules for incomplete output still apply.
+
 ## 2026-12-15 · Choose how many lines to read during review
 
 The first [review page](cli.md#read-named-files-with-a-review) can now
