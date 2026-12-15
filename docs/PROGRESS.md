@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Overlap independent Windows Git queries
+
+After validating the checkout root and filter configuration, the
+[change inventory](cli.md) can inspect index flags and ask Git for
+working tree status at the same time. Large local index files keep
+the sequential path so a rejected listing can stop before the status
+scan. The [tests](../src/changes.rs) cover scheduling, error priority
+and the size boundary.
+
 ## 2026-12-15 · Inspect files and Git changes in one call
 
 The [combined read](cli.md#read-files-and-check-changes-together) keeps
