@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Share a [directory prefix](docs/cli.md#share-the-directory-prefix-in-a-numbered-review)
+  across numbered review rows with `--file-table`. Each file keeps
+  its number, encoding, original text, positions and context.
+
 - Request a [numbered receipt](docs/edit-host.md#return-file-numbers-in-the-receipt)
   for Windows batch renames. The writer can return all verified positions
   without repeating long paths. Keep the original numbered review.

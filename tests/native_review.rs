@@ -128,6 +128,69 @@ fn numbered_review_groups_only_old_files_and_keeps_saved_pages() {
 }
 
 #[test]
+fn file_table_keeps_original_numbers_rows_context_and_saved_paths() {
+    let (_dir, root) = repo(b"NEW");
+    let names = ["配置/共同/区域 1/test.ini", "配置/共同/区域 2/test.ini"];
+    for (name, body) in names.iter().zip(["before\n🚢OLD OLD\nafter\n", "OLD\n"]) {
+        fs::create_dir_all(root.join(name).parent().unwrap()).unwrap();
+        fs::write(root.join(name), body).unwrap();
+    }
+    let args = [
+        REVIEW,
+        &[
+            "--scope",
+            "working",
+            "--numbered",
+            "--ascii-json",
+            "--context",
+            "1",
+            "--limit",
+            "1",
+        ],
+    ]
+    .concat();
+    let normal = call(&root, &args, 0);
+    let mut table = call(&root, &[args.as_slice(), &["--file-table"]].concat(), 0);
+    assert_eq!(table["kind"], "numbered_table");
+    assert_eq!(
+        table["review"],
+        json!({
+            "path_prefix": "配置/共同/",
+            "columns": ["file","suffix","encoding","count","rows","nearby"],
+            "files": [
+                [1,"区域 1/test.ini","utf-8",2,[[2,[2,6],"🚢OLD OLD"]],[[1,"before"],[3,"after"]]],
+                [2,"区域 2/test.ini","utf-8",1,[[1,[1],"OLD"]],[]]
+            ]
+        })
+    );
+    let id = table["id"].as_str().unwrap();
+    let page = call(&root, &["show", id, "--page", "3", "--json"], 0);
+    assert_eq!(page["hits"][0]["path"], names[1]);
+    for key in ["id", "kind", "review"] {
+        table[key] = normal[key].clone();
+    }
+    assert_eq!(table, normal);
+}
+
+#[test]
+fn file_table_requires_a_complete_numbered_review() {
+    let (_dir, root) = repo(b"NEW");
+    call(&root, &["find", "OLD", "--file-table"], 3);
+    for flags in [vec![], vec!["--brief"], vec!["--preview-all"]] {
+        call(&root, &[REVIEW, &["--file-table"], &flags].concat(), 3);
+    }
+    let args = [REVIEW, &["--numbered", "--file-table"]].concat();
+    let empty = call(&root, &args, 0);
+    assert_eq!(empty["kind"], "search_review");
+    assert_eq!(empty["review"], json!({"files":[]}));
+    for bytes in [format!("OLD{}", "x".repeat(1500)).into_bytes(), vec![255]] {
+        fs::write(root.join("a.ini"), bytes).unwrap();
+        let failed = call(&root, &args, 2);
+        assert_eq!(failed["kind"], "search_review");
+    }
+}
+
+#[test]
 fn numbered_review_never_numbers_a_partial_result_or_a_preview() {
     let (_dir, root) = repo(b"NEW");
     call(&root, &["find", "OLD", "--numbered"], 3);

@@ -651,6 +651,56 @@ fn numbered_pair_review_keeps_source_patterns_mapping_and_pages() {
 }
 
 #[test]
+fn paired_table_splits_only_at_complete_directories_and_preserves_exceptions() {
+    let (_temp, root) = repo("A B\n");
+    fs::create_dir(root.join("app")).unwrap();
+    fs::write(root.join("app/keep.ini"), "# B\n").unwrap();
+    let args = [
+        CHAIN,
+        &[
+            "--scope",
+            "working",
+            "--review",
+            "--numbered",
+            "--file-table",
+        ],
+    ]
+    .concat();
+    let table = call(&root, &args, 0);
+    assert_eq!(table["kind"], "numbered_pair_table");
+    assert_eq!(
+        table["review"],
+        json!({
+            "path_prefix": "",
+            "columns": ["file","suffix","encoding","count","rows"],
+            "files": [
+                [1,"app.ini","utf-8",2,[[1,[[0,1],[2,3]],"A B"]]],
+                [2,"app/keep.ini","utf-8",1,[[1,[[2,3]],"# B"]]]
+            ]
+        })
+    );
+    fs::write(root.join("app.ini"), "B C\n").unwrap();
+    // The independent verifier still requires a literal path. A writer
+    // selection by number never changes the meaning of --keep-line.
+    let id = table["id"].as_str().unwrap();
+    let wrong = call(&root, &["verify", id, "--receipt", "--keep-line", "2:1"], 3);
+    assert_eq!(wrong["error"], "keep_line_file_unavailable");
+    let after = call(
+        &root,
+        &["verify", id, "--receipt", "--keep-line", "app/keep.ini:1"],
+        0,
+    );
+    assert_eq!(
+        after["receipt"],
+        json!({
+            "changed":["app.ini"],
+            "remaining":[{"path":"app.ini","pattern":2,"positions":[[1,1]]},
+                         {"path":"app/keep.ini","pattern":2,"positions":[[1,3]]}]
+        })
+    );
+}
+
+#[test]
 fn numbered_pair_records_validate_source_counts_and_projection_evidence() {
     let (_temp, root) = repo("A B\n");
     let result = call(&root, &[CHAIN, &["--review", "--numbered"]].concat(), 0);

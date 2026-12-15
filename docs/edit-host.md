@@ -266,6 +266,11 @@ and checks it against a fresh scan even if there are no exceptions.
 By default the receipt includes full paths and source pattern numbers.
 Capture all of it in the host.
 
+For batches with long paths, a matching source build can return the
+[numbered review as a file table](cli.md#share-the-directory-prefix-in-a-numbered-review).
+Check `kind=numbered_pair_table` and restore every path before approval.
+The same file numbers apply to the command and any numbered receipt.
+
 #### Return file numbers in the receipt
 
 For long paths, keep the complete `numbered_pair_review` and its file
@@ -408,6 +413,13 @@ Use a compatible editor in that case.
 编号从 1 开始，整份保留的文件也占一个编号。用 `--keep-row 1:2` 保留文件 1
 的第 2 行，用 `--write-files` 列出实际要改动的文件编号。不能混用路径或跨审阅
 复用编号。默认回执仍含完整路径和位置，请由宿主收齐后复核。
+
+**缩短首次审阅。** 当前源码构建的 CLI 支持在 `--review --numbered` 后加
+[`--file-table`](cli.md#share-the-directory-prefix-in-a-numbered-review)。
+多规则要求完整的 `numbered_pair_table`，单规则要求 `numbered_table`。
+按 `review.columns` 读取每份文件，把 `review.path_prefix` 和 `suffix` 原样拼接。
+逐项核对完整路径、编号、编码、次数、原文和位置。若有 `nearby` 列，也要检查上下文。
+输出仍可能被截断。看不全时停止，不能据此批准写入。0.23.0 下载版不含此选项。
 
 **按编号返回回执。** 使用当前 Windows 源码构建，先确认写入器帮助列出
 `--numbered`，并保留完整审阅和路径映射。0.23.0 下载版只支持编号审批。

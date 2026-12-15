@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 /// Only shorten a fresh CLI review after the full search and any preview.
 /// The ordinary response is the fallback, including for zero OLD matches.
 /// Keep the selection, evidence, hints and future query options by default.
-pub(crate) fn brief_review(data: &mut Value) {
+pub(crate) fn brief_review(data: &mut Value, file_table: bool) {
     let numbered = data["kind"] == "numbered_review" || data["kind"] == "numbered_pair_review";
     let pairs = data["kind"] == "pair_review";
     if (!numbered && !pairs && data["kind"] != "search_review")
@@ -58,6 +58,56 @@ pub(crate) fn brief_review(data: &mut Value) {
     ] {
         object.remove(key);
     }
+    if numbered && file_table {
+        numbered_table(data);
+    }
+}
+
+// Keep the original order and each file's own rows. Split only after a
+// common slash, even when names share part of a Unicode component.
+fn numbered_table(data: &mut Value) {
+    let files = data["review"]["files"].as_array_mut().unwrap();
+    let Some(first) = files.first() else { return };
+    let path = first["path"].as_str().unwrap();
+    let prefix = path
+        .rmatch_indices('/')
+        .map(|(i, _)| &path[..=i])
+        .find(|p| {
+            files
+                .iter()
+                .all(|f| f["path"].as_str().unwrap().starts_with(p))
+        })
+        .unwrap_or("")
+        .to_owned();
+    let mut columns = vec!["file", "suffix", "encoding", "count", "rows"];
+    let context = files.iter().any(|f| f.get("nearby").is_some());
+    if context {
+        columns.push("nearby");
+    }
+    for file in files {
+        let mut row = vec![
+            file["file"].take(),
+            Value::String(file["path"].as_str().unwrap()[prefix.len()..].to_owned()),
+            file["encoding"].take(),
+            file["count"].take(),
+            file["rows"].take(),
+        ];
+        if context {
+            row.push(
+                file.get_mut("nearby")
+                    .map(Value::take)
+                    .unwrap_or_else(|| json!([])),
+            );
+        }
+        *file = Value::Array(row);
+    }
+    data["review"]["path_prefix"] = json!(prefix);
+    data["review"]["columns"] = json!(columns);
+    data["kind"] = json!(if data["kind"] == "numbered_pair_review" {
+        "numbered_pair_table"
+    } else {
+        "numbered_table"
+    });
 }
 
 /// Project only the outgoing page. The saved query and original hits stay
