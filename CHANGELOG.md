@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Include [verified file text](docs/edit-host.md#read-the-verified-files-with-the-windows-receipt)
+  on request with the Windows writer's `--read-written`. It reuses the
+  verification scan. Existing approvals and receipts keep their format.
+
 ## 0.26.0 · 2026-12-15
 
 The [Windows x64 preview](docs/releases/v0.26.0.md) reads two files

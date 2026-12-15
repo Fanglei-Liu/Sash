@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
+mod written;
+pub use written::Written;
+
 const MAX_FILES: usize = 16;
 const MAX_PATH_BYTES: usize = 8 * 1024;
 const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;

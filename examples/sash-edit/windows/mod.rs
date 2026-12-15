@@ -3,7 +3,7 @@ mod image;
 mod receipt;
 
 use clap::{CommandFactory, Parser};
-use sash_agent::{scope::Scope, search, verify};
+use sash_agent::{read::Written, scope::Scope, search, verify};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeSet,
@@ -20,12 +20,12 @@ use std::{
     version,
     after_help = include_str!("../../../src/windows-edit-help.txt"),
     override_usage = concat!(
-        "sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-line <PATH:LINE>]... --write <PATH>...\n",
+        "sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-line <PATH:LINE>]... [--read-written] --write <PATH>...\n",
         "       sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-row <FILE:LINE>]... --write-files <FILE>...\n",
-        "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-line <PATH:LINE>]... --receipt --write <PATH>...\n",
+        "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-line <PATH:LINE>]... --receipt [--read-written] --write <PATH>...\n",
         "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-row <FILE:LINE>]... --receipt [--numbered] --write-files <FILE>...\n",
         "       sash-edit <ID> --old <OLD> --new <NEW> --scope <SCOPE> --expect <COUNT> ",
-        "[--keep-line <PATH:LINE>]... --receipt --write <PATH>..."
+        "[--keep-line <PATH:LINE>]... --receipt [--read-written] --write <PATH>..."
     ),
     about = "Write and verify an explicitly approved literal edit in a quiet, backed-up Git root. A failure may leave partial changes. Never retry a write automatically."
 )]
@@ -56,6 +56,9 @@ struct Cli {
     /// With --pair and --write-files, report all verified positions by original file number
     #[arg(long, requires_all = ["pair", "receipt", "write_files"], conflicts_with = "write")]
     numbered: bool,
+    /// Include full text of up to 16 named targets if the verified reply fits 16 KiB
+    #[arg(long, requires = "write", conflicts_with = "write_files")]
+    read_written: bool,
     /// Exact allowlist of Git paths with forward slashes
     #[arg(long, required_unless_present = "write_files", num_args = 1.., value_name = "PATH", action = clap::ArgAction::Set)]
     write: Vec<String>,
@@ -88,6 +91,7 @@ struct Args {
     keep_line: Vec<String>,
     brief: bool,
     numbered: bool,
+    read_written: bool,
     write: Vec<String>,
     keep_row: Vec<(usize, usize)>,
     write_files: Vec<usize>,
@@ -160,6 +164,7 @@ impl Cli {
             expect,
             brief,
             numbered: self.numbered,
+            read_written: self.read_written,
             keep_line: self.keep_line,
             write: self.write,
             keep_row: self.keep_row,
@@ -447,6 +452,11 @@ fn run(
     } else if !valid_id(&args.id) || !args.write.is_empty() || !args.keep_line.is_empty() {
         return Err("invalid_selection");
     }
+    // Validate literal names before replaying a plan or expanding any numbers.
+    let readback = args
+        .read_written
+        .then(|| Written::new(&args.write))
+        .transpose()?;
     let root = Path::new(".").canonicalize().map_err(|_| "invalid_root")?;
     let exe = env::current_exe()
         .and_then(|p| p.canonicalize())
@@ -462,8 +472,8 @@ fn run(
         .transpose()?;
     let expected = apply(&root, args, plan, report, written, File::sync_all)?;
     report["phase"] = json!("verify");
-    let mut doc =
-        verify::writer_receipt(&root, &args.id, &args.keep_line).map_err(|_| "verify_refused")?;
+    let mut doc = verify::writer_receipt_with_read(&root, &args.id, &args.keep_line, readback)
+        .map_err(|_| "verify_refused")?;
     report["verification"] = receipt::summary(&doc);
     if verify::exit(&doc) != 0 {
         report["sash"] = refusal(&doc);
@@ -473,15 +483,19 @@ fn run(
         return receipt::numbered(&doc, &args.scope, &numbers).map(Some);
     }
     report["verification"]["receipt"] = doc["receipt"].take();
-    Ok(args
+    let mut brief = args
         .brief
-        .then(|| receipt::brief(&mut report["verification"], &args.scope)))
+        .then(|| receipt::brief(&mut report["verification"], &args.scope));
+    if let Some(text) = doc.get_mut("readback") {
+        brief.as_mut().unwrap_or(report)["readback"] = text.take();
+    }
+    Ok(brief)
 }
 
 // Keep the report intact through legacy Windows PowerShell pipes.
-fn ascii(data: &Value) -> String {
+fn ascii(data: &impl serde::Serialize) -> String {
     use std::fmt::Write;
-    let text = data.to_string();
+    let text = serde_json::to_string(data).expect("JSON report");
     if text.is_ascii() {
         return text;
     }
@@ -496,13 +510,37 @@ fn ascii(data: &Value) -> String {
     out
 }
 
+// Put the verified receipt, including its recovery ID, ahead of untrusted text.
+// Drop all text on overflow, never any part of the receipt.
+fn wire(mut report: Value) -> String {
+    #[derive(serde::Serialize)]
+    struct Reply {
+        #[serde(flatten)]
+        receipt: Value,
+        readback: Value,
+    }
+    let Some(readback) = report.as_object_mut().and_then(|o| o.remove("readback")) else {
+        return ascii(&report);
+    };
+    let mut reply = Reply {
+        receipt: report,
+        readback,
+    };
+    let full = ascii(&reply);
+    if full.len() <= Written::MAX_REPLY || reply.readback["complete"] != true {
+        return full;
+    }
+    reply.readback = json!({"id":reply.readback["id"],"complete":false,"reason":"output_limit"});
+    ascii(&reply)
+}
+
 pub(super) fn run_command() -> ExitCode {
     let mut args = Cli::parse().selection().unwrap_or_else(|err| err.exit());
     let mut report = json!({"verdict":"stopped","phase":"arguments","reason":null,"partial_path":null,"baseline_id":args.id});
     let mut written = Vec::new();
     let status = match run(&mut args, &mut report, &mut written) {
         Ok(Some(brief)) => {
-            println!("{}", ascii(&brief));
+            println!("{}", wire(brief));
             return ExitCode::SUCCESS;
         }
         Ok(None) => {
@@ -516,7 +554,7 @@ pub(super) fn run_command() -> ExitCode {
         }
     };
     report["written"] = json!(written);
-    println!("{}", ascii(&report));
+    println!("{}", wire(report));
     status
 }
 

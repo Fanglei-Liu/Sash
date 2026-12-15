@@ -436,17 +436,33 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
 }
 
 pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<Snapshot, String> {
-    scan_with(root, query, save, MAX_DETAIL, None, None)
+    scan_with(
+        root,
+        query,
+        save,
+        MAX_DETAIL,
+        None,
+        ReceiptCapture::default(),
+    )
 }
 
 /// Only unfiltered receipts can need extra source positions when target
 /// hits fill the saved pages. Keep these groups separate from the snapshot.
 pub(crate) type ReceiptGroups = BTreeMap<(String, usize), Vec<[usize; 2]>>;
 
+// These are independent. A source-filtered scan needs no extra positions,
+// but can still supply the complete verified text of requested files.
+#[derive(Default)]
+struct ReceiptCapture<'a> {
+    positions: Option<&'a mut ReceiptGroups>,
+    written: Option<&'a mut crate::read::Written>,
+}
+
 pub(crate) fn scan_for_receipt(
     root: &Path,
     query: Query,
     extra: &mut ReceiptGroups,
+    written: Option<&mut crate::read::Written>,
 ) -> Result<Snapshot, String> {
     let unfiltered = query.hit_pattern.is_none() && !query.source_hits_only;
     scan_with(
@@ -455,7 +471,10 @@ pub(crate) fn scan_for_receipt(
         true,
         MAX_DETAIL,
         None,
-        unfiltered.then_some(extra),
+        ReceiptCapture {
+            positions: unfiltered.then_some(extra),
+            written,
+        },
     )
 }
 
@@ -471,7 +490,14 @@ pub(crate) fn scan_projected(
 ) -> Result<Snapshot, String> {
     // Replaying a baseline needs excerpts for numbered files or new line exceptions.
     let detail = if retain_hits { MAX_DETAIL } else { 0 };
-    scan_with(root, query, true, detail, Some(record), None)
+    scan_with(
+        root,
+        query,
+        true,
+        detail,
+        Some(record),
+        ReceiptCapture::default(),
+    )
 }
 
 fn scan_with(
@@ -480,7 +506,7 @@ fn scan_with(
     save: bool,
     mut remaining: usize,
     mut record: Option<&mut RecordEdit<'_>>,
-    mut receipt: Option<&mut ReceiptGroups>,
+    mut receipt: ReceiptCapture<'_>,
 ) -> Result<Snapshot, String> {
     if query.encoding.len() > 64 || query.encoding_paths.len() > 64 {
         return Err("query_out_of_bounds".into());
@@ -552,6 +578,9 @@ fn scan_with(
                 *total += n;
             }
             let sha256 = hash(raw);
+            if let Some(written) = receipt.written.as_deref_mut() {
+                written.observe(path, &result.encoding, &sha256, source.as_str());
+            }
             total += result.total;
             let first = hits.len();
             for hit in result.hits {
@@ -569,7 +598,7 @@ fn scan_with(
                 remaining -= bytes;
                 hits.push(entry);
             }
-            if let Some(extra) = receipt.as_deref_mut() {
+            if let Some(extra) = receipt.positions.as_deref_mut() {
                 let saved = &hits[first..];
                 if saved.len() < result.total
                     && receipt_bytes != 0

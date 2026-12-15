@@ -115,6 +115,38 @@ fn numbered_files_are_explicit_and_disjoint_from_literal_paths() {
 }
 
 #[test]
+fn read_written_requires_explicit_paths() {
+    let short = [&REQUEST[..2], &["--replace", "A", "B", "tracked", "1"]].concat();
+    let parse_with = |tail: &[&str]| parse(&[short.as_slice(), tail].concat());
+    assert!(!parse_with(&["--write", "a"]).unwrap().read_written);
+    assert!(
+        parse_with(&["--read-written", "--write", "a"])
+            .unwrap()
+            .read_written
+    );
+    assert!(parse_with(&["--read-written", "--write-files", "1"]).is_err());
+    assert!(parse_with(&["--read-written"]).is_err());
+}
+
+#[test]
+fn escaped_text_fits_exactly_or_leaves_the_whole_receipt() {
+    let mut doc = json!({
+        "id":"after", "verdict":"passed", "remaining":[{"path":"a","positions":[[2,1]]}],
+        "readback":{"id":"after","complete":true,"items":[{"text":"🙂"}]},
+    });
+    let padding = Written::MAX_REPLY - wire(doc.clone()).len();
+    doc["readback"]["items"][0]["text"] = json!(format!("🙂{}", "x".repeat(padding)));
+    let full = wire(doc.clone());
+    assert_eq!(full.len(), Written::MAX_REPLY);
+    assert!(full.is_ascii() && full.find("\"verdict\"") < full.find("\"readback\""));
+    assert_eq!(serde_json::from_str::<Value>(&full).unwrap(), doc);
+    doc["readback"]["items"][0]["text"] = json!(format!("🙂x{}", "x".repeat(padding)));
+    let limited = wire(doc.clone());
+    doc["readback"] = json!({"id":"after","complete":false,"reason":"output_limit"});
+    assert_eq!(serde_json::from_str::<Value>(&limited).unwrap(), doc);
+}
+
+#[test]
 fn short_approval_preserves_the_original_selection() {
     let keep: &[&str] = &["--keep-line", "c:1", "--keep-line", "c:2"];
     let full = parse(&[REQUEST, keep].concat()).unwrap();

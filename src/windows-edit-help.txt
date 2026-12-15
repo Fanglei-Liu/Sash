@@ -2,7 +2,7 @@ Review a literal replacement in tracked files (Windows)
   Use trusted EXEs from one build in a quiet, backed-up Git root on a local fixed drive.
   sash.exe find OLD --also NEW --path src/a.ini --path src/b.ini --review --brief --read-paths --ascii-json
   --read-paths reads up to 100 lines each from 1 to 16 named files. Omit it for
-  directories or if you only need matches. Add --changes for a full Git inventory.
+  directories or if you only need matches. Add --changes only for a full Git inventory.
   With either extra flag require complete review_checks. Inspect requested results
   (read.items, next_line, changes). Use proposal.id as ID, or id without extras.
   Check the query and every review.files row (under proposal with extras).
@@ -18,7 +18,7 @@ One rule, only after separate approval of the exact command, count and files
   Require exit 0 and a full edit_receipt with matching baseline_id, verdict and
   index_entries both passed. Check changed and remaining. This already verifies
   exact bytes across the selected scope and staged entries across the repository.
-  On failure inspect the checkout. Never retry a write.
+  This receipt is the post-edit check. On failure inspect the checkout. Never retry a write.
 
 Two to eight rules at once in tracked files (original A B becomes B C)
   sash.exe find --pair A B --pair B C --path src/a.ini --path src/b.ini --review --brief --read-paths --changes --ascii-json
@@ -28,5 +28,10 @@ Two to eight rules at once in tracked files (original A B becomes B C)
   Require exit 0, verdict passed, approved written paths, matching verification.baseline_id,
   passed index_entries and full verification.receipt. Check changed and remaining
   positions, including new B matches. Never retry a write.
-  Only if you need fresh text, guard read --if-unchanged with verification.id
-  for pairs or the edit_receipt id for a single rule.
+
+When the task needs the resulting text
+  Before --write add --read-written for up to 16 named files. Check readback.id
+  against the verification ID and require readback.complete for full items[].text.
+  Over 16 KiB, text is omitted. For missing text or a later observation, use
+  read --if-unchanged with the verification ID (id for edit_receipt and
+  numbered_pair_receipt, verification.id for full reports). Never repeat the edit.

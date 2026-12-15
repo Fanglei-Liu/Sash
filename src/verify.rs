@@ -1130,7 +1130,7 @@ pub fn exact_with_lines(
     } else {
         EditCheck::Bytes
     };
-    check_edit(root, id, no_store, history, check, keep_lines)
+    check_edit(root, id, no_store, history, check, keep_lines, None)
 }
 
 /// Require both checks and an addressable, exhaustive list of OLD locations.
@@ -1142,12 +1142,24 @@ pub fn edit_receipt(root: &Path, id: &str, keep_lines: &[String]) -> Result<Valu
         true,
         EditCheck::Receipt(scope::Access::Shared),
         keep_lines,
+        None,
     )
 }
 
 /// Receipt for the separate writer in a quiet checkout. Windows may
 /// briefly prevent parent directory renames during each complete pass.
 pub fn writer_receipt(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
+    writer_receipt_with_read(root, id, keep_lines, None)
+}
+
+/// Optionally include complete text from the same verified observation.
+/// A failed byte, index, coverage or storage check never releases that text.
+pub fn writer_receipt_with_read(
+    root: &Path,
+    id: &str,
+    keep_lines: &[String],
+    written: Option<crate::read::Written>,
+) -> Result<Value, String> {
     check_edit(
         root,
         id,
@@ -1155,6 +1167,7 @@ pub fn writer_receipt(root: &Path, id: &str, keep_lines: &[String]) -> Result<Va
         true,
         EditCheck::Receipt(scope::Access::Writer),
         keep_lines,
+        written,
     )
 }
 
@@ -1167,6 +1180,7 @@ pub fn workspace_receipt(root: &Path, id: &str, keep_lines: &[String]) -> Result
         false,
         EditCheck::Receipt(scope::Access::Shared),
         keep_lines,
+        None,
     )
 }
 
@@ -1184,6 +1198,7 @@ fn check_edit(
     history: bool,
     check: EditCheck,
     keep_lines: &[String],
+    mut written: Option<crate::read::Written>,
 ) -> Result<Value, String> {
     let old = baseline(root, id, history)?;
     if !old.query.simultaneous && old.query.replacement().is_none() {
@@ -1197,7 +1212,7 @@ fn check_edit(
     let selection = Selection::new(&old, keep_lines)?;
     let mut extra = search::ReceiptGroups::new();
     let mut now = if matches!(check, EditCheck::Receipt(_)) {
-        search::scan_for_receipt(root, old.query.clone(), &mut extra)?
+        search::scan_for_receipt(root, old.query.clone(), &mut extra, written.as_mut())?
     } else {
         search::scan_for_storage(root, old.query.clone(), !no_store)?
     };
@@ -1326,6 +1341,11 @@ fn check_edit(
     }
     if matches!(check, EditCheck::Receipt(_)) && data["verdict"] == "passed" {
         add_receipt(&mut data, &now, &changed, extra);
+        if let Some(text) = written.filter(|_| data.get("receipt").is_some()) {
+            let id = data["id"].as_str().ok_or("receipt_not_saved")?;
+            let readback = text.finish(&changed, id)?;
+            data["readback"] = readback;
+        }
     }
     Ok(data)
 }
