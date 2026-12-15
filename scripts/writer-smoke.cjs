@@ -599,6 +599,12 @@ function helpCommands({run,sash}) {
       const help = run(exe,args);
       assert.match(help,/require baseline\.keep_on_verify\. Before --write add\s+--keep-line src\/a\.ini:2 /);
       assert.match(help,/COUNT excludes all\s+OLD matches on those lines/);
+      assert.match(help,/--suffix \.ini/);
+      assert.match(help,/--scope working on find and working on the writer/);
+      assert.match(help,/--preview-keep-prefix '# keep'/);
+      assert.match(help,/preview\.expect, preview\.write and preview\.keep_lines/);
+      assert.match(help,/preview\.unavailable/);
+      assert.match(help,/verification\.index_entries\.verdict/);
       assert.match(help,/separate approval/);
       assert.match(help,/exact bytes across the selected scope and staged entries across the repository/);
       assert.match(help,/Never retry a write/);
@@ -704,6 +710,55 @@ function helpExample({cwd,run,sash},keepLine) {
     assert.deepEqual(reread.items.map(i => i.text),["NEW=NEW\n"+second+"\r\n","value=NEW\r\n"]);
     assert.deepEqual(fs.readFileSync(file(".git/index")),index);
   }
+}
+
+function suffixHelpExample({cwd,run,sash}) {
+  const a = "app.ini", b = "etc/费用.ini", c = "keep.ini";
+  const file = name => path.join(cwd,name);
+  const read = name => fs.readFileSync(file(name));
+  const wide = text => Buffer.from("\ufeff"+text+"\r\n","utf16le");
+  fs.mkdirSync(file("etc"));
+  fs.writeFileSync(file(a),"staged");
+  fs.writeFileSync(file(c),"# keep OLD OLD\n");
+  fs.writeFileSync(file(".gitignore"),"skip.ini\n");
+  run("git",["-c","core.autocrlf=false","add","--",a,c,".gitignore"]);
+  fs.writeFileSync(file(a),"OLD\n# keep OLD\r\n");
+  fs.writeFileSync(file(b),wide("成本=OLD"));
+  fs.writeFileSync(file("skip.ini"),"OLD");
+  fs.writeFileSync(file("notes.txt"),"OLD");
+  const untouched = () => [c,"skip.ini","notes.txt",".gitignore",".git/index"].map(read);
+  const before = [read(a),read(b),...untouched()];
+  const find = ["find","OLD","--also","NEW","--suffix",".ini","--scope","working",
+    "--review","--brief","--ascii-json","--preview-keep-prefix"];
+  const refused = JSON.parse(run(sash,[...find,"# absent"],2));
+  assert.equal(refused.preview.unavailable,"prefix_not_found");
+  const review = JSON.parse(run(sash,[...find,"# keep"]));
+  assert.equal(review.kind,"brief_review");
+  assert.equal(review.complete,true);
+  assert.deepEqual(review.issues,[]);
+  assert.equal(review.query.scope,"working");
+  assert.deepEqual(review.counts,[5,0]);
+  assert.ok(review.baseline.exact_ready && review.baseline.index_ready && review.baseline.keep_on_verify);
+  assert.deepEqual(review.review.files.map(f => [f.path,f.rows]),[
+    [a,[[1,[1],"OLD"],[2,[8],"# keep OLD"]]],
+    [b,[[1,[4],"成本=OLD"]]],
+    [c,[[1,[8,12],"# keep OLD OLD"]]],
+  ]);
+  assert.deepEqual(review.preview,{
+    rule:{keep_prefix:"# keep"},expect:2,write:[a,b],keep_lines:[a+":2",c+":1"],
+  });
+  assert.deepEqual([read(a),read(b),...untouched()],before);
+  // The preview never grants permission. Approve only the fixed fixture above.
+  assert.match(review.id,/^R[A-Za-z0-9]{24}$/);
+  const receipt = JSON.parse(run(nativeEditor,[review.id,"--replace","OLD","NEW","working","2",
+    "--keep-line",a+":2","--keep-line",c+":1","--write",a,b]));
+  assert.deepEqual(receipt,{
+    schema_version:1,kind:"edit_receipt",verdict:"passed",baseline_id:review.id,id:receipt.id,
+    scope:"working",checked_files:3,edits:2,counts:[3,2],index_entries:"passed",changed:[a,b],
+    remaining:[{path:a,positions:[[2,8]]},{path:c,positions:[[1,8],[1,12]]}],
+  });
+  assert.deepEqual([read(a),read(b),...untouched()],
+    [Buffer.from("NEW\n# keep OLD\r\n"),wide("成本=NEW"),...before.slice(2)]);
 }
 
 function pairedHelpExample({cwd,run,sash},find,write) {
@@ -900,6 +955,8 @@ async function check() {
   console.log("PASS Windows help review and writer receipt with unstaged edits");
   withCheckout(ctx => helpExample(ctx,true));
   console.log("PASS Windows help preserves both matches on one line and staged entries");
+  withCheckout(suffixHelpExample);
+  console.log("PASS Windows help suffix review, unavailable preview and kept-only file");
   console.log("PASS 0.26 release review, approved edit and two protected positions");
   withCheckout(releaseReadback);
   console.log("PASS 0.27 release review through line 101 and verified UTF-16LE readback");

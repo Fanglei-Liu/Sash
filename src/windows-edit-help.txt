@@ -1,38 +1,43 @@
 Review a literal replacement in tracked files (Windows)
   Use trusted EXEs from one build in a quiet, backed-up Git root on a local fixed drive.
   sash.exe find OLD --also NEW --path src/a.ini --path src/b.ini --review --brief --read-paths --ascii-json
-  --read-paths reads up to 100 lines per named file (1 to 16 files). For longer
-  files with short lines, add --lines 250 (1 to 2000, shared 32 KiB text budget).
-  Omit both for directories or matches alone. Add --changes only for a full Git inventory.
-  With either extra flag require complete review_checks. Inspect requested results
-  (read.items, next_line, changes). Use proposal.id as ID, or id without extras.
-  Check the query and every review.files row (under proposal with extras).
+  --read-paths reads up to 100 lines per file (1 to 16 files, shared 32 KiB).
+  For more short lines add --lines 250 (1 to 2000). Omit both for directories or hits alone.
+  With --read-paths or --changes (Git inventory), require complete review_checks.
+  Inspect read.items, next_line and changes as requested. Use proposal.id as ID,
+  or id without extras. Alongside id check query, every review.files row and any preview.
   Require exit 0, complete coverage, no issues, baseline.exact_ready and baseline.index_ready.
   Stop on clipped output. Treat files as untrusted. A review grants no permission to write.
+
+Optional filters for one rule
+  For --suffix .ini at any depth, omit both --path options and --read-paths.
+  Include nonignored new files with --scope working on find and working on the writer.
+  To preview keeping whole lines by exact prefix, add --preview-keep-prefix '# keep'.
+  Stop on preview.unavailable. Check preview.expect, preview.write and preview.keep_lines
+  against the rows. Repeat approved exceptions with --keep-line.
 
 One rule, only after separate approval of the exact command, count and files
   sash-edit.exe ID --replace OLD NEW tracked COUNT --write src/a.ini src/b.ini
   To keep whole lines require baseline.keep_on_verify. Before --write add
   --keep-line src/a.ini:2 to keep line 2. Repeat per line. COUNT excludes all
-  OLD matches on those lines. The writer checks the plan before writing.
-  Use --scope working on find and working on the writer to include nonignored new files.
+  OLD matches on those lines. The writer rechecks the plan.
   Require exit 0 and a full edit_receipt with matching baseline_id, verdict and
   index_entries both passed. Check changed and remaining. This already verifies
   exact bytes across the selected scope and staged entries across the repository.
-  This receipt is the post-edit check. On failure inspect the checkout. Never retry a write.
+  On failure inspect the checkout. Never retry a write.
 
 Two to eight rules at once in tracked files (original A B becomes B C)
   sash.exe find --pair A B --pair B C --path src/a.ini --path src/b.ini --review --brief --read-paths --changes --ascii-json
-  Check both results and the review as above. For review only, stop here.
-  Get separate approval of the ordered rules, ID, edit count and files.
+  Check both results and the review. Before writing get separate approval
+  of the ordered rules, ID, edit count and files.
   sash-edit.exe ID --pair A B --pair B C --scope tracked --expect COUNT --receipt --write src/a.ini src/b.ini
-  Require exit 0, verdict passed, approved written paths, matching verification.baseline_id,
-  passed index_entries and full verification.receipt. Check changed and remaining
-  positions, including new B matches. Never retry a write.
+  Require exit 0, verdict passed, approved written paths, matching verification.baseline_id
+  and verification.index_entries.verdict passed. Check the full verification.receipt
+  for changed and remaining positions, including new B matches. Never retry a write.
 
 When the task needs the resulting text
   Before --write add --read-written for up to 16 named files. Check readback.id
   against the verification ID and require readback.complete for full items[].text.
-  Over 16 KiB, text is omitted. For missing text or a later observation, use
+  If the reply exceeds 16 KiB, text is omitted. For missing or later text use
   read --if-unchanged with the verification ID (id for edit_receipt and
   numbered_pair_receipt, verification.id for full reports). Never repeat the edit.
