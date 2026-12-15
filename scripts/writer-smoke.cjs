@@ -115,6 +115,35 @@ async function largeBatch({cwd,env,run,sash}) {
     {path:name,pattern:2,positions:[[2,5]]},
   ])});
   checkFiles("NEXT AFTER");
+
+  // Exercise the actual modules from the archive. The decision here is
+  // specific to the known fixture and independent of any program output.
+  for (const name of names) fs.writeFileSync(file(name),contents("OLD NEXT"));
+  const search = {pairs:[["OLD","NEXT"],["NEXT","AFTER"]],scope:"tracked",paths:[dir]};
+  const expectedRemaining = names.flatMap(path => [
+    {path,pattern:0,line:1,column:3}, {path,pattern:2,line:2,column:5}, {path,pattern:0,line:3,column:3},
+  ]);
+  let decisions = 0;
+  const checked = await start.proposePairs({...host,chooseAndApprove(text) {
+    decisions++;
+    const {review,rule,invocation} = JSON.parse(text);
+    assert.deepEqual(rule,{keepPrefix:"# "});
+    assert.deepEqual(review.files,numbered.review.files);
+    assert.deepEqual(invocation.search,search);
+    assert.deepEqual(invocation.argv,[review.id,...batch.slice(1)]);
+    assert.equal(invocation.program,nativeEditor);
+    assert.equal(invocation.matchPolicy,"simultaneous");
+    assert.deepEqual(invocation.expectedRemaining,expectedRemaining);
+    checkFiles("OLD NEXT");
+    return {id:review.id,expect:128,write,keep};
+  }},search,{keepPrefix:"# "});
+  assert.equal(decisions,1);
+  assert.deepEqual(checked.changed,names);
+  assert.deepEqual(checked.remaining,expectedRemaining);
+  assert.equal(checked.edits,128);
+  assert.equal(checked.indexSame,true);
+  checkFiles("NEXT AFTER");
+  console.log("PASS native paired proposal handles 64 files and all 192 remaining positions");
 }
 
 function pairedReview({cwd,run,sash}) {

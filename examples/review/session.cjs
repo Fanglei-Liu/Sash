@@ -69,8 +69,16 @@ async function launchTools(root, sash, python, editor, nativeEditor) {
   return {exe,program,prefix:["-I","-S","-B",script,"--sash",exe]};
 }
 
-async function openReview({cwd,env,python,editor,nativeEditor,sash,signal,matchPolicy="onlyKept"}, input) {
-  if (matchPolicy !== "onlyKept" && matchPolicy !== "replaceOnce") throw Error("invalid matchPolicy");
+async function openReview({cwd,env,python,editor,nativeEditor,sash,signal,matchPolicy}, input, paired = false) {
+  if (paired) {
+    if (!nativeEditor || matchPolicy !== undefined) {
+      throw Error("paired proposals require nativeEditor and their own simultaneous policy");
+    }
+    matchPolicy = "simultaneous";
+  } else {
+    if (matchPolicy === undefined) matchPolicy = "onlyKept";
+    if (matchPolicy !== "onlyKept" && matchPolicy !== "replaceOnce") throw Error("invalid matchPolicy");
+  }
   const search = structuredClone(input);
   if (matchPolicy === "onlyKept" && typeof search?.old === "string" && search.old &&
       typeof search.new === "string" && search.new.includes(search.old)) {
@@ -84,13 +92,14 @@ async function openReview({cwd,env,python,editor,nativeEditor,sash,signal,matchP
   }
   const root = await realpath(absolute(cwd));
   const {exe,program,prefix} = await launchTools(root,sash,python,editor,nativeEditor);
-  const review = await prepare({cwd:root,sash:exe,env:environment,signal},search);
+  const read = paired ? prepare.pairs : prepare;
+  const review = await read({cwd:root,sash:exe,env:environment,signal},search);
 
   function invocation({args,expectedRemaining}) {
     const argv = [...prefix,...args];
     if (signal?.aborted) throw Error("Sash request interrupted");
     if (process.platform === "win32") checkWindowsCommand(program,argv);
-    const conditions = matchPolicy === "replaceOnce"
+    const conditions = matchPolicy !== "onlyKept"
       ? {requireOnlyKept:false,matchPolicy,expectedRemaining} : {requireOnlyKept:true};
     return {cwd:root,program,argv,search,...conditions};
   }
@@ -120,16 +129,17 @@ async function start(host, input) {
 // A rule can describe a proposal, never a decision. The trusted UI must
 // show the original rows and the command together and return its own
 // explicit choice. Never fill a missing choice from the proposed command.
-async function propose(host, input, rule) {
+async function proposeWith(host, input, rule, paired) {
   const {chooseAndApprove} = host;
   if (typeof chooseAndApprove !== "function") throw Error("supply a trusted review and approval function");
   const requested = structuredClone(rule);
-  const {review,invocation,run,matchPolicy} = await openReview(host,input);
+  const {review,invocation,run,matchPolicy} = await openReview(host,input,paired);
   const offer = review.proposal(requested,matchPolicy);
   const command = invocation(offer);
   const text = display({rule:offer.rule,review:JSON.parse(review.text),invocation:command});
   const choice = structuredClone(await chooseAndApprove(text));
   if (!Array.isArray(choice?.keep)) throw Error("Expected a separate choice with explicit exceptions");
+  if (paired) return run(command.argv,offer.confirm(choice));
   const {args,check} = review.selectSession(choice,matchPolicy);
   if (args.length !== offer.args.length || args.some((s,i) => s !== offer.args[i])) {
     throw Error("Choice differs from the displayed invocation");
@@ -138,4 +148,5 @@ async function propose(host, input, rule) {
 }
 
 module.exports = start;
-module.exports.propose = propose;
+module.exports.propose = (host,input,rule) => proposeWith(host,input,rule,false);
+module.exports.proposePairs = (host,input,rule) => proposeWith(host,input,rule,true);

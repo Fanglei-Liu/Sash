@@ -787,3 +787,113 @@ test("native receipt checks the full list against the verified prefix and final 
     assert.throws(() => review.receipt(bad), String(change));
   }
 });
+
+// Original "🚢 XC AB BC T" becomes "🚢 ABC T Z T". The new BC
+// crosses a replacement boundary and overlaps the new AB.
+function batch() {
+  const id = "R"+"a".repeat(24), name = "src/entry.ini";
+  const form = {pairs:[["X","AB"],["AB","T"],["BC","Z"]], paths:["src"],
+    scope:"tracked",suffixes:[".ini"],encoding_paths:["src=auto"]};
+  const query = {query:"X",also:["AB","AB","T","BC","Z"],paths:["src"],scope:"tracked",
+    globs:["*.ini"],encoding_paths:["src=auto"],simultaneous:true,source_hits_only:true};
+  const files = [{file:1,path:name,count:3,encoding:"utf-8",
+    rows:[[1,[[0,3],[2,6],[4,9]],"🚢 XC AB BC T"]]}];
+  const doc = {schema_version:1,kind:"numbered_pair_review",id,cli_exit:0,boundary:"git_root",
+    complete:true,observation:"single_pass",verdict:"observed",files_read:2,source_count:3,
+    baseline:{exact_ready:true,index_ready:true,planned_replacements:3},
+    issues:[],counts:[1,1,1,2,1,0],query,review:{files}};
+  const counts = [0,1,1,3,1,1]; // One T was already on a line without sources.
+  const remaining = [{path:name,pattern:2,line:1,column:3},{path:name,pattern:4,line:1,column:4}];
+  const report = {phase:"done",verdict:"passed",partial_path:null,reason:null,baseline_id:id,
+    written:[name],verification:{id:"R"+"b".repeat(24),cli_exit:0,baseline_id:id,complete:true,
+      verdict:"passed",boundary:"git_root",issues:[],issue_count:0,issues_truncated:false,
+      counts,index_entries:{verdict:"passed",reason:null},
+      replacement:{verdict:"passed",complete:true,checked_files:2,baseline_files_read:2,
+        original_occurrences:3,verified_replacements:3,planned_replacements:3,
+        mismatch_count:0,mismatches:[],unavailable_count:0,unavailable:[],confirmed_counts:[...counts]},
+      edit_summary:{protected_occurrences:0,changed_path_count:1,changed_paths:[name],
+        changed_paths_truncated:false,old_count:2,old_locations:structuredClone(remaining),
+        old_locations_truncated:false},
+      receipt:{changed:[name],remaining:remaining.map(h => ({
+        path:name,pattern:h.pattern,positions:[[h.line,h.column]],
+      }))}}};
+  return {form,doc,report,remaining,choice:{id,expect:3,write:[1],keep:[]}};
+}
+
+test("paired host predicts joins and checks both receipt orderings exactly once", () => {
+  const {form,doc,report,remaining,choice} = batch();
+  const query = reviewQuery.pairs(form);
+  assert.deepEqual(query.find,["find","--pair","X","AB","--pair","AB","T","--pair","BC","Z",
+    "--scope","tracked","--path","src","--suffix",".ini","--encoding-path","src=auto",
+    "--review","--numbered","--ascii-json"]);
+  form.pairs[0][1] = "changed";
+  const review = query.inspect(doc);
+  doc.review.files[0].rows.length = 0;
+  const offer = review.proposal({all:true});
+  assert.throws(() => review.proposal({all:true}));
+  assert.deepEqual(offer.expectedRemaining,remaining);
+  offer.expectedRemaining[0].column++;
+  const check = offer.confirm(choice);
+  assert.throws(() => offer.confirm(choice));
+  assert.deepEqual(check(0,report).remaining,remaining);
+  assert.throws(() => check(0,report));
+});
+
+test("paired host rejects forged source positions and inconsistent totals", () => {
+  for (const mutate of [
+    d => d.kind = "pair_review", d => d.complete = false, d => d.page = 1,
+    d => d.hit_capture_complete = false, d => d.stale_count = 1, d => d.keep_line_count = 1,
+    d => d.display_limited = true, d => d.baseline.reason = "unavailable",
+    d => d.query.also.reverse(), d => delete d.query.encoding_paths,
+    d => d.query.globs = ["*"], d => d.query.keep_lines = ["src/entry.ini:1"],
+    d => d.baseline.index_ready = false, d => d.baseline.planned_replacements--,
+    d => d.counts[1]++, d => d.source_count++, d => d.review.files[0].file++,
+    d => d.review.files[0].path = "src/../other",
+    d => d.review.files[0].rows[0][1][0][0] = 2, d => d.review.files[0].rows[0][1][0][1]++,
+    d => d.review.files[0].rows[0][2] += " X",
+  ]) {
+    const {form,doc} = batch();
+    mutate(doc);
+    assert.throws(() => reviewQuery.pairs(form).inspect(doc));
+  }
+  for (const mutate of [
+    v => v.counts[3] = v.replacement.confirmed_counts[3] = 2,
+    v => v.receipt.remaining.reverse(), v => v.receipt.remaining.pop(),
+    v => v.receipt.remaining[0].pattern = v.edit_summary.old_locations[0].pattern = 4,
+    v => v.receipt.remaining[0].positions[0][1] = v.edit_summary.old_locations[0].column = 1,
+    v => v.edit_summary.old_locations.reverse(), v => v.replacement.checked_files--,
+    v => Object.assign(v.edit_summary,{old_locations:[],old_locations_truncated:true}),
+    v => v.index_entries.verdict = "unknown", v => v.receipt.changed.pop(),
+  ]) {
+    const {form,doc,report,choice} = batch();
+    mutate(report.verification);
+    const check = reviewQuery.pairs(form).inspect(doc).proposal({all:true}).confirm(choice);
+    assert.throws(() => check(0,report));
+    assert.throws(() => check(0,batch().report), /already checked/);
+  }
+});
+
+test("paired host requires an explicit rule and bounded nonoverlapping ranges", () => {
+  const {form,doc,choice} = batch();
+  for (const pairs of [[],[["X","Y"]],[["X","X"],["Y","X"]],[["X","Y"],["X","Z"]],
+    [["X","Y"],["Z","--scope"]],[["X","Y"],["Z","a\nb"]],Array(9).fill(["X","Y"])]) {
+    assert.throws(() => reviewQuery.pairs({...form,pairs}));
+  }
+  assert.throws(() => reviewQuery(form));
+  const query = reviewQuery.pairs(form);
+  for (const rule of [undefined,{},true,{all:false},{all:true,keepPrefix:"# "},{keepPrefix:"# "}]) {
+    assert.throws(() => query.inspect(doc).proposal(rule));
+  }
+  const offer = query.inspect(doc).proposal({all:true});
+  assert.throws(() => offer.confirm({...choice,expect:2}));
+  assert.throws(() => offer.confirm(choice), /already answered/);
+
+  const file = doc.review.files[0];
+  file.rows = [[1,[[0,1],[2,3],[4,4]],"X ABC T"]];
+  assert.throws(() => query.inspect(doc), /overlapping/);
+  file.rows = [[1,[[0,1],[2,3],[4,6]],"X AB BC T"]];
+  const repeated = "X".repeat(2049);
+  form.pairs[0][1] = doc.query.also[0] = repeated;
+  doc.counts[1] = 0;
+  assert.throws(() => reviewQuery.pairs(form).inspect(doc).proposal({all:true}), /too many/);
+});

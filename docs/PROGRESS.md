@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-15 · Review a chain or swap in one host request
+
+The [Node.js example](../examples/review/README.md#propose-simultaneous-renames)
+can present all source rows, their proposed exceptions and the exact
+numbered Windows command together. A separate decision still selects
+the files, count and lines. The host independently projects the final
+counts and remaining positions, including matches across joins.
+[Windows checks](../examples/review/writer.test.cjs) cover a fully
+protected file, a swap and edits during approval. The package test
+checks all 192 positions in a 64-file example.
+
 ## 2026-12-15 · Reuse parent handles during Windows writer checks
 
 The [Windows writer](edit-host.md#windows-writer-from-source) can hold

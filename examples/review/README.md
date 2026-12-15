@@ -179,6 +179,58 @@ After a write, success requires the exact set of OLD positions specified
 by the [host policy](#replace-each-original-match-once). Inspect the
 checkout on errors. Never retry to recover a reply.
 
+## Propose simultaneous renames
+
+Use the **current Windows source build** for a chain or a swap. The
+0.22.0 ZIP predates this entry point. Keep [pairs.cjs](pairs.cjs) with
+the four other runtime modules. Use Node.js 20+, the matching
+[CLI and Windows writer](../../docs/edit-host.md#windows-writer-from-source),
+a private state directory and a quiet Git root with a backup of current
+bytes. Authorize the read scope first. This example can write in place.
+
+Suppose the task is to change each original `item` to `product_name`
+and each original `product_name` to `display`. Preserve whole lines
+starting with `# legacy`. Sequential replacements could change both
+names to `display`. A trusted host can accept both rules in one request.
+
+```js
+const {proposePairs} = require("./session.cjs");
+const result = await proposePairs({
+  cwd, env, sash, nativeEditor, signal,
+  chooseAndApprove: text => host.reviewAndConfirm(text),
+}, {
+  scope:"tracked", paths:["config"], suffixes:[".ini"],
+  pairs:[["item","product_name"],["product_name","display"]],
+}, {keepPrefix:"# legacy"});
+```
+
+- Your application supplies the trusted callback and absolute tool
+  paths. Use the Windows writer only. Omit `matchPolicy`. This entry
+  point always applies 2–8 literal pairs to **original** occurrences.
+  Use `{all:true}` only for an explicit request to change every match.
+  Each source must occur. Overlapping original intervals are refused.
+  Use the [two CLI calls](../../docs/edit-host.md#approve-a-batch-by-file-number)
+  if the exceptions require judgment.
+- Display the **entire** callback string as untrusted plain text.
+  Check the rule, search scope, filters, encodings, numbered paths,
+  original rows and full invocation including `expectedRemaining`.
+  Each row is `[line, [[pattern,column], ...], text]`. Source indices
+  are 0, 2, 4 and so on in the flattened list of literals. Columns count
+  Unicode scalars from one. Reject clipping or an unexpected result.
+- The approver selects the original ID, occurrence count, ordered file
+  numbers and all protected lines independently. If file 1 contains
+  only `# legacy item` on line 1 and file 2 contains `item product_name`,
+  the decision is `{id,expect:2,write:[2],keep:[[1,1]]}`. Keep the
+  original file numbers even for a fully protected file. An all-matches
+  decision requires `keep:[]`. Never copy a proposal as consent.
+- One agent request still uses one read and at most one approved
+  editor launch. On success inspect `changed`, `edits`, `checkedFiles`,
+  `indexSame`, both IDs and every `{path,pattern,line,column}` in
+  `remaining`. Counts include destinations outside the displayed lines.
+  All source positions must agree with the host's independent prediction.
+  A failure can occur after a write. Keep the report private, inspect the
+  checkout and index, and never retry automatically.
+
 ## Use the Windows writer
 
 Both `start` and `propose` can use the Windows writer. Use the CLI and
@@ -546,6 +598,31 @@ are in place and have no automatic rollback.
 不能用布尔值、草稿或仓库内容授权。逐个参数或顺序与展示不符时拒绝执行。
 没有默认规则，前缀没有保留命中或全部命中都要保留时也会停止。
 语义、缩进或上下文决定的例外继续用前面的两步会话。
+
+### 一次提交多项改名
+
+Windows 上的可信宿主可按[源码示例](#propose-simultaneous-renames)使用
+`proposePairs`。0.22.0 压缩包没有这个接口。从同一版源码构建 CLI 和原生
+写入器，将 `pairs.cjs` 与上方四份模块放在一起。使用 Node.js 20 或更新版本。
+先备份当前工作树，停止并发修改，使用独立的私有状态目录，先取得范围内的读取权限。
+
+例如同时将原有 `item` 改为 `product_name`，将原有 `product_name` 改为
+`display`。输入 2 到 8 组字面量，均按原文替换一次。仅适用于原生写入器，
+不要传 `matchPolicy`。明确要求全改时传 `{all:true}`，按精确行首保留整行时传
+`{keepPrefix:"# legacy"}`。来源缺失、原文匹配范围重叠、指定前缀未命中时停止。
+例外需要看语义时，用[两次 CLI 调用](../../docs/edit-host.md#中文)另行选择。
+
+宿主自行提供可信的 `chooseAndApprove`。将收到的全部 JSON 按不可信纯文本展示，
+同时核对规则、查询、范围、编码、编号、原文、完整命令和预计剩余位置。
+每行格式为 `[行号, [[来源编号,列号], ...], 原文]`，来源编号依次为 0、2、4 等，
+行列从 1 开始，列按 Unicode 码点计。展示不全时拒绝。
+若文件 1 仅有第 1 行 `# legacy item`，文件 2 为 `item product_name`，
+审批人应独立选择 `{id,expect:2,write:[2],keep:[[1,1]]}`。全改仍要传 `keep:[]`。
+不可把提案或布尔值当作授权。
+
+一次宿主请求仍执行一次初查，批准后最多启动一次写入器。成功后核对两个 ID、
+改动路径、次数、检查文件数、暂存状态和 `remaining` 中每个来源位置。失败时
+文件可能已写入，保留报告并核查工作树和暂存区，禁止自动重试。
 
 ### 在 Windows 会话中使用原生编辑器
 
