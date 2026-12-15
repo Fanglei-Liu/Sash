@@ -480,12 +480,49 @@ Keep the ID and the entire original mapping together. Only paths with
 OLD matches receive numbers, including those you may decide to keep
 unchanged. Numbering spans all retained rows, regardless of page size.
 
-Use this option alone with `--review`. It conflicts with `--brief` and
+Use this option with `--review`. It conflicts with `--brief` and
 both preview rules. Zero matches or an incomplete review returns the
 usual diagnostic form without numbers. Stop if the host clips the reply.
 Only this mode saves a numbered record. The matching CLI can still use
 its ID with `show`, `plan` and `verify`, which take literal paths for any
 exceptions. See [Windows approval by number](edit-host.md#approve-numbered-files-on-windows).
+
+### Share the directory prefix in a numbered review
+
+For a batch with long paths, a source build with `--file-table` in
+`sash find --help` can print the common directory and field names once.
+The 0.23.0 download predates this option.
+
+```powershell
+sash find --pair A B --pair B C --path config --review --numbered --file-table --ascii-json
+```
+
+Require a complete `numbered_pair_table` for multiple rules or
+`numbered_table` for a single OLD and NEW. Apply the same
+[numbered review checks](#number-the-files-in-a-review). For example,
+the `review` field for two files might look like this.
+
+```json
+{
+  "path_prefix": "config/",
+  "columns": ["file", "suffix", "encoding", "count", "rows"],
+  "files": [
+    [1, "app.ini", "utf-8", 2, [[1, [[0,1],[2,3]], "A B"]]],
+    [2, "legacy.ini", "utf-16le", 1, [[2, [[2,3]], "# B"]]]
+  ]
+}
+```
+
+Read each entry in `columns` order. Concatenate `path_prefix` and
+`suffix` literally to recover each full Git path. The prefix is empty
+or ends in `/`. The suffix may contain directories. Here file 2 is
+`config/legacy.ini`. When any file has context, all entries include
+a sixth column, `nearby`, with an empty array where needed.
+The match rows and source coordinates keep their original format.
+
+Keep the whole review with its ID. A table can still exceed a host's
+output limit. Stop on truncation or a diagnostic response. Nothing
+changes in the saved record, the approval command or the receipt.
 
 ### Preview a literal rule
 
@@ -672,6 +709,7 @@ original source has one number across **all** pairs and pages. The
 saved ID works with `show` and `verify`. Only the matching Windows
 writer accepts file numbers. An independent `verify` still takes
 literal paths for exceptions. The 0.22.0 download cannot read this ID.
+Source builds can also [share the directory prefix](#share-the-directory-prefix-in-a-numbered-review).
 
 Clipping, missing source locations or an unusable baseline leaves an
 unknown review without a file list. Never edit from that response.

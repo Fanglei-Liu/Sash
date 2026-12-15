@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Fit more complete paths in a review
+
+The optional [file table](cli.md#share-the-directory-prefix-in-a-numbered-review)
+prints shared directories and column names once. The Windows package
+test restores all 64 paths and 256 original positions before approving
+a batch. The same numbers then identify all 192 remaining positions
+in the verified reply. The default CLI and host output stay unchanged.
+
 ## 2026-12-15 · Keep the complete batch receipt in a short reply
 
 When a Windows host retains the original numbered review, it can request

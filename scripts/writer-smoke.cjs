@@ -119,12 +119,21 @@ async function largeBatch({cwd,env,run,sash}) {
   // Start a fresh review of the same fixture. All 192 remaining positions
   // must round-trip through the original numbers, without repeating paths.
   for (const name of names) fs.writeFileSync(file(name),contents("OLD NEXT"));
-  const again = JSON.parse(run(sash,["find",...rules,"--path",dir,"--review","--numbered","--ascii-json"]));
-  assert.equal(again.kind,"numbered_pair_review");
+  const table = run(sash,["find",...rules,"--path",dir,"--review","--numbered","--file-table","--ascii-json"]);
+  const again = JSON.parse(table);
+  assert.equal(again.kind,"numbered_pair_table");
   assert.ok(again.complete && again.baseline.exact_ready && again.baseline.index_ready && again.baseline.keep_on_verify);
   assert.deepEqual(again.issues,[]);
-  assert.deepEqual(again.review.files,numbered.review.files);
+  assert.deepEqual(again.query,numbered.query);
+  assert.deepEqual(again.counts,numbered.counts);
+  assert.deepEqual(again.review.columns,["file","suffix","encoding","count","rows"]);
+  assert.equal(again.review.path_prefix,dir+"/");
+  const tableFiles = again.review.files.map(([file,suffix,encoding,count,rows]) =>
+    ({file,path:again.review.path_prefix+suffix,encoding,count,rows}));
+  assert.deepEqual(tableFiles,numbered.review.files);
+  assert.ok(Buffer.byteLength(table) < Buffer.byteLength(JSON.stringify(numbered))/2);
   assert.notEqual(again.id,numbered.id);
+  console.log("PASS file table restores all 64 paths and 256 original positions");
   const short = run(nativeEditor,[again.id,"--numbered",...batch.slice(1)]);
   const compact = JSON.parse(short);
   assert.equal(compact.kind,"numbered_pair_receipt");
@@ -133,7 +142,7 @@ async function largeBatch({cwd,env,run,sash}) {
   assert.equal(compact.index_entries,"passed");
   assert.equal(compact.verdict,"passed");
   assert.ok(Buffer.byteLength(short) < 3000 && !short.includes(dir));
-  const fromReview = n => again.review.files[n-1].path;
+  const fromReview = n => tableFiles[n-1].path;
   assert.deepEqual({
     changed:compact.changed.map(fromReview),
     remaining:compact.remaining.map(([n,pattern,positions]) => ({path:fromReview(n),pattern,positions})),
