@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Read files and inspect Git changes](docs/cli.md#read-files-and-check-changes-together)
+  in one CLI call with `read --changes`. Each result keeps its own exit
+  code. A mistyped `sash cat` suggests the bounded text reader.
+
 ## 0.24.0 · 2026-12-15
 
 The [Windows x64 preview](docs/releases/v0.24.0.md) shows how to review

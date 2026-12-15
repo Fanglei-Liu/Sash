@@ -176,6 +176,8 @@ impl Serialize for DecisionFirst<'_> {
             "observation",
             "boundary",
             "complete",
+            "clean",
+            "changes_truncated",
             "confirmed",
             "total",
             "issue_count",
@@ -240,7 +242,13 @@ impl Serialize for DecisionFirst<'_> {
         }
         for (key, value) in object {
             if !first.contains(&key.as_str()) {
-                map.serialize_entry(key, value)?;
+                if matches!(key.as_str(), "read" | "changes") && self.0["kind"] == "read_changes" {
+                    // A partial Git inventory can contain a long list of paths.
+                    // Put each part's own exit code and gaps ahead of its payload.
+                    map.serialize_entry(key, &DecisionFirst(value))?;
+                } else {
+                    map.serialize_entry(key, value)?;
+                }
             }
         }
         map.end()
@@ -325,6 +333,35 @@ impl serde_json::ser::Formatter for Ascii {
             }
         }
         Ok(())
+    }
+}
+
+#[test]
+fn combined_read_exposes_partial_status_before_long_lists() {
+    let data = json!({
+        "kind":"read_changes","complete":false,"cli_exit":2,
+        "read":{"items":[{"text":"文档"}],"complete":true,"cli_exit":0},
+        "changes":{"changes":[{"path":"文档"}],"changes_truncated":true,
+                   "issues":[{"reason":"assume_unchanged"}],"complete":false,
+                   "clean":false,"cli_exit":2}
+    });
+    for format in [CliJson::Utf8, CliJson::Ascii] {
+        let wire = format.encode(&data);
+        assert_eq!(serde_json::from_str::<Value>(&wire).unwrap(), data);
+        let (_, changes) = wire.split_once("\"changes\":{").unwrap();
+        let (header, _) = changes.split_once("\"changes\":[").unwrap();
+        for key in [
+            "cli_exit",
+            "complete",
+            "clean",
+            "changes_truncated",
+            "issues",
+        ] {
+            assert!(header.contains(key), "{key}");
+        }
+        let (_, read) = wire.split_once("\"read\":{").unwrap();
+        let (header, _) = read.split_once("\"items\":[").unwrap();
+        assert!(header.contains("cli_exit") && header.contains("complete"));
     }
 }
 

@@ -24,6 +24,36 @@ escaped paths and 2,000 lines per item. Check `complete` and each `issue`.
 An item can be partial while another succeeds. `next_line` also appears
 when a requested page was complete but more lines exist.
 
+### Read files and check changes together
+
+In a build from current source, add `--changes` when you need both
+file contents and the repository's staged and unstaged paths. Run this
+at the root of a trusted checkout. The command reads the selected lines,
+then runs the same repository-wide inventory as `sash changes`. Even a
+failed read can run Git. Ordinary `read` and MCP reads stay independent
+of the inventory. On 0.24.0, run the two commands separately.
+
+```powershell
+sash read config/a.ini config/b.ini --changes --ascii-json
+sash read --range 'src/lib.rs:31-44' --changes --ascii-json
+```
+
+The option implies JSON. A `read_changes` reply contains the full `read`
+and `changes` results, each with its own `cli_exit`. Check both even on
+failure. For example, outside a Git root the file lines may still be
+available in `read.items` when `changes.error` is `git_root_required`.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Both requests completed. Check `read.items[].next_line` for later pages and `changes.clean` for a clean tree. |
+| 2 | At least one observation has gaps. Check item issues and `changes.issues`. |
+| 3 | A request failed. Invalid arguments or a failure to resolve the workspace can return just one error before either request starts. |
+
+The outer `complete` is true only for exit 0. The two observations can
+see different moments. Use `verify` or a verified writer receipt to
+check an edit against its baseline. If your host clips long replies,
+request fewer lines or collect the two reports separately.
+
 ### Require unchanged bytes
 
 To expand a hit from a saved working-tree search, supply

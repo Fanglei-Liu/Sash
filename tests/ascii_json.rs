@@ -89,3 +89,48 @@ fn ascii_json_applies_to_errors_and_preserves_doctor_redaction() {
     );
     assert!(info["guide"].as_str().unwrap().contains("复查"));
 }
+
+#[test]
+fn a_cat_typo_suggests_a_bounded_read_without_reading_the_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::write(root.join("cat"), "private_contents").unwrap();
+    let err = check(root, &["cat", "cat", "--ascii-json"], 3);
+    let hint = err["hint"].as_str().unwrap();
+    for term in ["sash read", "100", "issue", "next_line"] {
+        assert!(hint.contains(term));
+    }
+    assert!(!err.to_string().contains("private_contents"));
+    let zh = check(root, &["--ascii-json", "--lang=zh", "cat", "x"], 3);
+    assert!(zh["hint"].as_str().unwrap().contains("解码文本"));
+    let actual = check(root, &["read", "cat", "--ascii-json"], 0);
+    assert_eq!(actual["items"][0]["text"], "private_contents");
+    let other = check(root, &["--ascii-json", "unknown", "cat"], 3);
+    assert!(other.get("hint").is_none());
+    let other = check(root, &["--ascii-json", "en", "cat"], 3);
+    assert!(other.get("hint").is_none());
+    let zh = check(root, &["--lang", "zh", "--ascii-json", "cat"], 3);
+    assert!(zh["hint"].as_str().unwrap().contains("解码文本"));
+}
+
+#[test]
+fn combined_read_keeps_file_coverage_even_when_git_is_unavailable() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::write(root.join("a"), "one\ntwo\n").unwrap();
+    let data = check(
+        root,
+        &["--ascii-json", "read", "a", "--changes", "--lines", "1"],
+        3,
+    );
+    assert_eq!(data["complete"], false);
+    assert_eq!(data["changes"]["error"], "git_root_required");
+    assert_eq!(data["read"]["items"][0]["next_line"], 2);
+    assert_eq!(
+        data["read"],
+        check(root, &["read", "a", "--lines", "1", "--ascii-json"], 0)
+    );
+    let err = check(root, &["read", "--changes"], 3);
+    assert!(err["error"].is_string());
+    assert!(err.get("changes").is_none());
+}

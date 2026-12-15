@@ -88,8 +88,11 @@ enum Action {
         #[arg(long)]
         root: std::path::PathBuf,
     },
-    /// Read current lines from literal paths or independently positioned ranges
+    /// Read lines from paths or ranges. Add --changes for Git status in the same reply
     Read {
+        /// Also run sash changes at a trusted Git root and return both results as JSON
+        #[arg(long)]
+        changes: bool,
         /// One to sixteen workspace-relative paths with shared options
         #[arg(required_unless_present = "ranges")]
         paths: Vec<String>,
@@ -123,7 +126,7 @@ enum Action {
     Find {
         #[command(flatten)]
         query: Query,
-        /// Save a baseline for 2 to 8 simultaneous literal changes. Repeat for each pair
+        /// Save a baseline for 2 to 8 simultaneous literal changes. Repeat per pair. Conflicts with --no-store
         #[arg(long, value_names = ["OLD", "NEW"], num_args = 2,
             conflicts_with_all = ["query", "also", "simultaneous", "regex", "commit", "hit_pattern", "plan", "no_store"])]
         pair: Vec<String>,
@@ -139,7 +142,7 @@ enum Action {
         /// With --review, shorten the header on success. Keep every OLD row and diagnostic
         #[arg(long, requires = "review")]
         brief: bool,
-        /// With --review, number files for the Windows writer. Incompatible with --brief and preview rules
+        /// With --review, number files for the Windows writer. Conflicts with --brief, --preview-all and --preview-keep-prefix
         #[arg(long, requires = "review", conflicts_with_all = NUMBERED_CONFLICTS)]
         numbered: bool,
         /// With --review --numbered, share a directory prefix and show one row per file in JSON
@@ -216,6 +219,7 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             start,
             lines,
             encoding,
+            ..
         } => batch(
             root,
             mcp::Read {
@@ -336,6 +340,38 @@ fn batch(root: &Path, args: mcp::Read) -> Result<Value, String> {
         data["baseline_id"] = json!(id);
     }
     Ok(data)
+}
+
+fn error_json(error: &str) -> Value {
+    let mut data = json!({"schema_version":1,"error":error});
+    if let Some(hint) = error_hint(error, false) {
+        data["hint"] = json!(hint);
+    }
+    data
+}
+
+// Keep each observation usable if the other fails. Neither operation
+// certifies that the tree stayed unchanged between the two observations.
+fn read_changes(read: Result<Value, String>, changes: Result<Value, String>) -> (Value, u8) {
+    fn part(result: Result<Value, String>) -> (Value, u8) {
+        let (mut data, code) = match result {
+            Ok(data) => {
+                let code = verify::exit(&data);
+                (data, code)
+            }
+            Err(error) => (error_json(&error), 3),
+        };
+        data["cli_exit"] = json!(code);
+        (data, code)
+    }
+
+    let (read, read_code) = part(read);
+    let (changes, changes_code) = part(changes);
+    let code = read_code.max(changes_code);
+    let mut data = json!({"schema_version":1,"kind":"read_changes","complete":code == 0});
+    data["read"] = read;
+    data["changes"] = changes;
+    (data, code)
 }
 
 fn git_listing_failed(error: &str) -> bool {
@@ -1446,6 +1482,22 @@ fn main() -> ExitCode {
                 .skip(1)
                 .take_while(|s| s != "--")
                 .collect();
+            let mut flags = args.iter().peekable();
+            loop {
+                match flags.peek().and_then(|s| s.to_str()) {
+                    Some("--json" | "--ascii-json" | "--lang=zh" | "--lang=en") => {
+                        flags.next();
+                    }
+                    Some("--lang") => {
+                        flags.next();
+                        if matches!(flags.peek().and_then(|s| s.to_str()), Some("zh" | "en")) {
+                            flags.next();
+                        }
+                    }
+                    _ => break,
+                }
+            }
+            let command = flags.next().and_then(|s| s.to_str());
             let format = CliJson::select(
                 args.iter().any(|s| {
                     s == "--json"
@@ -1455,35 +1507,36 @@ fn main() -> ExitCode {
                         || s == "--numbered"
                         || s == "--file-table"
                         || s == "--receipt"
+                        || (command == Some("read") && s == "--changes")
                 }),
                 args.iter().any(|s| s == "--ascii-json"),
             );
-            let mut flags = args.iter().skip_while(|s| {
-                matches!(
-                    s.to_str(),
-                    Some(
-                        "--json"
-                            | "--ascii-json"
-                            | "--lang"
-                            | "zh"
-                            | "en"
-                            | "--lang=zh"
-                            | "--lang=en"
-                    )
-                )
-            });
-            if flags.next().is_some_and(|s| s == "doctor")
+            let zh = args.iter().any(|s| s == "--lang=zh")
+                || args.windows(2).any(|a| a[0] == "--lang" && a[1] == "zh");
+            if command == Some("doctor")
                 && flags
                     .any(|s| s == "--handoff" || s.as_encoded_bytes().starts_with(b"--handoff="))
             {
-                let zh = args.iter().any(|s| s == "--lang=zh")
-                    || args.windows(2).any(|a| a[0] == "--lang" && a[1] == "zh");
                 return doctor::invalid_sample(format, zh);
             }
+            let guessed_cat =
+                command == Some("cat") && e.kind() == clap::error::ErrorKind::InvalidSubcommand;
+            let read_hint = if zh {
+                "用 sash read FILE... --ascii-json 读取解码文本，每份文件默认 100 行。请检查 issue 和 next_line。"
+            } else {
+                "Use sash read FILE... --ascii-json for decoded text (100 lines per file by default). Check issue and next_line."
+            };
             if let Some(format) = format {
-                format.print(json!({"schema_version":1,"error":e.to_string()}), 3);
+                let mut data = json!({"schema_version":1,"error":e.to_string()});
+                if guessed_cat {
+                    data["hint"] = json!(read_hint);
+                }
+                format.print(data, 3);
             } else {
                 let _ = e.print();
+                if guessed_cat {
+                    eprintln!("{read_hint}");
+                }
             }
             return ExitCode::from(3);
         }
@@ -1546,9 +1599,20 @@ fn main() -> ExitCode {
             | Action::Verify { receipt: true, .. }
     );
     let review = matches!(cli.command, Action::Find { review: true, .. });
+    let root = Path::new(".").canonicalize();
+    if matches!(cli.command, Action::Read { changes: true, .. }) {
+        let (data, exit) = match root {
+            Ok(root) => {
+                let read = dispatch(&root, cli.command);
+                read_changes(read, sash_agent::changes::changes(&root))
+            }
+            Err(e) => (error_json(&e.to_string()), 3),
+        };
+        format.unwrap_or(CliJson::Utf8).print(data, exit);
+        return ExitCode::from(exit);
+    }
     let format = format.or_else(|| (compact || review).then_some(CliJson::Utf8));
-    let result = Path::new(".")
-        .canonicalize()
+    let result = root
         .map_err(|e| e.to_string())
         .and_then(|root| dispatch(&root, cli.command));
     match result {
@@ -1579,11 +1643,7 @@ fn main() -> ExitCode {
         }
         Err(error) => {
             if let Some(format) = format {
-                let mut data = json!({"schema_version":1,"error":error});
-                if let Some(hint) = error_hint(&error, false) {
-                    data["hint"] = json!(hint);
-                }
-                format.print(data, 3);
+                format.print(error_json(&error), 3);
             } else {
                 eprintln!(
                     "{}  {}",
