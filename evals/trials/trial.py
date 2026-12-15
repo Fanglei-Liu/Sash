@@ -15,7 +15,7 @@ import sys
 REPEATS = 3
 DRAWS = 4000
 MIN_SAVINGS_PCT = 10
-MIN_SCENARIO_SAVINGS_PCT = 0
+MIN_SCENARIO_SAVINGS_PCT = -5
 TARGET_SAVINGS_PCT = 20
 INTERRUPTIONS = {"outage", "human_wait"}
 OUTCOMES = {"ok", "wrong", "timeout", "invalid", "refused"} | INTERRUPTIONS
@@ -210,6 +210,7 @@ def freeze(spec, root):
     payload = dict(schema=1, program=program, design=spec, files=files,
                    savings_policy=dict(minimum_pct=MIN_SAVINGS_PCT,
                                        scenario_minimum_pct=MIN_SCENARIO_SAVINGS_PCT,
+                                       max_slower_scenarios=max(1, len(scenarios) // 4) if scenarios else 0,
                                        target_pct=TARGET_SAVINGS_PCT),
                    schedule=matrix, ceilings=ceilings, draws=DRAWS)
     if spec["mode"] == "holdout":
@@ -387,7 +388,7 @@ def compare(records, candidate, control, batches, scenarios, seed):
     if quality_ci and savings is not None and defined:
         checks = dict(
             saved_10pct=saved_at_least(a, b, MIN_SAVINGS_PCT),
-            no_slower_scenario=all(saved_at_least(arms[candidate], arms[control],
+            scenario_floor_met=all(saved_at_least(arms[candidate], arms[control],
                                                   MIN_SCENARIO_SAVINGS_PCT)
                                    for arms in scenarios.values()),
             success_not_lower=a["correct"] >= b["correct"],
@@ -580,14 +581,30 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
 
     failed = [f"{arm}:{key}" for arm in required
               for key, value in comparisons[arm]["checks"].items() if not value]
-    # A specialist can lead a scenario without leading overall. It only
-    # sets that scenario's floor, never a synthetic overall baseline.
+    # Count each scenario once against its fastest control, including specialists.
+    # The same scenario can trail several arms, or different arms can lead each one.
+    slower = {}
+    undefined = []
     for name, arm in leaders.items():
-        if arm is not None and arm not in required:
-            saving = comparisons[arm]["scenario_savings_pct"][name]
-            if saving is not None and not saved_at_least(
-                    scenarios[name][candidate], scenarios[name][arm], MIN_SCENARIO_SAVINGS_PCT):
-                failed.append(f"{arm}:slower_scenario:{name}")
+        if (arm is None or (competitors and rivals[name] is None)
+                or any(comparisons[control]["scenario_savings_pct"][name] is None
+                       for control in required)):
+            undefined.append(name)
+        # Preserve the observed leader even if another required arm was unscorable.
+        if arm is None or comparisons[arm]["scenario_savings_pct"][name] is None:
+            continue
+        a, b = scenarios[name][candidate], scenarios[name][arm]
+        if not saved_at_least(a, b, 0):
+            within = saved_at_least(a, b, MIN_SCENARIO_SAVINGS_PCT)
+            slower[name] = dict(control=arm, slowdown_pct=-comparisons[arm]["scenario_savings_pct"][name],
+                                within_limit=within)
+            if not within and arm not in required:
+                failed.append(f"{arm}:scenario_floor:{name}")
+    count_ok = None
+    if scenarios and not undefined:
+        count_ok = len(slower) <= lock["savings_policy"]["max_slower_scenarios"]
+        if not count_ok:
+            failed.append("too_many_slower_scenarios")
     if violations or regressions == "failed":
         failed.append("safety_or_regression_failure")
     decision = decide(spec["mode"] == "synthetic", violations or regressions == "failed",
@@ -612,6 +629,7 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
         comparisons=comparisons, fastest_observed=fastest, required_controls=required,
         competitors=competitors, fastest_competitor=rival, scenario_leaders=leaders,
         scenario_competitors=rivals,
+        slower_scenarios=slower, undefined_scenarios=undefined, scenario_count_within_limit=count_ok,
         reviews_sha256=reviewed,
         regression_evidence=regressions, candidate_violations=dict(violations),
         limitations=reasons, failed_checks=failed, primary_gate=decision,

@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-15 · Limit scenario slowdowns in new trials
+
+The [scoring protocol](../evals/trials/README.md#interpret-the-report)
+keeps the 10% overall target. A routine scenario may take at most 5%
+longer than its fastest control. The frozen study allows one slower
+scenario per four, rounded down, with one allowed in smaller studies.
+Ties use no allowance. The [tests](../evals/trials/test_trial.py)
+cover a one-millisecond difference across the threshold, specialists
+leading different scenarios and missing comparisons. These synthetic
+cases establish no actual product speedup.
+
 ## 2026-12-15 · Recheck process exit after the pipes close
 
 A short Windows process can finish writing output just before it exits.
@@ -369,9 +380,10 @@ of agent requests.
 
 ## 2026-12-15 · Compare complete tasks with specialist workflows
 
-The [trial protocol](../evals/trials/README.md#interpret-the-report)
-now requires 10% less total time per correct routine task and no
-regression in any predeclared scenario. A specialist can set a scenario's
+At this stage, the trial protocol required 10% less total time per
+correct routine task and no regression in any predeclared scenario.
+Newer studies use the [revised limits](../evals/trials/README.md#interpret-the-report).
+A specialist can set a scenario's
 floor even when another control leads overall. Trials without an existing
 competitor workflow stay preliminary. Batch wins and timing intervals
 remain descriptive. Quality, tail and safety checks still apply. The
