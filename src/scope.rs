@@ -700,7 +700,7 @@ fn git_files(
         candidates.sort_unstable();
         candidates.dedup();
         let mut allowance = read.allowance;
-        visited = crate::ordered::visit(
+        visited = crate::ordered::visit_reads(
             &candidates,
             allowance,
             |path| -> Result<_, String> {
@@ -715,6 +715,10 @@ fn git_files(
                 #[cfg(windows)]
                 verify_spelling(base.as_deref().map_err(Clone::clone)?, &file, path)?;
                 Ok(read_checked(file, read.max_file))
+            },
+            |result| match result {
+                Ok(Ok(bytes)) => bytes.capacity(),
+                _ => 0,
             },
             |path, checked| {
                 // A failed open is a read issue, distinct from a rejected path.
@@ -869,10 +873,11 @@ fn enumerate_with(
         .sort_by(|a, b| (&a.path, &a.reason).cmp(&(&b.path, &b.reason)));
     listing.issues.dedup();
     if let Some(read) = scan {
-        crate::ordered::visit(
+        crate::ordered::visit_reads(
             &listing.files[..listing.files.len().min(read.max_files)],
             read.allowance,
             |path| read_file(root, path, read.max_file),
+            |result| result.as_ref().map_or(0, Vec::capacity),
             |path, result| (read.accept)(path, result),
         );
     }
