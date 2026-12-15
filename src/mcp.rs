@@ -100,7 +100,7 @@ struct Find {
     /// Literal suffixes at any depth instead of globs. ".env" includes app.env and .env.
     #[serde(default)]
     suffixes: Vec<String>,
-    /// Default UTF-8. Detect UTF-8 and UTF-16 BOMs. Use "**/*.ini=gbk" at every depth for known GBK.
+    /// Default UTF-8. Detect UTF-8 and UTF-16 BOMs. Use GLOB=ENCODING rules such as "**/*.csv=utf-8" or "**/*.ini=gbk".
     #[serde(default)]
     encoding: Vec<String>,
     /// Literal file or directory overrides within the selection, e.g. "legacy=gbk". Use disjoint paths instead of encoding.
@@ -195,6 +195,10 @@ fn failure(reason: &str) -> CallToolResult {
     let mut data = json!({ "error": reason });
     if crate::git_listing_failed(reason) {
         data["hint"] = json!("Check Git on PATH and the workspace. A separate sash_find with scope=directory can include ignored files.");
+    } else if reason == "expected GLOB=ENCODING" {
+        data["hint"] = json!(
+            r#"Use "encoding":["**/*.csv=utf-8"] to require UTF-8 for selected CSV files. For a literal directory, use "encoding_paths":["src=utf-8"] instead."#
+        );
     } else if matches!(
         reason,
         "invalid_encoding_glob" | "encoding_rule_requires_new_search"

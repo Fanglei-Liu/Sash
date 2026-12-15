@@ -110,8 +110,9 @@ class Client:
                 fields(option, schema["properties"][option], type="boolean", default=False)
             if name == "sash_find":
                 props = schema["properties"]
-                check("UTF-16 BOM" in props["encoding"]["description"]
-                      and "gbk" in props["encoding"]["description"], "missing BOM or GBK guidance")
+                check(all(term in props["encoding"]["description"]
+                          for term in ("UTF-16 BOM", "gbk", "GLOB=ENCODING")),
+                      "missing BOM, GBK or encoding rule guidance")
                 check(props["limit"]["default"] == 10
                       and "1 through 100" in props["limit"]["description"], "missing page limits")
             fields(name, tool["annotations"], readOnlyHint=True, destructiveHint=False,
@@ -285,6 +286,13 @@ def glob_queries(exe, root, env, cli):
             "arguments": dict(options, encoding=["../src/*.cfg=gbk"])})
         fields("reject parent encoding", bad, isError=True)
         fields("encoding path guidance", bad["structuredContent"], error="invalid_encoding_glob")
+        bare = client.request("tools/call", {"name": "sash_find",
+            "arguments": dict(options, encoding=["utf-8"])})
+        fields("reject bare encoding", bare, isError=True)
+        fields("missing encoding pattern", bare["structuredContent"], error="expected GLOB=ENCODING")
+        hint = bare["structuredContent"]["hint"]
+        check('"encoding":["**/*.csv=utf-8"]' in hint and '"encoding_paths":["src=utf-8"]' in hint
+              and "--encoding" not in hint, "expected MCP encoding arrays")
         typed = dict(query=both.decode("gbk"), scope="directory", suffixes=[".cfg"])
         selected = client.call("sash_find", **typed, encoding_paths=["./src=gbk"])
         fields("literal selection", selected, complete=True, total=1, files_read=2)

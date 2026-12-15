@@ -9,6 +9,7 @@ fn first_search_follows_each_bom_and_reports_page_boundaries() {
     assert!(help.status.success());
     let text = String::from_utf8(help.stdout).unwrap();
     assert!(text.contains("UTF-16 BOM") && text.contains("1 through 100"));
+    assert!(text.contains("--encoding <GLOB=ENCODING>"));
     let temp = tempfile::tempdir().unwrap();
     let base = temp.path().canonicalize().unwrap();
     let root = base.join("files");
@@ -46,6 +47,48 @@ fn first_search_follows_each_bom_and_reports_page_boundaries() {
             assert_eq!(hit["text"], "旧 OLD");
             assert_eq!(hit["byte_start"], 6 + 14 * (i % 6));
         }
+    }
+}
+
+#[test]
+fn find_requires_a_scoped_encoding_and_keeps_utf8_strict() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let root = base.join("files");
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(root.join("src/ok.csv"), b"\xef\xbb\xbfX").unwrap();
+    fs::write(root.join("src/wide.csv"), b"\xff\xfeX\0").unwrap();
+    let run = |args: &[&str], code| {
+        let out = Command::new(env!("CARGO_BIN_EXE_sash"))
+            .current_dir(&root)
+            .env("SASH_STATE_DIR", base.join("state"))
+            .args(["find", "X", "--scope", "directory", "--suffix", ".csv"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        out
+    };
+    let bad = run(&["--encoding", "utf-8", "--ascii-json"], 3);
+    let error: serde_json::Value = serde_json::from_slice(&bad.stdout).unwrap();
+    assert_eq!(error["error"], "expected GLOB=ENCODING");
+    let zh = run(&["--encoding", "utf-8", "--lang", "zh"], 3);
+    let stderr = String::from_utf8(zh.stderr).unwrap();
+    assert!(stderr.contains("强制"));
+    for hint in [error["hint"].as_str().unwrap(), stderr.as_str()] {
+        assert!(hint.contains("--encoding '**/*.csv=utf-8'"));
+        assert!(hint.contains("--encoding-path src=utf-8"));
+    }
+    for (option, rule) in [
+        ("--encoding", "**/*.csv=utf-8"),
+        ("--encoding-path", "src=utf-8"),
+    ] {
+        let result = run(&[option, rule, "--ascii-json"], 2);
+        let data: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(data["complete"], false);
+        assert_eq!(data["counts"], serde_json::json!([1]));
+        assert_eq!(data["issues"][0]["path"], "src/wide.csv");
+        assert_eq!(data["issues"][0]["reason"], "encoding conflicts with BOM");
     }
 }
 

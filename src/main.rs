@@ -611,6 +611,12 @@ fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
         } else {
             "Use disjoint relative files or directories, e.g. --encoding-path legacy=gbk without --encoding."
         })
+    } else if reason == "expected GLOB=ENCODING" {
+        Some(if zh {
+            "要强制所选 CSV 使用 UTF-8，请用 --encoding '**/*.csv=utf-8'。按目录指定请改用 --encoding-path src=utf-8。"
+        } else {
+            "Use --encoding '**/*.csv=utf-8' to require UTF-8 for selected CSV files. For a literal directory, use --encoding-path src=utf-8 instead."
+        })
     } else if reason == "invalid_encoding_glob" {
         Some(if zh {
             "编码规则使用相对文件模式，例如 src/**/*.ini=gbk。不要使用绝对路径、父目录、空路径段或尾斜线。"
