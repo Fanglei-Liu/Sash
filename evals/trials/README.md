@@ -168,6 +168,50 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.24.0 receipt
+
+All [57 regression checks](../results/windows-0.24.0-regressions/reviewed.json)
+passed on the CLI from the [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.24.0).
+GitHub attestations for the ZIP, dependency inventory and checksum file
+matched tag `v0.24.0`, the [release workflow](../../.github/workflows/release.yml)
+and commit `cc9d7abcabe5d28c8acb5bd274c327918aa2d5e9`.
+
+| Download or extracted file | SHA-256 |
+| --- | --- |
+| ZIP | `b22e9002d0110bea0bc2b52b3528ac44a05fdb516ad7ced21c949c0b2061d4e7` |
+| sash.exe | `81d439087898ec8fdf9696d871df617fd6022c422fbe877f2916fea9c42cd800` |
+| sash-edit.exe | `de4b11a8101f1fda838951d7757d58b8b03e47d15f2c0de0cd1191fb679192f8` |
+
+The [local collector](../results/windows-0.24.0-regressions/receipt.json)
+recorded [54 checks](../results/windows-0.24.0-regressions/checks.json).
+The [Windows release job](https://github.com/Fanglei-Liu/Sash/actions/runs/49487579765/job/152345985274)
+supplied the [junction and symlink checks](../results/windows-0.24.0-regressions/links.json)
+for the same executable. In the [host check](../results/windows-0.24.0-regressions/host.json),
+the clipped reply retained the run ID and both exit codes. Two
+`output --raw` reads recovered the same ten omitted bytes. The child
+ran once.
+
+To rebuild the receipt offline, set `$exe` to the
+[verified 0.24.0 CLI](../../docs/install.md) and run from the repository root.
+Use a fresh output directory. Compare the generated `reviewed.json` and
+[`observations.json`](../results/windows-0.24.0-regressions/observations.json)
+with the copies in `$dir`. This checks the executable digest and combines
+the recorded observations without launching Sash.
+
+~~~powershell
+$dir = 'evals/results/windows-0.24.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+Separately, the [packaged writer test](../../scripts/writer-smoke.cjs)
+checked both edits in the [release example](../../docs/releases/v0.24.0.md)
+and preserved the UTF-16LE file and staged changes. In the
+[rollback check](../../docs/install.md), 0.23.0 and 0.24.0 each opened
+and rechecked all ten saved searches and reviews before and after edits.
+These included two records created with `--file-table` in 0.24.0.
+Both attempts to create a new review with that option on 0.23.0
+returned exit code 3. These checks do not measure agent task time.
+
 ### Windows 0.23.0 receipt
 
 The [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.23.0)

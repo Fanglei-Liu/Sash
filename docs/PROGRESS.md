@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Check the published Windows 0.24.0 files
+
+The [download checks](../evals/trials/README.md#windows-0240-receipt)
+cover 57 cases on the released CLI. Version 0.23.0 opened and verified
+the two reviews saved with `--file-table` in 0.24.0. The
+[rollback guide](install.md) explains which options to use for a new
+batch on 0.23.0.
+
 ## 2026-12-15 · Prepare the 0.24.0 Windows preview
 
 The [release example](releases/v0.24.0.md) keeps a UTF-16LE file
