@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On Windows, check once sooner for a finished process after capturing
+  its output. Git inventories, fixed-commit searches and `sash run` keep
+  their existing timeouts, cancellation and checks for active descendants.
+
 - [Read named files while reviewing a replacement](docs/cli.md#read-named-files-with-a-review)
   with `find --review --read-paths`. The saved review guards the bytes
   and supplies the encoding. Add `--changes` for the repository inventory.

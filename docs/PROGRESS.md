@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-15 · Recheck process exit after the pipes close
+
+A short Windows process can finish writing output just before it exits.
+After the pipes close, the [capture loop](../src/process.rs) now requests
+at most two milliseconds of sleep for its first check. It then resumes the
+usual five-millisecond interval for longer jobs. Windows tests cover a
+blocked child, a voluntary exit code of 124 and a descendant that outlives
+its parent without holding any output pipes. Git commands, executable
+selection and deadlines stay the same.
+
 ## 2026-12-15 · Check named files during review
 
 The [source CLI](cli.md#read-named-files-with-a-review) can include the
