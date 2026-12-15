@@ -383,6 +383,9 @@ Both paths check the actual output from Git.
   On fixed local Windows drives, concurrent Git reads in a scan of at
   least 256 paths can share a parent directory check. This applies only
   to requests already waiting for the same directory when the check starts.
+  A deep path or a large number of directories no longer disables
+  sharing for the entire scan. Sash can still share checks for up to
+  32 directories with many consecutive paths in the Git listing.
   Each file still gets its own open and spelling check. A later request
   must check the parent again. Rechecking still reads file contents
   again and enumerates the scope again. Concurrent edits can affect the

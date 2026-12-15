@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- On Windows, keep sharing overlapping parent checks in a read-only Git
+  scan when a few files are deep or spread over many directories.
+  Files outside the selected directories still get full path checks.
+
 ## 0.29.0 · 2026-12-16
 
 The [Windows x64 preview](docs/releases/v0.29.0.md) shows how to use the
