@@ -254,7 +254,7 @@ pytest fixture disables external plugin autoload in its own process.
 
 ### Read a failing assertion directly
 
-**Available in 0.22.0.** When Sash recognizes failure text, look for
+**Available since 0.22.0.** When Sash recognizes failure text, look for
 `diagnosis.evidence` and, after a gap, `diagnosis.tail_evidence.evidence`.
 Each excerpt quotes a contiguous range of the original UTF-8 stream.
 For example, a Rust panic can include the location, assertion and both
@@ -263,7 +263,7 @@ pytest messages can include the adjacent file and line, even when several
 tests failed in the same file. The separate `failures` list still leaves
 ambiguous line numbers unset.
 
-On current main, a pytest `--tb=short` assertion can keep three
+Starting in 0.23.0, a pytest `--tb=short` assertion can keep three
 consecutive lines together in one `pytest_message`. For example,
 
 ```text
@@ -273,8 +273,9 @@ E   assert 40091 == 40062
 ```
 
 With `--tb=line`, a single line such as
-`test_invoice.py:8: assert 40091 == 40062` can also be quoted. The
-0.22.0 download may miss these locations. The parser looks for plain
+`test_invoice.py:8: assert 40091 == 40062` can also be quoted.
+Both formats work with [focused capture](#focus-on-failures-inside-a-long-log).
+The 0.22.0 download may miss these locations. The parser looks for plain
 UTF-8 output with a positive Python line number and a recognizable
 assertion. Colors, custom formatting, other exceptions or a cut line
 can prevent recognition. Sash does not change pytest arguments.
@@ -306,7 +307,7 @@ change the verdict or prove which test produced a message.
 
 ### Focus on failures inside a long log
 
-**Available in 0.22.0.** Add `--focus` to an authorized `run` with
+**Available since 0.22.0.** Add `--focus` to an authorized `run` with
 `--framework pytest` or `--framework rust` if the useful error might
 fall between the prefix and tail. Sash inspects both pipes while the
 child runs, without changing its arguments. This example budgets 6 KiB
@@ -387,8 +388,9 @@ Rust 的 `-q` 输出若保留了测试数量标题，也能提取失败名称。
 每段每路同类摘录至多三处，共 1,024 字节，单处至多 768 字节。摘录可能包含敏感
 或误导信息，不能据此推断多条异常间的归属，也不能改变整体结论。未保存时无法回读。
 
-当前主干还可把 pytest 的 `--tb=short` 源位置、缩进的断言源码和紧随其后的
+从 0.23.0 起，可把 pytest 的 `--tb=short` 源位置、缩进的断言源码和紧随其后的
 `E   assert` 消息合在同一段原文里。`--tb=line` 的单行断言也能保留行号。
+两种格式均适用于下方的 `--focus` 摘录。
 0.22.0 下载版可能漏掉这两种位置。只识别连续的 UTF-8 明文、正行号和可识别的
 断言。带颜色的输出、自定义格式或被截断的行可能无法识别。Sash 不会改写测试参数。
 

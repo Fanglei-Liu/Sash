@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.23.0 · 2026-12-15
+
+See the [Windows x64 preview notes](docs/releases/v0.23.0.md) for a
+reviewed chain of two renames, approval checks and rollback limits.
+
 - Group small file reads during large working tree searches. The reader
   keeps the same file order and scan budget and returns large buffers
   separately.

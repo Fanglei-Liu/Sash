@@ -4,7 +4,7 @@ Choose one guide for the task and the tools the agent has. These commands
 print short Markdown snippets. They do not change
 the project, register a server or grant permission.
 
-On Windows builds from current source, `sash.exe --help`,
+Starting in 0.23.0 on Windows, `sash.exe --help`,
 `sash.exe find --help` and `sash-edit.exe --help` show the same short
 example for a tracked replacement. Use the first command in the example
 to inspect the original lines. Only run the second with separate approval
@@ -30,7 +30,7 @@ Use the [writer instructions](writer.en.md) only with a trusted
 `sash.exe --version` and `sash-edit.exe --version`. Both tools need the
 same private state outside the repository. Stop on a missing reply.
 The successful receipt includes the exact check and the Git index check.
-Use the guide emitted by your installed CLI. The 0.22.0 writer guide uses
+Use the guide emitted by your installed CLI. Since 0.22.0 the writer guide uses
 [`--review --brief`](cli.md#shorten-a-successful-review). The 0.21.0 ZIP
 emits its own guide for full reviews.
 
@@ -128,7 +128,11 @@ approval of an execution wrapper. The MCP server cannot run commands.
 运行 `sash.exe --version` 和 `sash-edit.exe --version` 核对版本，
 确保两次调用都能访问工作区外的同一私有状态。先备份并审阅原文，
 单独批准完整写入命令。成功回执已包含字节和暂存条目复查。没有回执时检查现场，勿重写。
-请使用已安装版本输出的指引。0.22.0 的写入指引使用
+从 0.23.0 起，Windows 上的 `sash.exe --help`、`sash.exe find --help` 和
+`sash-edit.exe --help` 都会显示同一份已跟踪文件的替换示例。先用第一条命令审阅，
+对实际选择单独批准后才能执行第二条。回执核对选定范围内的字节和全仓暂存条目，
+无法证明范围外的工作区文件未变。
+请使用已安装版本输出的指引。从 0.22.0 起，写入指引使用
 [`--review --brief`](cli.md#shorten-a-successful-review)，
 0.21.0 下载版的指引使用完整审阅格式。
 

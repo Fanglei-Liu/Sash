@@ -8,14 +8,16 @@ that needs judgment, concurrent workspaces, secrets or larger batches.
 Sash itself supplies a read-only plan and the final check. MCP has no
 write tool.
 
-On Windows the [0.22.0 ZIP](install.md) includes a separate
+On Windows the [0.23.0 ZIP](install.md) includes a separate
 [`sash-edit.exe`](#short-windows-receipt) alongside the Python script.
 You can run the native program without Python or Node.js. Choose one
 editor before approval. Neither editor is a fallback after a write.
 
-The [current Node.js source example](../examples/review/README.md#propose-simultaneous-renames)
-can also present several literal rules in one Windows approval dialog.
-Use the matching source build for the CLI and Windows writer.
+With Node.js 20+, a trusted host can use
+[`proposePairs`](../examples/review/README.md#propose-simultaneous-renames)
+to present two to eight literal rules together for independent approval.
+Keep all five modules in `review` with both Windows executables from the
+same 0.23.0 ZIP, or use matching sources and builds.
 
 ## Before using the host
 
@@ -177,7 +179,7 @@ ASCII JSON reply, `verdict=passed` and a valid receipt. A timeout or
 failed check can follow a write. Inspect all approved paths and the
 index before any further action. Never replay with another writer.
 
-**Directory sharing in current source builds.** A writer checking many
+**Directory sharing in 0.23.0.** A writer checking many
 files under the same directories may hold those directories open during
 a reread or a closing Git inventory. A rename or removal of a directory
 in the checked scope can briefly fail, even if it contains no write
@@ -189,10 +191,11 @@ the actual write targets still apply. See the
 
 ### Apply simultaneous renames on Windows
 
-**Current source build only.** The 0.22.0 download, Python editor and
-Node session accept one pair per edit. Build both Windows executables
-from the same revision and check that `sash-edit.exe --help` lists
-`--pair`. Follow the [checkout and approval requirements](#before-using-the-host).
+Use both Windows executables from the [0.23.0 ZIP](install.md) or
+[build them together](#windows-writer-from-source). Check that
+`sash-edit.exe --help` lists `--pair`. The 0.22.0 Windows writer and
+Node.js session accept one pair per edit. The Python editor still
+accepts one pair. Follow the [checkout and approval requirements](#before-using-the-host).
 
 Suppose `config/app.ini` contains two lines, both reading `A B`. Change
 the first to `B C` and keep the second intact. Applying the two rules in
@@ -238,7 +241,7 @@ C:\Tools\Sash\sash-edit.exe ID --pair A B --pair B C --scope tracked --expect 2 
 #### Approve a batch by file number
 
 Long paths repeated for both targets and exceptions can exceed the
-Windows command line limit. In matching source builds, choose this form
+Windows command line limit. With matching 0.23.0 tools, choose this form
 **before** editing. Use it once, as an alternative to the commands above.
 
 ```powershell
@@ -283,16 +286,17 @@ baseline and verification IDs, and staged-entry verdict. On failure the
 writer keeps the detailed report when available. Inspect the checkout
 even if no reply arrived.
 
-The [Node.js session](../examples/review/README.md#use-the-windows-writer)
-accepts this executable as `nativeEditor` for either approval flow.
+For one rule, the [Node.js session](../examples/review/README.md#use-the-windows-writer)
+accepts this executable as `nativeEditor` with `start` or `propose`.
 By default only protected OLD positions may remain. For an explicit
 [single pass](../examples/review/README.md#replace-each-original-match-once),
 the host predicts all remaining positions and checks them against the receipt.
 
 ### Approve numbered files on Windows
 
-For long paths or filenames that are awkward to quote, use both executables
-from the same 0.22.0 ZIP or build them together. Check for `--numbered` in `sash find --help`
+For a single rule with long paths or filenames that are awkward to quote,
+use both executables from the same ZIP (0.22.0 or later) or build them
+together. Check for `--numbered` in `sash find --help`
 and `--write-files` in `sash-edit --help`. The 0.21.0 ZIP lacks these flags.
 Use the [same precautions](#before-using-the-host) as for a path selection.
 
@@ -348,14 +352,14 @@ Use a compatible editor in that case.
 
 ## 中文
 
-**当前主干的目录检查。** 在文件集中的目录，独立 Windows 写入器可能在复读或
+**0.23.0 的目录检查。** 在文件集中的目录，独立 Windows 写入器可能在复读或
 末次清单核对期间短暂持有目录句柄。此时范围内的目录可能无法改名或删除，
 即使其中没有待写文件。每个文件仍会单独打开。无法取得整组目录句柄时，
 写入器恢复逐路径检查。真正写入前的目标身份和访问权限检查照常执行。
 
-**当前主干的多项改名**适用于从同一版本源码构建的两个 Windows 程序。
-请先看[两步示例](#apply-simultaneous-renames-on-windows)。0.22.0 下载版、Python
-脚本和 Node 会话每次仍只接受一对替换。先在 Git 根目录用 `--review` 查看全部
+**从 0.23.0 起可同时应用多项改名。** 请先看[两步示例](#apply-simultaneous-renames-on-windows)，
+确认 `sash-edit.exe --help` 列出 `--pair`。0.22.0 的 Windows 写入器和 Node.js 会话
+每次只接受一对替换，Python 脚本也只接受一对。先在 Git 根目录用 `--review` 查看全部
 原文，初查时不设保留行。确认范围、每组词和两个就绪标记，输出不全即停。
 有例外时还要确认 `baseline.keep_on_verify=true`。核对后单独批准原地写入命令，
 按原顺序重复全部 2 到 8 组 `--pair`，明确指定范围、排除整行后的总次数、
@@ -372,7 +376,11 @@ Use a compatible editor in that case.
 的第 2 行，用 `--write-files` 列出实际要改动的文件编号。不能混用路径或跨审阅
 复用编号。回执仍含完整路径和位置，请由宿主收齐后复核。
 
-Windows 用户可用[同一份已核验的 0.22.0 压缩包](install.md)里的两个程序，
+可信的 Node.js 20+ 宿主也可用
+[`proposePairs`](../examples/review/README.md#propose-simultaneous-renames)
+一次提交 2 到 8 组规则，再单独审批。请保留同一份 0.23.0 压缩包中 `review` 目录下的全部五个模块及配套程序。
+
+Windows 用户可用[同一份已核验的 0.23.0 压缩包](install.md)里的两个程序，
 也可[从同一份源码构建](#windows-writer-from-source)。直接运行原生程序无需 Python 和 Node.js。
 把程序和私有状态放在项目之外。先用 `sash.exe` 搜索并完成
 下述审阅。单独批准 `sash-edit.exe` 的完整命令。分项指定词对、范围和次数时须加 `--receipt`。
@@ -389,7 +397,7 @@ Windows 用户可用[同一份已核验的 0.22.0 压缩包](install.md)里的�
 明确要求[替换一遍](../examples/review/README.md#每处原始命中只替换一次)时，
 可信宿主可以提前展示所有预计剩余的位置，并逐一核对回执。
 
-**从 0.22.0 起可按编号审批。** 先确认配套程序支持 [两步示例](#approve-numbered-files-on-windows)
+**从 0.22.0 起，单条规则可按编号审批。** 先确认配套程序支持 [两步示例](#approve-numbered-files-on-windows)
 中的 `--review --numbered` 和 `--write-files`。0.21.0 下载版没有这些参数。
 要求完整的 `numbered_review`，逐项核对 ID、范围、编码、原文、行列、文件编号和实际路径。
 编号从 1 开始，只覆盖命中旧词的文件。即使整份文件都要保留，也不能重新编号。

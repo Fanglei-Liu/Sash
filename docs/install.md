@@ -9,11 +9,11 @@ using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
 程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
 
 ```powershell
-$zip = 'sash-0.22.0-windows-x86_64.zip'
+$zip = 'sash-0.23.0-windows-x86_64.zip'
 $line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
 if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.22.0
-$tools = (Resolve-Path .\Sash-0.22.0).Path
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.23.0
+$tools = (Resolve-Path .\Sash-0.23.0).Path
 $env:Path = "$tools;$env:Path"
 & "$tools\sash.exe" --version
 & "$tools\sash-edit.exe" --version
@@ -32,7 +32,7 @@ Fixed-commit searches require Git 2.45 or newer.
 固定提交搜索需要 Git 2.45 或更高版本。
 
 Extract into a trusted directory outside any projects. Both versions
-should read `0.22.0`. Use absolute paths including the file extension.
+should read `0.23.0`. Use absolute paths including the file extension.
 The [Windows writer](edit-host.md#short-windows-receipt) is optional.
 It can write files without Python or Node. Run `sash.exe guide --agent writer`
 for a review and approval example. Keep Git, the private state and the
@@ -46,7 +46,7 @@ load `review/session.cjs` by trusted absolute path and supply their own
 [approval callbacks](../examples/review/README.md#use-the-windows-writer).
 There is no npm installation. Neither editor is started by a search or MCP.
 
-解压到项目之外的可信目录。两个程序都应显示 `0.22.0`。使用包含扩展名的绝对路径。
+解压到项目之外的可信目录。两个程序都应显示 `0.23.0`。使用包含扩展名的绝对路径。
 可选的 [Windows 编辑器](edit-host.md#中文)会实际写入，直接调用无需 Python 或 Node。
 先用 `sash.exe guide --agent writer --lang zh` 查看审阅和审批步骤。
 两次调用沿用同一套程序、Git 和私有状态。原有 `sash-edit.py` 需要隔离的 Python 3.9+。
@@ -83,7 +83,9 @@ an independent baseline. Never repeat the write to obtain another ID.
 Keep versioned directories side by side and point a new terminal at the
 preferred version. Switch both executables and the optional `review/`
 modules together. Finish pending reviews in their original version.
-Keep 0.22.0 to read paired or numbered searches and focused log excerpts.
+Keep 0.23.0 and its state to finish numbered multi-rule reviews.
+Version 0.22.0 cannot open those IDs. The 0.23.0 Windows writer can
+briefly block directory renames or removal during a verification pass.
 Use a separate private state directory per version and keep the original
 path with each ID. Never repeat an edit to recreate a record.
 Close that terminal to undo PATH changes. Delete the
@@ -91,7 +93,8 @@ extracted directory to uninstall. Stored plaintext excerpts live separately.
 Review the [state paths](cli.md) before discarding them. No service is installed.
 
 将新旧版本解压到不同目录，两个程序和可选的 `review/` 模块一起切换。
-未完成的审阅请在原版本中完成。保留 0.22.0 以读取多项改名、按编号审阅和长日志中段摘录。
+未完成的审阅请在原版本中完成。按编号审阅多条规则时，请保留 0.23.0 及对应记录。
+0.22.0 无法读取此类编号。0.23.0 的 Windows 写入器核验期间可能短暂阻止目录改名或移除。
 建议各版本使用独立私有状态目录，记下每个编号对应的目录。勿为重建记录而重复编辑。
 关闭终端即可撤销会话 PATH 变动。
 删除解压目录可卸载。保存的查询和原文片段位于独立的[状态目录](cli.md)，请按需清理。
