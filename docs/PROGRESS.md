@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-15 · Find simultaneous renames in Windows help
+
+The Windows CLI, `find` and separate writer now show the same two-rule
+example. A read-only review ends with the original rows. A separately
+approved edit reports the new source positions in its verified receipt.
+The [packaged writer check](../scripts/writer-smoke.cjs) exercises the
+help commands with mixed encodings, different line endings and existing
+staged content. The [agent guide](agents.md) covers searches where the
+host cannot save an ID.
+
 ## 2026-12-15 · Separate stock products from workflow experiments
 
 Both released CLIs found every expected line in the

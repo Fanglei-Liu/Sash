@@ -11,4 +11,15 @@ Only after separate approval of the exact command, count and target files
   with matching baseline_id, verdict and index_entries both passed. This already verifies
   exact bytes across the selected scope and staged entries across the repository.
   Check changed and remaining. On failure inspect the checkout. Never retry a write.
-  For exceptions or new files see sash.exe guide --agent writer.
+  To include nonignored new files, use --scope working on find and working on the
+  writer instead of tracked. For line exceptions see sash.exe guide --agent writer.
+
+Two to eight rules at once in tracked files (original A B becomes B C)
+  sash.exe find --pair A B --pair B C --path src --review --brief --ascii-json
+  Check every row in brief_pair_review and both readiness flags above. Stop on gaps
+  or clipped output. For review only, stop here. A review saves an ID outside the project.
+  For a write, get separate approval of the ordered rules, ID, edit count and files.
+  sash-edit.exe ID --pair A B --pair B C --scope tracked --expect COUNT --receipt --write src/a.ini src/b.ini
+  Require exit 0, verdict passed and the approved written paths. Check the matching
+  verification.baseline_id, passed index_entries and full verification.receipt.
+  Check changed and remaining positions, including new B matches. Never retry a write.
