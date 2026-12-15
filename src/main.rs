@@ -9,7 +9,14 @@ use sash_agent::{
     verify::{self, Expect},
 };
 use serde_json::{json, Value};
-use std::{path::Path, process::ExitCode};
+use std::{num::NonZeroUsize, path::Path, process::ExitCode};
+
+fn parse_page_bytes(s: &str) -> Result<NonZeroUsize, &'static str> {
+    s.parse::<NonZeroUsize>()
+        .ok()
+        .filter(|n| n.get() >= 512)
+        .ok_or("expected a JSON page budget of at least 512 bytes")
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
 enum Language {
@@ -108,6 +115,10 @@ enum Action {
         /// Number of lines per path (default 100, maximum 2000)
         #[arg(long)]
         lines: Option<usize>,
+        /// Fit a common page to N JSON bytes (min 512). Check next_line. Implies JSON
+        #[arg(long, value_name = "N", requires = "paths", conflicts_with_all = ["lines","ranges"],
+              value_parser = parse_page_bytes)]
+        page_bytes: Option<NonZeroUsize>,
         /// Shared encoding for paths (default auto)
         #[arg(long)]
         encoding: Option<String>,
@@ -147,6 +158,11 @@ enum Action {
               conflicts_with_all = ["plan", "compact", "no_store"],
               value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(1..=read::MAX_LINES as u64))]
         lines: Option<usize>,
+        /// Fit the review and a page of each --read-paths file to N JSON bytes (min 512). Check next_line
+        #[arg(long, value_name = "N", requires_all = ["read_paths", "review", "paths"],
+              conflicts_with_all = ["lines", "plan", "compact", "no_store"],
+              value_parser = parse_page_bytes)]
+        page_bytes: Option<NonZeroUsize>,
         /// After a successful --review, include Git changes for the whole checkout
         #[arg(long, requires = "review", conflicts_with_all = ["plan", "compact", "no_store"])]
         changes: bool,
@@ -226,6 +242,7 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
         Action::Read {
             paths,
             ranges,
+            page_bytes,
             if_unchanged,
             start,
             lines,
@@ -241,6 +258,7 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
                 encoding,
                 if_unchanged,
             },
+            page_bytes.is_some(),
         ),
         Action::Find {
             mut query,
@@ -329,9 +347,16 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
     }
 }
 
-fn batch(root: &Path, args: mcp::Read) -> Result<Value, String> {
+fn batch(root: &Path, args: mcp::Read, auto_page: bool) -> Result<Value, String> {
     let guard = args.if_unchanged.as_deref();
     let batch = match (args.paths, args.ranges) {
+        (Some(paths), None) if auto_page => read::read_page(
+            root,
+            &paths,
+            args.start.unwrap_or(1),
+            args.encoding.as_deref(),
+            guard,
+        )?,
         (Some(paths), None) => read::read_paths(
             root,
             &paths,
@@ -348,6 +373,15 @@ fn batch(root: &Path, args: mcp::Read) -> Result<Value, String> {
         _ => return Err("choose_paths_with_shared_options_or_ranges".into()),
     };
     let mut data = json!({"schema_version":1,"items":batch.items,"complete":batch.complete,"verdict":"observed"});
+    if auto_page
+        && batch
+            .items
+            .iter()
+            .any(|i| i.issue.as_deref() == Some("output_limit"))
+    {
+        data["hint"] =
+            json!("First lines exceed the shared 32 KiB text limit. Read fewer paths together.");
+    }
     if let Some(id) = guard {
         data["baseline_id"] = json!(id);
     }
@@ -381,6 +415,7 @@ fn review_checks(
     root: &Path,
     proposal: Value,
     page: Option<(Vec<String>, Option<usize>)>,
+    auto_page: bool,
     changes: bool,
 ) -> Result<(Value, u8), String> {
     let code = verify::exit(&proposal);
@@ -403,6 +438,7 @@ fn review_checks(
                 lines,
                 encoding: None,
             },
+            auto_page,
         );
         data["read"] = part(read, &mut exit);
     }
@@ -429,12 +465,14 @@ fn execute(root: &Path, command: Action) -> Result<(Value, u8), String> {
             review: true,
             read_paths,
             lines,
+            page_bytes,
             changes,
             ..
         } if *read_paths || *changes => {
             let page = read_paths.then(|| (query.paths.clone(), *lines));
             let changes = *changes;
-            return review_checks(root, dispatch(root, command)?, page, changes);
+            let auto_page = page_bytes.is_some();
+            return review_checks(root, dispatch(root, command)?, page, auto_page, changes);
         }
         _ => {}
     }
@@ -648,7 +686,7 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<(Value, String), String
                 )?
             }
         }
-        mcp::Action::Read(args) => batch(root, args)?,
+        mcp::Action::Read(args) => batch(root, args, false)?,
     };
     if compact {
         reply::compact(&mut data);
@@ -1588,6 +1626,9 @@ fn main() -> ExitCode {
                         || s == "--numbered"
                         || s == "--file-table"
                         || s == "--receipt"
+                        || (matches!(command, Some("read" | "find"))
+                            && (s == "--page-bytes"
+                                || s.as_encoded_bytes().starts_with(b"--page-bytes=")))
                         || (command == Some("read") && s == "--changes")
                         || (command == Some("find")
                             && (s == "--changes"
@@ -1684,6 +1725,10 @@ fn main() -> ExitCode {
             | Action::Verify { compact: true, .. }
             | Action::Verify { receipt: true, .. }
     );
+    let page_bytes = match &cli.command {
+        Action::Read { page_bytes, .. } | Action::Find { page_bytes, .. } => *page_bytes,
+        _ => None,
+    };
     let structured = matches!(
         cli.command,
         Action::Find { review: true, .. } | Action::Read { changes: true, .. }
@@ -1693,6 +1738,14 @@ fn main() -> ExitCode {
     let result = root
         .map_err(|e| e.to_string())
         .and_then(|root| execute(&root, cli.command));
+    if let Some(limit) = page_bytes {
+        let (data, exit) = result.unwrap_or_else(|error| (error_json(&error), 3));
+        let (wire, code) = format
+            .unwrap_or(CliJson::Utf8)
+            .page(data, exit, limit.get());
+        println!("{wire}");
+        return ExitCode::from(code);
+    }
     match result {
         Ok((Value::Null, _)) => ExitCode::SUCCESS,
         Ok((mut data, exit)) => {

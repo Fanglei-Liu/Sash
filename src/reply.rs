@@ -1,3 +1,5 @@
+mod page;
+
 use serde::{ser::SerializeMap, Serialize, Serializer};
 use serde_json::{json, Value};
 

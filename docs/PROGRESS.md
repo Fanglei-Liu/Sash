@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Fit the review and file text in one reply
+
+The [page size](cli.md#fit-a-page-to-the-json-reply) can now account for
+paths, Unicode escapes, review rows and Git status. The [CLI tests](../tests/page_bytes.rs)
+check exact boundaries and reject changed files on later pages. The
+[package check](../scripts/changes-smoke.py) recovers a final setting
+from the next page without repeating the review.
+
 ## 2026-12-15 · Verify the Windows 0.27.0 download
 
 The [published CLI](../evals/trials/README.md#windows-0270-receipt)

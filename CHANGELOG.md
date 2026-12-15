@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- [Fit the complete JSON reply](docs/cli.md#fit-a-page-to-the-json-reply)
+  to a byte budget with `--page-bytes N` on `read` or
+  `find --review --read-paths`. Page through whole lines with the same
+  review ID. Existing fixed-line requests keep their behavior.
+
 ## 0.27.0 · 2026-12-15
 
 The [Windows x64 preview](docs/releases/v0.27.0.md) shows how to read

@@ -24,6 +24,55 @@ escaped paths and 2,000 lines per item. Check `complete` and each `issue`.
 An item can be partial while another succeeds. `next_line` also appears
 when a requested page was complete but more lines exist.
 
+### Fit a page to the JSON reply
+
+If your build lists `--page-bytes` in the command help, use it when
+the host can receive a known number of bytes per reply. The 0.27.0
+download only offers fixed line counts. This command allows 16 KiB
+for the JSON reply. Run it from a trusted Git root.
+
+```powershell
+sash find OLD --also NEW --path config/a.ini --path config/b.ini --review --brief --read-paths --page-bytes 16384 --ascii-json
+```
+
+Check the exit code, the [entire review](#read-named-files-with-a-review)
+and every read item. Suppose only `config/b.ini` has a `next_line` and
+its value is 137. Replace `ID` with `proposal.id` in the next command.
+
+```powershell
+sash read config/b.ini --start 137 --if-unchanged ID --page-bytes 16384 --ascii-json
+```
+
+Pass only paths that have more lines. On a successful page they share
+one continuation line. Repeat until every `next_line` is null. Compare
+the baseline ID and full-file hashes before joining text. If a guard
+fails or the host clips a reply, stop before proposing an edit.
+
+- `--page-bytes N` implies JSON. Choose at least 512 bytes. Use it with
+  explicit paths on `read` or `find --review --read-paths`. It replaces
+  `--lines` and cannot be combined with `--range`. The usual default
+  of 100 lines applies when neither page option is set.
+- Sash chooses the same line count for all paths, up to 2,000 each,
+  keeping whole lines and the shared 32 KiB text limit. A shorter file
+  ends at EOF. A successful page can still have a `next_line`.
+  Review rows and optional `--changes` results stay intact.
+- The cap measures the complete JSON object after argument parsing,
+  including IDs, exit codes, paths and any `--ascii-json` escapes.
+  Allow extra room for the final newline, host framing and transcoding.
+  Token limits are separate. Usage errors and help are outside the cap.
+- When even a one-line page or the rest of the report cannot fit,
+  `page_too_small` gives `required_bytes` for the reduced reply and
+  `source_cli_exit` for the original observation. Exit is 2, or 3 for
+  an underlying error. No partial proposal is returned. An ID alone
+  cannot substitute for a review. Increase the budget if the host allows,
+  or request the inventory and text separately. Preserve the intended
+  review scope.
+- If the first lines together exceed the built-in 32 KiB text limit,
+  `output_limit` can leave the continuation at the starting line.
+  Read fewer files together. A single `line_too_long` can also be
+  detected while looking ahead. Check issues before following any
+  continuation. Never retry the same request without progress.
+
 ### Read files and check changes together
 
 In 0.25.0 or later, add `--changes` when you need both
@@ -540,6 +589,9 @@ reviews. Without either flag the usual review format is unchanged.
   unchanged, and the host may clip a large reply, especially with
   `--ascii-json`. Use fewer lines if the full JSON will not fit.
   The 0.26.0 download supports `--lines` only on `read`.
+- For a host with a byte limit, check whether your build supports
+  [`--page-bytes`](#fit-a-page-to-the-json-reply). It adjusts the
+  text page to leave room for the entire review and optional inventory.
 - `--changes` requests the [checkout inventory](#read-files-and-check-changes-together).
   It covers the entire repository even when the review covers two files.
   A failed read can still be followed by Git. The observations are
