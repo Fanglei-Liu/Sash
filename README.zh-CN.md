@@ -8,7 +8,7 @@ Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数�
 
 在 Codex 或 Claude Code 中使用时，可先查看[项目指引](docs/agents.md)或[只读 MCP 接入方式](docs/mcp.md)。
 使用自己的编辑器时，用 `sash guide --agent edits --lang zh` 查看专项指引。
-选用 [0.27.0](docs/releases/v0.27.0.md) 的独立 Windows 编辑器时，
+选用 [0.28.0](docs/releases/v0.28.0.md) 的独立 Windows 编辑器时，
 用 `sash guide --agent writer --lang zh`。两条命令都只打印指引。
 
 ## 快速试用
@@ -74,7 +74,7 @@ sash verify $both.id --expect-all absent,present
 宿主会截断长回复时，可以选用[文件表和编号回执](docs/releases/v0.24.0.md)。
 保留完整映射，逐个还原并核对路径后再审批。
 
-使用配套的 0.27.0 模块时，Windows 上的 Node.js 宿主可[一次提交多项改名](examples/review/README.md#一次提交多项改名)，
+使用配套的 0.28.0 模块时，Windows 上的 Node.js 宿主可[一次提交多项改名](examples/review/README.md#一次提交多项改名)，
 由审批人核对原文、文件、保留行和预计剩余的每个来源词位置。
 
 有些旧词需要保留，例如其他依赖恰好用了同一版本号。可以在编辑前加
@@ -150,7 +150,10 @@ ID 不保存例外，写入时须逐项传入获批的 `--keep-line`。
 从 0.26.0 起，已知文件和替换规则时，可在 `find --review` 后加 `--read-paths`，
 [审阅时一起读原文](docs/cli.md#read-named-files-with-a-review)。最多明确指定 16 份文件。
 审阅编号在 `proposal.id`，写入仍需单独批准。
-[0.27.0](docs/releases/v0.27.0.md) 可用 `--lines 250` 调大首屏行数。
+从 [0.27.0](docs/releases/v0.27.0.md) 起，短行较多时可用 `--lines 250` 调大首屏行数。
+从 0.28.0 起，若宿主限制回复字节数，可改用
+[`--page-bytes 16384`](docs/releases/v0.28.0.md) 限制整份 JSON。
+按 `next_line` 用同一编号续读，文件已变化时停下。
 还需要修改后原文时，在申请批准前给 Windows 写入命令加上 `--read-written`。
 
 用 `--commit` 加完整哈希可检查[指定 Git 提交](docs/cli.md#inspect-the-exact-bytes-of-an-existing-git-commit)。
@@ -169,7 +172,7 @@ ID 不保存例外，写入时须逐项传入获批的 `--keep-line`。
 中断可能留下部分修改，不能为了取回执重复写入。
 
 **按编号审批** · 遇到带空格、方括号或中文的路径，可核对完整路径后
-[按文件编号选择](docs/edit-host.md#中文)。请使用同一份 0.27.0 压缩包里的两个程序。
+[按文件编号选择](docs/edit-host.md#中文)。请使用同一份 0.28.0 压缩包里的两个程序。
 0.21.0 下载版仍使用完整路径。
 
 开发 Agent 宿主时，可参考 [Node.js 示例](examples/review/README.md#中文)。

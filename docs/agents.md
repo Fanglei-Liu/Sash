@@ -17,9 +17,9 @@ under `proposal`, the requested results and any `next_line` before
 seeking approval for an edit. In 0.27.0 or later, use
 `--read-paths --lines 250` for longer files with short rows. The default
 is 100 lines per file and the shared text budget stays at 32 KiB.
-If the host limits replies by byte count and the command help lists
-[`--page-bytes`](cli.md#fit-a-page-to-the-json-reply), choose a budget
-that fits. Use it in place of `--lines`. Continue only unfinished paths
+If the host limits replies by byte count, use
+[`--page-bytes`](cli.md#fit-a-page-to-the-json-reply) in place of
+`--lines` on 0.28.0 or later. Continue only unfinished paths
 with the saved ID. Stop on issues, clipped JSON or a stalled continuation.
 
 Starting in 0.23.0 on Windows, `sash.exe --help`,
@@ -185,8 +185,8 @@ approval of an execution wrapper. The MCP server cannot run commands.
 从 0.27.0 起，查看短行较多的配置文件时可用
 `--read-paths --lines 250`。默认每文件取前 100 行，调整后仍共享 32 KiB
 文本预算。宿主放不下整份回复时，调小行数并按原审阅 ID 续读。
-若宿主限制回复字节数且程序帮助列出 [`--page-bytes`](cli.md#fit-a-page-to-the-json-reply)，
-可用它代替 `--lines`，给整份 JSON 设定上限。只续读还有下一页的文件。
+从 0.28.0 起，若宿主限制回复字节数，可用 [`--page-bytes`](cli.md#fit-a-page-to-the-json-reply)
+代替 `--lines`，给整份 JSON 设定上限。只续读还有下一页的文件。
 读取有缺口、输出已截断或续点没有前进时停止。
 
 已部署配套的 0.21.0 或更新版独立 Windows 编辑器时，可用

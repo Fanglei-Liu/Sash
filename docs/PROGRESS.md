@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-16 · Windows 0.28.0 preview
+
+The [release example](releases/v0.28.0.md) reads the first 136 lines of a
+200-line file along with the review. The [package check](../scripts/writer-smoke.cjs)
+compares both pages with the original UTF-16 text and checks that changing
+line 1 prevents a read from line 137. Another fixture keeps a whole file
+out of the write list while verifying every protected match.
+
 ## 2026-12-15 · Reuse directory handles while checking small files
 
 The [Windows writer](adr/0008-windows-writer.md#checking-many-files-in-the-same-directories)

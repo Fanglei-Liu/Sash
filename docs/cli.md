@@ -26,7 +26,7 @@ when a requested page was complete but more lines exist.
 
 ### Fit a page to the JSON reply
 
-If your build lists `--page-bytes` in the command help, use it when
+Starting in [0.28.0](releases/v0.28.0.md), use `--page-bytes` when
 the host can receive a known number of bytes per reply. The 0.27.0
 download only offers fixed line counts. This command allows 16 KiB
 for the JSON reply. Run it from a trusted Git root.
