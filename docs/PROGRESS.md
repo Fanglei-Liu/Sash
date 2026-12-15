@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Follow a review across file pages
+
+The [English](writer.en.md) and [Chinese](writer.zh-CN.md) writer guides
+show how to request the first page during review and continue from
+`next_line`. The [package check](../scripts/writer-smoke.cjs) runs both
+examples with a final setting on line 101. It also changes the first
+page and checks that the same review ID can no longer read the second.
+
 ## 2026-12-15 · Return verified text with a Windows edit
 
 The [Windows writer](edit-host.md#read-the-verified-files-with-the-windows-receipt)

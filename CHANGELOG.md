@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show how to include file text and Git status in a review and follow a
+  later page with the same review ID in both Windows writer guides.
 - Include [verified file text](docs/edit-host.md#read-the-verified-files-with-the-windows-receipt)
   on request with the Windows writer's `--read-written`. It reuses the
   verification scan. Existing approvals and receipts keep their format.

@@ -12,11 +12,58 @@ assert(cli && editor && modules, "Usage: node scripts/writer-smoke.cjs SASH_EXE 
 const nativeEditor = fs.realpathSync.native(editor);
 const start = require(path.join(fs.realpathSync.native(modules),"session.cjs"));
 
-function sample(guide, exe) {
-  const commands = guide.split("`").filter(s => s.startsWith(exe+" "));
+function sample(guide, prefix) {
+  const commands = guide.split("`").filter(s => s.startsWith(prefix+" "));
   assert.equal(commands.length,1);
   // No shell, substitutions or argument parsing beyond these fixed examples.
   return commands[0].split(" ").slice(1);
+}
+
+function guidePages({cwd,run,sash},lang) {
+  const guide = run(sash,["guide","--agent","writer","--lang",lang]);
+  const file = "config/service.cfg";
+  const name = path.join(cwd,file);
+  const first = "OLD=1\r\n" + "\r\n".repeat(99);
+  const last = "lock_edit=1\r\n";
+  fs.mkdirSync(path.dirname(name));
+  fs.writeFileSync(name,first+last);
+  run("git",["-c","core.autocrlf=false","add","--",file]);
+  const index = () => fs.readFileSync(path.join(cwd,".git/index"));
+  const before = index();
+
+  // The directory example still runs unmodified below. For a named file
+  // request the text and Git inventory with the same literal review.
+  const find = sample(guide,"sash.exe find");
+  const start = find.indexOf("--path"), end = find.indexOf("--review");
+  assert(start > 0 && end > start);
+  find.splice(start,end-start,"--path",file,"--read-paths","--changes");
+  const checks = JSON.parse(run(sash,find));
+  assert.equal(checks.kind,"review_checks");
+  assert.equal(checks.complete,true);
+  const {proposal,read,changes} = checks;
+  assert.equal(proposal.kind,"brief_review");
+  assert.equal(read.baseline_id,proposal.id);
+  assert.deepEqual(changes.changes.map(c => c.path),[file]);
+  assert.equal(read.items.length,1);
+  const item = read.items[0];
+  assert.deepEqual([item.path,item.text,item.next_line,item.issue],[file,first,101,null]);
+
+  const page = sample(guide,"sash.exe read");
+  assert.deepEqual(page,["read","--if-unchanged","ID","--start","N","FILE","--ascii-json"]);
+  const args = page.map(s => ({ID:proposal.id,N:String(item.next_line),FILE:item.path})[s] ?? s);
+  const result = JSON.parse(run(sash,args));
+  assert.equal(result.baseline_id,proposal.id);
+  assert.equal(result.complete,true);
+  assert.deepEqual(result.items.map(i => [i.path,i.text,i.next_line,i.issue]),[[file,last,null,null]]);
+  assert.equal(fs.readFileSync(name,"utf8"),first+last);
+
+  // Drift outside the requested lines must invalidate even an identical tail.
+  fs.writeFileSync(name,first.replace("OLD=1","OLD=2")+last);
+  const stale = JSON.parse(run(sash,args,2));
+  assert.equal(stale.complete,false);
+  assert.equal(stale.items[0].issue,"changed_since_search");
+  assert(!JSON.stringify(stale).includes("lock_edit"));
+  assert.deepEqual(index(),before);
 }
 
 async function largeBatch({cwd,env,run,sash}) {
@@ -800,6 +847,7 @@ async function check() {
   withCheckout(readWritten);
   console.log("PASS verified written text, protected files, refusal and ASCII report limit");
   for (const lang of ["en","zh"]) {
+    withCheckout(ctx => guidePages(ctx,lang));
     withCheckout(({cwd,run,sash}) => {
       const a = "config/a.cfg", b = "config/legacy/b.cfg";
       const p = name => path.join(cwd,name);
@@ -812,7 +860,7 @@ async function check() {
       const gbk = word => Buffer.concat([Buffer.from([0xc2,0xa9]),Buffer.from("="+word+"\r\n")]);
       fs.writeFileSync(p(b),gbk("OLD"));
       const guide = run(sash,["guide","--agent","writer","--lang",lang]);
-      const result = JSON.parse(run(sash,sample(guide,"sash.exe")));
+      const result = JSON.parse(run(sash,sample(guide,"sash.exe find")));
       assert.equal(result.kind,"brief_review");
       assert.equal(result.verdict,"observed");
       assert.deepEqual(result.issues,[]);
@@ -842,6 +890,7 @@ async function check() {
       assert.deepEqual(read(".git/index"),index);
     });
   }
+  console.log("PASS bilingual writer guide pages and refusal after first-page drift");
   console.log("PASS bilingual writer guide and short verified receipt");
 
   await withCheckout(async ({cwd,env,sash,run}) => {

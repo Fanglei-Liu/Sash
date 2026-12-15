@@ -58,6 +58,12 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                 for term in [
                     "sash.exe find",
                     "--review --brief --ascii-json",
+                    "--read-paths",
+                    "--changes",
+                    "review_checks",
+                    "proposal.id",
+                    "next_line",
+                    "sash.exe read --if-unchanged ID --start N FILE --ascii-json",
                     "brief_review",
                     "review.files",
                     "baseline.exact_ready",
@@ -70,6 +76,9 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "baseline_id",
                     "index_entries",
                     "remaining",
+                    "--read-written",
+                    "readback.complete",
+                    "readback.id",
                 ] {
                     assert!(guide.contains(term), "{lang}: {term}");
                 }
