@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Preserve embedded quotes in two literal terms with `--terms-stdin`
+  for `find` and the separate Windows writer. See the
+  [PowerShell example](docs/edit-host.md#preserve-double-quotes-in-a-rename).
+
 - Show how to review a Windows rename across several folders and file
   extensions in one command, including how to specify a known encoding.
 

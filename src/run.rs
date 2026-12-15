@@ -336,7 +336,7 @@ fn argument_array(source: impl Read, piped: bool) -> Result<Vec<String>, String>
     }
     // Windows PowerShell 5.1's ASCII pipe can replace a character with
     // '?' while leaving perfectly valid JSON. Require the UTF-8 preamble
-    // produced by the scoped OutputEncoding setting before starting a child.
+    // produced by the scoped OutputEncoding setting before using the values.
     let mut payload = match bytes.strip_prefix(UTF8_BOM) {
         Some(raw) => raw,
         None if cfg!(windows) && piped => {
@@ -359,6 +359,30 @@ fn argument_array(source: impl Read, piped: bool) -> Result<Vec<String>, String>
             e.column()
         )
     })
+}
+
+fn piped_arguments() -> Result<Vec<String>, String> {
+    let input = io::stdin();
+    if input.is_terminal() {
+        return Err("pipe_a_json_argument_array".into());
+    }
+    argument_array(input.lock(), true)
+}
+
+/// Accept only the two literal terms. Parse scope, count, paths and all
+/// other options independently on the command line, never from this pipe.
+pub fn piped_terms() -> Result<[String; 2], String> {
+    let [old, new]: [String; 2] = piped_arguments()?
+        .try_into()
+        .map_err(|_| "expected_two_literal_terms")?;
+    if old == new
+        || [&old, &new]
+            .iter()
+            .any(|s| !crate::text::valid_replacement_literal(s) || s.chars().any(char::is_control))
+    {
+        return Err("invalid_literal_terms".into());
+    }
+    Ok([old, new])
 }
 
 pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
@@ -385,11 +409,7 @@ pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
         }
         Some(argument_array(file, false)?)
     } else if options.args_stdin {
-        let input = io::stdin();
-        if input.is_terminal() {
-            return Err("pipe_a_json_argument_array".into());
-        }
-        Some(argument_array(input.lock(), true)?)
+        Some(piped_arguments()?)
     } else {
         None
     };

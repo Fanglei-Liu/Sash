@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-16 · Keep quotes in a literal edit
+
+Two terms can lose their quotes in Windows PowerShell 5.1 or Legacy
+mode and still match the expected number of times in a different file.
+The [pipe example](edit-host.md#preserve-double-quotes-in-a-rename)
+keeps both terms visible for approval. The
+[PowerShell check](../scripts/quoted-edit-smoke.py) verifies the
+reviewed text, the written bytes, the unchanged index and the receipt.
+It also tries different terms, a missing term and a missing count in
+independent checkouts.
+
 ## 2026-12-16 · Review several folders in one Windows command
 
 The Windows help now starts its rename example with two folders and
