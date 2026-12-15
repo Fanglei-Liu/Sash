@@ -87,7 +87,9 @@ modules together. Finish pending reviews in their original version.
 On 0.28.0, omit `--read-matches` and any page options from the review.
 Start a new review. Use its `proposal.id` with `read --if-unchanged ID`
 on the discovered source paths, up to 16 per call. Apply the page options
-to [that read](releases/v0.29.0.md).
+to [that read](releases/v0.29.0.md). The [rollback check](../evals/trials/README.md#windows-0290-receipt)
+returned the same headers and digests on both versions. After the first
+line changed, neither version returned the next line from that file.
 
 On 0.27.0, replace `--page-bytes` and its value with a fixed line count
 such as `--lines 100`. Start a new review and check the size of each reply.
@@ -151,7 +153,8 @@ Review the [state paths](cli.md) before discarding them. No service is installed
 未完成的审阅请在原版本中完成。回退到 0.28.0 时，移除 `--read-matches`
 和分页选项，重新审阅。用新的 `proposal.id` 和命中旧词的路径
 [另行读取](releases/v0.29.0.md)，每组最多 16 份文件，分页选项加在
-`read --if-unchanged ID` 上。
+`read --if-unchanged ID` 上。[回退检查](../evals/trials/README.md#windows-0290-receipt)
+中，两版返回了相同的首行和文件摘要。改动首行后，两版都拒绝续读该文件。
 
 回退到 0.27.0 时，将 `--page-bytes` 和对应数值
 改为固定行数，例如 `--lines 100`。重新审阅，用新的 `proposal.id` 和实际返回的

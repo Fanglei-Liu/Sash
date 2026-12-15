@@ -168,6 +168,50 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.29.0 receipt
+
+The [published Windows CLI](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.29.0)
+passed [57 regression checks](../results/windows-0.29.0-regressions/reviewed.json).
+All three GitHub attestations matched the [release workflow](../../.github/workflows/release.yml),
+tag `v0.29.0` and commit `0dc7102e767248a918fe608800ffb4b8a40a0fa3`.
+Neither executable has a Windows code signature.
+
+| Download or extracted file | SHA-256 |
+| --- | --- |
+| ZIP | `8e0708785a6eaad46c90620239af2ba317f23c5cbb108ca0840aac2f41a1d005` |
+| DEPENDENCIES.json | `929e347f72c63e60aeb405fbd46dfbb0aeaf815a7d3e6fa77f48f2e3b990b327` |
+| SHA256SUMS | `ab160e7693581c6c4da45db943b4880a25c7ac1a3eef50b0d6af2d2f38a1ff42` |
+| sash-edit.exe | `294cbd8b4b8b5c2726b4b4deb4ab4ec9b3527efde03bc2673d7d0a4665a6dcf4` |
+| sash.exe | `3122178f6d88f399d45048c304ec9a054d2e5a2f3dfe9964bfbad09959e60f71` |
+
+The [local receipt](../results/windows-0.29.0-regressions/receipt.json) covers
+[54 checks](../results/windows-0.29.0-regressions/checks.json).
+The [release job](https://github.com/Fanglei-Liu/Sash/actions/runs/49626515800/job/152835703033)
+checked [junctions and symlinks](../results/windows-0.29.0-regressions/links.json).
+When the [host clipped a reply](../results/windows-0.29.0-regressions/host.json),
+the saved ID and both exit codes stayed visible. Two reads of ten bytes
+at offset 960 recovered the same hidden text. The child ran once.
+
+Set `$exe` to the [verified CLI](../../docs/install.md) and run this at the
+repository root with a fresh output directory. Compare the resulting
+[observations](../results/windows-0.29.0-regressions/observations.json)
+and `reviewed.json` with the files in `$dir`. The merger hashes the
+executable without running it.
+
+~~~powershell
+$dir = 'evals/results/windows-0.29.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+Separate checks exercised the [two-command edit](../../docs/releases/v0.29.0.md)
+with both downloaded executables and the matching host modules.
+The [rollback](../../docs/install.md) used 0.28.0 on fresh copies. Both
+versions returned the same headers and file hashes and refused to continue
+after a header changed. With 17 matching files, 0.29.0 kept the full review
+under a 16 KiB limit and declined the read. Two guarded reads of 16 files
+and one file recovered every header. A 512-byte limit yielded only a size
+error. These checks use known fixtures and do not measure agent speed.
+
 ### Windows 0.28.0 receipt
 
 The [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.28.0)

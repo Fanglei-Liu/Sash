@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-16 · Verify the Windows 0.29.0 download
+
+The [published CLI](../evals/trials/README.md#windows-0290-receipt) passed
+57 checks. The [release example](releases/v0.29.0.md) changed the intended
+UTF-16LE file and left the other two files and Git index untouched. With
+17 matching files, two guarded reads recovered the text after the combined
+command declined to return it all at once.
+
 ## 2026-12-16 · Windows 0.29.0 preview
 
 The [release example](releases/v0.29.0.md) finds two files with identical
