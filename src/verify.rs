@@ -1211,14 +1211,20 @@ fn check_edit(
     let original_occurrences = originals(&old.counts);
     let selection = Selection::new(&old, keep_lines)?;
     let mut extra = search::ReceiptGroups::new();
-    let mut now = if matches!(check, EditCheck::Receipt(_)) {
-        search::scan_for_receipt(root, old.query.clone(), &mut extra, written.as_mut())?
-    } else {
-        search::scan_for_storage(root, old.query.clone(), !no_store)?
-    };
     let access = match check {
         EditCheck::Receipt(access) => access,
         _ => scope::Access::Shared,
+    };
+    let mut now = if matches!(check, EditCheck::Receipt(_)) {
+        search::scan_for_receipt(
+            root,
+            old.query.clone(),
+            &mut extra,
+            written.as_mut(),
+            access,
+        )?
+    } else {
+        search::scan_for_storage(root, old.query.clone(), !no_store)?
     };
     let confirmed = check_selected(root, &mut now, Some(&old), Some(&selection), access);
     let mut mismatches: Vec<(&str, &str)> = Vec::new();

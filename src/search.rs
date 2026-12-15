@@ -436,6 +436,15 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
 }
 
 pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<Snapshot, String> {
+    scan_with_access(root, query, save, scope::Access::Shared)
+}
+
+pub(crate) fn scan_with_access(
+    root: &Path,
+    query: Query,
+    save: bool,
+    access: scope::Access,
+) -> Result<Snapshot, String> {
     scan_with(
         root,
         query,
@@ -443,6 +452,7 @@ pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<
         MAX_DETAIL,
         None,
         ReceiptCapture::default(),
+        access,
     )
 }
 
@@ -463,6 +473,7 @@ pub(crate) fn scan_for_receipt(
     query: Query,
     extra: &mut ReceiptGroups,
     written: Option<&mut crate::read::Written>,
+    access: scope::Access,
 ) -> Result<Snapshot, String> {
     let unfiltered = query.hit_pattern.is_none() && !query.source_hits_only;
     scan_with(
@@ -475,6 +486,7 @@ pub(crate) fn scan_for_receipt(
             positions: unfiltered.then_some(extra),
             written,
         },
+        access,
     )
 }
 
@@ -486,6 +498,7 @@ pub(crate) fn scan_projected(
     root: &Path,
     query: Query,
     retain_hits: bool,
+    access: scope::Access,
     record: &mut RecordEdit<'_>,
 ) -> Result<Snapshot, String> {
     // Replaying a baseline needs excerpts for numbered files or new line exceptions.
@@ -497,6 +510,7 @@ pub(crate) fn scan_projected(
         detail,
         Some(record),
         ReceiptCapture::default(),
+        access,
     )
 }
 
@@ -507,6 +521,7 @@ fn scan_with(
     mut remaining: usize,
     mut record: Option<&mut RecordEdit<'_>>,
     mut receipt: ReceiptCapture<'_>,
+    access: scope::Access,
 ) -> Result<Snapshot, String> {
     if query.encoding.len() > 64 || query.encoding_paths.len() > 64 {
         return Err("query_out_of_bounds".into());
@@ -766,7 +781,7 @@ fn scan_with(
             },
         };
         let mut listing =
-            scope::enumerate_and_read(root, query.scope, &query.paths, &globs, Some(scan))?;
+            scope::enumerate_with(root, query.scope, &query.paths, &globs, Some(scan), access)?;
         if listing.files.is_empty() && listing.issues.is_empty() {
             listing.issues.push(Issue {
                 path: ".".into(),

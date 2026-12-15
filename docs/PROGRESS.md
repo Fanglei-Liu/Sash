@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Reuse directory handles while checking small files
+
+The [Windows writer](adr/0008-windows-writer.md#checking-many-files-in-the-same-directories)
+can hold parent directories after sampling the first files of an approved
+plan or receipt. Each file still gets a fresh handle. The
+[scan tests](../src/scope/writer_scan_tests.rs) check directory renames,
+budget stops, large files, spelling changes and errors.
+
 ## 2026-12-15 · Fit the review and file text in one reply
 
 The [page size](cli.md#fit-a-page-to-the-json-reply) can now account for

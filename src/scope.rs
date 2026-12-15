@@ -4,6 +4,8 @@
 
 #[cfg(windows)]
 pub(crate) mod parents;
+#[cfg(all(test, windows))]
+mod writer_scan_tests;
 
 use crate::filters::Globs;
 use serde::{Deserialize, Serialize};
@@ -710,6 +712,14 @@ fn git_files(
     if let Some(read) = scan.take_if(|read| candidates.len() <= read.max_files) {
         candidates.sort_unstable();
         candidates.dedup();
+        #[cfg(windows)]
+        let probe = if base.as_deref().is_ok_and(|base| base == root) {
+            parents::FirstScan::new(root, _access, &candidates)
+        } else {
+            None
+        };
+        #[cfg(windows)]
+        let mut accepted = 0;
         let mut allowance = read.allowance;
         visited = crate::ordered::visit_reads(
             &candidates,
@@ -717,8 +727,11 @@ fn git_files(
             |path| -> Result<_, String> {
                 #[cfg(windows)]
                 if base.as_deref().is_ok_and(|base| base == root) {
-                    let file = checked_parent(root, path)?;
-                    if let Some(checked) = named_file(root, &file)? {
+                    let opened = match &probe {
+                        Some(scan) => scan.open(path)?,
+                        None => named_file(root, &checked_parent(root, path)?)?,
+                    };
+                    if let Some(checked) = opened {
                         return Ok(checked.read(read.max_file));
                     }
                 }
@@ -732,6 +745,14 @@ fn git_files(
                 _ => 0,
             },
             |path, checked| {
+                #[cfg(windows)]
+                if let Some(scan) = &probe {
+                    accepted += 1;
+                    scan.observe(
+                        accepted,
+                        matches!(&checked, Ok(Ok(bytes)) if bytes.len() < crate::ordered::SMALL),
+                    );
+                }
                 // A failed open is a read issue, distinct from a rejected path.
                 match checked {
                     Ok(result) => {
@@ -794,17 +815,7 @@ pub(crate) fn enumerate_filtered(
     enumerate_with(root, scope, paths, globs, None, access)
 }
 
-pub(crate) fn enumerate_and_read(
-    root: &Path,
-    scope: Scope,
-    paths: &[String],
-    globs: &Globs,
-    scan: Option<FirstRead<'_>>,
-) -> Result<Listing, String> {
-    enumerate_with(root, scope, paths, globs, scan, Access::Shared)
-}
-
-fn enumerate_with(
+pub(crate) fn enumerate_with(
     root: &Path,
     scope: Scope,
     paths: &[String],
@@ -1021,9 +1032,15 @@ mod tests {
                     next
                 },
             };
-            let listing =
-                enumerate_and_read(&root, Scope::Working, &[], &Globs::default(), Some(scan))
-                    .unwrap();
+            let listing = enumerate_with(
+                &root,
+                Scope::Working,
+                &[],
+                &Globs::default(),
+                Some(scan),
+                Access::Shared,
+            )
+            .unwrap();
             assert_eq!(listing.files, working.files);
             assert_eq!(listing.issues, working.issues);
             assert_eq!(listing.index_sha256, working.index_sha256);

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Let the [Windows writer](docs/edit-host.md#windows-writer-from-source)
+  reuse parent directory handles when scanning many small files. Directory
+  renames or removals can briefly fail during this additional check.
+  Read-only commands retain their usual sharing behavior.
 - [Fit the complete JSON reply](docs/cli.md#fit-a-page-to-the-json-reply)
   to a byte budget with `--page-bytes N` on `read` or
   `find --review --read-paths`. Page through whole lines with the same
