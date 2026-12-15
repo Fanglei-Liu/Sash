@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Show how to review a tracked replacement and check the writer's receipt
+  in Windows [command help](docs/agents.md). The separate writer still
+  requires explicit approval.
+
 - Let a Windows Node.js host [propose two to eight simultaneous renames](examples/review/README.md#propose-simultaneous-renames)
   in one request. Require an independent decision on the numbered files
   and protected lines. Check all final counts and source coordinates.

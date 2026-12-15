@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Find the review and receipt from Windows help
+
+The Windows CLI, `find` and the separate writer now show the same example.
+The [package check](../scripts/writer-smoke.cjs) reads the example from
+all three help screens. It runs the review, checks the original rows,
+approves three replacements in a disposable checkout and verifies the
+receipt against the actual bytes and index. The files include mixed
+line endings, UTF-16LE and changes made after staging.
+
 ## 2026-12-15 · Review a chain or swap in one host request
 
 The [Node.js example](../examples/review/README.md#propose-simultaneous-renames)

@@ -31,6 +31,7 @@ enum AgentGuide {
 }
 
 #[derive(Parser)]
+#[cfg_attr(windows, command(after_help = include_str!("windows-edit-help.txt")))]
 #[command(
     name = "sash",
     version,
@@ -107,6 +108,7 @@ enum Action {
         sample: Vec<std::ffi::OsString>,
     },
     /// Find text or patterns and record any gaps in coverage
+    #[cfg_attr(windows, command(after_help = include_str!("windows-edit-help.txt")))]
     Find {
         #[command(flatten)]
         query: Query,
@@ -126,7 +128,7 @@ enum Action {
         /// With --review, shorten the header on success. Keep every OLD row and diagnostic
         #[arg(long, requires = "review")]
         brief: bool,
-        /// With --review, show a short review with explicit file numbers for the Windows writer
+        /// With --review, number files for the Windows writer. Incompatible with --brief and preview rules
         #[arg(long, requires = "review", conflicts_with_all = ["brief", "preview_all", "preview_keep_prefix", "plan", "no_store", "compact"])]
         numbered: bool,
         #[command(flatten)]

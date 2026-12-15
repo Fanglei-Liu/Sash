@@ -4,6 +4,15 @@ Choose one guide for the task and the tools the agent has. These commands
 print short Markdown snippets. They do not change
 the project, register a server or grant permission.
 
+On Windows builds from current source, `sash.exe --help`,
+`sash.exe find --help` and `sash-edit.exe --help` show the same short
+example for a tracked replacement. Use the first command in the example
+to inspect the original lines. Only run the second with separate approval
+of the exact selection. A matching [short receipt](edit-host.md#short-windows-receipt)
+already checks bytes in the selected scope and staged entries across the
+repository. It cannot establish that unrelated files outside that scope
+were untouched. With 0.22.0 use `sash.exe guide --agent writer`.
+
 For an approved edit in a private, quiet checkout with a recoverable
 copy, the optional [writers](edit-host.md) can consume a reviewed
 search ID. Each writes only an explicit list and verifies in the same call.
