@@ -347,12 +347,76 @@ function pairedWriter({cwd,run,sash}) {
   ]});
 }
 
-// Compare examples with fixed arguments. Never run commands from the notes.
+// Check fixed argument lists before any invocation. Never pass notes to a shell.
 function releaseExamples(version) {
   const notes = fs.readFileSync(path.join(__dirname,"../docs/releases/v"+version+".md"),"utf8")
     .replace(/\r\n/g,"\n");
   const blocks = [...notes.matchAll(/^```powershell\n([\s\S]*?)^```$/gm)].map(m => m[1]);
   return {notes,blocks};
+}
+
+function releaseMatchHeaders({cwd,run,sash}) {
+  const {notes,blocks} = releaseExamples("0.29.0");
+  const bin = "C:\\Tools\\Sash\\";
+  const commands = [
+    bin+"sash.exe find OLD --also NEW --suffix .ini --scope working --review --brief --read-matches --lines 1 --ascii-json\n",
+    bin+"sash-edit.exe ID --replace OLD NEW working 2 --keep-line north.ini:2 --write south.ini\n",
+  ];
+  // Pin the two commands in each language before taking their literal argv.
+  assert.deepEqual(blocks,[...commands,...commands]);
+  const languages = notes.split("\n## 中文\n");
+  assert.equal(languages.length,2);
+  for (const section of languages) {
+    for (const command of commands) assert.ok(section.includes(command));
+  }
+  const [find,write] = blocks.slice(0,2).map(line => line.trimEnd().split(" ").slice(1));
+  const a = "north.ini", b = "south.ini", c = "west.ini";
+  const file = name => path.join(cwd,name);
+  const wide = word => Buffer.from("\ufeffedit=yes\r\nname="+word+","+word+"\r\n","utf16le");
+  fs.writeFileSync(file(a),"edit=no\nname=OLD,OLD\n");
+  fs.writeFileSync(file(c),"note=NEW\n");
+  run("git",["-c","core.autocrlf=false","add","--",a,c]);
+  fs.writeFileSync(file(b),wide("OLD"));
+  const snapshot = () => [a,b,c,".git/index"].map(name => fs.readFileSync(file(name)));
+  const before = snapshot();
+
+  const checks = JSON.parse(run(sash,find));
+  const {proposal:p,read} = checks;
+  assert.equal(checks.kind,"review_checks");
+  assert.equal(p.kind,"brief_review");
+  for (const part of [checks,p,read]) {
+    assert.equal(part.cli_exit,0);
+    assert.equal(part.complete,true);
+  }
+  assert.equal(p.boundary,"git_root");
+  assert.equal(p.files_read,3);
+  assert.deepEqual(p.issues,[]);
+  assert.deepEqual(p.query,{query:"OLD",also:["NEW"],globs:["*.ini"],scope:"working"});
+  assert.deepEqual(p.counts,[4,1]);
+  assert.ok(p.baseline.exact_ready && p.baseline.index_ready && p.baseline.keep_on_verify);
+  const rows = [[2,[6,10],"name=OLD,OLD"]];
+  assert.deepEqual(p.review.files,[
+    {path:a,encoding:"utf-8",count:2,rows},{path:b,encoding:"utf-16le",count:2,rows},
+  ]);
+  assert.match(p.id,/^R[A-Za-z0-9]{24}$/);
+  assert.equal(read.baseline_id,p.id);
+  const sha = bytes => createHash("sha256").update(bytes).digest("hex");
+  assert.deepEqual(read.items,[
+    {path:a,encoding:"utf-8",sha256:sha(before[0]),start:1,end:1,text:"edit=no\n",next_line:2,issue:null},
+    {path:b,encoding:"utf-16le",sha256:sha(before[1]),start:1,end:1,text:"edit=yes\r\n",next_line:2,issue:null},
+  ]);
+  assert.deepEqual(snapshot(),before);
+
+  // Only the fixed fixture above is approved. The matching rows are identical.
+  const receipt = JSON.parse(run(nativeEditor,[p.id,...write.slice(1)]));
+  assert.match(receipt.id,/^R[A-Za-z0-9]{24}$/);
+  assert.notEqual(receipt.id,p.id);
+  assert.deepEqual(receipt,{
+    schema_version:1,kind:"edit_receipt",verdict:"passed",baseline_id:p.id,id:receipt.id,
+    scope:"working",checked_files:3,edits:2,counts:[2,3],index_entries:"passed",changed:[b],
+    remaining:[{path:a,positions:[[2,6],[2,10]]}],
+  });
+  assert.deepEqual(snapshot(),[before[0],wide("NEW"),before[2],before[3]]);
 }
 
 function checkThemeReview(result,file,lastLine) {
@@ -1040,6 +1104,8 @@ async function check() {
   console.log("PASS 0.27 release review through line 101 and verified UTF-16LE readback");
   withCheckout(releaseBytePages);
   console.log("PASS 0.28 release review within 16 KiB, UTF-16LE continuation and changed-file refusal");
+  withCheckout(releaseMatchHeaders);
+  console.log("PASS 0.29 bilingual release review identifies the editable UTF-16LE file by its first line");
   withCheckout(ctx => pairedHelpExample(ctx,...helpCommands(ctx).slice(2)));
   console.log("PASS Windows help paired review, count refusal and verified remaining positions");
   withCheckout(numberedPairs);

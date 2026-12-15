@@ -49,8 +49,8 @@ the baseline ID and full-file hashes before joining text. If a guard
 fails or the host clips a reply, stop before proposing an edit.
 
 - `--page-bytes N` implies JSON. Choose at least 512 bytes. Use it with
-  explicit paths on `read` or `find --review --read-paths`. Source builds
-  also support [`--read-matches`](#read-files-discovered-by-a-review).
+  explicit paths on `read` or `find --review --read-paths`. Version 0.29.0
+  also supports [`--read-matches`](#read-files-discovered-by-a-review).
   `--page-bytes` replaces `--lines` and conflicts with `--range`. The usual default
   of 100 lines applies when neither page option is set.
 - Sash chooses the same line count for all paths, up to 2,000 each,
@@ -569,8 +569,8 @@ another edit preview. This option does not affect MCP.
 
 ### Read files discovered by a review
 
-In a source build with `--read-matches`, use the first page of each
-matching file to check details away from the matching lines. For example,
+In [0.29.0](releases/v0.29.0.md), add `--read-matches` to see the first page of each
+matching file. This helps when the match alone is ambiguous. For example,
 the first line of a configuration file might tell you which service owns
 a setting much farther down. Run this in a trusted Git root when the host
 may receive text from **every file with an OLD hit**.
