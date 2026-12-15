@@ -99,7 +99,7 @@ impl<'a> Local<'a> {
         if left.is_zero() {
             return Err("git_object_timeout".into());
         }
-        let result = process::run_command(command, input, left, limit)?;
+        let result = process::run_command(command, input, left, limit, None)?;
         if result.timed_out {
             return Err("git_object_timeout".into());
         }

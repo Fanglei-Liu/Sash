@@ -11,6 +11,7 @@ use std::{
     fs,
     path::Path,
     process::Stdio,
+    sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
 
@@ -71,6 +72,7 @@ fn git(
     filters: &BTreeSet<String>,
     args: &[&str],
     limit: usize,
+    stop: Option<&AtomicBool>,
 ) -> Result<process::Run, String> {
     let mut command = scope::git_command(root)?;
     command.args([
@@ -94,7 +96,7 @@ fn git(
     if left.is_zero() {
         return Err("git_timeout".into());
     }
-    let run = process::run_command(command, vec![], left, limit)?;
+    let run = process::run_command(command, vec![], left, limit, stop)?;
     if run.timed_out {
         return Err("git_timeout".into());
     }
@@ -412,16 +414,21 @@ fn overlap_inventory(root: &Path, git_dir: &fs::Metadata) -> bool {
 fn inventory_pair<I: Send, S>(
     overlap: bool,
     index: impl Fn() -> Result<I, String> + Sync,
-    status: impl FnOnce() -> Result<S, String>,
+    status: impl FnOnce(Option<&AtomicBool>) -> Result<S, String>,
 ) -> Result<(I, S), String> {
     if !overlap {
-        return Ok((index()?, status()?));
+        return Ok((index()?, status(None)?));
     }
+    // Only a hard index failure makes status unusable. A partial inventory
+    // still needs all available changes. No data is published via this flag.
+    let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
-        let Ok(worker) = std::thread::Builder::new().spawn_scoped(scope, &index) else {
-            return Ok((index()?, status()?));
+        let Ok(worker) = std::thread::Builder::new().spawn_scoped(scope, || {
+            index().inspect_err(|_| stop.store(true, Ordering::Relaxed))
+        }) else {
+            return Ok((index()?, status(None)?));
         };
-        let status = status();
+        let status = status(Some(&stop));
         let index = worker.join().map_err(|_| "git_index_worker_failed")??;
         Ok((index, status?))
     })
@@ -449,6 +456,7 @@ pub fn changes(root: &Path) -> Result<Value, String> {
         &none,
         &["rev-parse", "--is-inside-work-tree", "--show-prefix"],
         4096,
+        None,
     )?;
     if check.stdout.data != b"true\n\n" || check.stderr.total != 0 {
         return Err("git_root_required".into());
@@ -459,6 +467,7 @@ pub fn changes(root: &Path) -> Result<Value, String> {
         &none,
         &["config", "--includes", "--list", "--name-only", "-z"],
         512 * 1024,
+        None,
     )?;
     if config.stderr.total != 0 {
         return Err("git_config_warning".into());
@@ -476,6 +485,7 @@ pub fn changes(root: &Path) -> Result<Value, String> {
                 &filters,
                 &["ls-files", "-v", "--stage", "-z"],
                 MAX_GIT_BYTES,
+                None,
             )?;
             let mut inventory = Inventory::default();
             if index.stderr.total != 0 {
@@ -484,7 +494,7 @@ pub fn changes(root: &Path) -> Result<Value, String> {
             inventory.index(&index.stdout.data)?;
             Ok(inventory)
         },
-        || {
+        |stop| {
             // "dirty" includes Gitlink pointer changes (even staged deletions) but
             // does not run child status commands inside submodule working trees.
             git(
@@ -500,6 +510,7 @@ pub fn changes(root: &Path) -> Result<Value, String> {
                     "--renames",
                 ],
                 MAX_GIT_BYTES,
+                stop,
             )
         },
     )?;
@@ -518,11 +529,11 @@ mod tests {
     fn an_index_failure_takes_precedence_over_a_status_failure() {
         for overlap in [true, false] {
             assert_eq!(
-                inventory_pair::<(), ()>(overlap, || Err("index".into()), || Err("status".into())),
+                inventory_pair::<(), ()>(overlap, || Err("index".into()), |_| Err("status".into())),
                 Err("index".into())
             );
             assert_eq!(
-                inventory_pair(overlap, || Ok(()), || Err::<(), _>("status".into())),
+                inventory_pair(overlap, || Ok(()), |_| Err::<(), _>("status".into())),
                 Err("status".into())
             );
         }
@@ -530,7 +541,7 @@ mod tests {
             inventory_pair::<(), ()>(
                 false,
                 || Err("index".into()),
-                || panic!("unexpected status")
+                |_| panic!("unexpected status")
             ),
             Err("index".into())
         );
@@ -565,12 +576,31 @@ mod tests {
                     .recv_timeout(Duration::from_secs(5))
                     .map_err(|e| e.to_string())
             },
-            || {
+            |stop| {
                 send.send("index").unwrap();
+                assert!(!stop.unwrap().load(Ordering::Relaxed));
                 Ok("status")
             },
         );
         assert_eq!(pair.unwrap(), ("index", "status"));
+    }
+
+    #[test]
+    fn failed_index_stops_a_pending_status_without_losing_the_index_error() {
+        let result = inventory_pair::<(), ()>(
+            true,
+            || Err("invalid_index".into()),
+            |stop| {
+                let stop = stop.unwrap();
+                let deadline = Instant::now() + Duration::from_secs(5);
+                while !stop.load(Ordering::Relaxed) {
+                    assert!(Instant::now() < deadline, "index did not signal status");
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err("cancelled".into())
+            },
+        );
+        assert_eq!(result, Err("invalid_index".into()));
     }
 
     fn parse(raw: &[u8]) -> Value {

@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Stop a redundant status scan
+
+Compressed and split Git indexes can produce a listing larger than
+the output limit even if the main index file is small. If the index
+check fails, [changes](cli.md) reports that error and stops a pending
+status scan. Partial inventories still include available changes.
+The [process tests](../src/process.rs) check cancellation before launch
+and release of a file held by a Windows descendant.
+
 ## 2026-12-15 · Overlap independent Windows Git queries
 
 After validating the checkout root and filter configuration, the

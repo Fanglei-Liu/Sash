@@ -273,8 +273,9 @@ In Windows builds from current source, the index and status queries
 can overlap after the root and filter checks. Both share the same
 30-second deadline. Their observations can differ if files change.
 Allow up to 8 MiB of retained data per output stream per query, plus
-buffers and parsed results. A status query can already be running
-when the index query fails. The index error takes precedence.
+buffers and parsed results. If the index query fails, Sash stops any
+pending status query and reports the index error. A gap such as an
+assume-unchanged entry still returns the available changes.
 
 Sash uses the size of a regular local `.git/index` only to schedule
 these queries. At 8 MiB or above, or when the size is unavailable, the

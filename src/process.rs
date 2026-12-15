@@ -9,7 +9,10 @@ use std::{
     io::{self, Read, Write},
     path::Path,
     process::{Child, Command, Stdio},
-    sync::mpsc::{self, RecvTimeoutError, SyncSender},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, RecvTimeoutError, SyncSender},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -472,7 +475,7 @@ pub(crate) fn execute_capture(
         .args(args)
         .current_dir(cwd)
         .envs(env.iter().map(|(key, value)| (key, value)));
-    run_command_with_tail(command, stdin, timeout, capture)
+    run_command_with_tail(command, stdin, timeout, capture, None)
 }
 
 pub(crate) fn run_command(
@@ -480,8 +483,9 @@ pub(crate) fn run_command(
     stdin: Vec<u8>,
     timeout: Duration,
     limit: usize,
+    stop: Option<&AtomicBool>,
 ) -> Result<Run, String> {
-    run_command_with_tail(command, stdin, timeout, ((limit, 0), None))
+    run_command_with_tail(command, stdin, timeout, ((limit, 0), None), stop)
 }
 
 fn run_command_with_tail(
@@ -489,7 +493,16 @@ fn run_command_with_tail(
     stdin: Vec<u8>,
     timeout: Duration,
     (limits, focus): ((usize, usize), Option<Framework>),
+    stop: Option<&AtomicBool>,
 ) -> Result<Run, String> {
+    let check_stop = || {
+        if stop.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            Err("command_cancelled".to_owned())
+        } else {
+            Ok(())
+        }
+    };
+    check_stop()?;
     command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -507,6 +520,9 @@ fn run_command_with_tail(
     let rx = pump(&mut running.child, stdin).map_err(|e| format!("pipe_setup: {e}"))?;
     let mut drained = false;
     loop {
+        // A superseded result needs no pipe drain. Dropping Running also
+        // closes the private Windows job when the main child already exited.
+        check_stop()?;
         if let Some(status) = running.child.try_wait().map_err(|e| format!("wait: {e}"))? {
             if !timed_out {
                 code = status.code();
@@ -568,6 +584,8 @@ mod tests {
     use std::{env, process};
 
     const MODE: &str = "SASH_PROCESS_TEST_MODE";
+    #[cfg(windows)]
+    const READY: &str = "SASH_PROCESS_TEST_LOCK";
 
     #[test]
     fn focused_quotes_survive_every_prefix_and_tail_cut() {
@@ -740,7 +758,19 @@ mod tests {
                 let count = io::copy(&mut io::stdin().lock(), &mut io::sink()).unwrap();
                 process::exit(if count == 512 * 1024 { 0 } else { 1 });
             }
-            "sleep" => thread::sleep(Duration::from_secs(30)),
+            "sleep" => {
+                #[cfg(windows)]
+                let _lock = env::var_os(READY).map(|path| {
+                    use std::os::windows::fs::OpenOptionsExt;
+                    std::fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .share_mode(0)
+                        .open(path)
+                        .unwrap()
+                });
+                thread::sleep(Duration::from_secs(30));
+            }
             #[cfg(windows)]
             "wide_exit" => process::exit(3010),
             #[cfg(windows)]
@@ -816,6 +846,52 @@ mod tests {
         assert_eq!(run.stdout.data.len(), 97);
         assert_eq!(run.stderr.data, [b'y'; 97]);
         assert!(run.stdout.tail.is_empty() && run.stderr.tail.is_empty());
+    }
+
+    #[test]
+    fn cancelled_command_is_not_spawned() {
+        let result = run_command(
+            Command::new(""),
+            vec![],
+            Duration::from_secs(5),
+            128,
+            Some(&AtomicBool::new(true)),
+        );
+        assert_eq!(result.unwrap_err(), "command_cancelled");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn cancellation_releases_a_live_descendant_and_its_pipes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("locked");
+        let stop = AtomicBool::new(false);
+        let mut command = Command::new(env::current_exe().unwrap());
+        command
+            .args(fixture_args())
+            .env(MODE, "branch")
+            .env(READY, &path);
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while !path.exists() {
+                    assert!(Instant::now() < deadline, "descendant did not start");
+                    thread::sleep(Duration::from_millis(5));
+                }
+                stop.store(true, Ordering::Relaxed);
+            });
+            let result = run_command(command, vec![], Duration::from_secs(15), 128, Some(&stop));
+            assert_eq!(result.unwrap_err(), "command_cancelled");
+        });
+        // Job termination can return before Windows closes every handle.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while let Err(error) = std::fs::remove_file(&path) {
+            assert!(
+                Instant::now() < deadline,
+                "descendant still holds lock: {error}"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 
     #[test]

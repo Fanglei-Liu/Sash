@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Overlap the two Git inventory queries on Windows for small local
-  indexes. Keep the same checks for paths Git may silently skip.
+  indexes. Stop a pending status scan if the index check fails.
+  Keep the same checks for paths Git may silently skip.
 
 - [Read files and inspect Git changes](docs/cli.md#read-files-and-check-changes-together)
   in one CLI call with `read --changes`. Each result keeps its own exit
