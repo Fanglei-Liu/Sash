@@ -88,6 +88,8 @@ On 0.29.0, use `sash.exe guide --agent writer` in place of
 `guide --agent rename`. Review any project instructions copied from
 [0.30.0](releases/v0.30.0.md). The preview flags already work on
 0.29.0. Start a fresh review and get new approval for any new write.
+In the [rollback check](../evals/trials/README.md#windows-0300-receipt)
+both versions planned the same two changes and kept three matches.
 
 On 0.28.0, omit `--read-matches` and any page options from the review.
 Start a new review. Use its `proposal.id` with `read --if-unchanged ID`
@@ -159,6 +161,7 @@ Review the [state paths](cli.md) before discarding them. No service is installed
 `sash.exe guide --agent writer --lang zh` 代替 `guide --agent rename`，
 复核曾从 [0.30.0](releases/v0.30.0.md) 复制的项目指引。原有预览参数仍可用。
 请重新审阅，每条新的写入命令都要单独批准。
+[回退检查](../evals/trials/README.md#windows-0300-receipt)中，两版均计划改动两处，保留三处。
 
 回退到 0.28.0 时，移除 `--read-matches`
 和分页选项，重新审阅。用新的 `proposal.id` 和命中旧词的路径

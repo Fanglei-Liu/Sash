@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-16 · Verify the Windows 0.30.0 download
+
+The [published CLI](../evals/trials/README.md#windows-0300-receipt) passed
+57 checks. In 24 separate writer checks the [rename example](releases/v0.30.0.md)
+kept a file with protected matches out of the write list. On rollback,
+0.29.0 still produced the same preview in Windows PowerShell 5.1 and
+PowerShell 7 when using the earlier writer guide.
+
 ## 2026-12-16 · Windows 0.30.0 preview
 
 The [rename guide](releases/v0.30.0.md) shows how to protect a whole
