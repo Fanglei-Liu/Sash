@@ -170,6 +170,12 @@ In 0.25.0 or later, [read files and check changes together](docs/cli.md#read-fil
 with `sash read src/lib.rs --changes --ascii-json` at a trusted Git root.
 Check both results even if one fails. On 0.24.0, run the commands separately.
 
+**From source** · When filenames are unknown, add
+[`--read-matches`](docs/cli.md#read-files-discovered-by-a-review) to
+`find --review` to see the first page of each file with OLD hits, up to
+16 files. This includes protected lines and may expose sensitive text.
+On 0.28.0 review first, then read those files with `--if-unchanged ID`.
+
 In 0.26.0 or later, if you already know the files and replacement,
 [read them while reviewing the edit](docs/cli.md#read-named-files-with-a-review).
 Add `--read-paths` to `find --review` with up to 16 explicit file paths.

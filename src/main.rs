@@ -132,7 +132,7 @@ enum Action {
         #[arg(last = true, requires = "handoff", value_name = "SAMPLE")]
         sample: Vec<std::ffi::OsString>,
     },
-    /// Find text and coverage gaps. Add --review --read-paths to review edits with the original files
+    /// Find text and coverage gaps. Add --review --read-matches for pages from files with OLD hits
     #[cfg_attr(windows, command(after_help = include_str!("windows-edit-help.txt")))]
     Find {
         #[command(flatten)]
@@ -151,15 +151,20 @@ enum Action {
         #[arg(long, conflicts_with_all = ["plan", "compact", "no_store"])]
         review: bool,
         /// With --review, read each explicit --path file (1 to 16) against the saved ID, up to 100 lines each by default
-        #[arg(long, requires_all = ["review", "paths"], conflicts_with_all = ["plan", "compact", "no_store"])]
+        #[arg(long, group = "review_read", requires_all = ["review", "paths"],
+              conflicts_with_all = ["plan", "compact", "no_store"])]
         read_paths: bool,
-        /// First N lines per --read-paths file (1 to 2000). Check next_line and the shared 32 KiB text limit
-        #[arg(long, value_name = "N", requires_all = ["read_paths", "review", "paths"],
+        /// With --review, read files with OLD hits, including kept lines (up to 16 files, default 100 lines each)
+        #[arg(long, group = "review_read", requires = "review",
+              conflicts_with_all = ["plan", "compact", "no_store"])]
+        read_matches: bool,
+        /// First N lines per file with --read-paths or --read-matches (1 to 2000). Check next_line and the shared 32 KiB text limit
+        #[arg(long, value_name = "N", requires = "review_read",
               conflicts_with_all = ["plan", "compact", "no_store"],
               value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(1..=read::MAX_LINES as u64))]
         lines: Option<usize>,
-        /// Fit the review and a page of each --read-paths file to N JSON bytes (min 512). Check next_line
-        #[arg(long, value_name = "N", requires_all = ["read_paths", "review", "paths"],
+        /// Fit the review and a page of each requested file to N JSON bytes (min 512). Check next_line
+        #[arg(long, value_name = "N", requires = "review_read",
               conflicts_with_all = ["lines", "plan", "compact", "no_store"],
               value_parser = parse_page_bytes)]
         page_bytes: Option<NonZeroUsize>,
@@ -266,9 +271,7 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             suffixes,
             plan,
             review,
-            brief,
             numbered,
-            file_table,
             preview,
             no_store,
             compact,
@@ -282,16 +285,10 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             }
             let query = query.with_suffixes(suffixes)?;
             if numbered {
-                let mut data = verify::numbered_review(root, query)?;
-                reply::brief_review(&mut data, file_table);
-                return Ok(data);
+                return verify::numbered_review(root, query);
             }
             if review {
-                let mut data = verify::review_with_preview(root, query, preview)?;
-                if brief {
-                    reply::brief_review(&mut data, false);
-                }
-                return Ok(data);
+                return verify::review_with_preview(root, query, preview);
             }
             if plan && (no_store || compact) {
                 return Err("plan_requires_storage_and_full_output".into());
@@ -411,35 +408,75 @@ fn part(result: Result<Value, String>, exit: &mut u8) -> Value {
     data
 }
 
+enum ReviewSource {
+    Paths(Vec<String>),
+    Matches,
+}
+
+fn review_page(
+    root: &Path,
+    proposal: &Value,
+    source: ReviewSource,
+    lines: Option<usize>,
+    auto_page: bool,
+) -> Result<Value, String> {
+    let id = proposal["id"].as_str().ok_or("review_not_saved")?;
+    let paths = match source {
+        ReviewSource::Paths(paths) => paths,
+        ReviewSource::Matches => {
+            // Use this invocation's complete OLD rows before file-table projection.
+            // A preview may omit files with protected hits. It never selects reads.
+            let files = proposal["review"]["files"]
+                .as_array()
+                .ok_or("review_files_missing")?;
+            if files.is_empty() {
+                return Ok(
+                    json!({"schema_version":1,"baseline_id":id,"verdict":"observed",
+                    "complete":true,"items":[]}),
+                );
+            }
+            if files.len() > read::MAX_FILES {
+                return Ok(
+                    json!({"schema_version":1,"baseline_id":id,"verdict":"unknown",
+                    "complete":false,"reason":"too_many_matching_files","matched_files":files.len(),
+                    "limit":read::MAX_FILES,
+                    "hint":"Use read --if-unchanged ID with smaller groups of reviewed paths."}),
+                );
+            }
+            files
+                .iter()
+                .map(|f| {
+                    f["path"]
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or("review_path_missing")
+                })
+                .collect::<Result<_, _>>()?
+        }
+    };
+    batch(
+        root,
+        mcp::Read {
+            paths: Some(paths),
+            ranges: None,
+            if_unchanged: Some(id.into()),
+            start: None,
+            lines,
+            encoding: None,
+        },
+        auto_page,
+    )
+}
+
 fn review_checks(
     root: &Path,
     proposal: Value,
-    page: Option<(Vec<String>, Option<usize>)>,
-    auto_page: bool,
+    page: Option<Result<Value, String>>,
     changes: bool,
-) -> Result<(Value, u8), String> {
-    let code = verify::exit(&proposal);
-    if code != 0 {
-        // Return the original diagnostics without reading any extra files.
-        return Ok((proposal, code));
-    }
+) -> (Value, u8) {
     let mut exit = 0;
     let mut data = json!({"schema_version":1, "kind":"review_checks"});
-    if let Some((paths, lines)) = page {
-        // Never infer paths from a stored result or fall back to an unguarded read.
-        let id = proposal["id"].as_str().ok_or("review_not_saved")?;
-        let read = batch(
-            root,
-            mcp::Read {
-                paths: Some(paths),
-                ranges: None,
-                if_unchanged: Some(id.into()),
-                start: None,
-                lines,
-                encoding: None,
-            },
-            auto_page,
-        );
+    if let Some(read) = page {
         data["read"] = part(read, &mut exit);
     }
     data["proposal"] = part(Ok(proposal), &mut exit);
@@ -447,7 +484,7 @@ fn review_checks(
         data["changes"] = part(sash_agent::changes::changes(root), &mut exit);
     }
     data["complete"] = json!(exit == 0);
-    Ok((data, exit))
+    (data, exit)
 }
 
 fn execute(root: &Path, command: Action) -> Result<(Value, u8), String> {
@@ -464,15 +501,36 @@ fn execute(root: &Path, command: Action) -> Result<(Value, u8), String> {
             query,
             review: true,
             read_paths,
+            read_matches,
             lines,
             page_bytes,
             changes,
+            brief,
+            numbered,
+            file_table,
             ..
-        } if *read_paths || *changes => {
-            let page = read_paths.then(|| (query.paths.clone(), *lines));
-            let changes = *changes;
-            let auto_page = page_bytes.is_some();
-            return review_checks(root, dispatch(root, command)?, page, auto_page, changes);
+        } => {
+            let source = if *read_matches {
+                Some(ReviewSource::Matches)
+            } else {
+                read_paths.then(|| ReviewSource::Paths(query.paths.clone()))
+            };
+            let (lines, auto, changes) = (*lines, page_bytes.is_some(), *changes);
+            let (brief, table) = (*brief || *numbered, *file_table);
+            let mut proposal = dispatch(root, command)?;
+            let code = verify::exit(&proposal);
+            if code != 0 {
+                // Preserve the original diagnostic. Never attach unchecked text.
+                return Ok((proposal, code));
+            }
+            let page = source.map(|s| review_page(root, &proposal, s, lines, auto));
+            if brief {
+                reply::brief_review(&mut proposal, table);
+            }
+            if page.is_none() && !changes {
+                return Ok((proposal, code));
+            }
+            return Ok(review_checks(root, proposal, page, changes));
         }
         _ => {}
     }
@@ -1633,6 +1691,7 @@ fn main() -> ExitCode {
                         || (command == Some("find")
                             && (s == "--changes"
                                 || s == "--read-paths"
+                                || s == "--read-matches"
                                 || s == "--lines"
                                 || s.as_encoded_bytes().starts_with(b"--lines=")))
                 }),

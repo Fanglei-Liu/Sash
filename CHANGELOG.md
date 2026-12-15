@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Read files discovered by a review](docs/cli.md#read-files-discovered-by-a-review)
+  with `find --review --read-matches`. Check the first page of up to 16
+  files with original source hits against the same saved review ID.
+
 ## 0.28.0 · 2026-12-16
 
 The [Windows x64 preview](docs/releases/v0.28.0.md) shows how to read
