@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `sash guide --agent rename` in English and Chinese for Windows
+  literal changes that keep lines with a specific prefix.
+
 - Show how to review the first line of each matching file in one
   read-only call in the Windows CLI and writer help.
 - On Windows, keep sharing overlapping parent checks in a read-only Git

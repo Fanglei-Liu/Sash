@@ -19,6 +19,71 @@ function sample(guide, prefix) {
   return commands[0].split(" ").slice(1);
 }
 
+function renameGuide({cwd,run,sash},lang) {
+  const a = "src/a.ini", b = "src/b.ini";
+  const guide = run(sash,["guide","--agent","rename","--lang",lang]);
+  const find = ["find","OLD","--also","NEW","--scope","working","--suffix",".ini",
+    "--review","--brief","--preview-keep-prefix","# keep ","--ascii-json"];
+  const write = ["--replace","OLD","NEW","working","2","--keep-line",a+":2",
+    "--keep-line",b+":1","--write",a];
+  // Check the guide as text. Only execute fixed argv, including the trailing space.
+  const examples = guide.split("`").filter(s => s.startsWith("sash.exe find ") || s.startsWith("sash-edit.exe ID "));
+  assert.deepEqual(examples,[
+    "sash.exe "+find.map(s => s==="# keep " ? "'# keep '" : s).join(" "),
+    "sash-edit.exe ID "+write.join(" "),
+  ]);
+
+  const file = name => path.join(cwd,name);
+  const snapshot = () => [a,b,"skip.ini","other.txt",".gitignore",".git/index"].map(p => fs.readFileSync(file(p)));
+  const wide = word => Buffer.from("\ufeff# keep"+word+"="+word+"\r\n# keep OLD OLD\n","utf16le");
+  fs.mkdirSync(file("src"));
+  fs.writeFileSync(file(b),"staged");
+  fs.writeFileSync(file(".gitignore"),"skip.ini\n");
+  run("git",["-c","core.autocrlf=false","add","--",b,".gitignore"]);
+  fs.writeFileSync(file(a),wide("OLD"));
+  fs.writeFileSync(file(b),"# keep OLD");
+  fs.writeFileSync(file("skip.ini"),"OLD");
+  fs.writeFileSync(file("other.txt"),"OLD");
+  const before = snapshot();
+  const missing = JSON.parse(run(sash,find.map(s => s==="# keep " ? "# absent " : s),2));
+  assert.equal(missing.preview.unavailable,"prefix_not_found");
+
+  const review = () => {
+    const p = JSON.parse(run(sash,find));
+    assert.match(p.id,/^R[A-Za-z0-9]{24}$/);
+    assert.equal(p.kind,"brief_review");
+    assert.ok(p.complete && p.baseline.exact_ready && p.baseline.index_ready && p.baseline.keep_on_verify);
+    assert.equal(p.boundary,"git_root");
+    assert.deepEqual(p.issues,[]);
+    assert.deepEqual(p.query,{query:"OLD",also:["NEW"],scope:"working",globs:["*.ini"]});
+    assert.deepEqual(p.counts,[5,0]);
+    assert.deepEqual(p.review.files,[
+      {path:a,encoding:"utf-16le",count:4,rows:[[1,[7,11],"# keepOLD=OLD"],[2,[8,12],"# keep OLD OLD"]]},
+      {path:b,encoding:"utf-8",count:1,rows:[[1,[8],"# keep OLD"]]},
+    ]);
+    assert.deepEqual(p.preview,{rule:{keep_prefix:"# keep "},expect:2,write:[a],keep_lines:[a+":2",b+":1"]});
+    assert.deepEqual(snapshot(),before);
+    return p.id;
+  };
+  // Omitting the kept-only file's exception would add an unapproved target.
+  const incomplete = write.slice();
+  incomplete.splice(incomplete.lastIndexOf("--keep-line"),2);
+  const refused = JSON.parse(run(nativeEditor,[review(),...incomplete],1));
+  assert.deepEqual([refused.verdict,refused.reason,refused.written],["stopped","targets_mismatch",[]]);
+  assert.deepEqual(snapshot(),before);
+
+  const id = review();
+  const receipt = JSON.parse(run(nativeEditor,[id,...write]));
+  assert.match(receipt.id,/^R[A-Za-z0-9]{24}$/);
+  assert.notEqual(receipt.id,id);
+  assert.deepEqual(receipt,{
+    schema_version:1,kind:"edit_receipt",verdict:"passed",baseline_id:id,id:receipt.id,
+    scope:"working",checked_files:2,edits:2,counts:[3,2],index_entries:"passed",changed:[a],
+    remaining:[{path:a,positions:[[2,8],[2,12]]},{path:b,positions:[[1,8]]}],
+  });
+  assert.deepEqual(snapshot(),[wide("NEW"),...before.slice(1)]);
+}
+
 function guidePages({cwd,run,sash},lang) {
   const guide = run(sash,["guide","--agent","writer","--lang",lang]);
   const file = "config/service.cfg";
@@ -1123,6 +1188,7 @@ async function check() {
   withCheckout(readWritten);
   console.log("PASS verified written text, protected files, refusal and ASCII report limit");
   for (const lang of ["en","zh"]) {
+    withCheckout(ctx => renameGuide(ctx,lang));
     withCheckout(ctx => guidePages(ctx,lang));
     withCheckout(({cwd,run,sash}) => {
       const a = "config/a.cfg", b = "config/legacy/b.cfg";
@@ -1166,6 +1232,7 @@ async function check() {
       assert.deepEqual(read(".git/index"),index);
     });
   }
+  console.log("PASS bilingual rename guide checks kept-only files, exact prefixes and staged entries");
   console.log("PASS bilingual writer guide pages and refusal after first-page drift");
   console.log("PASS bilingual writer guide and short verified receipt");
 

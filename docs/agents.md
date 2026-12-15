@@ -81,7 +81,22 @@ The CLI and MCP never grant permission to use them.
 | Trusted Sash CLI available to PowerShell | `sash guide --agent cli` | Native commands, batch reads, migration checks and saved output |
 | Same CLI, 0.13.0 or later | `sash guide --agent edits` | Literal changes across files while preserving staged entries |
 | [Windows CLI and writer](edit-host.md#short-windows-receipt) from the same 0.21.0+ build | `sash guide --agent writer` | Review original lines, approve files and verify the result with the write |
+| Windows CLI and writer from the same development build | `sash guide --agent rename` | Replace a literal everywhere or keep lines with one exact prefix |
 | Four [MCP tools](mcp.md) connected to this workspace | `sash guide --agent mcp` | Read-only search, pagination, file reads and verification |
+
+For a literal rename across files, the development build offers
+`sash guide --agent rename`. Preview the [English](rename.en.md) or
+[Chinese](rename.zh-CN.md) instructions once during setup. Choose this
+guide when every OLD should change or a single exact line prefix
+identifies every exception. The example keeps both occurrences on line
+2 of `src/a.ini` and the only OLD line in `src/b.ini`. Pass both
+`--keep-line` values even though only `src/a.ini` needs a write.
+The space at the end of `'# keep '` matters. Stop if the prefix
+matches no OLD line. Never fall back to replacing all on a failed preview.
+
+Use the writer guide when decisions depend on the file header or other
+context. On 0.29.0 use `sash guide --agent writer`. The
+[preview flags](cli.md#preview-a-literal-rule) already work on that release.
 
 Use the [writer instructions](writer.en.md) only with a trusted
 `sash-edit.exe` that supports `--replace`. Confirm the same version with
@@ -199,6 +214,15 @@ approval of an execution wrapper. The MCP server cannot run commands.
 从 0.28.0 起，若宿主限制回复字节数，可用 [`--page-bytes`](cli.md#fit-a-page-to-the-json-reply)
 代替 `--lines`，给整份 JSON 设定上限。只续读还有下一页的文件。
 读取有缺口、输出已截断或续点没有前进时停止。
+
+开发版可用 `sash guide --agent rename --lang zh` 打印[改名指引](rename.zh-CN.md)。
+适用于全部替换或按一个精确行首前缀保留例外，配置时预先阅读并选择即可。
+示例中 `src/a.ini` 第 2 行的两处旧词和 `src/b.ini` 唯一的命中行都要保留。
+即使只写入前一份文件，也要传两次 `--keep-line`。注意 `'# keep '` 末尾的空格。
+前缀没有匹配到任何旧词行时停下，不能在预览失败后自动改成全部替换。
+
+如果要根据文件头或上下文决定如何处理，请选 writer 指引。0.29.0 下载版请用
+`sash guide --agent writer --lang zh`，该版已支持[预览参数](cli.md#preview-a-literal-rule)。
 
 已部署配套的 0.21.0 或更新版独立 Windows 编辑器时，可用
 [`sash guide --agent writer --lang zh`](writer.zh-CN.md)。先用可信绝对路径
