@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Request a [numbered receipt](docs/edit-host.md#return-file-numbers-in-the-receipt)
+  for Windows batch renames. The writer can return all verified positions
+  without repeating long paths. Keep the original numbered review.
+
 - Show how to [review simultaneous renames](docs/agents.md) from Windows
   help. The example covers approval, tracked files and expected matches
   left by one rule that supplies another rule's source text.

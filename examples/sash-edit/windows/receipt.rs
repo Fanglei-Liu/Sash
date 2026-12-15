@@ -3,7 +3,7 @@ use super::{valid_id, Args};
 use sash_agent::verify;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 // Keep failed checks useful without returning excerpts, queries or an unchecked receipt.
 pub(super) fn summary(doc: &Value) -> Value {
@@ -32,11 +32,11 @@ pub(super) fn summary(doc: &Value) -> Value {
 }
 
 // Only called after check() has bound every group to the approved edit.
-pub(super) fn brief(verified: &mut Value, scope: &str) -> Value {
+fn header(verified: &Value, scope: &str, kind: &str) -> Value {
     let exact = &verified["replacement"];
-    let mut result = json!({
+    json!({
         "schema_version": 1,
-        "kind": "edit_receipt",
+        "kind": kind,
         "verdict": verified["verdict"],
         "baseline_id": verified["baseline_id"],
         "id": verified["id"],
@@ -45,10 +45,76 @@ pub(super) fn brief(verified: &mut Value, scope: &str) -> Value {
         "edits": exact["verified_replacements"],
         "counts": verified["counts"],
         "index_entries": verified["index_entries"]["verdict"],
-    });
+    })
+}
+
+pub(super) fn brief(verified: &mut Value, scope: &str) -> Value {
+    let mut result = header(verified, scope, "edit_receipt");
     result["changed"] = verified["receipt"]["changed"].take();
     result["remaining"] = verified["receipt"]["remaining"].take();
     result
+}
+
+// resolve_numbers expands each approved list in input order. Preserve the
+// original numbers even if every source in an earlier file was kept.
+pub(super) fn file_numbers(args: &Args) -> Result<BTreeMap<&str, usize>, &'static str> {
+    let error = "invalid_file_numbers";
+    if args.write.len() != args.write_files.len() || args.keep_line.len() != args.keep_row.len() {
+        return Err(error);
+    }
+    let mut numbers: BTreeMap<_, _> = args
+        .write
+        .iter()
+        .map(String::as_str)
+        .zip(args.write_files.iter().copied())
+        .collect();
+    for (kept, &(number, _)) in args.keep_line.iter().zip(&args.keep_row) {
+        let (path, _) = kept.rsplit_once(':').ok_or(error)?;
+        if numbers
+            .insert(path, number)
+            .is_some_and(|prior| prior != number)
+        {
+            return Err(error);
+        }
+    }
+    // Every source file is either written or protected. The review assigns
+    // consecutive numbers in path order before applying any exceptions.
+    if numbers.is_empty() || !numbers.values().copied().eq(1..=numbers.len()) {
+        return Err(error);
+    }
+    Ok(numbers)
+}
+
+pub(super) fn numbered(
+    verified: &Value,
+    scope: &str,
+    numbers: &BTreeMap<&str, usize>,
+) -> Result<Value, &'static str> {
+    let number = |path: &Value| {
+        path.as_str()
+            .and_then(|s| numbers.get(s))
+            .copied()
+            .ok_or("receipt_paths")
+    };
+    let receipt = &verified["receipt"];
+    let changed = receipt["changed"]
+        .as_array()
+        .ok_or("receipt_paths")?
+        .iter()
+        .map(number)
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut remaining = Vec::new();
+    for group in receipt["remaining"].as_array().ok_or("receipt_paths")? {
+        remaining.push(json!([
+            number(&group["path"])?,
+            group["pattern"],
+            group["positions"]
+        ]));
+    }
+    let mut result = header(verified, scope, "numbered_pair_receipt");
+    result["changed"] = json!(changed);
+    result["remaining"] = Value::Array(remaining);
+    Ok(result)
 }
 
 #[derive(Debug, PartialEq)]
