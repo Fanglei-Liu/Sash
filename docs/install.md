@@ -88,6 +88,9 @@ On 0.27.0, replace `--page-bytes` and its value with a fixed line count
 such as `--lines 100`. Start a new review and check the size of each reply.
 Follow [the remaining lines](releases/v0.28.0.md) with the new review's
 `proposal.id` and the returned `next_line`. Stop if a page is clipped.
+In the [rollback check](../evals/trials/README.md#windows-0280-receipt),
+0.27.0 rejected the byte limit with exit 3. Two 100-line pages recovered
+the same text. Both versions refused the next page after line 1 changed.
 
 On 0.26.0, omit `--lines` from `find --review --read-paths`. Follow
 `next_line` using `read --if-unchanged` with `proposal.id`. Leave
@@ -143,6 +146,9 @@ Review the [state paths](cli.md) before discarding them. No service is installed
 未完成的审阅请在原版本中完成。回退到 0.27.0 时，将 `--page-bytes` 和对应数值
 改为固定行数，例如 `--lines 100`。重新审阅，用新的 `proposal.id` 和实际返回的
 `next_line` [续读](releases/v0.28.0.md)。逐页检查回复大小，截断时停下。
+[回退实测](../evals/trials/README.md#windows-0280-receipt)中，0.27.0 遇到字节参数
+会以退出码 3 结束。改用两页、每页 100 行后，读到的原文与新版一致。
+首行变化后，两版均拒绝续读。
 
 回退到 0.26.0 时，给 `find --review --read-paths`
 去掉 `--lines`，用 `proposal.id` 和 `next_line` 继续读取。新写入命令去掉

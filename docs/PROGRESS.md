@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-16 · Verify the Windows 0.28.0 download
+
+The [published CLI](../evals/trials/README.md#windows-0280-receipt)
+passed 57 checks. The [rollback example](install.md) recovered the same
+200 lines with a 16 KiB JSON limit on 0.28.0 and a 100-line limit on
+0.27.0. Both versions rejected the continuation after line 1 changed.
+
 ## 2026-12-16 · Windows 0.28.0 preview
 
 The [release example](releases/v0.28.0.md) reads the first 136 lines of a

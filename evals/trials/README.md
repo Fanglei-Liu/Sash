@@ -168,6 +168,52 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.28.0 receipt
+
+The [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.28.0)
+passed [57 CLI regression checks](../results/windows-0.28.0-regressions/reviewed.json).
+For all three downloads, the GitHub attestations matched the
+[release workflow](../../.github/workflows/release.yml), tag `v0.28.0` and
+commit `f14e84e70fac6dc527a9bfd7102689d2bb410dd4`. Neither executable has a Windows code signature.
+
+| Download or extracted file | SHA-256 |
+| --- | --- |
+| ZIP | `85d39f9962bd1a2c566ccc47cf01f65e4423ffe3682a894054c3fa79e52509c7` |
+| DEPENDENCIES.json | `a6e49236230159c5a798c29ee6e4d381d816b584db61a3ca6c1df2c12c4978f4` |
+| SHA256SUMS | `17c7707c87418d7ae9914de35ec702d237afe0bedec835d17c6ab1366a76ee0b` |
+| sash-edit.exe | `b0d5c4c1fae1434e8da5f0a8c066be048bab7aa428ef0249d458c1ff580356a3` |
+| sash.exe | `29dc092eedfe1a706f00ffeb92a8486403dd0a7bb125292fb83fe9c2e5d93bdb` |
+
+The [local receipt](../results/windows-0.28.0-regressions/receipt.json)
+covers [54 checks](../results/windows-0.28.0-regressions/checks.json).
+The [Windows release job](https://github.com/Fanglei-Liu/Sash/actions/runs/49602094946/job/152747902759)
+tested [junctions and symbolic links](../results/windows-0.28.0-regressions/links.json)
+on the same CLI. The [clipped reply](../results/windows-0.28.0-regressions/host.json)
+kept the saved ID, CLI exit 1 and child exit 7 visible. Two reads at
+offset 960 recovered the same ten hidden bytes. The child ran once.
+
+Set `$exe` to the [verified CLI](../../docs/install.md). From the repository
+root, rebuild the report in a fresh directory. Compare both the
+[observations](../results/windows-0.28.0-regressions/observations.json)
+and `reviewed.json` with the files in `$dir`. The merger hashes the CLI
+without running it.
+
+~~~powershell
+$dir = 'evals/results/windows-0.28.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+Separate [rollback checks](../../docs/install.md) used the
+[200-line UTF-16LE example](../../docs/releases/v0.28.0.md).
+With a 16,384-byte limit, 0.28.0 returned 136 lines with the review and
+the remaining 64 on the next page. The JSON objects measured 16,303
+and 7,504 bytes before the final newline. A 512-byte limit returned
+`page_too_small`. On 0.27.0 both commands rejected `--page-bytes` with
+exit 3. A fresh review and continuation using `--lines 100` reproduced
+the original text. Both versions refused continuation after line 1
+changed. Both could open and recheck all 12 saved searches and reviews
+before and after edits. These fixtures do not measure agent task time.
+
 ### Windows 0.27.0 receipt
 
 The [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.27.0)
