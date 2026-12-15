@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.25.0 · 2026-12-15
+
+The [Windows x64 preview](docs/releases/v0.25.0.md) shows how to
+read two configuration files with different encodings and distinguish
+staged, unstaged and untracked paths in one reply.
+
 - Overlap the two Git inventory queries on Windows for small local
   indexes. Stop a pending status scan if the index check fails.
   Keep the same checks for paths Git may silently skip.

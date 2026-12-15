@@ -10,7 +10,7 @@ and tell a clean rename from a search that skipped files.
 For Codex or Claude Code, start with the [project instructions](docs/agents.md)
 or the [read-only MCP setup](docs/mcp.md).
 For edits with your own editor, run `sash guide --agent edits`.
-For the optional Windows writer in [0.24.0](docs/releases/v0.24.0.md),
+For the optional Windows writer in [0.25.0](docs/releases/v0.25.0.md),
 run `sash guide --agent writer`. Both commands only print instructions.
 
 ## Try it
@@ -83,7 +83,7 @@ If repeated paths would make the command too long,
 If your host clips long replies, [review a file table and request a numbered receipt](docs/releases/v0.24.0.md).
 Keep the entire mapping and check every path before approving the edit.
 
-With the matching 0.24.0 modules, a Node.js host can also
+With the matching 0.25.0 modules, a Node.js host can also
 [present all pairs for one approval](examples/review/README.md#propose-simultaneous-renames).
 The reviewer sees the original lines and every predicted remaining match.
 
@@ -155,9 +155,9 @@ In 0.13.0 or later, a byte-exact pass includes
 flags before reporting changed paths and remaining old names.
 
 Run `sash changes --json` to inspect staged and unstaged paths.
-In a build from the current source, [read files and check changes together](docs/cli.md#read-files-and-check-changes-together)
+In 0.25.0 or later, [read files and check changes together](docs/cli.md#read-files-and-check-changes-together)
 with `sash read src/lib.rs --changes --ascii-json` at a trusted Git root.
-The 0.24.0 download still needs separate commands.
+Check both results even if one fails. On 0.24.0, run the commands separately.
 
 For a [fixed Git commit](docs/cli.md#inspect-the-exact-bytes-of-an-existing-git-commit)
 use `--commit` with its full hash. Rechecking that result always reads
@@ -183,7 +183,7 @@ repeat a write to recover a reply.
 **Numbered approvals** · For paths with spaces, brackets or non-ASCII characters,
 [select by file number](docs/edit-host.md#approve-numbered-files-on-windows)
 after checking the complete mapping. Use both executables from the
-same 0.24.0 archive. The 0.21.0 download uses literal paths.
+same 0.25.0 archive. The 0.21.0 download uses literal paths.
 
 Building an agent host? The [Node.js example](examples/review/README.md)
 can gather saved pages for one review, lets a caller select files by

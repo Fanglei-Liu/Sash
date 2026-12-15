@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-15 · Windows 0.25.0 preview
+
+The [release example](releases/v0.25.0.md) reads a staged UTF-8 file
+and an unstaged UTF-16LE file in one call. The [smoke test](../scripts/changes-smoke.py)
+checks the two texts, all three Git paths and the raw index, then
+confirms that a broken index leaves the file contents available.
+
 ## 2026-12-15 · Stop a redundant status scan
 
 Compressed and split Git indexes can produce a listing larger than
