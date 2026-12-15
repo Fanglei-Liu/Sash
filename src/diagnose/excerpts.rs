@@ -36,11 +36,44 @@ fn pytest_detail(line: &str) -> bool {
         || line.starts_with("ERROR: not found: ")
 }
 
-fn pytest_location(line: &str) -> bool {
-    line.rsplit_once(".py:")
-        .and_then(|(_, suffix)| suffix.split_once(':'))
-        .and_then(|(row, _)| number(row))
-        .is_some_and(|n| n > 0)
+fn pytest_location(line: &str) -> Option<&str> {
+    let (file, suffix) = line.split_once(".py:")?;
+    let (row, detail) = suffix.split_once(':')?;
+    (!file.trim().is_empty() && number(row)? > 0).then_some(detail)
+}
+
+fn pytest_trailer(line: &str) -> bool {
+    // A short frame or a one-line assertion begins a new excerpt.
+    pytest_location(line).is_some_and(|s| !s.starts_with(" in ") && !s.starts_with(" assert "))
+}
+
+// --tb=line prints the assertion at the location. --tb=short prints
+// the source and assertion message immediately below it. Keep all three
+// rows together or let the ordinary E-line rule handle the message alone.
+fn pytest_assertion(text: &str) -> Option<&str> {
+    let assertion = |s: &str| {
+        s.strip_prefix("assert ")
+            .is_some_and(|expr| !expr.trim().is_empty())
+    };
+    let mut lines = text.split_inclusive('\n');
+    let first = lines.next()?;
+    let detail = pytest_location(first)?.strip_prefix(' ')?;
+    let quote = if assertion(detail) {
+        first
+    } else {
+        let name = detail.strip_prefix("in ")?;
+        let source = lines.next()?;
+        let message = lines.next()?;
+        if name.trim().is_empty()
+            || !assertion(source.strip_prefix("    ")?.trim_start())
+            || !assertion(message.strip_prefix("E   ")?)
+        {
+            return None;
+        }
+        &text[..first.len() + source.len() + message.len()]
+    };
+    let quote = quote.trim_end_matches(['\r', '\n']);
+    (quote.len() <= MAX_BYTES).then_some(quote)
 }
 
 // Only accept immediate neighbours within an already validated block. Include
@@ -54,13 +87,13 @@ pub(super) fn excerpt(text: &str, pytest: bool) -> Option<(&'static str, &str)> 
             ("pytest_failure", 0)
         } else if first.starts_with("E   ") {
             let extra = match rows.next() {
-                Some(row) if pytest_location(row) => 1,
-                Some("") if rows.next().is_some_and(pytest_location) => 2,
+                Some(row) if pytest_trailer(row) => 1,
+                Some("") if rows.next().is_some_and(pytest_trailer) => 2,
                 _ => 0,
             };
             ("pytest_message", extra)
         } else {
-            return None;
+            return Some(("pytest_message", pytest_assertion(text)?));
         }
     } else if compiler_error(line) {
         let next = rows.next()?.trim().strip_prefix("--> ")?;
@@ -107,7 +140,13 @@ impl<'a> Quotes<'a> {
     pub(super) fn collect(&mut self, text: &'a str, pytest: bool, stdout: bool, base: u64) {
         let stream = if stdout { "stdout" } else { "stderr" };
         let mut at = 0;
+        let mut covered = 0;
         for raw in text.split_inclusive('\n') {
+            // Do not spend another quote on a short traceback's E line.
+            if at < covered {
+                at += raw.len();
+                continue;
+            }
             if let Some((kind, text)) = excerpt(&text[at..], pytest) {
                 let same = self
                     .0
@@ -116,6 +155,9 @@ impl<'a> Quotes<'a> {
                 if same.clone().count() < PER_KIND
                     && same.map(|q| q.length).sum::<usize>() + text.len() <= KIND_BYTES
                 {
+                    if pytest {
+                        covered = at + text.len();
+                    }
                     self.0.push(Quote {
                         stream,
                         kind,
@@ -190,6 +232,51 @@ mod tests {
             json!({"kind":"pytest_message","text":"E   失败","length":10,"offset":805,"stream":"stdout"})
         );
         assert_eq!(d["outcome"], "unknown");
+    }
+
+    #[test]
+    fn pytest_short_and_line_quotes_retain_offsets_without_promoting_failures() {
+        let short = "test_invoice.py:8: in test_invoice\r\n    assert actual == wanted\r\nE   assert 40091 == 40062";
+        let line = r"D:\项目 folder\test_invoice.py:8: assert 40091 == 40062";
+        let raw = format!("文\nE   previous\n{short}\r\n{line}");
+        let d = diagnose("pytest", raw.as_bytes(), b"", Some(1), true).unwrap();
+        assert_eq!(d["outcome"], "unknown");
+        assert_eq!(d["failures"], json!([]));
+        let quotes = d["evidence"].as_array().unwrap();
+        assert_eq!(quotes.len(), 3);
+        for (quote, text) in quotes.iter().zip(["E   previous", short, line]) {
+            assert_eq!(quote["kind"], "pytest_message");
+            assert_eq!(quote["offset"], raw.find(text).unwrap());
+            assert_eq!(quote["length"], text.len());
+            assert_eq!(quote["text"], text);
+        }
+        let ok = format!("{short}\n{line}\n1 passed in 0.12s\n");
+        let d = diagnose("pytest", ok.as_bytes(), b"", Some(0), true).unwrap();
+        assert_eq!(d["outcome"], "reported_passes");
+        assert!(d.get("evidence").is_none());
+    }
+
+    #[test]
+    fn pytest_requires_positive_locations_and_complete_assertions() {
+        for text in [
+            ".py:9: assert x",
+            "a.py:0: assert x",
+            "a.py:-1: assert x",
+            "a.py:4294967296: assert x",
+            "a.py:3: assert ",
+            "a.py:3: assertion text",
+            "a.py:3: in \n    assert x\nE   assert False",
+            "a.py:3: in f\n    raise RuntimeError()\nE   assert False",
+            "a.py:3: in f\n    assert x\nE   RuntimeError",
+            "a.py:3: in f\n    assert x\n\nE   assert False",
+            "a.py:3: in f\n    assert x",
+        ] {
+            assert!(super::excerpt(text, true).is_none(), "{text:?}");
+        }
+        let short = "x.py:1: in f\n    assert x\nE   assert ";
+        let exact = format!("{short}{}", "a".repeat(super::MAX_BYTES - short.len()));
+        assert_eq!(super::excerpt(&exact, true).unwrap().1, exact);
+        assert!(super::excerpt(&(exact + "b"), true).is_none());
     }
 
     #[test]

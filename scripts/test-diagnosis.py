@@ -235,6 +235,31 @@ def check_focus(exe, base):
         raise ValueError("an ordinary successful run saved extra text")
     print("PASS focused failure in a middle gap, early navigation and zero-exit limits")
 
+    short = b"test_invoice.py:8: in test_invoice\r\n    assert actual == wanted\r\nE   assert 40091 == 40062"
+    line = r"D:\项目 folder\test_invoice.py:8: assert 40091 == 40062".encode()
+    source = (
+        "import sys\nopen('pytest-counter','xb').close()\n"
+        "gap = b'\\n' + b'x' * 16000 + b'\\n'\n"
+        f"sys.stdout.buffer.write(gap + {short!r} + gap + {line!r} + gap)\n"
+        "raise SystemExit(1)\n"
+    )
+    out = json.loads(read(*opts, "2048", "--tail-bytes", "2048", "--", sys.executable,
+                          "-I", "-S", "-c", source, code=1))
+    diag = out["diagnosis"]
+    if (diag["outcome"] != "unknown" or diag["failures"] or "incomplete_output" not in diag["unconfirmed"]
+            or len(diag["focus_evidence"]) != 2 or not (work / "pytest-counter").exists()
+            or json.loads(read("diagnose", out["id"], "--framework", "pytest", "--json"))["diagnosis"] != diag):
+        raise ValueError("short and line tracebacks changed the verdict or lost their evidence")
+    for q, expected, offset in zip(diag["focus_evidence"], (short, line), (16002, 32004 + len(short))):
+        if (q["stream"] != "stdout" or q["kind"] != "pytest_message" or q["offset"] != offset
+                or q["length"] != len(expected) or q["text"].encode() != expected
+                or read("output", out["id"], "--offset", str(offset), "--length", "65536", "--raw") != expected):
+            raise ValueError("wrong pytest traceback position or bytes")
+        problem = read("output", out["id"], "--offset", str(offset + len(expected)), "--json", code=3)
+        if json.loads(problem)["error"] != "offset_not_retained":
+            raise ValueError("traceback included unretained bytes")
+    print("PASS pytest short and line assertions inside a gap, exact bytes and saved diagnosis")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
