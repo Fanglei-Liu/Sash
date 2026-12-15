@@ -168,6 +168,56 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.27.0 receipt
+
+The [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.27.0)
+passed [57 CLI regression checks](../results/windows-0.27.0-regressions/reviewed.json).
+For all three downloads, GitHub attestations matched tag `v0.27.0`,
+the [release workflow](../../.github/workflows/release.yml) and commit
+`e86e03a86488da5c0605d657866c04f14c622781`. The executables have no Windows code signature.
+
+| Download or extracted file | SHA-256 |
+| --- | --- |
+| ZIP | `e4ea1145d9b1896fdbd64343d0bc206346b3a515436191984e7b63bf06f10246` |
+| DEPENDENCIES.json | `62dc638ba09dc3c5984d469da94f6e5821425ed55f8ddedee73df763a5263d5b` |
+| SHA256SUMS | `f1273484eb6902cb397d3c785325f0e7c918e9e24af9940c4a0de03c472ae173` |
+| sash.exe | `ff99bce08815422834c32cc0ce81df1cdfb74e15d7a2caa8e803c4945358bb0b` |
+| sash-edit.exe | `9c0c8e0fb2f58803a9890a6bd08b6b1832b8412426c2733befad274a40d124be` |
+
+The [local receipt](../results/windows-0.27.0-regressions/receipt.json)
+covers [54 checks](../results/windows-0.27.0-regressions/checks.json).
+The [Windows release job](https://github.com/Fanglei-Liu/Sash/actions/runs/49563070208/job/152607801947)
+tested [junctions and symbolic links](../results/windows-0.27.0-regressions/links.json)
+on the same CLI. A [clipped reply](../results/windows-0.27.0-regressions/host.json)
+kept the saved ID, CLI exit 1 and child exit 7 visible. Two raw reads
+at offset 960 returned the same ten hidden bytes. The child ran once.
+
+Set `$exe` to the [verified CLI](../../docs/install.md). Run the merger
+from the repository root with a fresh output directory. It checks the
+executable digest without starting Sash. Compare `reviewed.json` and
+[`observations.json`](../results/windows-0.27.0-regressions/observations.json)
+with the files in `$dir`.
+
+~~~powershell
+$dir = 'evals/results/windows-0.27.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+Separate [rollback checks](../../docs/install.md) used the 0.26.0 and
+0.27.0 packages. Both versions opened and rechecked all 12 saved searches
+and reviews before and after edits. On 0.26.0 the review rejected
+`--lines` and the writer rejected `--read-written`. A guarded continuation
+and a separate read after an approved edit recovered the same UTF-8
+and UTF-16LE text. A wrong count on 0.27.0 stopped the edit before writing.
+When escaped text exceeded the report budget, a guarded read using
+the new verification ID recovered the files without a second write.
+
+In a separate pytest fixture, short and single-line tracebacks each
+showed all three error locations in the first 0.27.0 reply. The short
+traceback still had missing output and the outcome stayed `unknown`.
+These checks cover the published programs and known fixtures. They
+do not establish end-to-end agent performance.
+
 ### Windows 0.26.0 receipt
 
 The [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.26.0)

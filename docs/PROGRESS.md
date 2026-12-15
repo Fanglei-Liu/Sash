@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Verify the Windows 0.27.0 download
+
+The [published CLI](../evals/trials/README.md#windows-0270-receipt)
+passed 57 checks. On the two-file [rollback example](install.md),
+0.26.0 returned the same text using a continuation and a read after
+the edit. On 0.27.0 the writer kept the receipt when the full text
+would have exceeded its output limit. A guarded read recovered it.
+
 ## 2026-12-15 · Windows 0.27.0 preview
 
 The [release example](releases/v0.27.0.md) keeps a comment on line 1
