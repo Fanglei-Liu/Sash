@@ -89,6 +89,9 @@ On 0.26.0, omit `--lines` from `find --review --read-paths`. Follow
 `--read-written` out of a **new** writer command and obtain separate
 approval. After a successful edit, [read the result](releases/v0.27.0.md)
 using the verification ID from the receipt. Never repeat a write for text.
+In the [rollback check](../evals/trials/README.md#windows-0270-receipt),
+these extra reads returned the same UTF-8 and UTF-16LE text. Both
+versions refused to return the edited files using the old review ID.
 
 On 0.25.0, split the [combined review](releases/v0.26.0.md) into two calls.
 Run the review without `--read-paths` or `--changes`, check its top-level
@@ -136,6 +139,8 @@ Review the [state paths](cli.md) before discarding them. No service is installed
 去掉 `--lines`，用 `proposal.id` 和 `next_line` 继续读取。新写入命令去掉
 `--read-written` 并单独审批。成功后如需[查看结果](releases/v0.27.0.md)，
 用回执里的核验编号读取，切勿为了取回原文重复写入。
+[回退实测](../evals/trials/README.md#windows-0270-receipt)中，分开读取的 UTF-8 和
+UTF-16LE 原文与新版一致。修改后再用旧审阅编号读取，两版均拒绝返回已变化的原文。
 
 回退到 0.25.0 时，将[合并审阅](releases/v0.26.0.md)分两次执行。
 先去掉 `--read-paths` 和 `--changes` 审阅，再用返回的顶层 `id` 执行
