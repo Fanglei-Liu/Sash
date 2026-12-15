@@ -732,6 +732,21 @@ def simultaneous_edits(exe, base, env):
         check(source.read_bytes() == correct and index.read_bytes() == staged,
               "paired verification changed workspace")
 
+        padding = b"C\r\n" * 2400
+        source.write_bytes(padding + b"A B\r\n")
+        ordinary = client.call("sash_find", **{**query, "keep_lines": []})
+        fields("full pages", ordinary, capture_complete=False, retained=2048)
+        source.write_bytes(padding + b"B C\r\n")
+        late = client.call("sash_verify", id=ordinary["id"], receipt=True)
+        fields("late source", late, verdict="passed", counts=[0, 1, 1, 2401],
+               capture_complete=False, retained=2048, query=ordinary["query"])
+        fields("late position", late["receipt"], changed=[FILE], remaining=[
+            dict(path=FILE, pattern=2, positions=[[2401, 1]])])
+        page = client.call("sash_show", id=late["id"], page=2048)
+        fields("unchanged target page", page["hits"][0], pattern=3, line=2048)
+        check(source.read_bytes() == padding + b"B C\r\n" and index.read_bytes() == staged,
+              "receipt recovery changed workspace")
+
         source.write_bytes((b"A B " + b"x" * 760 + b"\n") * 100)
         too_big = client.call("sash_find", **{**query, "review": True, "keep_lines": []})
         fields("oversized paired review", too_big, verdict="unknown",
@@ -966,6 +981,7 @@ def main():
     print("PASS MCP simultaneous literal pairs, historical pages and final source positions")
     print("PASS MCP paired source reviews, receipt and oversized refusal")
     print("PASS MCP paired line choices without repeating the search")
+    print("PASS MCP receipt positions beyond saved target pages")
 
 
 if __name__ == "__main__":

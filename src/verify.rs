@@ -1133,7 +1133,12 @@ fn check_edit(
     }
     let original_occurrences = originals(&old.counts);
     let selection = Selection::new(&old, keep_lines)?;
-    let mut now = search::scan_for_storage(root, old.query.clone(), !no_store)?;
+    let mut extra = search::ReceiptGroups::new();
+    let mut now = if check == EditCheck::Receipt {
+        search::scan_for_receipt(root, old.query.clone(), &mut extra)?
+    } else {
+        search::scan_for_storage(root, old.query.clone(), !no_store)?
+    };
     let confirmed = check_selected(root, &mut now, Some(&old), Some(&selection));
     let mut mismatches: Vec<(&str, &str)> = Vec::new();
     let mut unavailable: Vec<(&str, &str)> = Vec::new();
@@ -1254,7 +1259,7 @@ fn check_edit(
         data["verdict"] = json!(combine(verdict, index));
     }
     if check == EditCheck::Receipt && data["verdict"] == "passed" {
-        add_receipt(&mut data, &now, &changed);
+        add_receipt(&mut data, &now, &changed, extra);
     }
     Ok(data)
 }
@@ -1262,19 +1267,30 @@ fn check_edit(
 // Locations refer to the freshly verified bytes, including OLD inside NEW or
 // across replacement boundaries. Text excerpts can be clipped independently
 // of their exact coordinates. A missing OLD position invalidates the list.
-fn add_receipt(data: &mut Value, now: &Snapshot, changed: &[&str]) {
+fn add_receipt(
+    data: &mut Value,
+    now: &Snapshot,
+    changed: &[&str],
+    mut extra: search::ReceiptGroups,
+) {
     let mut groups = BTreeMap::<(&str, usize), Vec<[usize; 2]>>::new();
-    let mut retained = 0;
     for entry in &now.hits {
         if entry.hit.pattern.is_multiple_of(2) {
             groups
                 .entry((&entry.path, entry.hit.pattern))
                 .or_default()
                 .push([entry.hit.line, entry.hit.column]);
-            retained += 1;
         }
     }
-    if !data["id"].is_string() || retained != originals(&now.counts) {
+    for ((path, pattern), positions) in &mut extra {
+        let saved = groups.entry((path, *pattern)).or_default();
+        if positions.starts_with(saved) {
+            *saved = std::mem::take(positions);
+        }
+    }
+    if !data["id"].is_string()
+        || groups.values().map(Vec::len).sum::<usize>() != originals(&now.counts)
+    {
         // Keep both independent verdicts and the bounded edit summary.
         data["verdict"] = json!("unknown");
         data["reason"] = if !data["id"].is_string() {

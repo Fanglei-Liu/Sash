@@ -420,6 +420,42 @@ fn missing_pair_values_cannot_consume_storage_or_format_flags() {
 }
 
 #[test]
+fn ordinary_receipt_recovers_late_sources_without_changing_saved_pages() {
+    let padding = "C\r\n".repeat(2400);
+    let (_temp, root) = repo(&format!("{padding}🪶 A B A\r\nA B\n"));
+    let options = ["--keep-line", "app.ini:2402", "--limit", "1"];
+    let saved = call(&root, &[CHAIN, &options].concat(), 0);
+    let reviewed = call(&root, &[CHAIN, &options, &["--review"]].concat(), 0);
+    let id = saved["id"].as_str().unwrap();
+    let verify = |id, exit| call(&root, &["verify", id, "--receipt"], exit);
+    fs::write(root.join("app.ini"), format!("{padding}🪶 B C B\r\nA B\n")).unwrap();
+    let result = verify(id, 0);
+    assert_eq!(result["query"], saved["query"]);
+    assert_eq!(result["retained"], 2048);
+    assert_eq!(result["capture_complete"], false);
+    assert_eq!(result["edit_summary"]["old_locations_truncated"], true);
+    assert_eq!(result["counts"], json!([1, 3, 3, 2401]));
+    assert_eq!(
+        result["receipt"]["remaining"],
+        json!([
+            {"path":"app.ini","pattern":0,"positions":[[2402,1]]},
+            {"path":"app.ini","pattern":2,"positions":[[2401,3],[2401,7],[2402,3]]}
+        ])
+    );
+    let focused = verify(reviewed["id"].as_str().unwrap(), 0);
+    assert_eq!(result["receipt"], focused["receipt"]);
+    let fresh = result["id"].as_str().unwrap();
+    for key in [id, fresh] {
+        let page = call(&root, &["show", key, "--page", "2048"], 0);
+        assert_eq!(page["hits"][0]["pattern"], 3);
+        assert_eq!(page["hits"][0]["line"], 2048);
+    }
+    git(&root, &["add", "--", "app.ini"]);
+    let rejected = verify(id, 1);
+    assert_eq!(rejected["index_entries"]["verdict"], "failed");
+}
+
+#[test]
 fn frequent_destinations_do_not_hide_source_rows_or_final_positions() {
     let padding = "C\r\n".repeat(2500);
     let (_temp, root) = repo(&format!("{padding}🚢 A B A\r\nA B\n"));

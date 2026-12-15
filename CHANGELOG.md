@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Verification receipts](docs/cli.md#get-every-verified-location-in-one-response)
+  can recover OLD locations beyond full search pages in the CLI and MCP.
+  Explicit pattern filters and the saved pages stay unchanged.
+
 - [Choose whole lines from a paired review](docs/cli.md#choose-exceptions-from-a-paired-review)
   before editing and reuse the same ID to verify the selection in the CLI
   or read-only MCP. Check `baseline.keep_on_verify` first.

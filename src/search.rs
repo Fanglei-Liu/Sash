@@ -436,7 +436,27 @@ pub fn scan(root: &Path, query: Query) -> Result<Snapshot, String> {
 }
 
 pub(crate) fn scan_for_storage(root: &Path, query: Query, save: bool) -> Result<Snapshot, String> {
-    scan_with(root, query, save, MAX_DETAIL, None)
+    scan_with(root, query, save, MAX_DETAIL, None, None)
+}
+
+/// Only unfiltered receipts can need extra source positions when target
+/// hits fill the saved pages. Keep these groups separate from the snapshot.
+pub(crate) type ReceiptGroups = BTreeMap<(String, usize), Vec<[usize; 2]>>;
+
+pub(crate) fn scan_for_receipt(
+    root: &Path,
+    query: Query,
+    extra: &mut ReceiptGroups,
+) -> Result<Snapshot, String> {
+    let unfiltered = query.hit_pattern.is_none() && !query.source_hits_only;
+    scan_with(
+        root,
+        query,
+        true,
+        MAX_DETAIL,
+        None,
+        unfiltered.then_some(extra),
+    )
 }
 
 type RecordEdit<'a> = dyn FnMut(&str, &str, [usize; 2]) -> Result<(), &'static str> + 'a;
@@ -451,7 +471,7 @@ pub(crate) fn scan_projected(
 ) -> Result<Snapshot, String> {
     // Replaying a baseline needs excerpts for numbered files or new line exceptions.
     let detail = if retain_hits { MAX_DETAIL } else { 0 };
-    scan_with(root, query, true, detail, Some(record))
+    scan_with(root, query, true, detail, Some(record), None)
 }
 
 fn scan_with(
@@ -460,6 +480,7 @@ fn scan_with(
     save: bool,
     mut remaining: usize,
     mut record: Option<&mut RecordEdit<'_>>,
+    mut receipt: Option<&mut ReceiptGroups>,
 ) -> Result<Snapshot, String> {
     if query.encoding.len() > 64 || query.encoding_paths.len() > 64 {
         return Err("query_out_of_bounds".into());
@@ -504,6 +525,7 @@ fn scan_with(
     // bytes plus twice the UTF-8 replacement size bound all supported codecs.
     let mut projection_bytes = MAX_SCAN;
     let mut projection_count = 4_000_000usize;
+    let mut receipt_bytes = MAX_DETAIL;
     let mut after_budget = MAX_SCAN;
     let project = save && (query.simultaneous || query.replacement().is_some());
     let gbk_old = std::cell::LazyCell::new(|| {
@@ -531,6 +553,7 @@ fn scan_with(
             }
             let sha256 = hash(raw);
             total += result.total;
+            let first = hits.len();
             for hit in result.hits {
                 let entry = Entry {
                     path: path.into(),
@@ -545,6 +568,31 @@ fn scan_with(
                 }
                 remaining -= bytes;
                 hits.push(entry);
+            }
+            if let Some(extra) = receipt.as_deref_mut() {
+                let saved = &hits[first..];
+                if saved.len() < result.total
+                    && receipt_bytes != 0
+                    && counts.iter().step_by(2).sum::<usize>() <= MAX_HITS
+                {
+                    for (i, &n) in result.counts.iter().enumerate().step_by(2) {
+                        if n == 0 || n == saved.iter().filter(|e| e.hit.pattern == i).count() {
+                            continue;
+                        }
+                        // Only replace an incomplete group. Use the same buffer
+                        // as the observed digest, without opening the file again.
+                        let positions = source.literal_positions(&terms[i], n);
+                        let bytes = serde_json::to_vec(&(path, i, &positions))
+                            .map_err(|e| e.to_string())?
+                            .len();
+                        if bytes > receipt_bytes {
+                            receipt_bytes = 0;
+                            break;
+                        }
+                        receipt_bytes -= bytes;
+                        extra.insert((path.to_owned(), i), positions);
+                    }
+                }
             }
             let mut planned = None;
             let mut gbk_old_roundtrips = false;
