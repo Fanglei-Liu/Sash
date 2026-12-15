@@ -9,11 +9,11 @@ using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
 程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
 
 ```powershell
-$zip = 'sash-0.25.0-windows-x86_64.zip'
+$zip = 'sash-0.26.0-windows-x86_64.zip'
 $line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
 if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.25.0
-$tools = (Resolve-Path .\Sash-0.25.0).Path
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.26.0
+$tools = (Resolve-Path .\Sash-0.26.0).Path
 $env:Path = "$tools;$env:Path"
 & "$tools\sash.exe" --version
 & "$tools\sash-edit.exe" --version
@@ -32,7 +32,7 @@ Fixed-commit searches require Git 2.45 or newer.
 固定提交搜索需要 Git 2.45 或更高版本。
 
 Extract into a trusted directory outside any projects. Both versions
-should read `0.25.0`. Use absolute paths including the file extension.
+should read `0.26.0`. Use absolute paths including the file extension.
 The [Windows writer](edit-host.md#short-windows-receipt) is optional.
 It can write files without Python or Node. Run `sash.exe guide --agent writer`
 for a review and approval example. Keep Git, the private state and the
@@ -46,7 +46,7 @@ load `review/session.cjs` by trusted absolute path and supply their own
 [approval callbacks](../examples/review/README.md#use-the-windows-writer).
 There is no npm installation. Neither editor is started by a search or MCP.
 
-解压到项目之外的可信目录。两个程序都应显示 `0.25.0`。使用包含扩展名的绝对路径。
+解压到项目之外的可信目录。两个程序都应显示 `0.26.0`。使用包含扩展名的绝对路径。
 可选的 [Windows 编辑器](edit-host.md#中文)会实际写入，直接调用无需 Python 或 Node。
 先用 `sash.exe guide --agent writer --lang zh` 查看审阅和审批步骤。
 两次调用沿用同一套程序、Git 和私有状态。原有 `sash-edit.py` 需要隔离的 Python 3.9+。
@@ -83,6 +83,13 @@ an independent baseline. Never repeat the write to obtain another ID.
 Keep versioned directories side by side and point a new terminal at the
 preferred version. Switch both executables and the optional `review/`
 modules together. Finish pending reviews in their original version.
+
+On 0.25.0, split the [combined review](releases/v0.26.0.md) into two calls.
+Run the review without `--read-paths` or `--changes`, check its top-level
+`id`, then use that ID with `read --if-unchanged` on the same files.
+Add `--changes` to `read` only when you need the Git inventory. Check both
+replies and every `next_line` before proposing an edit.
+
 On 0.24.0, `read --changes` exits with code 3. To get the results of
 [the combined read](releases/v0.25.0.md), run
 `sash read config/a.ini config/b.ini --ascii-json` and
@@ -116,7 +123,12 @@ extracted directory to uninstall. Stored plaintext excerpts live separately.
 Review the [state paths](cli.md) before discarding them. No service is installed.
 
 将新旧版本解压到不同目录，两个程序和可选的 `review/` 模块一起切换。
-未完成的审阅请在原版本中完成。回到 0.24.0 后，`read --changes` 会以退出码 3 结束。
+未完成的审阅请在原版本中完成。回退到 0.25.0 时，将[合并审阅](releases/v0.26.0.md)分两次执行。
+先去掉 `--read-paths` 和 `--changes` 审阅，再用返回的顶层 `id` 执行
+`read --if-unchanged` 读取原文件，需要 Git 清单才给 `read` 加 `--changes`。
+逐项核对两个结果和所有 `next_line`，再决定是否申请写入。
+
+回到 0.24.0 后，`read --changes` 会以退出码 3 结束。
 在可信 Git 根目录将[组合命令](releases/v0.25.0.md)拆为
 `sash read config/a.ini config/b.ini --ascii-json` 和 `sash changes --ascii-json`，
 两次都要核对退出码。[0.25.0 回退检查](../evals/trials/README.md#windows-0250-receipt)中，

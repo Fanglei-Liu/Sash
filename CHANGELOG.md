@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.26.0 · 2026-12-15
+
+The [Windows x64 preview](docs/releases/v0.26.0.md) reads two files
+while reviewing a rename. The example keeps two matches in a comment
+and checks both positions in the receipt.
+
 - Windows help now shows how to read two files while reviewing a rename
   and how to [keep whole lines](docs/agents.md) in the approved edit.
   Use the single-rule receipt ID to check a later read.

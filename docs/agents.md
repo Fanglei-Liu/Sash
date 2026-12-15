@@ -10,7 +10,7 @@ existing changes, start at a trusted Git root with
 Check both `cli_exit` values. The inventory covers the whole checkout.
 Use plain `read` when you only need the text.
 
-In a current source build, if you already have the file list and the
+In 0.26.0 or later, if you already have the file list and the
 rename rule, add [`--read-paths` to `find --review`](cli.md#read-named-files-with-a-review).
 Add `--changes` only if you need the Git inventory. Check the review
 under `proposal`, the requested results and any `next_line` before
@@ -173,7 +173,7 @@ approval of an execution wrapper. The MCP server cannot run commands.
 [`sash read config/a.ini config/b.ini --changes --ascii-json`](releases/v0.25.0.md)。
 分别查看两项 `cli_exit`。变动清单覆盖整个仓库。只看原文时用普通 `read`。
 
-当前源码版中，已知文件和改名规则时，可在 [`find --review` 后加 `--read-paths`](cli.md#read-named-files-with-a-review)
+从 0.26.0 起，已知文件和改名规则时，可在 [`find --review` 后加 `--read-paths`](cli.md#read-named-files-with-a-review)
 一起查看原文。需要全仓库的 Git 变动清单时再加 `--changes`。逐项检查
 `proposal` 中的审阅、附加结果和 `next_line`，写入仍须另行批准。
 

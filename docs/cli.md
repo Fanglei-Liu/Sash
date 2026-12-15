@@ -515,7 +515,7 @@ another edit preview. This option does not affect MCP.
 
 ### Read named files with a review
 
-In the current source build, when you already know the files and the
+In 0.26.0 or later, when you already know the files and the
 replacement, you can inspect both in one command. Run at the root of a
 trusted, stable Git checkout.
 
