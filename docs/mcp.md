@@ -147,7 +147,7 @@ Omit previews and compact mode. Check for a complete `pair_review`
 with `review.files`. A response over the MCP budget loses the entire
 review and returns `unknown`. Never act on a partial list.
 
-If a complete paired review reports `baseline.keep_on_verify=true`,
+Starting in 0.23.0, if a complete paired review reports `baseline.keep_on_verify=true`,
 you may [choose whole rows](cli.md#choose-exceptions-from-a-paired-review)
 from the original lines before approving the external edit. Pass
 `"keep_lines":["src/app.ini:2"]` with the original ID and `"receipt":true`
@@ -185,6 +185,11 @@ Omit `keep_lines` for a full replacement. Omit `expect`, `expect_all` and
 requires a complete byte check and unchanged staged entries. Use
 `receipt.changed` and `receipt.remaining` only with a passed verdict.
 OLD can occur inside NEW or across a new boundary.
+
+Starting in 0.23.0, when NEW matches fill the saved pages of an
+all-pattern search, `sash_verify` can [recover missing OLD positions](cli.md#get-every-verified-location-in-one-response)
+in the receipt from the same scan. This leaves the saved pages unchanged.
+Explicit hit filters and the MCP response limits still apply.
 
 If a review or receipt exceeds 64 KiB of structured data or 127 KiB
 including the escaped text copy, Sash drops it whole. Expect
@@ -271,7 +276,7 @@ Claude Code 用户可在项目目录按上例注册，使用 `claude mcp get sas
 在 Git 根目录加 `"review":true` 可只保留旧词位置，同时统计所有词。
 要求 `pair_review` 返回完整的 `review.files`，逐行核对模式下标、列号与原文。
 输出超限或旧词位置不全时不得据此修改。
-如果完整配对审阅返回 `baseline.keep_on_verify=true`，可在读完原文后、批准编辑前
+从 0.23.0 起，如果完整配对审阅返回 `baseline.keep_on_verify=true`，可在读完原文后、批准编辑前
 选定要保留的整行。每次复查在原 ID 和 `"receipt":true` 上加
 `"keep_lines":["src/app.ini:2"]`。保留行内所有旧词。检索时已指定的例外不可更改。
 0.22.0 的多项改名须在查询时指定例外。
@@ -315,7 +320,10 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 
 宿主按授权修改后，向 `sash_verify` 传原 ID、`"receipt":true` 和已确认的
 `keep_lines`（如有）。通过后从 `receipt.changed` 和 `receipt.remaining` 读取改动路径
-和所有剩余旧词位置。响应超限时整份审阅或回执都会省去，返回 `unknown`。
+和所有剩余旧词位置。从 0.23.0 起，查找全部词时即使新词命中占满了已保存的页面，
+`sash_verify` 也能尝试从本次扫描中[补全回执里的旧词位置](cli.md#get-every-verified-location-in-one-response)。
+此操作不改变已保存的页面，仍遵守显式命中过滤条件和 MCP 响应上限。
+响应超限时整份审阅或回执都会省去，返回 `unknown`。
 此时按返回的 `id` 查看已保存的页面，检查字节和暂存条目的独立结论。
 切勿按不完整的建议修改，也不要为补取回执重写文件。
 

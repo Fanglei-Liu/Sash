@@ -280,11 +280,16 @@ tree, keep the default search scope.
   content budget, with an explicit gap. The limit per file is 8 MiB.
   Up to 2,048 hits or 6 MiB of detail are retained.
 - At 32 or more paths, a working-tree scan can read up to six files
-  concurrently, depending on available processors. Allow about 48 MiB for
-  six full raw file buffers per scan, plus decoding and results. Simultaneous
-  requests use separate buffers. Files contribute to counts, excerpts and
-  pages in path order. Rechecking still reads file contents again and
-  enumerates the scope again. Concurrent edits can affect the observation.
+  concurrently, depending on available processors. Starting in 0.23.0,
+  scans with at least 256 candidates can group up to four reads per worker.
+  Each worker returns the group as soon as its buffer capacity reaches
+  64 KiB. Allow about 48 MiB for six full raw file buffers per scan, plus
+  up to 64 KiB per worker for preceding small reads. Decoding and results
+  need additional space. Simultaneous requests use separate buffers.
+  Files contribute to counts,
+  excerpts and pages in path order. Rechecking still reads file contents
+  again and enumerates the scope again. Concurrent edits can affect the
+  observation.
 - If the original scan stopped early or directory traversal left membership unknown,
   verification reports `baseline_membership_unknown`. Start over with a narrower
   query. Git paths whose Windows spelling cannot be verified also leave a gap.
@@ -467,8 +472,9 @@ another edit preview. This option does not affect MCP.
 
 ### Number the files in a review
 
-With the matching 0.22.0 tools, use `--review --numbered` to get a short
-header and a one-based `file` on each entry of `review.files`. Require
+For one rule, use `--review --numbered` with matching tools from 0.22.0
+or later. This gives a short header and a one-based `file` on each entry
+of `review.files`. Require
 `kind: "numbered_review"` and the [same checks as for a brief review](#shorten-a-successful-review).
 Keep the ID and the entire original mapping together. Only paths with
 OLD matches receive numbers, including those you may decide to keep
@@ -582,7 +588,7 @@ permissions, working files outside the selection or application behavior.
 
 ### Verify several renames together
 
-Version 0.22.0 introduces `--pair`. Two successive
+Version 0.22.0 introduced `--pair`. Two successive
 searches for `A` then `B` can also change the B just introduced by the first
 edit. Use one saved search when both rules refer to the original file.
 
@@ -596,9 +602,10 @@ sash verify $base.id --receipt --json
 Here `hit_pattern match_pattern` must become `match_pattern filter_pattern`.
 Swapping two names works too. The CLI and [MCP](mcp.md#verify-several-renames-together)
 only observe the workspace. Use an editor that applies all changes to the
-original source. The [Windows writer on current main](edit-host.md#apply-simultaneous-renames-on-windows)
+original source. The [0.23.0 Windows writer](edit-host.md#apply-simultaneous-renames-on-windows)
 can apply an approved batch from a complete paired review. The 0.22.0
-writers and the CLI `plan` command still accept one pair.
+Windows writer, the Python editor and the CLI `plan` command each accept
+one pair.
 
 - Supply 2 to 8 pairs of nonempty, single-line, case-sensitive literals.
   Each OLD must be unique, differ from its NEW and occur in the selection.
@@ -619,7 +626,7 @@ writers and the CLI `plan` command still accept one pair.
 - The scan limits and byte checks above apply across the batch. Omit
   `--regex`, `--commit`, `--hit-pattern`, `--plan` and `--no-store`
   on the initial search. Keep the ID. A completed search can still have
-  `baseline.exact_ready=false`. An older client cannot open a paired ID.
+  `baseline.exact_ready=false`. Clients before 0.22.0 cannot open paired IDs.
 
 After editing, use `--exact-replacement` for the bytes alone. At a Git
 root add `--same-index` for staging or request a [receipt](#get-every-verified-location-in-one-response)
@@ -659,7 +666,7 @@ and keeps every row. Omit rule previews. Independently
 approve the external edit. Verify with the original ID and `--receipt`.
 
 For [numbered batch approval](edit-host.md#approve-a-batch-by-file-number)
-in a current source build, use `--review --numbered` without `--brief`
+in 0.23.0, use `--review --numbered` without `--brief`
 or preselected lines. Require `numbered_pair_review`. Each file with an
 original source has one number across **all** pairs and pages. The
 saved ID works with `show` and `verify`. Only the matching Windows
@@ -675,8 +682,8 @@ verdicts for diagnosis. Do not repeat the write. An explicit
 ### Choose exceptions from a paired review
 
 A review might reveal that a sample line still needs the old names.
-In a build with paired line selection, check for
-`baseline.keep_on_verify=true` in a **complete** paired review.
+In 0.23.0, check for `baseline.keep_on_verify=true` in a **complete**
+paired review.
 If present, choose whole original lines before approving the edit and
 pass them to verification. The Windows 0.22.0 preview needs the choices
 on `find` instead.
@@ -792,9 +799,9 @@ response also includes a `receipt` such as
   the positions even when a saved text excerpt is clipped. The
   verification ID still opens the saved pages. The receipt describes
   the verification interval and cannot detect later changes.
-- On current main, an ordinary search for all patterns can fill the
-  saved pages with NEW before the first remaining OLD. In this case
-  verification can recover missing OLD coordinates from the same decoded
+- An ordinary search for all patterns can fill the saved pages with
+  NEW before the first remaining OLD. Starting in 0.23.0, verification
+  can recover missing OLD coordinates from the same decoded
   bytes. Read `receipt.remaining` for the verified positions. The original
   pages, `capture_complete` and `edit_summary` still describe what the
   bounded hit list can show. No extra excerpts are saved.

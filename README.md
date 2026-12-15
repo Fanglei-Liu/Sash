@@ -10,7 +10,7 @@ and tell a clean rename from a search that skipped files.
 For Codex or Claude Code, start with the [project instructions](docs/agents.md)
 or the [read-only MCP setup](docs/mcp.md).
 For edits with your own editor, run `sash guide --agent edits`.
-For the optional Windows writer in [0.22.0](docs/releases/v0.22.0.md),
+For the optional Windows writer in [0.23.0](docs/releases/v0.23.0.md),
 run `sash guide --agent writer`. Both commands only print instructions.
 
 ## Try it
@@ -70,17 +70,17 @@ If the edit should **only replace one literal with another**, use
 This catches an accidentally deleted line even when the new name already
 existed. The check never edits project files.
 
-**Multiple renames in 0.22.0** · Use [one baseline for all the names](docs/cli.md#verify-several-renames-together).
+**Multiple renames** · Use [one baseline for all the names](docs/cli.md#verify-several-renames-together).
 With `sash find --pair A B --pair B C --json`, the expected result for
 `A B` is `B C`. Only the original B becomes C. Add [`--review`](docs/cli.md#review-the-original-names-in-a-batch)
 at the Git root to see each source row once. Apply the batch in your editor,
-then check `sash verify ID --receipt --json`. The bundled writers accept
-one pair per edit. With a current source build on Windows, a separate
+then check `sash verify ID --receipt --json`. The Python editor accepts one pair
+per edit. In 0.23.0 the separate Windows
 [paired writer](docs/edit-host.md#apply-simultaneous-renames-on-windows)
 can apply the approved rules together and check every remaining source position.
 If repeated paths would make the command too long,
 [approve the batch by file number](docs/edit-host.md#approve-a-batch-by-file-number).
-With the current Windows source build, a Node.js host can also
+With the matching 0.23.0 modules, a Node.js host can also
 [present all pairs for one approval](examples/review/README.md#propose-simultaneous-renames).
 The reviewer sees the original lines and every predicted remaining match.
 
@@ -176,7 +176,7 @@ repeat a write to recover a reply.
 **Numbered approvals** · For paths with spaces, brackets or non-ASCII characters,
 [select by file number](docs/edit-host.md#approve-numbered-files-on-windows)
 after checking the complete mapping. Use both executables from the
-same 0.22.0 archive. The 0.21.0 download uses literal paths.
+same 0.23.0 archive. The 0.21.0 download uses literal paths.
 
 Building an agent host? The [Node.js example](examples/review/README.md)
 can gather saved pages for one review, lets a caller select files by

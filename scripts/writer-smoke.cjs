@@ -393,7 +393,65 @@ function helpExample({cwd,run,sash}) {
   assert.deepEqual(fs.readFileSync(file(".git/index")),index);
 }
 
+// Pin the release example to a private fixture. Never execute text from
+// documentation or use its paths to select an executable.
+function releaseChain({cwd,run,sash}) {
+  const rules = ["--pair","A","B","--pair","B","C","--scope","tracked"];
+  const find = ["find",...rules,"--path","config","--review","--numbered","--ascii-json"];
+  const write = [...rules,"--expect","2","--keep-row","1:2","--receipt","--write-files","1"];
+  const notes = fs.readFileSync(path.join(__dirname,"../docs/releases/v0.23.0.md"),"utf8");
+  assert.deepEqual(notes.split(/\r?\n/).filter(line => line.startsWith("C:\\Tools\\Sash\\")),[
+    "C:\\Tools\\Sash\\sash.exe "+find.join(" "),
+    "C:\\Tools\\Sash\\sash-edit.exe ID "+write.join(" "),
+  ]);
+
+  const a = "config/app.ini";
+  const file = p => path.join(cwd,p);
+  fs.mkdirSync(file("config"));
+  fs.writeFileSync(file(a),"staged");
+  // Large enough for grouped reads. Include a UTF-16 file and originals
+  // that should never appear in the write list.
+  const rest = new Map(Array.from({length:256},(_,i) => [
+    "config/setting-"+i+".ini",
+    i === 127 ? Buffer.from("\ufeffvalue=7\r\n","utf16le") : Buffer.from("value="+i+"\r\n"),
+  ]));
+  for (const [name,bytes] of rest) fs.writeFileSync(file(name),bytes);
+  run("git",["-c","core.autocrlf=false","add","--","config"]);
+  const index = fs.readFileSync(file(".git/index"));
+  fs.writeFileSync(file(a),"A B\nA B\r\n");
+  const review = JSON.parse(run(sash,find));
+  assert.equal(review.kind,"numbered_pair_review");
+  assert.equal(review.complete,true);
+  assert.equal(review.boundary,"git_root");
+  assert.equal(review.files_read,257);
+  assert.deepEqual(review.issues,[]);
+  assert.deepEqual(review.counts,[2,2,2,0]);
+  assert.ok(review.baseline.exact_ready && review.baseline.index_ready && review.baseline.keep_on_verify);
+  assert.deepEqual(review.review.files,[{file:1,path:a,encoding:"utf-8",count:4,
+    rows:[[1,[[0,1],[2,3]],"A B"],[2,[[0,1],[2,3]],"A B"]]}]);
+  assert.match(review.id,/^R[A-Za-z0-9]{24}$/);
+  assert.equal(fs.readFileSync(file(a),"utf8"),"A B\nA B\r\n");
+
+  const report = JSON.parse(run(nativeEditor,[review.id,...write]));
+  assert.equal(report.verdict,"passed");
+  assert.deepEqual(report.written,[a]);
+  const v = report.verification;
+  assert.equal(v.baseline_id,review.id);
+  assert.equal(v.replacement.verified_replacements,2);
+  assert.equal(v.replacement.checked_files,257);
+  assert.equal(v.index_entries.verdict,"passed");
+  assert.deepEqual(v.receipt,{changed:[a],remaining:[
+    {path:a,pattern:0,positions:[[2,1]]},
+    {path:a,pattern:2,positions:[[1,1],[2,3]]},
+  ]});
+  assert.equal(fs.readFileSync(file(a),"utf8"),"B C\nA B\r\n");
+  for (const [name,bytes] of rest) assert.deepEqual(fs.readFileSync(file(name)),bytes);
+  assert.deepEqual(fs.readFileSync(file(".git/index")),index);
+}
+
 async function check() {
+  withCheckout(releaseChain);
+  console.log("PASS release chain with 257 tracked files and mixed line endings");
   withCheckout(helpExample);
   console.log("PASS Windows help review and writer receipt with unstaged edits");
   withCheckout(numberedPairs);

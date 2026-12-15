@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-15 · Prepare the Windows 0.23.0 preview
+
+The [release example](releases/v0.23.0.md) shows how to preserve one
+original line while changing two names on another. The Windows package
+check exercises the numbered approval with the extracted CLI and writer.
+Keep both programs and the five optional host modules together.
+
 ## 2026-12-15 · Hand off small files together on the first scan
 
 For at least 256 candidates, the [ordered reader](../src/ordered.rs)
