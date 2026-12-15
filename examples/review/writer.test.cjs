@@ -208,6 +208,23 @@ fixture("short receipt uses the original decoder for identical bytes in two path
   console.log("PASS native short receipt and literal GBK scope preserve UTF-8 sibling");
 });
 
+fixture("verified text uses the selected decoder and rejects reserved read paths before planning", async ctx => {
+  const {host, read, write, stage, edit, refuse} = ctx;
+  write("legacy.ini", Buffer.from([0xc2,0xa9,0x0a,0x41,0x0a]));
+  stage();
+  const review = await prepare(host, {...form, old:"A", new:"B", encoding_paths:["legacy.ini=gbk"]});
+  const {id} = JSON.parse(review.text);
+  const request = [id,"--replace","A","B","tracked","1","--read-written","--write"];
+  refuse([...request,".local/other"],["legacy.ini"],"arguments","invalid_read_written_path");
+  refuse([...request,...Array.from({length:17},(_,i) => String(i))],
+    ["legacy.ini"],"arguments","read_written_file_limit");
+  const report = edit([...request,"legacy.ini"]);
+  const [item] = report.readback.items;
+  assert.equal(item.encoding,"gbk");
+  assert.equal(item.text,"漏\nB\n");
+  assert.deepEqual(read("legacy.ini"),Buffer.from([0xc2,0xa9,0x0a,0x42,0x0a]));
+});
+
 fixture("short approval rejects missing or duplicate fields and retains drift evidence", async ctx => {
   const {host, read, write, stage, refuse} = ctx;
   const names = ["one", "other"];
@@ -291,24 +308,32 @@ fixture("both review and writer reject working ignore rules", ({host, write, sta
     "--expect", "1", "--receipt", "--write", ".gitignore"], [".gitignore"], "arguments", "invalid_path");
 });
 
-fixture("missing locations after a write never authorize a retry", async ({host, read, write, stage, edit}) => {
-  write("one", "OLD\n".repeat(700));
-  stage();
-  const index = read(".git/index");
-  const review = await prepare(host, {...form, new:"OLDOLDOLD"});
-  const {id} = JSON.parse(review.text);
-  const args = review.select({id, expect:700, write:[1]});
-  const report = edit(args, 1);
-  assert.equal(report.verdict, "stopped");
-  assert.equal(report.phase, "verify");
-  assert.deepEqual(report.written, ["one"]);
-  assert.equal(report.sash.reason, "receipt_incomplete_locations");
-  assert.equal(report.verification.receipt, undefined);
-  assert.equal(report.verification.replacement.verdict, "passed");
-  assert.throws(() => review.receipt(report));
-  assert.equal(read("one").toString(), "OLDOLDOLD\n".repeat(700));
-  assert.deepEqual(read(".git/index"), index);
-});
+for (const includeText of [false,true]) {
+  fixture("incomplete receipt after a write, readback=" + includeText, async ctx => {
+    const {host, read, write, stage, edit} = ctx;
+    write("one", "OLD\n".repeat(700));
+    stage();
+    const index = read(".git/index");
+    const review = await prepare(host, {...form, new:"OLDOLDOLD"});
+    const {id} = JSON.parse(review.text);
+    const args = review.select({id, expect:700, write:[1]});
+    const report = edit(includeText
+      ? [id,"--replace","OLD","OLDOLDOLD","tracked","700","--read-written","--write","one"]
+      : args, 1);
+    assert.equal(report.verdict, "stopped");
+    assert.equal(report.phase, "verify");
+    assert.deepEqual(report.written, ["one"]);
+    assert.equal(report.sash.reason, "receipt_incomplete_locations");
+    assert.equal(report.verification.receipt, undefined);
+    assert.equal(report.readback, undefined);
+    assert.equal(report.verification.readback, undefined);
+    assert.doesNotMatch(JSON.stringify(report), /OLDOLDOLD/);
+    assert.equal(report.verification.replacement.verdict, "passed");
+    assert.throws(() => review.receipt(report));
+    assert.equal(read("one").toString(), "OLDOLDOLD\n".repeat(700));
+    assert.deepEqual(read(".git/index"), index);
+  });
+}
 
 function nativeHost({cwd, env, sash}) {
   return {cwd:fs.realpathSync.native(cwd), env:{...env}, sash, nativeEditor:fs.realpathSync.native(writer)};

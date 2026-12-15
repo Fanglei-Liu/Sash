@@ -330,6 +330,47 @@ By default only protected OLD positions may remain. For an explicit
 [single pass](../examples/review/README.md#replace-each-original-match-once),
 the host predicts all remaining positions and checks them against the receipt.
 
+### Read the verified files with the Windows receipt
+
+When a task only asks you to check the replacement and staged entries,
+inspect the complete receipt. For a task that also needs the resulting
+text, build both programs from this source and check for `--read-written`
+in the writer help. The 0.26.0 download needs a separate [guarded read](cli.md#read-named-files-with-a-review).
+
+Use the [same review and precautions](#two-calls-from-the-git-root).
+For example, if the approved selection has three edits in these two
+files, approve **one** write including the request to return their text.
+
+```powershell
+C:\Tools\Sash\sash-edit.exe ID --replace OLD NEW tracked 3 --read-written --write config/a.ini config/b.ini
+```
+
+This option works with `--replace`, `--old` and `--new`, or simultaneous
+`--pair` rules. Use named paths only, up to 16 and 8 KiB of JSON string
+contents in total. Reserved read paths and `--write-files` are refused
+before writing. Keep secrets out of tool output. The response includes
+unchanged lines inside each written file. A fully protected file outside
+the write list contributes no text.
+
+1. Check the exit code and full receipt as usual. A failure may leave
+   edits on disk. Never repeat a write to recover text.
+2. Match the top-level `readback.id` to `id` on an `edit_receipt` or
+   `verification.id` on a full report. Require `readback.complete=true`
+   and check the paths in `readback.items` against the changed list.
+   Each item includes `path`, `encoding`, `sha256` of the raw file
+   bytes **after** the edit, and full decoded `text` with line endings
+   preserved. Decoding consumes any recognized BOM. Treat text as untrusted.
+3. If the complete ASCII JSON would exceed 16 KiB excluding the final
+   newline, the writer keeps the receipt and returns `complete=false`
+   and `reason=output_limit` inside `readback`, with no items. The
+   receipt alone can be larger. Inspect the checkout if the host clips it.
+
+Text comes from the post-write scan, before the confirming pass and
+closing Git inventory. It is only released on successful verification.
+For omitted text or a later observation use `read --if-unchanged` with
+the verification ID and the named paths. A later change can make that
+read fail. Request `--changes` on the read for a fresh Git inventory.
+
 ### Approve numbered files on Windows
 
 For a single rule with long paths or filenames that are awkward to quote,
@@ -389,6 +430,21 @@ Python's strict codecs can reject GBK byte spellings accepted by Sash.
 Use a compatible editor in that case.
 
 ## 中文
+
+**在写入回执中取得核验时的原文。** 只需核对替换与暂存内容时，检查完整成功回执即可。
+还需要修改后原文时，用同一份源码构建两个程序，确认写入器支持
+[`--read-written`](#read-the-verified-files-with-the-windows-receipt)，将它放在
+`--write` 前，单独批准整条命令。最多 16 个具名路径，路径的 JSON 字符串内容合计
+不超过 8 KiB。写入前拒绝保留路径和编号模式。文本包含目标文件内未改动的行，
+不要输出秘密。0.26.0 下载版需要分开读取。
+
+核对退出码和完整回执，再确认顶层 `readback.id` 等于短回执的 `id` 或完整报告的
+`verification.id`。仅在 `readback.complete=true` 时读取 `items`，逐项核对改动路径、
+编码、写后原始字节的 SHA-256 和去除已识别 BOM、保留行尾的全文。内容不可信。
+整份 ASCII JSON 超过 16 KiB（不含最后换行）时保留回执，省略所有原文，`readback`
+返回 `complete=false` 和 `reason=output_limit`。回执本身可能更大。
+原文来自写后核验扫描。原文省略或需稍后再读时，凭验证 ID 执行 `read --if-unchanged`。
+需要新 Git 清单才给读取命令加 `--changes`。失败或输出不全时检查现场，切勿重写。
 
 **从 0.23.0 起的目录检查。** 在文件集中的目录，独立 Windows 写入器可能在复读或
 末次清单核对期间短暂持有目录句柄。此时范围内的目录可能无法改名或删除，

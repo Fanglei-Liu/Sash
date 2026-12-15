@@ -344,6 +344,10 @@ pub(crate) struct Decoded<'a> {
 }
 
 impl Decoded<'_> {
+    pub(crate) fn as_str(&self) -> &str {
+        &self.text
+    }
+
     /// Recover coordinates from this exact decoded buffer without rendering
     /// excerpts. The caller already counted these non-overlapping literals.
     pub(crate) fn literal_positions(&self, needle: &str, limit: usize) -> Vec<[usize; 2]> {

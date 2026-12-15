@@ -3,6 +3,7 @@
 // Exercise the CLI, writer and review modules at the supplied paths. In a
 // release build all three come from the freshly extracted archive.
 const assert = require("node:assert/strict");
+const {createHash} = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const withCheckout = require("../examples/review/disposable.cjs");
@@ -297,6 +298,72 @@ function pairedWriter({cwd,run,sash}) {
     {path:b,pattern:0,positions:[[1,3]]},
     {path:c,pattern:0,positions:[[1,3]]},
   ]});
+}
+
+function readWritten({cwd,run,sash}) {
+  const a = "a.ini", b = "b 费用.ini", c = "c.ini";
+  const file = name => path.join(cwd,name);
+  const bytes = name => fs.readFileSync(file(name));
+  const plain = word => word+"=42\n# OLD\r\n";
+  const wide = word => "设置="+word+"\r\n🙂";
+  const utf16 = text => Buffer.from("\ufeff"+text,"utf16le");
+  const kept = "# OLD\nprotected-only\n";
+  fs.writeFileSync(file(a),plain("OLD"));
+  fs.writeFileSync(file(b),utf16(wide("OLD")));
+  fs.writeFileSync(file(c),kept);
+  run("git",["-c","core.autocrlf=false","add","--",a,b,c]);
+  const index = bytes(".git/index");
+  const review = terms => JSON.parse(run(sash,["find",...terms,"--review","--brief","--ascii-json"]));
+  const write = ["--keep-line",a+":2","--keep-line",c+":1","--read-written","--write",b,a];
+  function check(doc,id,word) {
+    assert.equal(doc.verdict,"passed");
+    assert.match(id,/^R[A-Za-z0-9]{24}$/);
+    assert.deepEqual(bytes(a),Buffer.from(plain(word)));
+    assert.deepEqual(bytes(b),utf16(wide(word)));
+    assert.deepEqual(bytes(c),Buffer.from(kept));
+    assert.deepEqual(bytes(".git/index"),index);
+    const items = [[a,"utf-8",plain(word)],[b,"utf-16le",wide(word)]].map(([path,encoding,text]) =>
+      ({path,encoding,text,sha256:createHash("sha256").update(bytes(path)).digest("hex")}));
+    assert.deepEqual(doc.readback,{id,complete:true,items});
+    const guarded = JSON.parse(run(sash,["read",a,b,"--if-unchanged",id,"--ascii-json"]));
+    assert.deepEqual(guarded.items.map(({path,encoding,text,sha256}) => ({path,encoding,text,sha256})),items);
+  }
+
+  const first = review(["OLD","--also","NEW"]);
+  const replace = n => [first.id,"--replace","OLD","NEW","tracked",n,...write];
+  const refused = run(nativeEditor,replace("3"),1);
+  assert.doesNotMatch(refused,/readback|protected-only|=42/);
+  assert.deepEqual(JSON.parse(refused).written,[]);
+  assert.deepEqual(bytes(a),Buffer.from(plain("OLD")));
+  assert.deepEqual(bytes(b),utf16(wide("OLD")));
+  const wire = run(nativeEditor,replace("2"));
+  assert.doesNotMatch(wire,/[^\x00-\x7f]|protected-only/);
+  const brief = JSON.parse(wire);
+  assert.deepEqual(brief.changed,[a,b]);
+  assert.deepEqual(brief.remaining,[{path:a,positions:[[2,3]]},{path:c,positions:[[1,3]]}]);
+  check(brief,brief.id,"NEW");
+
+  // Both original OLD rows stay protected. Only written paths can return text.
+  const rules = ["--pair","NEW","FRESH","--pair","OLD","NEW","--scope","tracked"];
+  const pairs = review(rules);
+  const full = JSON.parse(run(nativeEditor,[pairs.id,...rules,"--expect","2","--receipt",...write]));
+  assert.deepEqual(full.written,[a,b]);
+  assert.equal(full.verification.readback,undefined);
+  check(full,full.verification.id,"FRESH");
+
+  // Small UTF-8 input expands beyond the combined ASCII report budget.
+  // Drop all text, including the first file, without losing the receipt.
+  const tail = "\r\n"+"文".repeat(2700);
+  fs.writeFileSync(file(b),"FRESH"+tail);
+  const last = review(["FRESH","--also","DONE"]);
+  const limited = JSON.parse(run(nativeEditor,[last.id,"--old","FRESH","--new","DONE",
+    "--scope","tracked","--expect","2","--receipt","--read-written","--write",a,b]));
+  assert.equal(limited.verdict,"passed");
+  assert.deepEqual(limited.verification.receipt,{changed:[a,b],remaining:[]});
+  assert.deepEqual(limited.readback,{id:limited.verification.id,complete:false,reason:"output_limit"});
+  assert.deepEqual(bytes(a),Buffer.from(plain("DONE")));
+  assert.deepEqual(bytes(b),Buffer.from("DONE"+tail));
+  assert.deepEqual(bytes(".git/index"),index);
 }
 
 function numberedReceipt({cwd,run,sash}) {
@@ -730,6 +797,8 @@ async function check() {
   console.log("PASS paired UTF-16 review, single-pair writer refusal and external edit receipt");
   withCheckout(pairedWriter);
   console.log("PASS native paired swap with protected rows, mixed encodings and approval drift");
+  withCheckout(readWritten);
+  console.log("PASS verified written text, protected files, refusal and ASCII report limit");
   for (const lang of ["en","zh"]) {
     withCheckout(({cwd,run,sash}) => {
       const a = "config/a.cfg", b = "config/legacy/b.cfg";

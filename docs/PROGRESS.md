@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Return verified text with a Windows edit
+
+The [Windows writer](edit-host.md#read-the-verified-files-with-the-windows-receipt)
+can return the text of explicitly approved targets from the post-write
+scan. The [package test](../scripts/writer-smoke.cjs) compares the text
+and byte digests with a separate guarded read. The
+[failure test](../examples/review/writer.test.cjs) checks that incomplete
+verification after writing withholds the text.
+
 ## 2026-12-15 · Verify the Windows 0.26.0 download
 
 The [published CLI](../evals/trials/README.md#windows-0260-receipt)
