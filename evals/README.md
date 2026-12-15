@@ -300,27 +300,35 @@ with a copy of the executable under the same test name. It checks that
 both are discoverable and that the [guide](../docs/agents.md) selects
 one path in the expected directory. It never launches either copy.
 
+## Stock search procedure
+
+Use the [two release binaries and commands](../docs/comparison.md#stock-command-line-search).
+Check their SHA-256 digests against the [recorded sample](results/windows-0.23.0-stock-search.json).
+Use a new Git root for each size, with automatic line-ending conversion
+disabled. Track all files. Save the inputs as UTF-8 without a BOM, with
+CRLF after every line, including the last.
+
+- For each size N (128 then 1,024), number files from 0 through N minus 1.
+  Use four decimal digits in the filename, for example `src/c0003.ini`.
+- For index i, write three lines, `# profile i`, `[server]` and
+  `idle_timeout_ms=i`. Substitute the unpadded decimal index for i.
+  Where i modulo (N / 8) equals 3, use `cache_timeout_ms` as the key.
+- Add a tracked `outside.ini` in the root containing `cache_timeout_ms=0`.
+  It must never appear in the result.
+
+Run each command once per pair from the root. Alternate the starting
+product over twelve pairs, starting with Sash at 128 files and fastsh
+at 1,024. Use a private `SASH_STATE_DIR` outside the worktree and
+`FASTSH_NO_METRICS=1` for usage privacy. Keep all timings, including
+first launches, without clearing system caches. Check exit status,
+empty stderr, all eight matching paths, line numbers and original text
+after timing. Verify the input files and staged entries are unchanged.
+
 ## Passing the same arguments through fastsh
 
-On Windows with both PowerShell versions, run the following with trusted
-local binaries. No download or installation is part of the test.
-
-~~~powershell
-python -B evals/handoff_control.py PATH_TO_SASH PATH_TO_FASTSH --seed 417
-~~~
-
-The [driver](handoff_control.py) starts a fresh shell with no profile
-and a temporary home. Each session sends the same twelve lists to an
-isolated Python program. A byte per invocation records which children
-started. The driver checks the echoes and requires stable outcomes
-across one warmup and six timed rounds. Each route occupies each
-position once. Use `--smoke` for the warmup alone.
-
-For the [recorded run](results/windows-0.9.0-handoff.json) we used
-Sash 0.9.0 and the Windows x64 executable from
-[fastsh 1.4.3](https://github.com/QwinkleTee/fastsh/releases/tag/v1.4.3).
-Check the executable hashes against the recorded ones before comparing
-results. See the [observations and limits](../docs/comparison.md#powershell-argument-handoff).
+This [archived shell experiment](../docs/comparison.md#powershell-argument-handoff)
+used custom quoting and dispatch. Its results are excluded from product
+comparisons.
 
 ## Compact replies
 

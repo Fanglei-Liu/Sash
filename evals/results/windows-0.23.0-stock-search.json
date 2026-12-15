@@ -1,0 +1,107 @@
+{
+  "date": "2026-12-15",
+  "platform": "Windows x64",
+  "measurement": "Process start through output capture and exit, milliseconds",
+  "programs": {
+    "sash": {
+      "version": "0.23.0",
+      "sha256": "57bc9ab2d13b6ac46cb49497ec6e14f9fb81616f36d05a048416ee5db3bd2b9d",
+      "args": [
+        "find",
+        "cache_timeout_ms",
+        "--path",
+        "src"
+      ]
+    },
+    "fastsh": {
+      "version": "1.5.0",
+      "sha256": "046610d0efe44779a141b7a0841a88f02cd82d963743ce61c731a7d918d3d89d",
+      "args": [
+        "run",
+        "rg -n cache_timeout_ms src"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "files": 128,
+      "first_in_pair_1": "sash",
+      "order": "alternate",
+      "matches_per_run": 8,
+      "sash": {
+        "correct": 12,
+        "ms": [
+          208.8602,
+          46.7872,
+          44.4668,
+          47.5521,
+          44.7954,
+          46.9097,
+          45.7227,
+          43.7278,
+          47.5718,
+          43.9788,
+          44.9307,
+          46.6948
+        ]
+      },
+      "fastsh": {
+        "correct": 12,
+        "ms": [
+          34.4106,
+          29.1698,
+          29.7557,
+          29.4774,
+          30.6123,
+          30.728,
+          30.2638,
+          29.565,
+          29.2577,
+          29.293,
+          29.5815,
+          30.1055
+        ]
+      }
+    },
+    {
+      "files": 1024,
+      "first_in_pair_1": "fastsh",
+      "order": "alternate",
+      "matches_per_run": 8,
+      "sash": {
+        "correct": 12,
+        "ms": [
+          96.7842,
+          95.955,
+          94.2513,
+          96.7526,
+          95.0684,
+          96.7444,
+          94.7477,
+          98.4318,
+          97.3232,
+          92.6432,
+          96.8993,
+          97.7524
+        ]
+      },
+      "fastsh": {
+        "correct": 12,
+        "ms": [
+          82.5545,
+          77.2381,
+          76.7148,
+          80.9625,
+          73.4724,
+          79.0014,
+          82.1116,
+          75.3796,
+          76.643,
+          77.219,
+          73.5032,
+          77.3732
+        ]
+      }
+    }
+  ]
+}

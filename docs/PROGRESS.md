@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Separate stock products from workflow experiments
+
+Both released CLIs found every expected line in the
+[Windows search sample](comparison.md#stock-command-line-search).
+fastsh finished first in all 24 pairs. Keep the older quoting and dispatch
+results in the historical record. The [agent protocol](../evals/trials/README.md#freeze-before-collecting-observations)
+keeps the preinstalled script separate and excludes custom product
+workflows from the study.
+
 ## 2026-12-15 · Check the published Windows 0.23.0 files
 
 The [download checks](../evals/trials/README.md#windows-0230-receipt)

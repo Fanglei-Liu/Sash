@@ -1,4 +1,40 @@
-# Workflow comparisons · Windows x64
+# Windows x64 comparisons
+
+## Stock command-line search
+
+On this Windows host, **fastsh finished first in all 24 pairs**.
+Both products returned the eight expected paths, line numbers and
+matching lines in every run. The [individual timings and executable hashes](../evals/results/windows-0.23.0-stock-search.json)
+are from 2026-12-15.
+
+| Tracked files under src | Sash 0.23.0 median | fastsh 1.5.0 median | Correct runs per product |
+| ---: | ---: | ---: | ---: |
+| 128 | 46.21 ms | 29.67 ms | 12/12 |
+| 1,024 | 96.75 ms | 77.23 ms | 12/12 |
+
+We launched the released [Sash CLI](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.23.0)
+and [fastsh CLI](https://github.com/QwinkleTee/fastsh/releases/tag/v1.5.0)
+directly, using fastsh's bundled search command. Each invocation started
+a new process. Timing included startup, output capture and exit.
+The first Sash invocation took 208.86 ms and remains in the sample.
+
+```powershell
+sash.exe find cache_timeout_ms --path src
+fastsh-windows-x86_64.exe run "rg -n cache_timeout_ms src"
+```
+
+Sash also checked tracked scope and saved a record by default. We kept
+that cost in the measurement. The [fixture and procedure](../evals/README.md#stock-search-procedure)
+cover a single lookup. A full agent task also includes decisions,
+edits, retries and verification. We have no task-level timing result
+from this test.
+
+## Historical workflow tests
+
+The sections below record older tools, synthetic inputs and experiments
+with caller-side logic. The [agent protocol](../evals/trials/README.md#freeze-before-collecting-observations)
+excludes custom workflows from product scores. The prepared Python and
+Git control has its own role in that study.
 
 ## Clean rename with file discovery
 
@@ -220,33 +256,9 @@ before relying on an older working-scope result.
 
 ## PowerShell argument handoff
 
-On 2026-12-14 we sent twelve fixed argument lists from each shell to
-Python 3.9.7. This tests the whole command including the outer shell.
-The [driver and procedure](../evals/README.md#passing-the-same-arguments-through-fastsh)
-use Sash 0.9.0, fastsh 1.4.3 and a fresh shell per session.
-
-| Route | Windows PowerShell 5.1 | PowerShell 7.7 Windows | PowerShell 7.7 Legacy |
-| --- | ---: | ---: | ---: |
-| Direct array | 8/12 | 12/12 | 9/12 |
-| fastsh run with shlex.join | 9/12 | 12/12 | 9/12 |
-| fastsh run with adjusted quoting | 12/12 | 12/12 | 12/12 |
-| Sash JSON pipe | 12/12 | 12/12 | 12/12 |
-| Selective adjusted fastsh | 12/12 | 12/12 | 12/12 |
-| Selective Sash pipe | 12/12 | 12/12 | 12/12 |
-
-In the two older argument modes, three plain fastsh command strings
-failed to start the child. Those lists contained an apostrophe in a
-path, JSON or inline code. Escaping embedded double quotes for the
-outer shell fixed these specific commands. The adjustment assumes
-the fixture's inputs and is unsuitable as a general escape routine.
-The direct calls that changed arguments still exited successfully.
-
-The selective routes use direct calls for eight lists in the older
-modes and all twelve in Windows mode. In the latter mode the median
-time was 800 ms for a direct session, 1,103 ms for adjusted fastsh
-and 1,062 ms for Sash on every call. In 5.1 the selective routes
-took 847 ms for fastsh and 852 ms for Sash. In Legacy mode they
-took 905 ms and 908 ms. These small differences do not identify a
-winner. The [six timed rounds](../evals/results/windows-0.9.0-handoff.json)
-include shell startup. They exclude caller preparation and grading.
-No persistent MCP session, agent decision or retry was timed.
+On 2026-12-14 we tested twelve argument lists under three PowerShell
+modes. The Sash project supplied additional quoting rules and selected
+which calls to pass through a tool. Those changes belonged to the test
+driver. We withdrew the adjusted and selective routes from product
+comparisons. The [historical observations](../evals/results/windows-0.9.0-handoff.json)
+remain available for auditing the original experiment.
