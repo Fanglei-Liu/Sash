@@ -347,6 +347,73 @@ function pairedWriter({cwd,run,sash}) {
   ]});
 }
 
+function releaseReadback({cwd,run,sash}) {
+  const file = "config/theme.ini";
+  const name = path.join(cwd,file);
+  const first = "# OLD\r\n"+"#\r\n".repeat(99);
+  const text = key => first+key+"=蓝\n";
+  const raw = key => Buffer.from("\ufeff"+text(key),"utf16le");
+  fs.mkdirSync(path.dirname(name));
+  fs.writeFileSync(name,raw("OLD"));
+  run("git",["-c","core.autocrlf=false","add","--",file]);
+  const index = () => fs.readFileSync(path.join(cwd,".git/index"));
+  const before = index();
+  const find = ["find","OLD","--also","NEW","--path",file,"--review","--brief","--read-paths"];
+  const write = ["--replace","OLD","NEW","tracked","1","--keep-line",file+":1","--read-written","--write",file];
+  const sized = ["--lines","101","--ascii-json"];
+  const page = (id,flag) => ["read","--if-unchanged",id,flag,"101",file,"--ascii-json"];
+  const notes = fs.readFileSync(path.join(__dirname,"../docs/releases/v0.27.0.md"),"utf8")
+    .replace(/\r\n/g,"\n");
+  const blocks = [...notes.matchAll(/^```powershell\n([\s\S]*?)^```$/gm)].map(m => m[1]);
+  const bin = "C:\\Tools\\Sash\\";
+  assert.deepEqual(blocks,[
+    bin+"sash.exe "+[...find,...sized].join(" ")+"\n",
+    bin+"sash-edit.exe ID "+write.join(" ")+"\n",
+    bin+"sash.exe "+page("ID","--lines").join(" ")+"\n",
+    bin+"sash.exe "+page("ID","--start").join(" ")+"\n",
+  ]);
+  const read = (...args) => JSON.parse(run(sash,args));
+  function checkPage(result,id,expected,next) {
+    assert.equal(result.complete,true);
+    assert.equal(result.baseline_id,id);
+    assert.deepEqual(result.items.map(i => [i.path,i.encoding,i.text,i.next_line,i.issue]),
+      [[file,"utf-16le",expected,next,null]]);
+  }
+  const split = read(...find,"--ascii-json");
+  assert.equal(split.complete,true);
+  checkPage(split.read,split.proposal.id,first,101);
+  checkPage(read(...page(split.proposal.id,"--start")),split.proposal.id,"OLD=蓝\n",null);
+  const result = read(...find,...sized);
+  const {proposal:p} = result;
+  assert.equal(result.kind,"review_checks");
+  assert.equal(result.complete,true);
+  assert.equal(p.complete,true);
+  assert.deepEqual(p.issues,[]);
+  assert.deepEqual(p.query,{query:"OLD",also:["NEW"],paths:[file],scope:"tracked"});
+  assert.deepEqual(p.counts,[2,0]);
+  assert.ok(p.baseline.exact_ready && p.baseline.index_ready && p.baseline.keep_on_verify);
+  assert.deepEqual(p.review.files,[{path:file,encoding:"utf-16le",count:2,
+    rows:[[1,[3],"# OLD"],[101,[1],"OLD=蓝"]]}]);
+  checkPage(result.read,p.id,text("OLD"),null);
+  assert.deepEqual(index(),before);
+  assert.deepEqual(fs.readFileSync(name),raw("OLD"));
+
+  const receipt = JSON.parse(run(nativeEditor,[p.id,...write]));
+  const {id,readback} = receipt;
+  assert.match(id,/^R[A-Za-z0-9]{24}$/);
+  assert.notEqual(id,p.id);
+  assert.deepEqual(receipt,{
+    schema_version:1,kind:"edit_receipt",verdict:"passed",baseline_id:p.id,id,
+    scope:"tracked",checked_files:1,edits:1,counts:[1,1],index_entries:"passed",
+    changed:[file],remaining:[{path:file,positions:[[1,3]]}],readback,
+  });
+  assert.deepEqual(readback,{id,complete:true,items:[{path:file,encoding:"utf-16le",
+    text:text("NEW"),sha256:createHash("sha256").update(raw("NEW")).digest("hex")}]});
+  checkPage(read(...page(id,"--lines")),id,readback.items[0].text,null);
+  assert.deepEqual(fs.readFileSync(name),raw("NEW"));
+  assert.deepEqual(index(),before);
+}
+
 function readWritten({cwd,run,sash}) {
   const a = "a.ini", b = "b 费用.ini", c = "c.ini";
   const file = name => path.join(cwd,name);
@@ -834,6 +901,8 @@ async function check() {
   withCheckout(ctx => helpExample(ctx,true));
   console.log("PASS Windows help preserves both matches on one line and staged entries");
   console.log("PASS 0.26 release review, approved edit and two protected positions");
+  withCheckout(releaseReadback);
+  console.log("PASS 0.27 release review through line 101 and verified UTF-16LE readback");
   withCheckout(ctx => pairedHelpExample(ctx,...helpCommands(ctx).slice(2)));
   console.log("PASS Windows help paired review, count refusal and verified remaining positions");
   withCheckout(numberedPairs);

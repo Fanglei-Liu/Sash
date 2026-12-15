@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-15 · Windows 0.27.0 preview
+
+The [release example](releases/v0.27.0.md) keeps a comment on line 1
+and updates a setting on line 101. The [package check](../scripts/writer-smoke.cjs)
+compares the verified text with an independent read, including the mixed
+line endings, UTF-16LE byte digest and unchanged Git index.
+
 ## 2026-12-15 · Keep pytest exception locations
 
 Short and single-line pytest output can now supply locations for errors

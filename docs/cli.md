@@ -533,7 +533,7 @@ reviews. Without either flag the usual review format is unchanged.
   This uses the same full-file hash guard, encoding rules and shared
   32 KiB text budget as `read --if-unchanged`. Check every item's
   `issue` and `next_line`. A complete page can have more lines.
-- In a build that lists `--lines` in `sash find --help`, add e.g.
+- From [0.27.0](releases/v0.27.0.md), you can use
   `--read-paths --lines 250` for a configuration with many short rows.
   Choose 1 to 2,000 lines per file. This only changes the initial text page.
   The review still covers every matching line. The shared text budget is

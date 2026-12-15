@@ -14,7 +14,7 @@ In 0.26.0 or later, if you already have the file list and the
 rename rule, add [`--read-paths` to `find --review`](cli.md#read-named-files-with-a-review).
 Add `--changes` only if you need the Git inventory. Check the review
 under `proposal`, the requested results and any `next_line` before
-seeking approval for an edit. If `sash find --help` lists `--lines`, set
+seeking approval for an edit. In 0.27.0 or later, use
 `--read-paths --lines 250` for longer files with short rows. The default
 is 100 lines per file and the shared text budget stays at 32 KiB.
 
@@ -178,7 +178,7 @@ approval of an execution wrapper. The MCP server cannot run commands.
 从 0.26.0 起，已知文件和改名规则时，可在 [`find --review` 后加 `--read-paths`](cli.md#read-named-files-with-a-review)
 一起查看原文。需要全仓库的 Git 变动清单时再加 `--changes`。逐项检查
 `proposal` 中的审阅、附加结果和 `next_line`，写入仍须另行批准。
-若 `sash find --help` 列出 `--lines`，查看短行较多的配置文件时可用
+从 0.27.0 起，查看短行较多的配置文件时可用
 `--read-paths --lines 250`。默认每文件取前 100 行，调整后仍共享 32 KiB
 文本预算。宿主放不下整份回复时，调小行数并按原审阅 ID 续读。
 
