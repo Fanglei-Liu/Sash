@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Approve several renames by file number](docs/edit-host.md#approve-a-batch-by-file-number)
+  on Windows when repeated paths would make the command too long.
+  The writer checks the original mapping and still returns full paths.
+
 - The [separate Windows writer](docs/edit-host.md#apply-simultaneous-renames-on-windows)
   can apply 2 to 8 explicitly approved literal rules to one original
   review, then verify the final bytes, staged entries and source positions.

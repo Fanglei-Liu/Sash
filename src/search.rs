@@ -646,7 +646,21 @@ fn scan_with(
                         Ok(())
                     })?
                 };
-                gbk_old_roundtrips = reversible;
+                // Replay of a paired review must recheck the original GBK
+                // spelling even on protected rows, which emit no edits.
+                gbk_old_roundtrips =
+                    if query.source_hits_only && !kept.is_empty() && result.encoding == "gbk" {
+                        let saved = &hits[first..];
+                        saved.len() == n
+                            && saved.iter().all(|e| {
+                                let h = &e.hit;
+                                gbk_old[h.pattern / 2].as_deref().is_some_and(|literal| {
+                                    Some(literal) == raw.get(h.byte_start..h.byte_end)
+                                })
+                            })
+                    } else {
+                        reversible
+                    };
                 planned = lines.map(|_| projection.changed);
                 after_bytes = projection.bytes;
                 if query.simultaneous && projection.changed > 0 && projection.digest == sha256 {

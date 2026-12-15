@@ -37,10 +37,10 @@ pub fn replacement_plan(root: &Path, id: &str, keep_lines: &[String]) -> Result<
 
 /// Explicit path selection and the independent plan to check against it.
 /// The caller must match the proposed targets, literals, scope and count.
-pub struct NumberedPlan {
+pub struct NumberedPlan<T = Value> {
     pub write: Vec<String>,
     pub keep_lines: Vec<String>,
-    pub plan: Value,
+    pub plan: T,
 }
 
 /// Expand file numbers against the saved review only. Never number the
@@ -51,6 +51,22 @@ pub fn numbered_plan(
     files: &[usize],
     keep: &[(usize, usize)],
 ) -> Result<NumberedPlan, String> {
+    let record: super::review::Numbered<Snapshot> = crate::store::load(root, id)?;
+    let old = record.checked()?;
+    let (write, keep_lines) = resolve_numbers(&old, files, keep)?;
+    let plan = replay(root, id, &old, &keep_lines, true)?;
+    Ok(NumberedPlan {
+        write,
+        keep_lines,
+        plan,
+    })
+}
+
+pub(super) fn resolve_numbers(
+    old: &Snapshot,
+    files: &[usize],
+    keep: &[(usize, usize)],
+) -> Result<(Vec<String>, Vec<String>), String> {
     if !(1..=64).contains(&files.len())
         || keep.len() > 128
         || files.iter().collect::<BTreeSet<_>>().len() != files.len()
@@ -58,9 +74,7 @@ pub fn numbered_plan(
     {
         return Err("invalid_selection".into());
     }
-    let record: super::review::Numbered<Snapshot> = crate::store::load(root, id)?;
-    let old = record.checked()?;
-    let paths: Vec<_> = super::review::groups(&old)
+    let paths: Vec<_> = super::review::groups(old)
         .into_keys()
         .map(|(path, _)| path)
         .collect();
@@ -78,12 +92,7 @@ pub fn numbered_plan(
     for &(n, line) in keep {
         keep_lines.push(format!("{}:{line}", path(n)?));
     }
-    let plan = replay(root, id, &old, &keep_lines, true)?;
-    Ok(NumberedPlan {
-        write,
-        keep_lines,
-        plan,
-    })
+    Ok((write, keep_lines))
 }
 
 fn replay(

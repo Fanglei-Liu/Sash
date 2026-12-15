@@ -206,8 +206,8 @@ C:\Tools\Sash\sash-edit.exe ID --pair A B --pair B C --scope tracked --expect 2 
 
 - Repeat all 2 to 8 pairs in their original order. Supply the scope,
   total edit count, each exception and exactly the changed paths.
-  Use literal paths. Numbered approvals and `--replace` are separate
-  single-pair forms. A file with every source protected gets no write.
+  Use literal paths with this review. A file with every source
+  protected gets no write. The short `--replace` form takes one rule.
 - The writer rechecks the review, all selected bytes and staged entries.
   It prepares each file from its original byte ranges, checks the expected
   hash and predicts the final source locations before the first write.
@@ -220,6 +220,34 @@ C:\Tools\Sash\sash-edit.exe ID --pair A B --pair B C --scope tracked --expect 2 
   compares every predicted position with the verified bytes and checks
   staging. Follow the [failure procedure](#failures-and-limits) on any
   uncertainty. Never replay the batch to get another report.
+
+#### Approve a batch by file number
+
+Long paths repeated for both targets and exceptions can exceed the
+Windows command line limit. In matching source builds, choose this form
+**before** editing. Use it once, as an alternative to the commands above.
+
+```powershell
+C:\Tools\Sash\sash.exe find --pair A B --pair B C --scope tracked --path config --review --numbered --ascii-json
+```
+
+Apply the same review checks. Require `kind=numbered_pair_review` and
+an explicit `file` on every entry. Check all original paths, lines,
+source pattern numbers and columns. Only files containing sources
+receive numbers. A fully protected file keeps its number. In this
+example confirm that file 1 is `config/app.ini` before approving the
+following command with the original ID.
+
+```powershell
+C:\Tools\Sash\sash-edit.exe ID --pair A B --pair B C --scope tracked --expect 2 --keep-row 1:2 --receipt --write-files 1
+```
+
+Use one-based `FILE:LINE` for each protected row and list just the
+changed file numbers. Never mix these options with literal selections
+or reuse numbers across reviews. The writer expands the saved mapping
+and checks it against a fresh scan even if there are no exceptions.
+The full receipt still uses paths and source pattern numbers. Capture
+all of it in the host. Shorter arguments do not shorten the output.
 
 ### Short Windows receipt
 
@@ -317,6 +345,13 @@ Use a compatible editor in that case.
 2,048 个来源位置及 6 MiB 详情的上限。成功回执中的 `pattern` 为从零开始的
 来源词下标，第一组为 0，第二组为 2。检查实际写入清单、所有剩余位置与暂存结论。
 发生错误可能已经部分写入，先核对现场，不要重试。
+
+**多项改名也能按编号审批。** 路径和保留行较多时，可在写入前选用
+[编号示例](#approve-a-batch-by-file-number)。初查用 `--review --numbered`，
+要求完整的 `numbered_pair_review`。逐一核对文件编号、实际路径和来源词位置。
+编号从 1 开始，整份保留的文件也占一个编号。用 `--keep-row 1:2` 保留文件 1
+的第 2 行，用 `--write-files` 列出实际要改动的文件编号。不能混用路径或跨审阅
+复用编号。回执仍含完整路径和位置，请由宿主收齐后复核。
 
 Windows 用户可用[同一份已核验的 0.22.0 压缩包](install.md)里的两个程序，
 也可[从同一份源码构建](#windows-writer-from-source)。直接运行原生程序无需 Python 和 Node.js。

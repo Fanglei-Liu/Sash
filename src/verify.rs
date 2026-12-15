@@ -10,7 +10,7 @@ use crate::{
     search::{self, Query, Snapshot, MAX_FILE},
     store, text,
 };
-pub use paired::{paired_plan, PairedPlan};
+pub use paired::{numbered_paired_plan, paired_plan, PairedPlan};
 pub use plan::{find_plan, numbered_plan, replacement_plan, NumberedPlan};
 pub use review::{find_review, numbered_review, review_with_preview, PreviewOptions};
 use selection::Selection;
@@ -579,6 +579,7 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Stored {
+    NumberedPairs(review::NumberedPairs<Snapshot>),
     Sources { paired_sources_v1: Snapshot },
     Pairs { simultaneous_v1: Snapshot },
     Numbered(review::Numbered<Snapshot>),
@@ -592,39 +593,48 @@ enum Stored {
     Legacy(Snapshot),
 }
 
+// All saved paired searches, including numbered reviews, share these checks.
+fn check_pair_record(s: &Snapshot, sources: bool) -> Result<(), String> {
+    if !s.query.simultaneous || sources != s.query.source_hits_only {
+        return Err("incompatible_result".into());
+    }
+    s.query.check_pairs()?;
+    let kept = s.query.kept()?;
+    let len = 1 + s.query.also.len();
+    let mut totals = vec![0usize; len];
+    for (path, file) in &s.files {
+        if file.counts.len() != len
+            || file.counts.iter().any(|&n| n > MAX_FILE as usize)
+            || file
+                .planned
+                .is_some_and(|n| !kept.contains_key(path.as_str()) || n > originals(&file.counts))
+        {
+            return Err("incompatible_result".into());
+        }
+        for (total, n) in totals.iter_mut().zip(&file.counts) {
+            *total = total.checked_add(*n).ok_or("incompatible_result")?;
+        }
+    }
+    if totals != s.counts
+        || s.hits
+            .iter()
+            .any(|h| h.hit.pattern >= len || (sources && !h.hit.pattern.is_multiple_of(2)))
+    {
+        return Err("incompatible_result".into());
+    }
+    Ok(())
+}
+
 pub(crate) fn load(root: &Path, id: &str, history: bool) -> Result<Snapshot, String> {
     let record = store::load(root, id)?;
     let sources = matches!(&record, Stored::Sources { .. });
     let loaded = match record {
+        Stored::NumberedPairs(record) => return record.checked(),
         Stored::Pairs { simultaneous_v1: s }
         | Stored::Sources {
             paired_sources_v1: s,
         } => {
-            if !s.query.simultaneous || sources != s.query.source_hits_only {
-                return Err("incompatible_result".into());
-            }
-            s.query.check_pairs()?;
-            s.query.kept()?;
-            let len = 1 + s.query.also.len();
-            let mut totals = vec![0usize; len];
-            for file in s.files.values() {
-                if file.counts.len() != len
-                    || file.counts.iter().any(|&n| n > MAX_FILE as usize)
-                    || file.planned.is_some_and(|n| n > originals(&file.counts))
-                {
-                    return Err("incompatible_result".into());
-                }
-                for (total, n) in totals.iter_mut().zip(&file.counts) {
-                    *total = total.checked_add(*n).ok_or("incompatible_result")?;
-                }
-            }
-            if totals != s.counts
-                || s.hits
-                    .iter()
-                    .any(|h| h.hit.pattern >= len || (sources && !h.hit.pattern.is_multiple_of(2)))
-            {
-                return Err("incompatible_result".into());
-            }
+            check_pair_record(&s, sources)?;
             return Ok(s);
         }
         Stored::Numbered(record) => record.checked(),
@@ -878,7 +888,16 @@ fn search_result(
 ) -> Result<(Snapshot, Value), String> {
     let s = search::scan_for_storage(root, query, !no_store)?;
     let mut data = if numbered && !no_store && review::can_number(&s) {
-        let saved = store::save(root, &review::Numbered { numbered_v1: &s });
+        let saved = if s.query.simultaneous {
+            store::save(
+                root,
+                &review::NumberedPairs {
+                    numbered_pairs_v1: &s,
+                },
+            )
+        } else {
+            store::save(root, &review::Numbered { numbered_v1: &s })
+        };
         observation(&s, "observed", saved.map(Some))?
     } else {
         observed(root, &s, no_store, "observed")?

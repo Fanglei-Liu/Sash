@@ -655,8 +655,16 @@ Require a complete observed `pair_review`, both baseline flags, a saved
 ID and `review.files`. Compare the sum of file counts to `source_count`.
 `hit_capture_complete` covers only sources. `capture_complete` covers
 every pattern. A short CLI `--brief` success uses `brief_pair_review`
-and keeps every row. Omit numbering and rule previews. Independently
+and keeps every row. Omit rule previews. Independently
 approve the external edit. Verify with the original ID and `--receipt`.
+
+For [numbered batch approval](edit-host.md#approve-a-batch-by-file-number)
+in a current source build, use `--review --numbered` without `--brief`
+or preselected lines. Require `numbered_pair_review`. Each file with an
+original source has one number across **all** pairs and pages. The
+saved ID works with `show` and `verify`. Only the matching Windows
+writer accepts file numbers. An independent `verify` still takes
+literal paths for exceptions. The 0.22.0 download cannot read this ID.
 
 Clipping, missing source locations or an unusable baseline leaves an
 unknown review without a file list. Never edit from that response.

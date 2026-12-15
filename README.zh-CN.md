@@ -70,6 +70,7 @@ sash verify $both.id --expect-all absent,present
 再运行 `sash verify ID --receipt --json`。随包提供的两个编辑器每次只接受一对替换。
 在 Windows 上从当前主干构建的[独立写入器](docs/edit-host.md#apply-simultaneous-renames-on-windows)
 可以按一次批准的多组规则同时改名，并复核全部剩余来源位置。
+路径和保留行太多导致命令过长时，可在写入前[按编号审批多项改名](docs/edit-host.md#中文)。
 
 有些旧词需要保留，例如其他依赖恰好用了同一版本号。可以在编辑前加
 [`--keep-line 路径:行号`](docs/cli.md#preserve-specific-lines) 重新查询，每个保留行指定一次。

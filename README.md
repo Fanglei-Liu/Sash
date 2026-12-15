@@ -78,6 +78,8 @@ then check `sash verify ID --receipt --json`. The bundled writers accept
 one pair per edit. With a current source build on Windows, a separate
 [paired writer](docs/edit-host.md#apply-simultaneous-renames-on-windows)
 can apply the approved rules together and check every remaining source position.
+If repeated paths would make the command too long,
+[approve the batch by file number](docs/edit-host.md#approve-a-batch-by-file-number).
 
 If some occurrences must stay, start a new baseline with
 [`--keep-line PATH:LINE`](docs/cli.md#preserve-specific-lines) for each

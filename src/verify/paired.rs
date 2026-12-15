@@ -39,6 +39,37 @@ pub fn paired_plan(
     keep: &[String],
 ) -> Result<PairedPlan, String> {
     let old = baseline(root, id, true)?;
+    replay(root, old, terms, scope, keep)
+}
+
+/// Resolve numbers and replay the same saved snapshot. The caller must
+/// compare the exact expanded write set and count with the returned plan.
+pub fn numbered_paired_plan(
+    root: &Path,
+    id: &str,
+    terms: &[String],
+    scope: scope::Scope,
+    files: &[usize],
+    keep: &[(usize, usize)],
+) -> Result<super::NumberedPlan<PairedPlan>, String> {
+    let record: super::review::NumberedPairs<search::Snapshot> = crate::store::load(root, id)?;
+    let old = record.checked()?;
+    let (write, keep_lines) = super::plan::resolve_numbers(&old, files, keep)?;
+    let plan = replay(root, old, terms, scope, &keep_lines)?;
+    Ok(super::NumberedPlan {
+        write,
+        keep_lines,
+        plan,
+    })
+}
+
+fn replay(
+    root: &Path,
+    old: search::Snapshot,
+    terms: &[String],
+    scope: scope::Scope,
+    keep: &[String],
+) -> Result<PairedPlan, String> {
     if !old.query.simultaneous
         || !old.query.source_hits_only
         || old.query.scope != scope
@@ -70,6 +101,7 @@ pub fn paired_plan(
         || compare_index(&old, &now).0 != "passed"
         || now.hits != old.hits
         || now.counts != old.counts
+        || now.auto_utf16 != old.auto_utf16
         || now.files.len() != old.files.len()
     {
         return Err("paired_review_changed".into());
@@ -95,6 +127,7 @@ pub fn paired_plan(
         let n = file.planned.unwrap_or_else(|| originals(&file.counts));
         if file.sha256 != before.sha256
             || file.counts != before.counts
+            || file.gbk_old_roundtrips != before.gbk_old_roundtrips
             || n != selected.unwrap_or_else(|| originals(&before.counts))
             || (selected.is_none() && prior != after)
         {

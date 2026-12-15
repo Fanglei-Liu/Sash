@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-15 · Fit a paired approval on the Windows command line
+
+With 64 long paths and 128 protected lines, spelling out the paths alone
+can exceed the Windows command line limit. A
+[numbered batch](edit-host.md#approve-a-batch-by-file-number) keeps the
+full mapping in the original review. The [writer checks](../scripts/writer-smoke.cjs)
+exercise both rules across all 64 files, verify every remaining source
+position and reject changed rows or damaged evidence before writing.
+Use the CLI and writer built from the same revision.
+
 ## 2026-12-15 · Apply an approved batch to the original rows
 
 The [Windows writer](edit-host.md#apply-simultaneous-renames-on-windows)
