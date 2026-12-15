@@ -39,7 +39,9 @@ pub(crate) fn visit_reads<T: Sync, U: Send>(
 }
 
 const CHUNK: usize = 4;
-const SMALL: usize = 64 * 1024;
+pub(crate) const SMALL: usize = 64 * 1024;
+#[cfg(windows)]
+pub(crate) const FULL_ROUND: usize = CHUNK * READERS;
 
 // A granted range can arrive in pieces. Stop accumulating at the first
 // large buffer and wait for the consumer before opening the next file.

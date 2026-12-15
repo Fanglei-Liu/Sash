@@ -45,12 +45,23 @@ Never fall back to another editor automatically.
 
 On fixed local Windows drives, each file may require several parent
 lookups. The [editor path](../../src/scope/parents.rs) can open a bounded
-set of parent chains during a complete reread. It releases them before
-starting the closing Git inventory. After parsing that new inventory it
-can acquire another set. No handle survives the phase that acquired it.
-Initial searches, read-only CLI commands and MCP use ordinary path checks.
+set of parent chains while scanning, rereading and checking the closing
+Git inventory. Each pass acquires its own handles and releases them before
+the next pass. Searches before approval, read-only plans, CLI verification
+and MCP use ordinary path checks.
 
-The writer first checks the distribution of paths. It needs at least 64
+During the first scan of a writer plan or receipt, wait for 24 successful
+reads in order, each smaller than 64 KiB. This is one full group for each
+of six readers. Attempt to hold the directories at most once per scan.
+An unavailable handle or a file of at least 64 KiB ends reuse before the
+fallback or content read. A read error ends it on delivery. A worker can
+reach a large file before the last sample arrives, so the decision to stop
+also prevents a later start. Release the handles before checking any paths
+beyond the read budget. The [Windows tests](../../src/scope/writer_scan_tests.rs)
+exercise these transitions using a directory outside the read budget.
+
+Before holding directories the writer checks the distribution of paths.
+It needs at least 64
 files, at most 32 runs of sibling names, at least eight files per run on
 average and at most eight directories per chain including the checkout
 root. Sparse inventories bypass the optimization before any handle

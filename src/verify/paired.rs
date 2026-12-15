@@ -96,7 +96,7 @@ fn replay(
     query.keep_lines = keep.to_vec();
     // A saved-style pair scan computes independent projected hashes and
     // charges the full projected worktree against the verification budget.
-    let mut now = search::scan_for_storage(root, query, true)?;
+    let mut now = search::scan_with_access(root, query, true, scope::Access::Writer)?;
     let confirmed = check_selected(root, &mut now, Some(&old), None, scope::Access::Writer);
     if !now.issues.is_empty()
         || confirmed.paths.len() != old.files.len()

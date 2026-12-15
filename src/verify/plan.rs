@@ -177,6 +177,7 @@ fn generate(
         root,
         query,
         prior.is_none() || check_hits,
+        access,
         &mut |path, encoding, range| {
             remaining = remaining.checked_sub(1).ok_or("plan_budget")?;
             if let Some(changes) = edits.get_mut(path) {

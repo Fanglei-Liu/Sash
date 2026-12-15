@@ -181,7 +181,11 @@ index before any further action. Never replay with another writer.
 
 **Directory sharing since 0.23.0.** A writer checking many
 files under the same directories may hold those directories open during
-a reread or a closing Git inventory. A rename or removal of a directory
+a reread or a closing Git inventory. The current source build also does
+this during the first scan of a plan or receipt after 24 small reads.
+It gives up that extra protection for the rest of the scan on a large
+file (64 KiB or more), an unavailable handle or a read error.
+A rename or removal of a directory
 in the checked scope can briefly fail, even if it contains no write
 target. The writer still opens each file separately and checks the
 current parent attributes. If it cannot acquire a complete set of

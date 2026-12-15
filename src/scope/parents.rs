@@ -1,12 +1,16 @@
-//! Short-lived parent handles for the Windows writer's complete rereads
-//! and final Git inventories. Each phase opens and drops its own set.
+//! Short-lived parent handles for the Windows writer's scans, complete
+//! rereads and final Git inventories. Each phase opens and drops its own set.
 //! Continue to query the whole chain and open a new leaf on every visit.
-use super::{check_link, io_reason, named_file, read_file, relative, Access};
+use super::{
+    check_link, checked_parent, io_reason, named_file, read_file, relative, Access, CheckedFile,
+};
+use crate::ordered::{FULL_ROUND, SMALL};
 use std::{
     collections::BTreeMap,
     fs::{File, OpenOptions},
     os::windows::fs::OpenOptionsExt,
     path::{Component, Path, PathBuf, Prefix},
+    sync::{OnceLock, RwLock},
 };
 use windows_sys::Win32::Storage::FileSystem::{
     GetDriveTypeW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY,
@@ -148,6 +152,66 @@ impl<'root> Held<'root> {
     }
 }
 
+// Only a writer's first scan of a phase can use this window. A worker can
+// reach a large leaf before the consumer finishes the small-file sample.
+// Whichever decision arrives first initializes the slot. Taking the handles
+// out of the slot is permanent, including when the next files are small.
+pub(super) struct FirstScan<'root, 'paths> {
+    root: &'root Path,
+    paths: &'paths [String],
+    slot: OnceLock<RwLock<Option<Held<'root>>>>,
+}
+
+impl<'root, 'paths> FirstScan<'root, 'paths> {
+    pub(super) fn new(root: &'root Path, access: Access, paths: &'paths [String]) -> Option<Self> {
+        (access == Access::Writer && paths.len() >= MIN_FILES).then(|| Self {
+            root,
+            paths,
+            slot: OnceLock::new(),
+        })
+    }
+
+    fn stop(&self) {
+        let slot = self.slot.get_or_init(RwLock::default);
+        if slot.read().unwrap().is_some() {
+            slot.write().unwrap().take();
+        }
+    }
+
+    pub(super) fn observe(&self, accepted: usize, small: bool) {
+        if !small {
+            self.stop();
+        } else if accepted == FULL_ROUND {
+            self.slot.get_or_init(|| {
+                RwLock::new(Held::acquire(
+                    self.root,
+                    Access::Writer,
+                    self.paths.iter().map(String::as_str),
+                ))
+            });
+        }
+    }
+
+    fn leaf(&self, name: &str) -> Result<Option<CheckedFile>, String> {
+        if let Some(slot) = self.slot.get() {
+            if let Some(dirs) = slot.read().unwrap().as_ref() {
+                return named_file(self.root, &dirs.checked_path(name)?);
+            }
+        }
+        named_file(self.root, &checked_parent(self.root, name)?)
+    }
+
+    pub(super) fn open(&self, name: &str) -> Result<Option<CheckedFile>, String> {
+        // Drop the guard before either reading bytes or using the original
+        // path fallback. An unavailable length also ends parent reuse.
+        let leaf = self.leaf(name);
+        if !matches!(&leaf, Ok(Some(file)) if file.before.len() < SMALL as u64) {
+            self.stop();
+        }
+        leaf
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,6 +233,30 @@ mod tests {
 
     fn test_path(root: &Path, name: &str) -> PathBuf {
         root.join(relative(name).unwrap())
+    }
+
+    #[test]
+    fn read_ahead_can_end_reuse_before_the_last_sample_arrives() {
+        let (_temp, root, names) = checkout();
+        let later = &names[FULL_ROUND];
+        let file = test_path(&root, later);
+        for large in [true, false] {
+            if large {
+                fs::write(&file, vec![0; SMALL]).unwrap();
+            } else {
+                fs::remove_file(&file).unwrap();
+            }
+            let scan = FirstScan::new(&root, Access::Writer, &names).unwrap();
+            for n in 1..FULL_ROUND {
+                scan.observe(n, true);
+            }
+            // A worker has opened the next leaf. Its result is still
+            // pending when the consumer receives the last small sample.
+            let next = scan.open(later).unwrap();
+            assert_eq!(next.is_some(), large);
+            scan.observe(FULL_ROUND, true);
+            assert!(scan.slot.get().unwrap().read().unwrap().is_none());
+        }
     }
 
     #[test]
