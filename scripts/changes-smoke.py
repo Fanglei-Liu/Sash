@@ -54,7 +54,33 @@ def main(exe, root):
             raw = subprocess.check_output([exe, *args, "--json"], cwd=root, env=env, timeout=35)
             return json.loads(raw)
 
+        def check_read(*args, read_code=0, changes_code=0, cwd=root, ascii_json=False):
+            before = (root / ".git/index").read_bytes()
+
+            def observe(code, *cmd):
+                proc = subprocess.run([exe, *cmd], cwd=cwd, env=env,
+                                      capture_output=True, timeout=35)
+                data = json.loads(proc.stdout)
+                if (proc.returncode != code or data["cli_exit"] != code or proc.stderr
+                        or ("--ascii-json" in cmd and not proc.stdout.isascii())
+                        or before != (root / ".git/index").read_bytes()):
+                    raise ValueError((cmd, proc, data))
+                return data
+
+            page = observe(read_code, "read", *args, "--json")
+            changes = observe(changes_code, "changes", "--json")
+            code = max(read_code, changes_code)
+            # --changes implies JSON. Both observations survive either side failing.
+            flags = ["--ascii-json"] if ascii_json else []
+            combined = observe(code, "read", *args, "--changes", *flags)
+            if combined != dict(schema_version=1, kind="read_changes", cli_exit=code,
+                                complete=code == 0, read=page, changes=changes):
+                raise ValueError(combined)
+
+        check_read("both", "新 name.txt")
+        check_read("both", "old.txt", read_code=2, ascii_json=True)
         first = check("find", "moved", "--commit", commit)
+        check_read("both", "--if-unchanged", first["id"], read_code=3)
         if first["observation"] != "fixed_commit":
             raise ValueError("expected a fixed observation")
         if first["total"] != 1 or first["hits"][0]["path"] != "old.txt":
@@ -84,6 +110,8 @@ def main(exe, root):
         working = check(*query, "working")
         if tracked["counts"] != [1, 1] or working["counts"] != [2, 1]:
             raise ValueError("wrong filtered baseline for the index check")
+        check_read("--range", ".config.env:1", "--range", "fresh.env:1",
+                   "--if-unchanged", working["id"], ascii_json=True)
 
         def verify_index(base, replacement, index, verdict):
             before = (root / ".git/index").read_bytes()
@@ -102,6 +130,7 @@ def main(exe, root):
         fresh.write_bytes(b"NEW\n")
         # A metadata-only index change leaves the staged paths and blobs intact.
         git("update-index", "--assume-unchanged", ".gitignore")
+        check_read("both", changes_code=2)
         verify_index(working, "passed", "passed", "passed")
         extra = root / "later.env"
         extra.write_bytes(b"unrelated\n")
@@ -133,6 +162,9 @@ def main(exe, root):
             raise ValueError("tracked and untracked paths were mixed")
         for name in ["a31", "a05"]:
             (batch / name).unlink()
+        check_read("a00", cwd=batch, changes_code=3)
+        check_read("a00", "a05", cwd=batch, read_code=2, changes_code=3)
+        print("PASS read --changes preserves both replies, guarded ranges and partial failures")
         rechecked = check("verify", working["id"], "--expect", "present")
         if (rechecked["complete"] or rechecked["confirmed"] != 94
                 or [i["path"] for i in rechecked["issues"]] != ["batch/a05", "batch/a31"]

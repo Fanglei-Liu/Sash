@@ -154,8 +154,12 @@ In 0.13.0 or later, a byte-exact pass includes
 [`edit_summary`](docs/cli.md#report-the-changed-files). Check its truncation
 flags before reporting changed paths and remaining old names.
 
-Run `sash changes --json` to inspect staged and unstaged paths. For a
-[fixed Git commit](docs/cli.md#inspect-the-exact-bytes-of-an-existing-git-commit)
+Run `sash changes --json` to inspect staged and unstaged paths.
+In a build from the current source, [read files and check changes together](docs/cli.md#read-files-and-check-changes-together)
+with `sash read src/lib.rs --changes --ascii-json` at a trusted Git root.
+The 0.24.0 download still needs separate commands.
+
+For a [fixed Git commit](docs/cli.md#inspect-the-exact-bytes-of-an-existing-git-commit)
 use `--commit` with its full hash. Rechecking that result always reads
 the same commit, even after a local edit.
 

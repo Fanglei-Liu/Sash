@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Inspect files and Git changes in one call
+
+The [combined read](cli.md#read-files-and-check-changes-together) keeps
+both results when one is partial or fails. The [checkout tests](../scripts/changes-smoke.py)
+compare both reports with separate calls and check the raw index after
+each command. A mistyped `sash cat` now suggests a bounded read without
+opening the requested files.
+
 ## 2026-12-15 · Check the published Windows 0.24.0 files
 
 The [download checks](../evals/trials/README.md#windows-0240-receipt)

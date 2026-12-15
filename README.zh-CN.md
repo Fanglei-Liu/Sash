@@ -132,6 +132,10 @@ INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encodi
 列出改动路径和剩余旧词位置前，请先检查各自的截断标记。
 
 用 `sash changes --json` 查看已暂存和未暂存的变动。
+从当前源码构建后，在可信 Git 根目录运行 `sash read src/lib.rs --changes --ascii-json`，
+可[一次查看文件和变动](docs/cli.md#read-files-and-check-changes-together)。
+使用 0.24.0 下载版时仍需分开运行。
+
 用 `--commit` 加完整哈希可检查[指定 Git 提交](docs/cli.md#inspect-the-exact-bytes-of-an-existing-git-commit)。
 复查该结果时仍读取原提交，工作区的新编辑不会改变结论。
 
