@@ -213,6 +213,31 @@ mod tests {
     }
 
     #[test]
+    fn pytest_short_and_line_survive_chunk_and_prefix_cuts() {
+        let short = "测试.py:8: in test_invoice\r\n    assert x == y\r\nE   assert 1 == 2";
+        let line = r"D:\project path\test_b.py:80: assert 3 == 5";
+        let data = format!("noise\n{short}\r\n{line}\nend\n");
+        for chunk in 1..=data.len() {
+            let rows = collect(data.as_bytes(), Framework::Pytest, 20, 4, chunk);
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[0].text, short);
+            assert_eq!(rows[1].text, line);
+        }
+    }
+
+    #[test]
+    fn pytest_does_not_join_short_frames_across_damaged_or_oversized_lines() {
+        for gap in [vec![0xff], vec![0x1b], vec![b'x'; 1024]] {
+            let mut data = b"a.py:10: in test_a\n    assert ok\n".to_vec();
+            data.extend(gap);
+            data.extend_from_slice(b"\nE   assert False\na.py:11: assert incomplete");
+            let rows = collect(&data, Framework::Pytest, 0, 0, 1);
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].text, "E   assert False");
+        }
+    }
+
+    #[test]
     fn no_join_after_damage_or_unbounded_line() {
         let mut data = b"error[E0011]: one\r\n\xff\r\n --> wrong.rs:8:5\nerror: second\n".to_vec();
         data.extend(vec![b'z'; 64000]);

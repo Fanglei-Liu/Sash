@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Preserve source locations in [pytest assertion excerpts](docs/run.md#read-a-failing-assertion-directly)
+  for short and single-line tracebacks, including focused log capture.
+
 - [Verification receipts](docs/cli.md#get-every-verified-location-in-one-response)
   can recover OLD locations beyond full search pages in the CLI and MCP.
   Explicit pattern filters and the saved pages stay unchanged.

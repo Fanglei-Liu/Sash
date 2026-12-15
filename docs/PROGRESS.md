@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Keep the source line with a short pytest assertion
+
+A [short traceback](run.md#read-a-failing-assertion-directly) can put
+the file and line before the assertion. Focused capture previously kept
+only the message in a long log. The [CLI checks](../scripts/test-diagnosis.py)
+read the original byte ranges for short and single-line assertions,
+repeat diagnosis from the same record and check the adjacent gaps.
+Incomplete output still leaves the result unknown.
+
 ## 2026-12-15 · Recover late source positions in a receipt
 
 An ordinary search over both names could lose the receipt after a

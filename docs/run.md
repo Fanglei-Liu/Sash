@@ -263,6 +263,22 @@ pytest messages can include the adjacent file and line, even when several
 tests failed in the same file. The separate `failures` list still leaves
 ambiguous line numbers unset.
 
+On current main, a pytest `--tb=short` assertion can keep three
+consecutive lines together in one `pytest_message`. For example,
+
+```text
+test_invoice.py:8: in test_invoice
+    assert actual == wanted
+E   assert 40091 == 40062
+```
+
+With `--tb=line`, a single line such as
+`test_invoice.py:8: assert 40091 == 40062` can also be quoted. The
+0.22.0 download may miss these locations. The parser looks for plain
+UTF-8 output with a positive Python line number and a recognizable
+assertion. Colors, custom formatting, other exceptions or a cut line
+can prevent recognition. Sash does not change pytest arguments.
+
 Use the saved ID from the previous example to check an excerpt.
 
 ```powershell
@@ -370,6 +386,11 @@ Rust 的 `-q` 输出若保留了测试数量标题，也能提取失败名称。
 用[上面的命令](#read-a-failing-assertion-directly)按编号、流、字节偏移和长度复查。
 每段每路同类摘录至多三处，共 1,024 字节，单处至多 768 字节。摘录可能包含敏感
 或误导信息，不能据此推断多条异常间的归属，也不能改变整体结论。未保存时无法回读。
+
+当前主干还可把 pytest 的 `--tb=short` 源位置、缩进的断言源码和紧随其后的
+`E   assert` 消息合在同一段原文里。`--tb=line` 的单行断言也能保留行号。
+0.22.0 下载版可能漏掉这两种位置。只识别连续的 UTF-8 明文、正行号和可识别的
+断言。带颜色的输出、自定义格式或被截断的行可能无法识别。Sash 不会改写测试参数。
 
 当失败信息可能埋在长日志中间时，0.22.0 起可在运行前加
 [`--framework pytest --focus` 或 `--framework rust --focus`](#focus-on-failures-inside-a-long-log)。
