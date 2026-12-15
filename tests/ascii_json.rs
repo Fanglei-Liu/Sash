@@ -114,6 +114,28 @@ fn a_cat_typo_suggests_a_bounded_read_without_reading_the_file() {
 }
 
 #[test]
+fn additional_review_checks_require_a_saved_review_and_explicit_read_paths() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("work");
+    fs::create_dir(&root).unwrap();
+    for flags in [
+        &["--changes"][..],
+        &["--path", "x", "--read-paths"],
+        &["--review", "--read-paths"],
+        &["--no-store", "--changes"],
+        &["--plan", "--path", "x", "--read-paths"],
+        &["--compact", "--path", "x", "--read-paths"],
+    ] {
+        let mut args = vec!["find", "A", "--also", "B", "--ascii-json"];
+        args.extend_from_slice(flags);
+        let error = check(&root, &args, 3);
+        assert!(error["error"].as_str().unwrap().contains("--"), "{error}");
+        assert!(error.get("read").is_none() && error.get("changes").is_none());
+    }
+    assert!(!temp.path().join("state").exists());
+}
+
+#[test]
 fn combined_read_keeps_file_coverage_even_when_git_is_unavailable() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

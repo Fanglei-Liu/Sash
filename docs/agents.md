@@ -10,6 +10,12 @@ existing changes, start at a trusted Git root with
 Check both `cli_exit` values. The inventory covers the whole checkout.
 Use plain `read` when you only need the text.
 
+In a current source build, if you already have the file list and the
+rename rule, add [`--read-paths` to `find --review`](cli.md#read-named-files-with-a-review).
+Add `--changes` only if you need the Git inventory. Check the review
+under `proposal`, the requested results and any `next_line` before
+seeking approval for an edit.
+
 Starting in 0.23.0 on Windows, `sash.exe --help`,
 `sash.exe find --help` and `sash-edit.exe --help` show the same short
 example for a tracked replacement. Use the first command in the example
@@ -151,6 +157,10 @@ approval of an execution wrapper. The MCP server cannot run commands.
 从 0.25.0 起，需要同时查看原文和已有改动时，可在可信 Git 根目录运行
 [`sash read config/a.ini config/b.ini --changes --ascii-json`](releases/v0.25.0.md)。
 分别查看两项 `cli_exit`。变动清单覆盖整个仓库。只看原文时用普通 `read`。
+
+当前源码版中，已知文件和改名规则时，可在 [`find --review` 后加 `--read-paths`](cli.md#read-named-files-with-a-review)
+一起查看原文。需要全仓库的 Git 变动清单时再加 `--changes`。逐项检查
+`proposal` 中的审阅、附加结果和 `next_line`，写入仍须另行批准。
 
 已部署配套的 0.21.0 或更新版独立 Windows 编辑器时，可用
 [`sash guide --agent writer --lang zh`](writer.zh-CN.md)。先用可信绝对路径

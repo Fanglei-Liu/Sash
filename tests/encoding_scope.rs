@@ -78,6 +78,46 @@ fn normalized_encoding_prevents_false_absence() {
 }
 
 #[test]
+fn review_reads_use_saved_encoding_and_never_expand_directories() {
+    let (_temp, root) = repo();
+    let review = |path, code| {
+        call(
+            &root,
+            &[
+                "find",
+                "漏",
+                "--also",
+                "NEW",
+                "--encoding-path",
+                "src=gbk",
+                "--path",
+                path,
+                "--review",
+                "--numbered",
+                "--file-table",
+                "--read-paths",
+            ],
+            code,
+        )
+    };
+    let directory = review("src", 2);
+    assert_eq!(directory["proposal"]["cli_exit"], 0);
+    assert_eq!(directory["read"]["items"][0]["issue"], "not_in_search");
+    assert_eq!(directory["read"]["items"][0]["text"], "");
+
+    let result = review("src/app.ini", 0);
+    assert_eq!(result["proposal"]["kind"], "numbered_table");
+    let id = result["proposal"]["id"].as_str().unwrap();
+    assert_eq!(result["read"]["baseline_id"], id);
+    assert_eq!(result["read"]["items"][0]["encoding"], "gbk");
+    assert_eq!(result["read"]["items"][0]["text"], "漏");
+    fs::write(root.join("src/app.ini"), b"other").unwrap();
+    let stale = call(&root, &["read", "src/app.ini", "--if-unchanged", id], 2);
+    assert_eq!(stale["items"][0]["issue"], "changed_since_search");
+    assert_eq!(stale["items"][0]["text"], "");
+}
+
+#[test]
 fn review_and_plan_save_ordered_canonical_rules() {
     let (_temp, root) = repo();
     let find = |mode| {

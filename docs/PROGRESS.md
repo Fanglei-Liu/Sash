@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Check named files during review
+
+The [source CLI](cli.md#read-named-files-with-a-review) can include the
+original files and Git changes with a review. The [CLI tests](../scripts/changes-smoke.py)
+compare the individual replies with the combined result, including a
+partial read and a failed Git inventory. The [Windows test](../scripts/writer-smoke.cjs)
+checks the example in the help text, the approved write and a subsequent
+read guarded by the verification ID.
+
 ## 2026-12-15 · Verify the Windows 0.25.0 download
 
 The [published CLI](../evals/trials/README.md#windows-0250-receipt)

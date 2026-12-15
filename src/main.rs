@@ -121,7 +121,7 @@ enum Action {
         #[arg(last = true, requires = "handoff", value_name = "SAMPLE")]
         sample: Vec<std::ffi::OsString>,
     },
-    /// Find text or patterns and record any gaps in coverage
+    /// Find text and coverage gaps. Add --review --read-paths to review edits with the original files
     #[cfg_attr(windows, command(after_help = include_str!("windows-edit-help.txt")))]
     Find {
         #[command(flatten)]
@@ -139,6 +139,12 @@ enum Action {
         /// Review every original source by file and line for --also NEW or simultaneous pairs (JSON)
         #[arg(long, conflicts_with_all = ["plan", "compact", "no_store"])]
         review: bool,
+        /// With --review, read the first 100 lines of each explicit --path file (1 to 16), checked against the saved ID
+        #[arg(long, requires_all = ["review", "paths"], conflicts_with_all = ["plan", "compact", "no_store"])]
+        read_paths: bool,
+        /// After a successful --review, include Git changes for the whole checkout
+        #[arg(long, requires = "review", conflicts_with_all = ["plan", "compact", "no_store"])]
+        changes: bool,
         /// With --review, shorten the header on success. Keep every OLD row and diagnostic
         #[arg(long, requires = "review")]
         brief: bool,
@@ -243,6 +249,7 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             preview,
             no_store,
             compact,
+            ..
         } => {
             if !pair.is_empty() {
                 let mut terms = pair.into_iter();
@@ -350,28 +357,96 @@ fn error_json(error: &str) -> Value {
     data
 }
 
-// Keep each observation usable if the other fails. Neither operation
-// certifies that the tree stayed unchanged between the two observations.
-fn read_changes(read: Result<Value, String>, changes: Result<Value, String>) -> (Value, u8) {
-    fn part(result: Result<Value, String>) -> (Value, u8) {
-        let (mut data, code) = match result {
-            Ok(data) => {
-                let code = verify::exit(&data);
-                (data, code)
-            }
-            Err(error) => (error_json(&error), 3),
-        };
-        data["cli_exit"] = json!(code);
-        (data, code)
-    }
+// Keep the independent results even on a partial read or Git failure.
+// Nothing here makes the observations atomic.
+fn part(result: Result<Value, String>, exit: &mut u8) -> Value {
+    let (mut data, code) = match result {
+        Ok(data) => {
+            let code = verify::exit(&data);
+            (data, code)
+        }
+        Err(error) => (error_json(&error), 3),
+    };
+    data["cli_exit"] = json!(code);
+    *exit = (*exit).max(code);
+    data
+}
 
-    let (read, read_code) = part(read);
-    let (changes, changes_code) = part(changes);
-    let code = read_code.max(changes_code);
-    let mut data = json!({"schema_version":1,"kind":"read_changes","complete":code == 0});
-    data["read"] = read;
-    data["changes"] = changes;
-    (data, code)
+fn review_checks(
+    root: &Path,
+    proposal: Value,
+    paths: Option<Vec<String>>,
+    changes: bool,
+) -> Result<(Value, u8), String> {
+    let code = verify::exit(&proposal);
+    if code != 0 {
+        // Return the original diagnostics without reading any extra files.
+        return Ok((proposal, code));
+    }
+    let mut exit = 0;
+    let mut data = json!({"schema_version":1, "kind":"review_checks"});
+    if let Some(paths) = paths {
+        // Never infer paths from a stored result or fall back to an unguarded read.
+        let id = proposal["id"].as_str().ok_or("review_not_saved")?;
+        let read = batch(
+            root,
+            mcp::Read {
+                paths: Some(paths),
+                ranges: None,
+                if_unchanged: Some(id.into()),
+                start: None,
+                lines: None,
+                encoding: None,
+            },
+        );
+        data["read"] = part(read, &mut exit);
+    }
+    data["proposal"] = part(Ok(proposal), &mut exit);
+    if changes {
+        data["changes"] = part(sash_agent::changes::changes(root), &mut exit);
+    }
+    data["complete"] = json!(exit == 0);
+    Ok((data, exit))
+}
+
+fn execute(root: &Path, command: Action) -> Result<(Value, u8), String> {
+    match &command {
+        Action::Read { changes: true, .. } => {
+            let mut exit = 0;
+            let mut data = json!({"schema_version":1, "kind":"read_changes"});
+            data["read"] = part(dispatch(root, command), &mut exit);
+            data["changes"] = part(sash_agent::changes::changes(root), &mut exit);
+            data["complete"] = json!(exit == 0);
+            return Ok((data, exit));
+        }
+        Action::Find {
+            query,
+            review: true,
+            read_paths,
+            changes,
+            ..
+        } if *read_paths || *changes => {
+            let paths = read_paths.then(|| query.paths.clone());
+            let changes = *changes;
+            return review_checks(root, dispatch(root, command)?, paths, changes);
+        }
+        _ => {}
+    }
+    let data = dispatch(root, command)?;
+    let exit = match data["kind"].as_str() {
+        Some("output" | "diagnosis") => 0,
+        Some("run") if data["status"] != "exited" => 2,
+        Some("run")
+            if data["code"] == 0
+                && data["stdin_source"].is_object()
+                && data["stdin_complete"] == false =>
+        {
+            2
+        }
+        Some("run") => u8::from(data["code"] != 0),
+        _ => verify::exit(&data),
+    };
+    Ok((data, exit))
 }
 
 fn git_listing_failed(error: &str) -> bool {
@@ -1508,6 +1583,7 @@ fn main() -> ExitCode {
                         || s == "--file-table"
                         || s == "--receipt"
                         || (command == Some("read") && s == "--changes")
+                        || (command == Some("find") && (s == "--changes" || s == "--read-paths"))
                 }),
                 args.iter().any(|s| s == "--ascii-json"),
             );
@@ -1598,39 +1674,18 @@ fn main() -> ExitCode {
             | Action::Verify { compact: true, .. }
             | Action::Verify { receipt: true, .. }
     );
-    let review = matches!(cli.command, Action::Find { review: true, .. });
+    let structured = matches!(
+        cli.command,
+        Action::Find { review: true, .. } | Action::Read { changes: true, .. }
+    );
     let root = Path::new(".").canonicalize();
-    if matches!(cli.command, Action::Read { changes: true, .. }) {
-        let (data, exit) = match root {
-            Ok(root) => {
-                let read = dispatch(&root, cli.command);
-                read_changes(read, sash_agent::changes::changes(&root))
-            }
-            Err(e) => (error_json(&e.to_string()), 3),
-        };
-        format.unwrap_or(CliJson::Utf8).print(data, exit);
-        return ExitCode::from(exit);
-    }
-    let format = format.or_else(|| (compact || review).then_some(CliJson::Utf8));
+    let format = format.or_else(|| (compact || structured).then_some(CliJson::Utf8));
     let result = root
         .map_err(|e| e.to_string())
-        .and_then(|root| dispatch(&root, cli.command));
+        .and_then(|root| execute(&root, cli.command));
     match result {
-        Ok(Value::Null) => ExitCode::SUCCESS,
-        Ok(mut data) => {
-            let exit = match data["kind"].as_str() {
-                Some("output" | "diagnosis") => 0,
-                Some("run") if data["status"] != "exited" => 2,
-                Some("run")
-                    if data["code"] == 0
-                        && data["stdin_source"].is_object()
-                        && data["stdin_complete"] == false =>
-                {
-                    2
-                }
-                Some("run") => u8::from(data["code"] != 0),
-                _ => verify::exit(&data),
-            };
+        Ok((Value::Null, _)) => ExitCode::SUCCESS,
+        Ok((mut data, exit)) => {
             if compact {
                 reply::compact(&mut data);
             }
