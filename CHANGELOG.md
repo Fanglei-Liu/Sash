@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show how to [review a file type](docs/cli.md#preview-a-literal-rule)
+  and preserve lines by prefix in Windows help. Explain which exceptions
+  to pass to the writer and how to check the staged entries in its reply.
 - Let the [Windows writer](docs/edit-host.md#windows-writer-from-source)
   reuse parent directory handles when scanning many small files. Directory
   renames or removals can briefly fail during this additional check.

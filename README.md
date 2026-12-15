@@ -150,6 +150,17 @@ to see the count, files and exceptions alongside the original lines.
 can now return the entire review before an edit and a receipt after it.
 The host still needs approval to write.
 
+For example, review all `.ini` files including nonignored new files, keeping
+lines that start with `# keep` exactly.
+
+```powershell
+sash find OLD --also NEW --suffix .ini --scope working --review --brief --preview-keep-prefix '# keep' --ascii-json
+```
+
+Stop on `preview.unavailable`. Check the count, files and exceptions against
+the original lines. The ID does not save the exceptions. Repeat each approved
+`--keep-line` even for a file with no edits. Omit such files from `--write`.
+
 In 0.13.0 or later, a byte-exact pass includes
 [`edit_summary`](docs/cli.md#report-the-changed-files). Check its truncation
 flags before reporting changed paths and remaining old names.

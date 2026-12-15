@@ -128,6 +128,17 @@ INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encodi
 对照原文确认次数、文件和保留行。[只读 MCP](docs/mcp.md#一次审阅和一次复查)
 也可在修改前取得完整审阅，改后一次取回核验结果和剩余位置。写入仍由宿主单独获准后执行。
 
+例如，要审阅各级目录下的 `.ini` 文件，包含未被忽略的新文件，并保留
+从行首精确匹配 `# keep` 的整行，可以运行
+
+```powershell
+sash find OLD --also NEW --suffix .ini --scope working --review --brief --preview-keep-prefix '# keep' --ascii-json
+```
+
+出现 `preview.unavailable` 时停下。对照原文确认次数、文件和保留行。
+ID 不保存例外，写入时须逐项传入获批的 `--keep-line`。
+即使某个文件全部命中都要保留，也要指定保留行，同时从 `--write` 中去掉该文件。
+
 从 0.13.0 起，字节核对通过时还会返回 [`edit_summary`](docs/cli.md#report-the-changed-files)。
 列出改动路径和剩余旧词位置前，请先检查各自的截断标记。
 
