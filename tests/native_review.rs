@@ -650,6 +650,36 @@ fn receipt_only_needs_old_coordinates_even_when_after_text_is_clipped() {
 }
 
 #[test]
+fn receipt_keeps_a_partial_group_once_and_recovers_later_files() {
+    let padding = "bba\n".repeat(2045);
+    let (_dir, root) = repo(format!("aaa\n{padding}aaa\n").as_bytes());
+    let utf16 = |s: &str| {
+        s.encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>()
+    };
+    fs::write(root.join("b.ini"), utf16("\u{feff}🐋 aaa\r\n")).unwrap();
+    git(&root, &["add", "--", "b.ini"]);
+    let first = call(&root, &["find", "aa", "--also", "bba", "--json"], 0);
+    assert_eq!(first["capture_complete"], true);
+    fs::write(root.join("a.ini"), format!("bbaa\n{padding}bbaa\n")).unwrap();
+    fs::write(root.join("b.ini"), utf16("\u{feff}🐋 bbaa\r\n")).unwrap();
+    let d = call(
+        &root,
+        &["verify", first["id"].as_str().unwrap(), "--receipt"],
+        0,
+    );
+    assert_eq!(d["query"], first["query"]);
+    assert_eq!(
+        d["receipt"]["remaining"],
+        json!([
+            {"path":"a.ini","positions":[[1,3],[2047,3]]},
+            {"path":"b.ini","positions":[[1,5]]},
+        ])
+    );
+}
+
+#[test]
 fn capturing_only_new_cannot_prove_missing_old_locations() {
     let (_dir, root) = repo(b"OLD");
     let first = call(

@@ -782,11 +782,21 @@ response also includes a `receipt` such as
   the positions even when a saved text excerpt is clipped. The
   verification ID still opens the saved pages. The receipt describes
   the verification interval and cannot detect later changes.
+- On current main, an ordinary search for all patterns can fill the
+  saved pages with NEW before the first remaining OLD. In this case
+  verification can recover missing OLD coordinates from the same decoded
+  bytes. Read `receipt.remaining` for the verified positions. The original
+  pages, `capture_complete` and `edit_summary` still describe what the
+  bounded hit list can show. No extra excerpts are saved.
+  The 0.22.0 download can return `receipt_incomplete_locations` here.
 - If the bytes and index passed but the result could not be saved or
   some OLD positions were lost, exit 2 returns `receipt_not_saved` or
   `receipt_incomplete_locations`. The individual checks and normal
   summary remain available. Inspect them before deciding what to do.
-  The 2,048-hit and 6 MiB detail limits apply. Capturing only NEW
+  Saved hits remain limited to 2,048 entries and 6 MiB. Recovery
+  supports at most 2,048 OLD positions across all files and uses a
+  separate 6 MiB budget for extra coordinate groups. It does not
+  override explicit hit filters or the MCP response limit. Capturing only NEW
   can also leave OLD positions unavailable. **Do not repeat a write**
   to recover a missing receipt.
 

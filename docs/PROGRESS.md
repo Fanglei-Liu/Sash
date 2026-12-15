@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-15 · Recover late source positions in a receipt
+
+An ordinary search over both names could lose the receipt after a
+correct edit when NEW filled the hit list. Verification now fills
+incomplete source groups from the same decoded file. This adds no file
+read or saved page. [Paired changes](../tests/pairs.rs) and
+[single changes](../tests/native_review.rs) cover an existing target
+prefix, a new boundary match, a later UTF-16 file and a changed index.
+More than 2,048 remaining sources still prevent a complete receipt.
+
 ## 2026-12-15 · Choose protected lines from a paired review
 
 A [complete paired review](cli.md#choose-exceptions-from-a-paired-review)

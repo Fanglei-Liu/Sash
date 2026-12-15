@@ -343,6 +343,27 @@ pub(crate) struct Decoded<'a> {
     text: Cow<'a, str>,
 }
 
+impl Decoded<'_> {
+    /// Recover coordinates from this exact decoded buffer without rendering
+    /// excerpts. The caller already counted these non-overlapping literals.
+    pub(crate) fn literal_positions(&self, needle: &str, limit: usize) -> Vec<[usize; 2]> {
+        let mut positions = Vec::new();
+        let (mut previous, mut line, mut column) = (0, 1, 1);
+        for (start, _) in self.text.match_indices(needle).take(limit) {
+            let gap = &self.text[previous..start];
+            if let Some((before, after)) = gap.rsplit_once('\n') {
+                line += 1 + before.bytes().filter(|&b| b == b'\n').count();
+                column = 1 + after.chars().count();
+            } else {
+                column += gap.chars().count();
+            }
+            positions.push([line, column]);
+            previous = start;
+        }
+        positions
+    }
+}
+
 pub(crate) fn literal_bytes<'a>(encoding: &str, literal: &'a str) -> Option<Cow<'a, [u8]>> {
     let (codec, _) = Encoding::detect(&[], encoding).ok()?;
     codec.replacement_bytes(literal).ok()
