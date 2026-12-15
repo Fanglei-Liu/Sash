@@ -379,8 +379,12 @@ Both paths check the actual output from Git.
   64 KiB. Allow about 48 MiB for six full raw file buffers per scan, plus
   up to 64 KiB per worker for preceding small reads. Decoding and results
   need additional space. Simultaneous requests use separate buffers.
-  Files contribute to counts,
-  excerpts and pages in path order. Rechecking still reads file contents
+  Files contribute to counts, excerpts and pages in path order.
+  On fixed local Windows drives, concurrent Git reads in a scan of at
+  least 256 paths can share a parent directory check. This applies only
+  to requests already waiting for the same directory when the check starts.
+  Each file still gets its own open and spelling check. A later request
+  must check the parent again. Rechecking still reads file contents
   again and enumerates the scope again. Concurrent edits can affect the
   observation.
 - If the original scan stopped early or directory traversal left membership unknown,
