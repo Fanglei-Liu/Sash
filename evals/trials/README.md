@@ -22,12 +22,12 @@ These fixtures provide no measured evidence about Sash or any other tool.
 
 ## Freeze before collecting observations
 
-1. Pilot the native host, optimized shell workflows and specialist tools on
-   development repositories. Select the fastest applicable control meeting the
-   quality requirement. Record its settings, exclusions and justification.
-   Include applicable independently distributed competitor workflows. A
-   study-specific helper can be a strong control, but beating only that
-   helper cannot establish an advantage over existing tools.
+1. Pilot the native host, the fixed preinstalled Python and Git control
+   and applicable stock products on development repositories. Select the
+   fastest applicable control meeting the quality requirement. Record
+   settings, exclusions and justification. Keep the fixed script separate
+   from product scores. Exclude all other custom workflows from the study,
+   including selection of the fastest control and each scenario leader.
 2. Use fresh repositories for the holdout. Freeze three independent batches
    of at least 20 tasks each. Each batch needs at least two-thirds routine edits
    and at least one edge task. Include routine tasks in both English and Chinese
@@ -65,7 +65,7 @@ paths must be files under the design directory. Keep the lock beside it.
 | conditions | File documenting hardware, tool and host versions, configuration, permissions, cache preparation, concurrency, prompts, invalid-run rules and the budget rationale |
 | arms | Map of arm IDs to distinct files. Use the candidate executable and pinned control recipes or bundles with component hashes |
 | candidate, native, preselected | Three different arm IDs. Include other applicable competitors in arms |
-| competitors | List of distinct arm IDs for existing competitor workflows. Can include preselected. Exclude the candidate, plain native arm and study-specific helpers. Required for a definitive decision |
+| competitors | Distinct stock competitor arm IDs. Include preselected only if it is an eligible product. Exclude the candidate, native arm and prepared script. Required for a definitive decision |
 | budget | Positive integer timeout_ms and max_tokens per session, plus max_cost_microusd for the whole study. One USD is 1,000,000 microdollars |
 | development_repos | Nonempty list of canonical development repository IDs for final analysis. Use consistent identities for forks and mirrors |
 | development_source_sha256 | Optional additional list of lowercase SHA-256 strings for the exact bytes of known development snapshots |
@@ -86,10 +86,14 @@ before collecting results. Use at least two distinct routine scenarios
 for a definitive comparison. A single slow command, cache state or session
 does not define a scenario. Edge observations remain separate.
 
-Pin the actual product versions, command recipes, helper code and install
-conditions in the arm inputs. Give each competitor an appropriate setup
-and access to equivalent host features. Count the complete task through
-verified delivery. Include attempts where an agent ignores the offered tool.
+Pin the release URLs, versions, executable digests, documented commands
+and installation conditions for Sash and each competing product. Use
+the publicly distributed binaries with equivalent host access. Record
+unsupported tasks and configuration limits before starting. Give no
+product a custom adapter, batch driver, quoting fix, transcoder, editor
+or verifier. Prepare fixtures and grade completed work independently.
+Count the complete task through verified delivery, including attempts
+where an agent ignores the offered tool.
 An independent reviewer must check the competitor labels, the scope each
 workflow can handle, and the reasons for any exclusions. The offline
 scorer cannot establish these facts from arm IDs. Limit any claim to the
