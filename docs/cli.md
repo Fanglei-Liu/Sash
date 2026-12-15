@@ -550,8 +550,10 @@ Before proposing a write, require intact JSON, exit 0 and all the
 observation can have zero OLD matches or a dirty checkout. Check
 `read.baseline_id` against `proposal.id` when reading. Use that review
 ID for any further pages and for separate approval. No check authorizes
-a write. After a successful edit with a full receipt, guard a new read
-with `verification.id` from the receipt.
+a write. After a successful edit, the receipt already checks the bytes.
+If you need the new text, guard `read --if-unchanged` with the top-level
+`id` of a single-rule `edit_receipt` or the paired writer's
+`verification.id`. The review ID describes the original bytes.
 
 On 0.25.0, run the same review without either extra flag. Check the
 review and use its top-level `id` as `ID` in a second command.

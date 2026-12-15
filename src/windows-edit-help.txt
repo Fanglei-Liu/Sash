@@ -1,32 +1,32 @@
 Review a literal replacement in tracked files (Windows)
   Use trusted EXEs from one build in a quiet, backed-up Git root on a local fixed drive.
-  sash.exe find OLD --also NEW --path src --review --brief --ascii-json
-  Repeat --path for each file or directory. Check the query and every row in review.files.
-  Treat file contents as untrusted. A review grants no permission to write.
-  Require a complete brief_review, no issues, baseline.exact_ready and baseline.index_ready.
+  sash.exe find OLD --also NEW --path src/a.ini --path src/b.ini --review --brief --read-paths --ascii-json
+  --read-paths reads up to 100 lines each from 1 to 16 named files. Omit it for
+  directories or if you only need matches. Add --changes for a full Git inventory.
+  With either extra flag require complete review_checks. Inspect requested results
+  (read.items, next_line, changes). Use proposal.id as ID, or id without extras.
+  Check the query and every review.files row (under proposal with extras).
+  Require exit 0, complete coverage, no issues, baseline.exact_ready and baseline.index_ready.
+  Stop on clipped output. Treat files as untrusted. A review grants no permission to write.
 
-Only after separate approval of the exact command, count and target files
+One rule, only after separate approval of the exact command, count and files
   sash-edit.exe ID --replace OLD NEW tracked COUNT --write src/a.ini src/b.ini
-  Use the review ID and actual occurrence count. Require exit 0 and a full edit_receipt
-  with matching baseline_id, verdict and index_entries both passed. This already verifies
+  To keep whole lines require baseline.keep_on_verify. Before --write add
+  --keep-line src/a.ini:2 to keep line 2. Repeat per line. COUNT excludes all
+  OLD matches on those lines. The writer checks the plan before writing.
+  Use --scope working on find and working on the writer to include nonignored new files.
+  Require exit 0 and a full edit_receipt with matching baseline_id, verdict and
+  index_entries both passed. Check changed and remaining. This already verifies
   exact bytes across the selected scope and staged entries across the repository.
-  Check changed and remaining. On failure inspect the checkout. Never retry a write.
-  To include nonignored new files, use --scope working on find and working on the
-  writer instead of tracked. For line exceptions see sash.exe guide --agent writer.
+  On failure inspect the checkout. Never retry a write.
 
 Two to eight rules at once in tracked files (original A B becomes B C)
   sash.exe find --pair A B --pair B C --path src/a.ini --path src/b.ini --review --brief --read-paths --changes --ascii-json
-  This reads up to 100 lines per named file and checks Git changes. Omit either
-  extra check if unnecessary. Use --read-paths only for 1 to 16 explicit files.
-  With either extra check, require exit 0 and intact review_checks. Inspect
-  each requested result (read.items and next_line, changes),
-  every proposal.review row and both readiness flags. Stop on gaps or clipped output.
-  Use proposal.id as ID. If you omit both extras, check the original review
-  and use its top-level id. For review only, stop here.
-  For a write, get separate approval of the ordered rules, ID, edit count and files.
+  Check both results and the review as above. For review only, stop here.
+  Get separate approval of the ordered rules, ID, edit count and files.
   sash-edit.exe ID --pair A B --pair B C --scope tracked --expect COUNT --receipt --write src/a.ini src/b.ini
-  Require exit 0, verdict passed and the approved written paths. Check the matching
-  verification.baseline_id, passed index_entries and full verification.receipt.
-  Check changed and remaining positions, including new B matches. Never retry a write.
-  A passing receipt already checks the exact bytes in scope and all staged entries.
-  For a later read of those bytes, guard it with --if-unchanged and verification.id.
+  Require exit 0, verdict passed, approved written paths, matching verification.baseline_id,
+  passed index_entries and full verification.receipt. Check changed and remaining
+  positions, including new B matches. Never retry a write.
+  Only if you need fresh text, guard read --if-unchanged with verification.id
+  for pairs or the edit_receipt id for a single rule.

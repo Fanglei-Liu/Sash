@@ -416,13 +416,15 @@ function helpCommands({run,sash}) {
   const commands = [[sash,["--help"]],[sash,["find","--help"]],[nativeEditor,["--help"]]]
     .map(([exe,args]) => {
       const help = run(exe,args);
+      assert.match(help,/require baseline\.keep_on_verify\. Before --write add\s+--keep-line src\/a\.ini:2 /);
+      assert.match(help,/COUNT excludes all\s+OLD matches on those lines/);
       assert.match(help,/separate approval/);
       assert.match(help,/exact bytes across the selected scope and staged entries across the repository/);
       assert.match(help,/Never retry a write/);
       return help.split(/\r?\n/).map(s => s.trim()).filter(s => /^sash(?:-edit)?\.exe /.test(s));
     });
   const expected = [
-    "sash.exe find OLD --also NEW --path src --review --brief --ascii-json",
+    "sash.exe find OLD --also NEW --path src/a.ini --path src/b.ini --review --brief --read-paths --ascii-json",
     "sash-edit.exe ID --replace OLD NEW tracked COUNT --write src/a.ini src/b.ini",
     "sash.exe find --pair A B --pair B C --path src/a.ini --path src/b.ini --review --brief --read-paths --changes --ascii-json",
     "sash-edit.exe ID --pair A B --pair B C --scope tracked --expect COUNT --receipt --write src/a.ini src/b.ini",
@@ -431,9 +433,10 @@ function helpCommands({run,sash}) {
   return commands[0].map(line => line.split(" ").slice(1));
 }
 
-// Test the two commands a new user sees, including the evidence needed
-// to finish without a second read or a separate staging query.
-function helpExample({cwd,run,sash},find,write) {
+// The writer checks its own plan. No extra command is needed even with
+// two exceptions on the same line. Test a later guarded read separately.
+function helpExample({cwd,run,sash},keepLine) {
+  const [find,write] = helpCommands({run,sash});
   const a = "src/a.ini", b = "src/b.ini";
   const file = p => path.join(cwd,p);
   const wide = word => Buffer.from("\ufeffvalue="+word+"\r\n","utf16le");
@@ -443,40 +446,65 @@ function helpExample({cwd,run,sash},find,write) {
   fs.writeFileSync(file("notes.txt"),"OLD");
   run("git",["-c","core.autocrlf=false","add","--",a,b,"notes.txt"]);
   const index = fs.readFileSync(file(".git/index"));
-  fs.writeFileSync(file(a),"OLD=OLD\nother=1\r\n");
+  const second = keepLine ? "# OLD OLD" : "other=1";
+  fs.writeFileSync(file(a),"OLD=OLD\n"+second+"\r\n");
 
-  const review = JSON.parse(run(sash,find));
+  const checks = JSON.parse(run(sash,find));
+  assert.equal(checks.kind,"review_checks");
+  assert.equal(checks.complete,true);
+  assert.equal(checks.changes,undefined);
+  const {proposal:review,read} = checks;
+  assert.deepEqual([checks,review,read].map(part => part.cli_exit),[0,0,0]);
+  assert.equal(read.baseline_id,review.id);
+  assert.deepEqual(read.items.map(i => [i.path,i.encoding,i.text,i.next_line,i.issue]),[
+    [a,"utf-8","OLD=OLD\n"+second+"\r\n",null,null],
+    [b,"utf-16le","value=OLD\r\n",null,null],
+  ]);
   assert.equal(review.kind,"brief_review");
   assert.equal(review.complete,true);
   assert.equal(review.boundary,"git_root");
   assert.deepEqual(review.issues,[]);
-  assert.deepEqual(review.query,{query:"OLD",also:["NEW"],paths:["src"],scope:"tracked"});
+  assert.deepEqual(review.query,{query:"OLD",also:["NEW"],paths:[a,b],scope:"tracked"});
   assert.ok(review.baseline.exact_ready && review.baseline.index_ready);
-  assert.deepEqual(review.counts,[3,0]);
+  const rows = [[1,[1,5],"OLD=OLD"]];
+  if (keepLine) rows.push([2,[3,7],second]);
+  assert.deepEqual(review.counts,[keepLine ? 5 : 3,0]);
   assert.deepEqual(review.review.files,[
-    {path:a,encoding:"utf-8",count:2,rows:[[1,[1,5],"OLD=OLD"]]},
+    {path:a,encoding:"utf-8",count:keepLine ? 4 : 2,rows},
     {path:b,encoding:"utf-16le",count:1,rows:[[1,[7],"value=OLD"]]},
   ]);
   assert.match(review.id,/^R[A-Za-z0-9]{24}$/);
-  assert.equal(fs.readFileSync(file(a),"utf8"),"OLD=OLD\nother=1\r\n");
+  if (keepLine) {
+    assert.equal(review.baseline.keep_on_verify,true);
+    write.splice(write.indexOf("--write"),0,"--keep-line",a+":2");
+  }
+  assert.equal(fs.readFileSync(file(a),"utf8"),"OLD=OLD\n"+second+"\r\n");
   assert.deepEqual(fs.readFileSync(file(b)),wide("OLD"));
+  assert.deepEqual(fs.readFileSync(file(".git/index")),index);
 
   // Only approve the reviewed fixture, after checking every target and row.
   write[0] = review.id;
   write[write.indexOf("COUNT")] = "3";
-  assert.deepEqual(write,[review.id,"--replace","OLD","NEW","tracked","3","--write",a,b]);
+  const exceptions = keepLine ? ["--keep-line",a+":2"] : [];
+  assert.deepEqual(write,[review.id,"--replace","OLD","NEW","tracked","3",...exceptions,"--write",a,b]);
   const receipt = JSON.parse(run(nativeEditor,write));
   assert.deepEqual(receipt,{
     schema_version:1,kind:"edit_receipt",verdict:"passed",baseline_id:review.id,id:receipt.id,
-    scope:"tracked",checked_files:2,edits:3,counts:[0,3],index_entries:"passed",
-    changed:[a,b],remaining:[],
+    scope:"tracked",checked_files:2,edits:3,counts:[keepLine ? 2 : 0,3],index_entries:"passed",
+    changed:[a,b],remaining:keepLine ? [{path:a,positions:[[2,3],[2,7]]}] : [],
   });
   assert.match(receipt.id,/^R[A-Za-z0-9]{24}$/);
   assert.notEqual(receipt.id,review.id);
-  assert.equal(fs.readFileSync(file(a),"utf8"),"NEW=NEW\nother=1\r\n");
+  assert.equal(fs.readFileSync(file(a),"utf8"),"NEW=NEW\n"+second+"\r\n");
   assert.deepEqual(fs.readFileSync(file(b)),wide("NEW"));
   assert.equal(fs.readFileSync(file("notes.txt"),"utf8"),"OLD");
   assert.deepEqual(fs.readFileSync(file(".git/index")),index);
+  if (keepLine) {
+    const reread = JSON.parse(run(sash,["read",a,b,"--if-unchanged",receipt.id,"--ascii-json"]));
+    assert.equal(reread.baseline_id,receipt.id);
+    assert.deepEqual(reread.items.map(i => i.text),["NEW=NEW\n"+second+"\r\n","value=NEW\r\n"]);
+    assert.deepEqual(fs.readFileSync(file(".git/index")),index);
+  }
 }
 
 function pairedHelpExample({cwd,run,sash},find,write) {
@@ -669,8 +697,10 @@ async function check() {
   console.log("PASS release file table distinguishes new and protected positions across encodings");
   withCheckout(releaseChain);
   console.log("PASS release chain with 257 tracked files and mixed line endings");
-  withCheckout(ctx => helpExample(ctx,...helpCommands(ctx).slice(0,2)));
+  withCheckout(ctx => helpExample(ctx,false));
   console.log("PASS Windows help review and writer receipt with unstaged edits");
+  withCheckout(ctx => helpExample(ctx,true));
+  console.log("PASS Windows help preserves both matches on one line and staged entries");
   withCheckout(ctx => pairedHelpExample(ctx,...helpCommands(ctx).slice(2)));
   console.log("PASS Windows help paired review, count refusal and verified remaining positions");
   withCheckout(numberedPairs);

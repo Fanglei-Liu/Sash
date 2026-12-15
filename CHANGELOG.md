@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Windows help now shows how to read two files while reviewing a rename
+  and how to [keep whole lines](docs/agents.md) in the approved edit.
+  Use the single-rule receipt ID to check a later read.
+
 - Reduce path copying in Git searches and reviews with a narrow scope.
   Sash still validates paths outside the selection and checks the full
   staged listing when recording index evidence.
