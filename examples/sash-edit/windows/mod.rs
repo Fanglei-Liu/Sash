@@ -22,6 +22,7 @@ use std::{
         "sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-line <PATH:LINE>]... --write <PATH>...\n",
         "       sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-row <FILE:LINE>]... --write-files <FILE>...\n",
         "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-line <PATH:LINE>]... --receipt --write <PATH>...\n",
+        "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-row <FILE:LINE>]... --receipt --write-files <FILE>...\n",
         "       sash-edit <ID> --old <OLD> --new <NEW> --scope <SCOPE> --expect <COUNT> ",
         "[--keep-line <PATH:LINE>]... --receipt --write <PATH>..."
     ),
@@ -31,7 +32,7 @@ struct Cli {
     /// Original search or paired review in the current Git root
     id: String,
     /// Approve 2 to 8 simultaneous replacements, in the original review order
-    #[arg(long, num_args = 2, value_names = ["OLD", "NEW"], conflicts_with_all = ["old", "new", "replace", "write_files"])]
+    #[arg(long, num_args = 2, value_names = ["OLD", "NEW"], conflicts_with_all = ["old", "new", "replace"])]
     pair: Vec<String>,
     /// Approve a tracked or working edit and return a short verified receipt on success
     #[arg(long, num_args = 4, value_names = ["OLD", "NEW", "SCOPE", "COUNT"], action = clap::ArgAction::Set)]
@@ -58,7 +59,7 @@ struct Cli {
     #[arg(long, requires = "write_files", conflicts_with = "write", value_name = "FILE:LINE", value_parser = row)]
     keep_row: Vec<(usize, usize)>,
     /// Explicit file numbers from this ID's complete --review --numbered output
-    #[arg(long, requires = "replace", conflicts_with_all = ["write", "keep_line"],
+    #[arg(long, conflicts_with_all = ["write", "keep_line", "old", "new"],
         num_args = 1.., value_name = "FILE", value_parser = positive, action = clap::ArgAction::Set)]
     write_files: Vec<usize>,
 }
@@ -134,9 +135,12 @@ impl Cli {
             if !self.keep_row.is_empty() || self.write.is_empty() {
                 return Err(usage("supply --write paths or --write-files numbers"));
             }
-        } else if !brief || !self.write.is_empty() || !self.keep_line.is_empty() {
+        } else if (!brief && terms.len() == 2)
+            || !self.write.is_empty()
+            || !self.keep_line.is_empty()
+        {
             return Err(usage(
-                "use --write-files only with --replace and numbered rows",
+                "use --write-files only with --replace or --pair and numbered rows",
             ));
         }
         Ok(Args {
@@ -251,8 +255,21 @@ fn plan(root: &Path, args: &mut Args, report: &mut Value) -> Result<Batch, &'sta
             "tracked" => Scope::Tracked,
             _ => return Err("invalid_scope"),
         };
-        let pairs = verify::paired_plan(root, &args.id, &args.terms, scope, &args.keep_line)
-            .map_err(|_| "paired_plan_refused")?;
+        let pairs = if args.write_files.is_empty() {
+            verify::paired_plan(root, &args.id, &args.terms, scope, &args.keep_line)
+                .map_err(|_| "paired_plan_refused")?
+        } else {
+            let selection = verify::numbered_paired_plan(
+                root,
+                &args.id,
+                &args.terms,
+                scope,
+                &args.write_files,
+                &args.keep_row,
+            )
+            .map_err(|_| "numbered_selection_refused")?;
+            expand_selection(args, selection)?
+        };
         if pairs.edits != args.expect {
             return Err("count_mismatch");
         }
@@ -271,10 +288,7 @@ fn plan(root: &Path, args: &mut Args, report: &mut Value) -> Result<Batch, &'sta
     } else {
         let selection = verify::numbered_plan(root, &args.id, &args.write_files, &args.keep_row)
             .map_err(|_| "numbered_selection_refused")?;
-        args.write = selection.write;
-        args.keep_line = selection.keep_lines;
-        validate(args)?;
-        selection.plan
+        expand_selection(args, selection)?
     };
     if verify::exit(&doc) != 0 {
         report["sash"] = refusal(&doc);
@@ -312,6 +326,16 @@ fn plan(root: &Path, args: &mut Args, report: &mut Value) -> Result<Batch, &'sta
         return Err("count_mismatch");
     }
     Ok(Batch::Single(plan))
+}
+
+fn expand_selection<T>(
+    args: &mut Args,
+    selection: verify::NumberedPlan<T>,
+) -> Result<T, &'static str> {
+    args.write = selection.write;
+    args.keep_line = selection.keep_lines;
+    validate(args)?;
+    Ok(selection.plan)
 }
 
 fn original(file: &mut File, before_sha256: &str) -> Result<Vec<u8>, &'static str> {

@@ -216,6 +216,42 @@ fn simultaneous_approval_requires_every_rule_and_the_full_receipt() {
 }
 
 #[test]
+fn paired_numbers_require_a_separate_complete_approval() {
+    let rules = [
+        "--pair",
+        "A",
+        "B",
+        "--pair",
+        "B",
+        "C",
+        "--scope",
+        "working",
+        "--expect",
+        "2",
+        "--receipt",
+    ];
+    let select = |tail: &[&str]| parse(&[&REQUEST[..2], &rules, tail].concat());
+    let valid = select(&["--keep-row", "1:5", "--write-files", "2", "3"]).unwrap();
+    assert_eq!(valid.write_files, [2, 3]);
+    assert_eq!(valid.keep_row, [(1, 5)]);
+    assert!(!valid.brief);
+    assert_eq!(valid.terms, ["A", "B", "B", "C"]);
+    for bad in [
+        &["--write-files", "0"][..],
+        &["--write-files", "01"],
+        &["--keep-row", "1:0", "--write-files", "2"],
+        &["--keep-line", "a:1", "--write-files", "2"],
+        &["--keep-row", "1:1", "--write", "a"],
+        &["--write-files", "1", "--write", "2"],
+        &["--write-files", "1", "--write-files", "2"],
+        &["--keep-row", "1:1"],
+    ] {
+        assert!(select(bad).is_err(), "{bad:?}");
+    }
+    assert!(parse(&[&REQUEST[..2], &rules[..10], &["--write-files", "2"]].concat()).is_err());
+}
+
+#[test]
 fn short_receipt_keeps_full_positions_and_only_the_checked_fields() {
     let mut verified = json!({
         "verdict":"passed", "baseline_id":REQUEST[1], "id":"R234567890123456789012345",

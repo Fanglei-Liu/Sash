@@ -34,3 +34,10 @@ retain their original behavior. This decision introduces no write operation
 or grant of permission. Later work added [deferred line choices](../cli.md#choose-exceptions-from-a-paired-review)
 and a [separate Windows writer approval](../edit-host.md#apply-simultaneous-renames-on-windows)
 for complete paired reviews. A single-pair approval cannot authorize a batch.
+
+For [numbered batches](../edit-host.md#approve-a-batch-by-file-number),
+use the original source groups across all rules. Save that mapping in
+`numbered_pairs_v1` so earlier readers reject it. Keep the original
+paired record format for ordinary reviews and receipt IDs. Apply the
+[numbering rules](0010-numbered-windows-selection.md) before a fresh
+comparison of all source hits, projected bytes and staged entries.

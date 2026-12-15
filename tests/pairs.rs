@@ -602,6 +602,91 @@ fn paired_late_choices_need_every_source_and_reversible_gbk_bytes() {
 }
 
 #[test]
+fn numbered_pair_review_keeps_source_patterns_mapping_and_pages() {
+    let (_temp, root) = repo("A B\n");
+    fs::write(root.join("0.ini"), "C\n".repeat(2500)).unwrap();
+    fs::write(root.join("1"), "# B\n").unwrap();
+    fs::write(root.join("z.ini"), "B\n").unwrap();
+    let args = [CHAIN, &["--scope", "working", "--review", "--limit", "1"]].concat();
+    let plain = call(&root, &[args.as_slice(), &["--brief"]].concat(), 0);
+    let mut review = call(&root, &[args.as_slice(), &["--numbered"]].concat(), 0);
+    assert_eq!(review["kind"], "numbered_pair_review");
+    assert_eq!(review["counts"], json!([1, 3, 3, 2500]));
+    assert_eq!(
+        review["review"]["files"][1]["rows"],
+        json!([[1, [[0, 1], [2, 3]], "A B"]])
+    );
+    for (i, name) in ["1", "app.ini", "z.ini"].iter().enumerate() {
+        let row = review["review"]["files"][i].as_object_mut().unwrap();
+        assert_eq!(row.remove("file"), Some(json!(i + 1)));
+        assert_eq!(row["path"], *name);
+    }
+    for field in [
+        "review",
+        "query",
+        "counts",
+        "baseline",
+        "boundary",
+        "observation",
+        "complete",
+        "issues",
+    ] {
+        assert_eq!(review[field], plain[field], "{field}");
+    }
+    let id = review["id"].as_str().unwrap();
+    let page = call(&root, &["show", id, "--page", "4"], 0);
+    assert_eq!(page["hits"][0]["path"], "z.ini");
+    assert_eq!(page["hits"][0]["pattern"], 2);
+    fs::write(root.join("app.ini"), "B C\n").unwrap();
+    fs::write(root.join("z.ini"), "C\n").unwrap();
+    let after = call(&root, &["verify", id, "--receipt", "--keep-line", "1:1"], 0);
+    assert_eq!(
+        after["receipt"],
+        json!({
+            "changed":["app.ini","z.ini"],
+            "remaining":[{"path":"1","pattern":2,"positions":[[1,3]]},
+                         {"path":"app.ini","pattern":2,"positions":[[1,1]]}]
+        })
+    );
+}
+
+#[test]
+fn numbered_pair_records_validate_source_counts_and_projection_evidence() {
+    let (_temp, root) = repo("A B\n");
+    let result = call(&root, &[CHAIN, &["--review", "--numbered"]].concat(), 0);
+    let id = result["id"].as_str().unwrap();
+    let record = root
+        .parent()
+        .unwrap()
+        .join("state/results-v1")
+        .join(format!("{id}.json"));
+    let saved: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    for (pointer, value) in [
+        ("/hits/0/pattern", json!(1)),
+        ("/hits/1/pattern", json!(4)),
+        ("/counts/0", json!(2)),
+        ("/files/app.ini/counts/2", json!(2)),
+    ] {
+        let mut data = saved.clone();
+        *data["value"]["numbered_pairs_v1"]
+            .pointer_mut(pointer)
+            .unwrap() = value;
+        fs::write(&record, serde_json::to_vec(&data).unwrap()).unwrap();
+        assert_eq!(
+            call(&root, &["show", id], 3)["error"],
+            "incompatible_result"
+        );
+    }
+    let mut data = saved;
+    data["value"]["numbered_pairs_v1"]["files"]["app.ini"]["planned"] = json!(0);
+    fs::write(&record, serde_json::to_vec(&data).unwrap()).unwrap();
+    assert_eq!(
+        call(&root, &["show", id], 3)["error"],
+        "incompatible_result"
+    );
+}
+
+#[test]
 fn paired_review_refuses_ambiguous_or_partial_source_information() {
     let (_temp, root) = repo("A B\n");
     let args = [CHAIN, &["--review", "--brief"]].concat();
@@ -620,6 +705,10 @@ fn paired_review_refuses_ambiguous_or_partial_source_information() {
         assert_eq!(result["reason"], reason);
         assert!(result.get("review").is_none());
         assert!(result.get("hits").is_some());
+        let numbered = call(&root, &[CHAIN, &["--review", "--numbered"]].concat(), 2);
+        assert_eq!(numbered["reason"], reason);
+        assert_eq!(numbered["kind"], "pair_review");
+        assert!(numbered.get("review").is_none());
     }
 }
 
@@ -634,7 +723,8 @@ fn paired_search_is_explicit_and_cannot_mix_single_pair_modes() {
         &["--hit-pattern", "0"],
         &["--review", "--preview-all"],
         &["--review", "--preview-keep-prefix", "x"],
-        &["--review", "--numbered"],
+        &["--review", "--numbered", "--keep-line", "app.ini:1"],
+        &["--review", "--numbered", "--brief"],
         &["--plan"],
         &["--no-store"],
     ] {

@@ -84,6 +84,37 @@ async function largeBatch({cwd,env,run,sash}) {
     remaining:names.map(name => ({path:name,positions:[[1,3],[3,3]]})),
   });
   checkFiles("NEXT");
+
+  // Both rules change every file. The same 128 protected rows still
+  // exceed the Windows limit if the host substitutes their full paths.
+  for (const name of names) fs.writeFileSync(file(name),contents("OLD NEXT"));
+  const rules = ["--pair","OLD","NEXT","--pair","NEXT","AFTER","--scope","tracked"];
+  const numbered = JSON.parse(run(sash,["find",...rules,"--path",dir,
+    "--review","--numbered","--limit","1","--ascii-json"]));
+  assert.equal(numbered.kind,"numbered_pair_review");
+  assert.equal(numbered.verdict,"observed");
+  assert.equal(numbered.complete,true);
+  assert.deepEqual(numbered.counts,[192,64,64,0]);
+  assert.ok(numbered.baseline.exact_ready && numbered.baseline.index_ready && numbered.baseline.keep_on_verify);
+  assert.deepEqual(numbered.review.files,names.map((name,i) => ({
+    file:i+1,path:name,encoding:"utf-8",count:4,rows:[
+      [1,[[0,3]],"# OLD"],[2,[[0,5],[2,9]],"key=OLD NEXT"],[3,[[0,3]],"# OLD"],
+    ],
+  })));
+  const batch = [numbered.id,...rules,"--expect","128","--receipt",
+    ...exceptions(write).flatMap(k => ["--keep-row",k]),"--write-files",...write.map(String)];
+  assert.ok(batch.join(" ").length < 3000);
+  checkFiles("OLD NEXT");
+  const result = JSON.parse(run(nativeEditor,batch));
+  assert.equal(result.verdict,"passed");
+  assert.equal(result.verification.baseline_id,numbered.id);
+  assert.equal(result.verification.index_entries.verdict,"passed");
+  assert.equal(result.verification.replacement.verified_replacements,128);
+  assert.deepEqual(result.verification.receipt,{changed:names,remaining:names.flatMap(name => [
+    {path:name,pattern:0,positions:[[1,3],[3,3]]},
+    {path:name,pattern:2,positions:[[2,5]]},
+  ])});
+  checkFiles("NEXT AFTER");
 }
 
 function pairedReview({cwd,run,sash}) {
@@ -205,7 +236,75 @@ function pairedWriter({cwd,run,sash}) {
   ]});
 }
 
+function numberedPairs({cwd,env,run,sash}) {
+  const name = "app.ini";
+  const file = path.join(cwd,name);
+  const index = path.join(cwd,".git/index");
+  const state = id => path.join(env.SASH_STATE_DIR,"results-v1",id+".json");
+  fs.writeFileSync(file,"staged");
+  run("git",["-c","core.autocrlf=false","add","--",name]);
+  const originalIndex = fs.readFileSync(index);
+  const rules = ["--pair","A","B","--pair","B","C","--scope","tracked"];
+  const find = ["find",...rules,"--review","--ascii-json"];
+  const original = Buffer.from("A B\r\n");
+  fs.writeFileSync(file,original);
+  const numbered = JSON.parse(run(sash,[...find,"--numbered"]));
+  const plain = JSON.parse(run(sash,find));
+  const single = JSON.parse(run(sash,["find","A","--also","B","--scope","tracked","--review","--numbered","--ascii-json"]));
+  const pick = ["--write-files","1"];
+  const edit = (id,selection=pick) => [id,...rules,"--expect","2","--receipt",...selection];
+  function refuse(args) {
+    const before = fs.readFileSync(file);
+    const report = JSON.parse(run(nativeEditor,args,1));
+    assert.equal(report.verdict,"stopped");
+    assert.equal(report.phase,"plan");
+    assert.deepEqual(report.written,[]);
+    assert.deepEqual(fs.readFileSync(file),before);
+    assert.deepEqual(fs.readFileSync(index),originalIndex);
+  }
+  refuse(edit(plain.id));
+  refuse(edit(single.id));
+  refuse([numbered.id,"--replace","A","B","tracked","1",...pick]);
+  refuse(edit(numbered.id,["--write-files","1","1"]));
+  refuse(edit(numbered.id,["--write-files","2"]));
+  refuse(edit(numbered.id,["--keep-row","1:2",...pick]));
+  const record = state(numbered.id);
+  const bytes = fs.readFileSync(record);
+  for (const damage of [
+    s => {s.files[name].planned=0;},
+    s => {s.auto_utf16=[name];},
+    s => {s.hits[0].column=3;},
+    s => {s.hits[0].pattern=2;},
+  ]) {
+    const saved = JSON.parse(bytes);
+    damage(saved.value.numbered_pairs_v1);
+    fs.writeFileSync(record,JSON.stringify(saved));
+    refuse(edit(numbered.id));
+  }
+  fs.writeFileSync(record,bytes);
+  fs.writeFileSync(file,"B A\r\n");
+  refuse(edit(numbered.id));
+  fs.writeFileSync(file,original);
+  const done = JSON.parse(run(nativeEditor,edit(numbered.id)));
+  assert.equal(done.verdict,"passed");
+  assert.deepEqual(fs.readFileSync(file),Buffer.from("B C\r\n"));
+  refuse(edit(done.verification.id));
+
+  // Two byte spellings of the same GBK character cannot be recovered
+  // from decoded lines. A damaged claim of reversibility must fail early.
+  const gbk = ["--pair","X","Y","--pair","€","中","--scope","tracked"];
+  fs.writeFileSync(file,Buffer.from([88,13,10,0xa2,0xe3,13,10,0x80]));
+  const observed = JSON.parse(run(sash,["find",...gbk,"--encoding-path",name+"=gbk",
+    "--review","--numbered","--ascii-json"]));
+  const saved = JSON.parse(fs.readFileSync(state(observed.id)));
+  saved.value.numbered_pairs_v1.files[name].gbk_old_roundtrips=true;
+  fs.writeFileSync(state(observed.id),JSON.stringify(saved));
+  refuse([observed.id,...gbk,"--expect","2","--receipt","--keep-row","1:2",...pick]);
+}
+
 async function check() {
+  withCheckout(numberedPairs);
+  console.log("PASS numbered pair IDs reject changed rows, damaged records and incompatible approvals");
   withCheckout(pairedReview);
   console.log("PASS paired UTF-16 review, single-pair writer refusal and external edit receipt");
   withCheckout(pairedWriter);
@@ -290,6 +389,7 @@ async function check() {
   });
   console.log("PASS trusted session refusal and approved single pass with the Windows writer");
   await withCheckout(largeBatch);
+  console.log("PASS 64 numbered paired edits with 128 protected lines and complete positions");
   console.log("PASS oversized Windows approval stopped before callbacks and 64 numbered edits verified");
 }
 

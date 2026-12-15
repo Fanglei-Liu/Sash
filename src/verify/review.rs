@@ -1,5 +1,5 @@
-//! A complete, read-only projection of the original OLD hits. Saved pages
-//! remain usable for show and verify. Numbering requires a single pair.
+//! A complete, read-only projection of the original source hits. Saved pages
+//! remain usable for show and verify. Numbers refer only to this review.
 use super::{scope, search_result, Query, Selection, Snapshot};
 use crate::text::Hit;
 use serde::{Deserialize, Serialize};
@@ -161,6 +161,26 @@ impl Numbered<Snapshot> {
     pub(super) fn checked(self) -> Result<Snapshot, String> {
         let s = self.numbered_v1;
         s.query.check_saved_encoding()?;
+        if s.query.simultaneous || s.query.source_hits_only || !can_number(&s) {
+            return Err("incompatible_numbered_review".into());
+        }
+        Ok(s)
+    }
+}
+
+// Keep the two number spaces distinct. An ordinary paired observation does
+// not establish that its caller reviewed a numbered mapping.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct NumberedPairs<T> {
+    pub numbered_pairs_v1: T,
+}
+
+impl NumberedPairs<Snapshot> {
+    pub(super) fn checked(self) -> Result<Snapshot, String> {
+        let s = self.numbered_pairs_v1;
+        super::check_pair_record(&s, true)?;
+        s.query.check_saved_encoding()?;
         if !can_number(&s) {
             return Err("incompatible_numbered_review".into());
         }
@@ -169,23 +189,30 @@ impl Numbered<Snapshot> {
 }
 
 pub(super) fn can_number(s: &Snapshot) -> bool {
-    s.query.replacement().is_some()
-        && s.query.hit_pattern == Some(0)
-        && s.query.keep_lines.is_empty()
+    let mode = if s.query.simultaneous {
+        s.query.source_hits_only
+            && s.counts.iter().step_by(2).all(|&n| n != 0)
+            && s.hits.len() == super::originals(&s.counts)
+    } else {
+        s.query.replacement().is_some()
+            && s.query.hit_pattern == Some(0)
+            && s.counts.len() == 2
+            && s.counts[0] != 0
+            && s.counts[0] == s.hits.len()
+            && s.hits.iter().all(|e| e.hit.pattern == 0)
+    };
+    mode && s.query.keep_lines.is_empty()
         && matches!(s.observation, Some(super::search::Observation::SinglePass))
         && s.boundary == Some(scope::Boundary::GitRoot)
         && s.index_sha256.is_some()
         && s.issues.is_empty()
-        && s.counts.len() == 2
-        && s.counts[0] != 0
-        && s.counts[0] == s.hits.len()
-        && s.hits.iter().all(|e| e.hit.pattern == 0 && !e.hit.clipped)
+        && s.hits.iter().all(|e| !e.hit.clipped)
         && s.files
             .values()
-            .all(|f| f.counts.len() == 2 && super::expected_digest(f).is_ok())
+            .all(|f| f.counts.len() == s.counts.len() && super::expected_digest(f).is_ok())
 }
 
-// Version 1 numbers only files containing OLD, before any line is kept.
+// Number only files containing original sources, before any line is kept.
 // Use this exact ordering both for display and for resolving a selection.
 pub(super) fn groups(s: &Snapshot) -> BTreeMap<(&str, &str), Vec<&Hit>> {
     let mut groups = BTreeMap::new();
@@ -206,7 +233,7 @@ fn review(
 ) -> Result<Value, String> {
     preview.validate()?;
     let pairs = query.simultaneous;
-    if pairs && (numbered || preview.requested()) {
+    if pairs && preview.requested() {
         return Err("paired_review_requires_external_selection".into());
     }
     if !pairs && query.replacement().is_none() {
@@ -216,6 +243,9 @@ fn review(
         return Err("git_root_required".into());
     }
     if pairs {
+        if numbered && !query.keep_lines.is_empty() {
+            return Err("review_requires_old_hits_before_line_selection".into());
+        }
         query.source_hits_only = true;
     } else if !query.keep_lines.is_empty() || query.hit_pattern.is_some_and(|p| p != 0) {
         return Err("review_requires_old_hits_before_line_selection".into());
@@ -241,7 +271,11 @@ fn review(
     }
     let numbered = numbered && can_number(&s);
     if numbered {
-        data["kind"] = json!("numbered_review");
+        data["kind"] = json!(if pairs {
+            "numbered_pair_review"
+        } else {
+            "numbered_review"
+        });
     }
     let files: Vec<_> = groups(&s)
         .into_iter()
