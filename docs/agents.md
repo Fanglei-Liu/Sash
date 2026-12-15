@@ -81,10 +81,10 @@ The CLI and MCP never grant permission to use them.
 | Trusted Sash CLI available to PowerShell | `sash guide --agent cli` | Native commands, batch reads, migration checks and saved output |
 | Same CLI, 0.13.0 or later | `sash guide --agent edits` | Literal changes across files while preserving staged entries |
 | [Windows CLI and writer](edit-host.md#short-windows-receipt) from the same 0.21.0+ build | `sash guide --agent writer` | Review original lines, approve files and verify the result with the write |
-| Windows CLI and writer from the same development build | `sash guide --agent rename` | Replace a literal everywhere or keep lines with one exact prefix |
+| Windows CLI and writer from the same 0.30.0+ build | `sash guide --agent rename` | Replace a literal everywhere or keep lines with one exact prefix |
 | Four [MCP tools](mcp.md) connected to this workspace | `sash guide --agent mcp` | Read-only search, pagination, file reads and verification |
 
-For a literal rename across files, the development build offers
+For a literal rename across files, [0.30.0](releases/v0.30.0.md) offers
 `sash guide --agent rename`. Preview the [English](rename.en.md) or
 [Chinese](rename.zh-CN.md) instructions once during setup. Choose this
 guide when every OLD should change or a single exact line prefix
@@ -215,7 +215,7 @@ approval of an execution wrapper. The MCP server cannot run commands.
 代替 `--lines`，给整份 JSON 设定上限。只续读还有下一页的文件。
 读取有缺口、输出已截断或续点没有前进时停止。
 
-开发版可用 `sash guide --agent rename --lang zh` 打印[改名指引](rename.zh-CN.md)。
+从 [0.30.0](releases/v0.30.0.md) 起，可用 `sash guide --agent rename --lang zh` 打印[改名指引](rename.zh-CN.md)。
 适用于全部替换或按一个精确行首前缀保留例外，配置时预先阅读并选择即可。
 示例中 `src/a.ini` 第 2 行的两处旧词和 `src/b.ini` 唯一的命中行都要保留。
 即使只写入前一份文件，也要传两次 `--keep-line`。注意 `'# keep '` 末尾的空格。
