@@ -807,6 +807,9 @@ function helpCommands({run,sash}) {
   const commands = [[sash,["--help"]],[sash,["find","--help"]],[nativeEditor,["--help"]]]
     .map(([exe,args]) => {
       const help = run(exe,args);
+      assert.match(help,/Repeat --path for literal files or folders and --suffix/);
+      assert.ok(help.includes("--encoding-path src/legacy=gbk"));
+      assert.ok(help.includes("--encoding '**/*.ini=utf-8'"));
       assert.match(help,/require baseline\.keep_on_verify\. Before --write add\s+--keep-line src\/a\.ini:2 /);
       assert.match(help,/COUNT excludes all\s+OLD matches on those lines/);
       assert.match(help,/Unknown paths, first line/);
@@ -822,6 +825,7 @@ function helpCommands({run,sash}) {
       return help.split(/\r?\n/).map(s => s.trim()).filter(s => /^sash(?:-edit)?\.exe /.test(s));
     });
   const expected = [
+    "sash.exe find OLD --also NEW --scope tracked --path src --path tests --suffix .ini --suffix .cfg --review --brief --ascii-json",
     "sash.exe find OLD --also NEW --path src/a.ini --path src/b.ini --review --brief --read-paths --ascii-json",
     "sash.exe find OLD --also NEW --suffix .ini --scope working --review --brief --read-matches --lines 1 --ascii-json",
     "sash-edit.exe ID --replace OLD NEW tracked COUNT --write src/a.ini src/b.ini",
@@ -829,8 +833,39 @@ function helpCommands({run,sash}) {
     "sash-edit.exe ID --pair A B --pair B C --scope tracked --expect COUNT --receipt --write src/a.ini src/b.ini",
   ];
   for (const lines of commands) assert.deepEqual(lines,expected);
-  const [find,headers,write,pairFind,pairWrite] = commands[0].map(line => line.split(" ").slice(1));
-  return {find,headers,write,pairFind,pairWrite};
+  const [folders,find,headers,write,pairFind,pairWrite] = commands[0].map(line => line.split(" ").slice(1));
+  return {folders,find,headers,write,pairFind,pairWrite};
+}
+
+function helpFolders({cwd,run,sash},args) {
+  const a = "src/legacy/app.ini", b = "tests/app.cfg", c = "tests/local.ini";
+  const file = name => path.join(cwd,name);
+  for (const dir of ["src/legacy","tests"]) fs.mkdirSync(file(dir),{recursive:true});
+  const gbk = Buffer.from([0xc2,0xa9,0x3d,0x4f,0x4c,0x44]); // 漏=OLD
+  fs.writeFileSync(file(a),gbk);
+  fs.writeFileSync(file(b),"staged");
+  fs.writeFileSync(file("src/other.txt"),"OLD");
+  fs.writeFileSync(file("outside.ini"),"OLD");
+  run("git",["-c","core.autocrlf=false","add","--",a,b,"src/other.txt","outside.ini"]);
+  fs.writeFileSync(file(b),"OLD\r\n");
+  fs.writeFileSync(file(c),"OLD");
+  const snapshot = () => [a,b,c,"src/other.txt","outside.ini",".git/index"].map(p => fs.readFileSync(file(p)));
+  const before = snapshot();
+  const check = (extra) => {
+    const data = JSON.parse(run(sash,[...args,...extra]));
+    assert.equal(data.kind,"brief_review");
+    assert.ok(data.complete && data.baseline.exact_ready && data.baseline.index_ready);
+    assert.deepEqual(data.issues,[]);
+    assert.deepEqual(data.counts,[2,0]);
+    assert.deepEqual(data.review.files.map(f => f.path),[a,b]);
+    assert.deepEqual(data.review.files[1].rows,[[1,[1],"OLD"]]);
+    assert.deepEqual(snapshot(),before);
+    return data.review.files[0].rows;
+  };
+  // The same bytes are valid in both codecs. A suffix filter alone cannot select the codec.
+  assert.deepEqual(check([]),[[1,[3],"©=OLD"]]);
+  assert.deepEqual(check(["--encoding-path","src/legacy=gbk"]),[[1,[3],"漏=OLD"]]);
+  assert.deepEqual(check(["--encoding","**/*.ini=utf-8"]),[[1,[3],"©=OLD"]]);
 }
 
 // Match the release instructions against the checked arguments. The notes
@@ -1171,6 +1206,8 @@ async function check() {
   withCheckout(releaseChain);
   console.log("PASS release chain with 257 tracked files and mixed line endings");
   const help = withCheckout(helpCommands);
+  withCheckout(ctx => helpFolders(ctx,help.folders));
+  console.log("PASS Windows help scopes a read-only review to repeated folders, suffixes and known encodings");
   withCheckout(ctx => helpExample(ctx,help,false));
   console.log("PASS Windows help review and writer receipt with unstaged edits");
   withCheckout(ctx => helpExample(ctx,help,true));

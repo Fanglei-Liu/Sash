@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-16 · Review several folders in one Windows command
+
+The Windows help now starts its rename example with two folders and
+two file extensions. It shows when to include untracked files and
+how to set a known encoding for a folder. The [Windows check](../scripts/writer-smoke.cjs)
+runs the displayed command against tracked and untracked files. It
+also checks that the same bytes yield different text under UTF-8 and
+GBK while the files and the staged entries stay unchanged.
+
 ## 2026-12-16 · Verify the Windows 0.30.0 download
 
 The [published CLI](../evals/trials/README.md#windows-0300-receipt) passed

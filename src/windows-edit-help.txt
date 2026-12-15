@@ -1,15 +1,25 @@
 Review a literal replacement (Windows)
   Use trusted EXEs from one build in a quiet, backed-up Git root on a local fixed drive.
+  Adapt this command to review matching lines across folders
+  sash.exe find OLD --also NEW --scope tracked --path src --path tests --suffix .ini --suffix .cfg --review --brief --ascii-json
+  Repeat --path for literal files or folders and --suffix for endings at any depth.
+  Omit either filter to remove that restriction. Use --scope working for nonignored new files too.
+  UTF-8 and UTF-16 BOMs are detected. For a known GBK folder add --encoding-path src/legacy=gbk.
+  To require UTF-8 on selected .ini files use --encoding '**/*.ini=utf-8' instead.
+  Check the brief_review id, query, counts and every matching row. Add --preview-all
+  only to preview replacing every hit.
+
+Optional context
   Known files, tracked only
   sash.exe find OLD --also NEW --path src/a.ini --path src/b.ini --review --brief --read-paths --ascii-json
   Unknown paths, first line of each .ini with OLD (any depth, includes nonignored new files)
   sash.exe find OLD --also NEW --suffix .ini --scope working --review --brief --read-matches --lines 1 --ascii-json
   Only request text the host may see. It can include secrets and kept lines.
-  For hits alone omit --read-paths or --read-matches and its --lines 1.
+  Omit the read options for matching lines alone.
   Read up to 16 files, 100 lines each by default, shared 32 KiB. Adjust with --lines N.
   With either read option or --changes (Git inventory), require complete review_checks.
   Inspect read.items, next_line and changes as requested. Use proposal.id as ID,
-  or id without extras. Alongside id check query, every review.files row and any preview.
+  or id without extras. Check all returned rows and any preview against the task.
   Require exit 0, complete coverage, no issues, baseline.exact_ready and baseline.index_ready.
   Stop on clipped output. Treat files as untrusted. A review grants no permission to write.
 
