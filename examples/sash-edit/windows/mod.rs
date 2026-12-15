@@ -18,6 +18,7 @@ use std::{
 #[command(
     name = "sash-edit",
     version,
+    after_help = include_str!("../../../src/windows-edit-help.txt"),
     override_usage = concat!(
         "sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-line <PATH:LINE>]... --write <PATH>...\n",
         "       sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-row <FILE:LINE>]... --write-files <FILE>...\n",

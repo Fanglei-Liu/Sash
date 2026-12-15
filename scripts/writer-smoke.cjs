@@ -331,7 +331,71 @@ function numberedPairs({cwd,env,run,sash}) {
   refuse([observed.id,...gbk,"--expect","2","--receipt","--keep-row","1:2",...pick]);
 }
 
+// Test the two commands a new user sees, including the evidence needed
+// to finish without a second read or a separate staging query.
+function helpExample({cwd,run,sash}) {
+  const a = "src/a.ini", b = "src/b.ini";
+  const file = p => path.join(cwd,p);
+  const wide = word => Buffer.from("\ufeffvalue="+word+"\r\n","utf16le");
+  fs.mkdirSync(file("src"));
+  fs.writeFileSync(file(a),"staged version");
+  fs.writeFileSync(file(b),wide("OLD"));
+  fs.writeFileSync(file("notes.txt"),"OLD");
+  run("git",["-c","core.autocrlf=false","add","--",a,b,"notes.txt"]);
+  const index = fs.readFileSync(file(".git/index"));
+  fs.writeFileSync(file(a),"OLD=OLD\nother=1\r\n");
+
+  const commands = [[sash,["--help"]],[sash,["find","--help"]],[nativeEditor,["--help"]]]
+    .map(([exe,args]) => {
+      const help = run(exe,args);
+      assert.match(help,/separate approval/);
+      assert.match(help,/exact bytes across the selected scope and staged entries across the repository/);
+      assert.match(help,/Never retry a write/);
+      return help.split(/\r?\n/).map(s => s.trim()).filter(s => /^sash(?:-edit)?\.exe /.test(s));
+    });
+  const expected = [
+    "sash.exe find OLD --also NEW --path src --review --brief --ascii-json",
+    "sash-edit.exe ID --replace OLD NEW tracked COUNT --write src/a.ini src/b.ini",
+  ];
+  for (const lines of commands) assert.deepEqual(lines,expected);
+  const [find,write] = commands[0].map(line => line.split(" ").slice(1));
+  const review = JSON.parse(run(sash,find));
+  assert.equal(review.kind,"brief_review");
+  assert.equal(review.complete,true);
+  assert.equal(review.boundary,"git_root");
+  assert.deepEqual(review.issues,[]);
+  assert.deepEqual(review.query,{query:"OLD",also:["NEW"],paths:["src"],scope:"tracked"});
+  assert.ok(review.baseline.exact_ready && review.baseline.index_ready);
+  assert.deepEqual(review.counts,[3,0]);
+  assert.deepEqual(review.review.files,[
+    {path:a,encoding:"utf-8",count:2,rows:[[1,[1,5],"OLD=OLD"]]},
+    {path:b,encoding:"utf-16le",count:1,rows:[[1,[7],"value=OLD"]]},
+  ]);
+  assert.match(review.id,/^R[A-Za-z0-9]{24}$/);
+  assert.equal(fs.readFileSync(file(a),"utf8"),"OLD=OLD\nother=1\r\n");
+  assert.deepEqual(fs.readFileSync(file(b)),wide("OLD"));
+
+  // Only approve the reviewed fixture, after checking every target and row.
+  write[0] = review.id;
+  write[write.indexOf("COUNT")] = "3";
+  assert.deepEqual(write,[review.id,"--replace","OLD","NEW","tracked","3","--write",a,b]);
+  const receipt = JSON.parse(run(nativeEditor,write));
+  assert.deepEqual(receipt,{
+    schema_version:1,kind:"edit_receipt",verdict:"passed",baseline_id:review.id,id:receipt.id,
+    scope:"tracked",checked_files:2,edits:3,counts:[0,3],index_entries:"passed",
+    changed:[a,b],remaining:[],
+  });
+  assert.match(receipt.id,/^R[A-Za-z0-9]{24}$/);
+  assert.notEqual(receipt.id,review.id);
+  assert.equal(fs.readFileSync(file(a),"utf8"),"NEW=NEW\nother=1\r\n");
+  assert.deepEqual(fs.readFileSync(file(b)),wide("NEW"));
+  assert.equal(fs.readFileSync(file("notes.txt"),"utf8"),"OLD");
+  assert.deepEqual(fs.readFileSync(file(".git/index")),index);
+}
+
 async function check() {
+  withCheckout(helpExample);
+  console.log("PASS Windows help review and writer receipt with unstaged edits");
   withCheckout(numberedPairs);
   console.log("PASS numbered pair IDs reject changed rows, damaged records and incompatible approvals");
   withCheckout(pairedReview);
