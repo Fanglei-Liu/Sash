@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-15 · Hand off small files together on the first scan
+
+For at least 256 candidates, the [ordered reader](../src/ordered.rs)
+starts with individual files. After four small results per active worker
+on average, each worker can receive a range of up to four names. Each
+path still goes through the ordinary checks and a fresh read.
+
+Results reach the consumer in order. Once a group reaches 64 KiB of
+buffer capacity, the worker hands back its prefix and waits. New ranges
+return to one file each until enough small results arrive again.
+An unfinished range still counts against the scan budget. Tests cover a
+partial group at the last permitted file, failed reads, limited thread
+availability and uneven buffer sizes.
+
 ## 2026-12-15 · Find the review and receipt from Windows help
 
 The Windows CLI, `find` and the separate writer now show the same example.

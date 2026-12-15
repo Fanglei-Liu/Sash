@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Group small file reads during large working tree searches. The reader
+  keeps the same file order and scan budget and returns large buffers
+  separately.
+
 - Show how to review a tracked replacement and check the writer's receipt
   in Windows [command help](docs/agents.md). The separate writer still
   requires explicit approval.
