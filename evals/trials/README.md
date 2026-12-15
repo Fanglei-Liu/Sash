@@ -164,6 +164,45 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.23.0 receipt
+
+The [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.23.0)
+ships two programs and five optional review modules. GitHub attestations
+for the ZIP, dependency inventory and checksum file matched the tag,
+[release workflow](../../.github/workflows/release.yml) and source commit
+`59a07765ed3de7e9110ca3dd2ff60907fa5a9310`.
+
+| Download or extracted file | SHA-256 |
+| --- | --- |
+| ZIP | `fa02236cac2c9c026d9ae83b9ca21174294aca1d8d82dd0538735b2fc78c2525` |
+| sash.exe | `57bc9ab2d13b6ac46cb49497ec6e14f9fb81616f36d05a048416ee5db3bd2b9d` |
+| sash-edit.exe | `068891468a0477f5d38fdd04b390576951501ba67ebbce1850b6c1deb15c7ca4` |
+
+The [local collector](../results/windows-0.23.0-regressions/receipt.json)
+covered 54 cases. The [Windows release job](https://github.com/Fanglei-Liu/Sash/actions/runs/49468609272/job/152283082684)
+tested a junction and a symbolic link on the same CLI digest.
+A [clipped response](../results/windows-0.23.0-regressions/host.json)
+still exposed the run ID. Two reads recovered the omitted bytes
+without a second execution.
+
+To reproduce the [57 checks](../results/windows-0.23.0-regressions/reviewed.json),
+set `$exe` to the [verified executable](../../docs/install.md) and choose
+a new output directory. Compare both resulting JSON files with the
+ones in `$dir`.
+
+~~~powershell
+$dir = 'evals/results/windows-0.23.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+Separately, the [packaged writer test](../../scripts/writer-smoke.cjs)
+changed two names on the first line of a file, kept the second line
+intact and checked all 256 neighboring files. In a rollback check,
+0.22.0 could read a regular multi-rule review from 0.23.0. It rejected
+a numbered multi-rule review. Returning to the matching reader restored
+access to the same ID. These checks cover correctness and compatibility.
+They do not measure how fast an agent finishes a task.
+
 ### Windows 0.22.0 receipt
 
 The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.22.0)

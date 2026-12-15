@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Check the published Windows 0.23.0 files
+
+The [download checks](../evals/trials/README.md#windows-0230-receipt)
+tie all 57 observations to the published CLI. The separate writer test
+exercises the release example with mixed line endings. The
+[rollback guide](install.md)
+explains how to recover a numbered multi-rule review if the old reader
+reports an invalid result.
+
 ## 2026-12-15 · Prepare the Windows 0.23.0 preview
 
 The [release example](releases/v0.23.0.md) shows how to preserve one
