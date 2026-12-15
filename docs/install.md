@@ -83,11 +83,18 @@ an independent baseline. Never repeat the write to obtain another ID.
 Keep versioned directories side by side and point a new terminal at the
 preferred version. Switch both executables and the optional `review/`
 modules together. Finish pending reviews in their original version.
-If you switch back to 0.23.0, use a numbered review and a path-based
-receipt for new batches. The [file table](cli.md#share-the-directory-prefix-in-a-numbered-review)
-and the Windows writer's [numbered receipt](edit-host.md#return-file-numbers-in-the-receipt)
-require 0.24.0 or later. If a write may have started, inspect the files
-and index. Never repeat it after switching versions.
+If you switch back to 0.23.0, `find` rejects `--file-table` with exit 3
+before creating a review. For a new batch, keep `--review --numbered`
+and omit [`--file-table`](cli.md#share-the-directory-prefix-in-a-numbered-review).
+Use a path-based receipt. The Windows writer's
+[numbered receipt](edit-host.md#return-file-numbers-in-the-receipt)
+requires 0.24.0 or later.
+
+For an existing ID, try `show ID` in the original workspace with the
+original private state directory. In the [rollback check](../evals/trials/README.md#windows-0240-receipt),
+0.23.0 could read and verify saved single-rule and multi-rule reviews
+created with `--file-table` in 0.24.0. If a write may have started,
+inspect the files and index. Never repeat it after switching versions.
 
 When 0.22.0 opens a numbered multi-rule review from 0.23.0, `show` and
 `verify` exit with code 3 and report `invalid_result`. Try the same ID in
@@ -101,9 +108,14 @@ extracted directory to uninstall. Stored plaintext excerpts live separately.
 Review the [state paths](cli.md) before discarding them. No service is installed.
 
 将新旧版本解压到不同目录，两个程序和可选的 `review/` 模块一起切换。
-未完成的审阅请在原版本中完成。回到 0.23.0 后，新批次可用编号审阅和带路径的回执。
-[`--file-table`](cli.md#share-the-directory-prefix-in-a-numbered-review)
-和 Windows 写入器的[编号回执](edit-host.md#return-file-numbers-in-the-receipt)需要 0.24.0 或更新版本。
+未完成的审阅请在原版本中完成。回到 0.23.0 后，`find` 遇到 `--file-table`
+会以退出码 3 结束，未创建新审阅。新批次保留 `--review --numbered`，
+去掉 [`--file-table`](cli.md#share-the-directory-prefix-in-a-numbered-review)，使用带路径的回执。
+Windows 写入器的[编号回执](edit-host.md#return-file-numbers-in-the-receipt)需要 0.24.0 或更新版本。
+
+已有记录可在原工作区使用原私有状态目录，先运行 `show ID`。
+[回退检查](../evals/trials/README.md#windows-0240-receipt)中，0.23.0 能读取并复查
+0.24.0 使用 `--file-table` 保存的单规则和多规则审阅。
 若写入可能已经开始，请检查工作树和暂存区，切换版本后也不能重写。
 
 在 0.22.0 中用 `show` 或 `verify` 打开 0.23.0 的多规则编号审阅时，
