@@ -263,8 +263,41 @@ Use one-based `FILE:LINE` for each protected row and list just the
 changed file numbers. Never mix these options with literal selections
 or reuse numbers across reviews. The writer expands the saved mapping
 and checks it against a fresh scan even if there are no exceptions.
-The full receipt still uses paths and source pattern numbers. Capture
-all of it in the host. Shorter arguments do not shorten the output.
+By default the receipt includes full paths and source pattern numbers.
+Capture all of it in the host.
+
+#### Return file numbers in the receipt
+
+For long paths, keep the complete `numbered_pair_review` and its file
+mapping. With a [current Windows source build](#windows-writer-from-source),
+check that **the writer's** help lists `--numbered`. The 0.23.0 download
+supports numbered approval but still returns paths. Choose the response
+format **before** approving a write. Never repeat an edit for a shorter reply.
+
+For the same file 1 and protected line 2 above, use this command
+**instead of** the path-reporting write. It changes the files.
+
+```powershell
+C:\Tools\Sash\sash-edit.exe ID --pair A B --pair B C --scope tracked --expect 2 --keep-row 1:2 --receipt --numbered --write-files 1
+```
+
+Require exit 0, no diagnostics and a complete `numbered_pair_receipt`
+with `verdict=passed` and `index_entries=passed`. Check `baseline_id`
+against the reviewed ID and keep the distinct verification `id`. Check
+`scope`, `checked_files`, `edits` and the final `counts` in rule order.
+In this example `changed` is `[1]`. Each group in `remaining` is
+`[file, pattern, [[line, column], ...]]`.
+
+```json
+[[1,0,[[2,1]]],[1,2,[[1,1],[2,3]]]]
+```
+
+File, line and Unicode character column start at 1. Source patterns use
+zero-based offsets into the ordered list of old and new terms, so A is
+0 and B is 2. Use the original review mapping even when all lines in a
+file are protected or the approval lists files in reverse order.
+Checks still use full paths. Only successful reports use the shorter
+format. On failure or a clipped reply, [inspect the checkout](#failures-and-limits).
 
 ### Short Windows receipt
 
@@ -374,7 +407,17 @@ Use a compatible editor in that case.
 要求完整的 `numbered_pair_review`。逐一核对文件编号、实际路径和来源词位置。
 编号从 1 开始，整份保留的文件也占一个编号。用 `--keep-row 1:2` 保留文件 1
 的第 2 行，用 `--write-files` 列出实际要改动的文件编号。不能混用路径或跨审阅
-复用编号。回执仍含完整路径和位置，请由宿主收齐后复核。
+复用编号。默认回执仍含完整路径和位置，请由宿主收齐后复核。
+
+**按编号返回回执。** 使用当前 Windows 源码构建，先确认写入器帮助列出
+`--numbered`，并保留完整审阅和路径映射。0.23.0 下载版只支持编号审批。
+若要缩短回复，在审批前选择[编号回执命令](#return-file-numbers-in-the-receipt)，
+用 `--receipt --numbered` 搭配 `--pair` 与 `--write-files`，只执行一次写入。
+要求退出码为 0、无诊断、完整的 `numbered_pair_receipt`，核对审阅和复查 ID、
+范围、文件数、修改数、各词计数及暂存结论。`changed` 列出原文件号，
+`remaining` 按文件号、来源词下标、位置数组分组。文件、行和 Unicode 字符列从 1 开始，
+来源词下标依次为 0、2、4 等。整份保留的文件也沿用原编号。
+失败或回复被截断时先检查现场，不能为了获取另一种回执重复写入。
 
 可信的 Node.js 20+ 宿主也可用
 [`proposePairs`](../examples/review/README.md#propose-simultaneous-renames)

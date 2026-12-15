@@ -23,7 +23,7 @@ use std::{
         "sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-line <PATH:LINE>]... --write <PATH>...\n",
         "       sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-row <FILE:LINE>]... --write-files <FILE>...\n",
         "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-line <PATH:LINE>]... --receipt --write <PATH>...\n",
-        "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-row <FILE:LINE>]... --receipt --write-files <FILE>...\n",
+        "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-row <FILE:LINE>]... --receipt [--numbered] --write-files <FILE>...\n",
         "       sash-edit <ID> --old <OLD> --new <NEW> --scope <SCOPE> --expect <COUNT> ",
         "[--keep-line <PATH:LINE>]... --receipt --write <PATH>..."
     ),
@@ -53,6 +53,9 @@ struct Cli {
     /// Require the full verification receipt with separate approval flags
     #[arg(long)]
     receipt: bool,
+    /// With --pair and --write-files, report all verified positions by original file number
+    #[arg(long, requires_all = ["pair", "receipt", "write_files"], conflicts_with = "write")]
+    numbered: bool,
     /// Exact allowlist of Git paths with forward slashes
     #[arg(long, required_unless_present = "write_files", num_args = 1.., value_name = "PATH", action = clap::ArgAction::Set)]
     write: Vec<String>,
@@ -84,6 +87,7 @@ struct Args {
     expect: usize,
     keep_line: Vec<String>,
     brief: bool,
+    numbered: bool,
     write: Vec<String>,
     keep_row: Vec<(usize, usize)>,
     write_files: Vec<usize>,
@@ -132,6 +136,11 @@ impl Cli {
         // A path selection must never silently drop a numbered exception.
         // Check the complete selection even if a parser conflict has relaxed
         // the requirement for a mutually exclusive flag.
+        if self.numbered && (terms.len() == 2 || self.write_files.is_empty()) {
+            return Err(usage(
+                "use --numbered only with --pair, --receipt and --write-files",
+            ));
+        }
         if self.write_files.is_empty() {
             if !self.keep_row.is_empty() || self.write.is_empty() {
                 return Err(usage("supply --write paths or --write-files numbers"));
@@ -150,6 +159,7 @@ impl Cli {
             scope,
             expect,
             brief,
+            numbered: self.numbered,
             keep_line: self.keep_line,
             write: self.write,
             keep_row: self.keep_row,
@@ -427,7 +437,11 @@ fn apply(
     Ok(expected)
 }
 
-fn run(args: &mut Args, report: &mut Value, written: &mut Vec<String>) -> Result<(), &'static str> {
+fn run(
+    args: &mut Args,
+    report: &mut Value,
+    written: &mut Vec<String>,
+) -> Result<Option<Value>, &'static str> {
     if args.write_files.is_empty() {
         validate(args)?;
     } else if !valid_id(&args.id) || !args.write.is_empty() || !args.keep_line.is_empty() {
@@ -442,6 +456,10 @@ fn run(args: &mut Args, report: &mut Value, written: &mut Vec<String>) -> Result
     }
     report["phase"] = json!("plan");
     let plan = plan(&root, args, report)?;
+    let numbers = args
+        .numbered
+        .then(|| receipt::file_numbers(args))
+        .transpose()?;
     let expected = apply(&root, args, plan, report, written, File::sync_all)?;
     report["phase"] = json!("verify");
     let mut doc =
@@ -451,8 +469,13 @@ fn run(args: &mut Args, report: &mut Value, written: &mut Vec<String>) -> Result
         report["sash"] = refusal(&doc);
     }
     receipt::check(&doc, args, written, expected)?;
+    if let Some(numbers) = numbers {
+        return receipt::numbered(&doc, &args.scope, &numbers).map(Some);
+    }
     report["verification"]["receipt"] = doc["receipt"].take();
-    Ok(())
+    Ok(args
+        .brief
+        .then(|| receipt::brief(&mut report["verification"], &args.scope)))
 }
 
 // Keep the report intact through legacy Windows PowerShell pipes.
@@ -478,12 +501,11 @@ pub(super) fn run_command() -> ExitCode {
     let mut report = json!({"verdict":"stopped","phase":"arguments","reason":null,"partial_path":null,"baseline_id":args.id});
     let mut written = Vec::new();
     let status = match run(&mut args, &mut report, &mut written) {
-        Ok(()) if args.brief => {
-            let brief = receipt::brief(&mut report["verification"], &args.scope);
+        Ok(Some(brief)) => {
             println!("{}", ascii(&brief));
             return ExitCode::SUCCESS;
         }
-        Ok(()) => {
+        Ok(None) => {
             report["phase"] = json!("done");
             report["verdict"] = json!("passed");
             ExitCode::SUCCESS

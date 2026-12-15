@@ -252,6 +252,91 @@ fn paired_numbers_require_a_separate_complete_approval() {
 }
 
 #[test]
+fn numbered_receipt_requires_the_existing_approval_and_original_map() {
+    let rules: &[&str] = &[
+        "--pair", "A", "B", "--pair", "B", "C", "--scope", "tracked", "--expect", "4",
+    ];
+    let approve = |tail: &[&str]| parse(&[&REQUEST[..2], rules, tail].concat());
+    for tail in [
+        &["--numbered", "--write-files", "1"][..],
+        &["--receipt", "--numbered", "--write", "a"],
+        &[
+            "--receipt",
+            "--numbered",
+            "--numbered",
+            "--write-files",
+            "1",
+        ],
+        &["--receipt", "--numbered"],
+    ] {
+        assert!(approve(tail).is_err(), "{tail:?}");
+    }
+    assert!(parse(&[REQUEST, &["--numbered"]].concat()).is_err());
+    let single: &[&str] = &[
+        "--replace",
+        "A",
+        "B",
+        "tracked",
+        "1",
+        "--numbered",
+        "--write-files",
+        "1",
+    ];
+    assert!(parse(&[&REQUEST[..2], single].concat()).is_err());
+
+    let mut args = approve(&[
+        "--receipt",
+        "--numbered",
+        "--keep-row",
+        "1:2",
+        "--keep-row",
+        "3:3",
+        "--write-files",
+        "3",
+        "2",
+    ])
+    .unwrap();
+    assert!(args.numbered);
+    assert!(!args.brief);
+    assert!(receipt::file_numbers(&args).is_err());
+    args.write = vec!["c.ini".into(), "b.ini".into()];
+    args.keep_line = vec!["a.ini:2".into(), "c.ini:3".into()];
+    let numbers = receipt::file_numbers(&args).unwrap();
+    assert_eq!(numbers["a.ini"], 1);
+    assert_eq!(numbers["b.ini"], 2);
+    assert_eq!(numbers["c.ini"], 3);
+    let mut v = json!({
+        "verdict":"passed", "baseline_id":args.id, "id":"R234567890123456789012345",
+        "index_entries":{"verdict":"passed"}, "counts":[2,3,3,2],
+        "replacement":{"checked_files":6,"verified_replacements":4},
+        "receipt":{"changed":["b.ini","c.ini"],"remaining":[
+            {"path":"a.ini","pattern":0,"positions":[[2,1],[2,3]]},
+            {"path":"c.ini","pattern":2,"positions":[[1,1],[3,2]]}
+        ]},
+    });
+    let got = receipt::numbered(&v, "tracked", &numbers).unwrap();
+    assert_eq!(
+        got,
+        json!({
+            "schema_version":1, "kind":"numbered_pair_receipt", "verdict":"passed",
+            "baseline_id":args.id, "id":"R234567890123456789012345", "scope":"tracked",
+            "checked_files":6,"edits":4,"counts":[2,3,3,2],"index_entries":"passed",
+            "changed":[2,3],"remaining":[[1,0,[[2,1],[2,3]]],[3,2,[[1,1],[3,2]]]]
+        })
+    );
+    v["receipt"]["remaining"][0]["path"] = json!("unknown");
+    assert_eq!(
+        receipt::numbered(&v, "tracked", &numbers),
+        Err("receipt_paths")
+    );
+    args.keep_row[1].0 = 1;
+    assert!(receipt::file_numbers(&args).is_err());
+    args.keep_row[1].0 = 3;
+    args.write_files[1] = 4;
+    assert!(receipt::file_numbers(&args).is_err());
+}
+
+#[test]
 fn short_receipt_keeps_full_positions_and_only_the_checked_fields() {
     let mut verified = json!({
         "verdict":"passed", "baseline_id":REQUEST[1], "id":"R234567890123456789012345",

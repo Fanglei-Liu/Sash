@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-15 · Keep the complete batch receipt in a short reply
+
+When a Windows host retains the original numbered review, it can request
+[file numbers in the receipt](edit-host.md#return-file-numbers-in-the-receipt).
+The writer still checks full paths before shortening a successful reply.
+The [Windows package test](../scripts/writer-smoke.cjs) expands 64 file
+numbers and all 192 remaining positions and compares them with the full
+receipt. It also checks reversed approvals and a fully protected file.
+The initial review still includes the full paths and original lines.
+
 ## 2026-12-15 · Find simultaneous renames in Windows help
 
 The Windows CLI, `find` and separate writer now show the same two-rule

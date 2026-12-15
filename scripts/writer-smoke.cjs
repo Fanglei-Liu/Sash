@@ -116,6 +116,31 @@ async function largeBatch({cwd,env,run,sash}) {
   ])});
   checkFiles("NEXT AFTER");
 
+  // Start a fresh review of the same fixture. All 192 remaining positions
+  // must round-trip through the original numbers, without repeating paths.
+  for (const name of names) fs.writeFileSync(file(name),contents("OLD NEXT"));
+  const again = JSON.parse(run(sash,["find",...rules,"--path",dir,"--review","--numbered","--ascii-json"]));
+  assert.equal(again.kind,"numbered_pair_review");
+  assert.ok(again.complete && again.baseline.exact_ready && again.baseline.index_ready && again.baseline.keep_on_verify);
+  assert.deepEqual(again.issues,[]);
+  assert.deepEqual(again.review.files,numbered.review.files);
+  assert.notEqual(again.id,numbered.id);
+  const short = run(nativeEditor,[again.id,"--numbered",...batch.slice(1)]);
+  const compact = JSON.parse(short);
+  assert.equal(compact.kind,"numbered_pair_receipt");
+  assert.equal(compact.baseline_id,again.id);
+  assert.equal(compact.edits,128);
+  assert.equal(compact.index_entries,"passed");
+  assert.equal(compact.verdict,"passed");
+  assert.ok(Buffer.byteLength(short) < 3000 && !short.includes(dir));
+  const fromReview = n => again.review.files[n-1].path;
+  assert.deepEqual({
+    changed:compact.changed.map(fromReview),
+    remaining:compact.remaining.map(([n,pattern,positions]) => ({path:fromReview(n),pattern,positions})),
+  },result.verification.receipt);
+  checkFiles("NEXT AFTER");
+  console.log("PASS numbered receipt restores all 64 paths and 192 positions");
+
   // Exercise the actual modules from the archive. The decision here is
   // specific to the known fixture and independent of any program output.
   for (const name of names) fs.writeFileSync(file(name),contents("OLD NEXT"));
@@ -263,6 +288,52 @@ function pairedWriter({cwd,run,sash}) {
     {path:b,pattern:0,positions:[[1,3]]},
     {path:c,pattern:0,positions:[[1,3]]},
   ]});
+}
+
+function numberedReceipt({cwd,run,sash}) {
+  const names = ["a.ini","b.ini","c.ini"];
+  const file = name => path.join(cwd,name);
+  const bytes = () => [...names,".git/index"].map(name => fs.readFileSync(file(name)));
+  const wide = text => Buffer.from("\ufeff"+text+"\r\n","utf16le");
+  fs.writeFileSync(file(names[0]),"A B\r\n");
+  fs.writeFileSync(file(names[1]),wide("A B"));
+  fs.writeFileSync(file(names[2]),"staged");
+  run("git",["-c","core.autocrlf=false","add","--",...names]);
+  fs.writeFileSync(file(names[2]),"A B\n# A B\r\n");
+  const before = bytes();
+  const rules = ["--pair","A","B","--pair","B","C","--scope","tracked"];
+  const review = () => {
+    const doc = JSON.parse(run(sash,["find",...rules,"--review","--numbered","--ascii-json"]));
+    assert.equal(doc.kind,"numbered_pair_review");
+    assert.ok(doc.complete && doc.baseline.exact_ready && doc.baseline.index_ready && doc.baseline.keep_on_verify);
+    assert.deepEqual(doc.issues,[]);
+    assert.deepEqual(doc.review.files.map(f => [f.file,f.path,f.rows.map(r => r[2])]),[
+      [1,"a.ini",["A B"]],[2,"b.ini",["A B"]],[3,"c.ini",["A B","# A B"]],
+    ]);
+    return doc.id;
+  };
+  // File 1 is fully protected. File 3 appears in both lists and is
+  // approved before file 2. Neither selection defines the numbering.
+  const approve = (id,n) => [id,...rules,"--expect",n,"--receipt","--numbered",
+    "--keep-row","3:2","--keep-row","1:1","--write-files","3","2"];
+  const failure = JSON.parse(run(nativeEditor,approve(review(),"3"),1));
+  assert.equal(failure.reason,"count_mismatch");
+  assert.equal(failure.verdict,"stopped");
+  assert.deepEqual(failure.written,[]);
+  assert.deepEqual(bytes(),before);
+  const id = review();
+  const doc = JSON.parse(run(nativeEditor,approve(id,"4")));
+  assert.match(doc.id,/^R[A-Za-z0-9]{24}$/);
+  assert.notEqual(doc.id,id);
+  assert.deepEqual(doc,{
+    schema_version:1,kind:"numbered_pair_receipt",verdict:"passed",baseline_id:id,id:doc.id,
+    scope:"tracked",checked_files:3,edits:4,counts:[2,4,4,2],index_entries:"passed",
+    changed:[2,3],remaining:[
+      [1,0,[[1,1]]],[1,2,[[1,3]]],[2,2,[[1,1]]],
+      [3,0,[[2,3]]],[3,2,[[1,1],[2,5]]],
+    ],
+  });
+  assert.deepEqual(bytes(),[before[0],wide("B C"),Buffer.from("B C\n# A B\r\n"),before[3]]);
 }
 
 function numberedPairs({cwd,env,run,sash}) {
@@ -523,6 +594,8 @@ async function check() {
   console.log("PASS Windows help paired review, count refusal and verified remaining positions");
   withCheckout(numberedPairs);
   console.log("PASS numbered pair IDs reject changed rows, damaged records and incompatible approvals");
+  withCheckout(numberedReceipt);
+  console.log("PASS numbered receipt keeps protected files and reversed approvals in review order");
   withCheckout(pairedReview);
   console.log("PASS paired UTF-16 review, single-pair writer refusal and external edit receipt");
   withCheckout(pairedWriter);
