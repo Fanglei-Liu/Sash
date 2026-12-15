@@ -489,8 +489,8 @@ exceptions. See [Windows approval by number](edit-host.md#approve-numbered-files
 
 ### Share the directory prefix in a numbered review
 
-For a batch with long paths, a source build with `--file-table` in
-`sash find --help` can print the common directory and field names once.
+For a batch with long paths, use `--file-table` in 0.24.0 or later
+to print the common directory and field names once.
 The 0.23.0 download predates this option.
 
 ```powershell
@@ -639,7 +639,7 @@ sash verify $base.id --receipt --json
 Here `hit_pattern match_pattern` must become `match_pattern filter_pattern`.
 Swapping two names works too. The CLI and [MCP](mcp.md#verify-several-renames-together)
 only observe the workspace. Use an editor that applies all changes to the
-original source. The [0.23.0 Windows writer](edit-host.md#apply-simultaneous-renames-on-windows)
+original source. The [Windows writer](edit-host.md#apply-simultaneous-renames-on-windows)
 can apply an approved batch from a complete paired review. The 0.22.0
 Windows writer, the Python editor and the CLI `plan` command each accept
 one pair.
@@ -703,13 +703,13 @@ and keeps every row. Omit rule previews. Independently
 approve the external edit. Verify with the original ID and `--receipt`.
 
 For [numbered batch approval](edit-host.md#approve-a-batch-by-file-number)
-in 0.23.0, use `--review --numbered` without `--brief`
+in 0.23.0 or later, use `--review --numbered` without `--brief`
 or preselected lines. Require `numbered_pair_review`. Each file with an
 original source has one number across **all** pairs and pages. The
 saved ID works with `show` and `verify`. Only the matching Windows
 writer accepts file numbers. An independent `verify` still takes
 literal paths for exceptions. The 0.22.0 download cannot read this ID.
-Source builds can also [share the directory prefix](#share-the-directory-prefix-in-a-numbered-review).
+In 0.24.0 or later you can also [share the directory prefix](#share-the-directory-prefix-in-a-numbered-review).
 
 Clipping, missing source locations or an unusable baseline leaves an
 unknown review without a file list. Never edit from that response.
@@ -720,7 +720,7 @@ verdicts for diagnosis. Do not repeat the write. An explicit
 ### Choose exceptions from a paired review
 
 A review might reveal that a sample line still needs the old names.
-In 0.23.0, check for `baseline.keep_on_verify=true` in a **complete**
+In 0.23.0 or later, check for `baseline.keep_on_verify=true` in a **complete**
 paired review.
 If present, choose whole original lines before approving the edit and
 pass them to verification. The Windows 0.22.0 preview needs the choices

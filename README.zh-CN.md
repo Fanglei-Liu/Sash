@@ -8,7 +8,7 @@ Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数�
 
 在 Codex 或 Claude Code 中使用时，可先查看[项目指引](docs/agents.md)或[只读 MCP 接入方式](docs/mcp.md)。
 使用自己的编辑器时，用 `sash guide --agent edits --lang zh` 查看专项指引。
-选用 [0.23.0](docs/releases/v0.23.0.md) 的独立 Windows 编辑器时，
+选用 [0.24.0](docs/releases/v0.24.0.md) 的独立 Windows 编辑器时，
 用 `sash guide --agent writer --lang zh`。两条命令都只打印指引。
 
 ## 快速试用
@@ -71,7 +71,10 @@ sash verify $both.id --expect-all absent,present
 从 0.23.0 起，Windows 的[独立写入器](docs/edit-host.md#apply-simultaneous-renames-on-windows)
 可以按一次批准的多组规则同时改名，并复核全部剩余来源位置。
 路径和保留行太多导致命令过长时，可在写入前[按编号审批多项改名](docs/edit-host.md#中文)。
-使用配套的 0.23.0 模块时，Windows 上的 Node.js 宿主可[一次提交多项改名](examples/review/README.md#一次提交多项改名)，
+宿主会截断长回复时，可以选用[文件表和编号回执](docs/releases/v0.24.0.md)。
+保留完整映射，逐个还原并核对路径后再审批。
+
+使用配套的 0.24.0 模块时，Windows 上的 Node.js 宿主可[一次提交多项改名](examples/review/README.md#一次提交多项改名)，
 由审批人核对原文、文件、保留行和预计剩余的每个来源词位置。
 
 有些旧词需要保留，例如其他依赖恰好用了同一版本号。可以在编辑前加
@@ -145,7 +148,7 @@ INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encodi
 中断可能留下部分修改，不能为了取回执重复写入。
 
 **按编号审批** · 遇到带空格、方括号或中文的路径，可核对完整路径后
-[按文件编号选择](docs/edit-host.md#中文)。请使用同一份 0.23.0 压缩包里的两个程序。
+[按文件编号选择](docs/edit-host.md#中文)。请使用同一份 0.24.0 压缩包里的两个程序。
 0.21.0 下载版仍使用完整路径。
 
 开发 Agent 宿主时，可参考 [Node.js 示例](examples/review/README.md#中文)。

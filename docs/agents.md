@@ -13,14 +13,24 @@ already checks bytes in the selected scope and staged entries across the
 repository. It cannot establish that unrelated files outside that scope
 were untouched. With 0.22.0 use `sash.exe guide --agent writer`.
 
-Current Windows source builds also show a [simultaneous rename](edit-host.md#apply-simultaneous-renames)
-in all three help screens. The 0.23.0 download supports the commands.
+Starting in 0.24.0 all three Windows help screens also show a
+[simultaneous rename](edit-host.md#apply-simultaneous-renames).
+The 0.23.0 download already supports those commands.
 Each rule applies to the original text. With `A` to `B` and `B` to `C`,
 the original `A B` becomes `B C`. A new `B` in `verification.receipt.remaining`
 can therefore be correct. For review only, stop after `find`. It saves
 the baseline outside the checkout. If local storage is prohibited,
 use a plain search with `--also` and `--no-store` instead of `--pair`
 or `--review`. A plain search cannot authorize a write.
+
+For a batch with long paths, Sash 0.24.0 offers
+[`--review --numbered --file-table`](cli.md#share-the-directory-prefix-in-a-numbered-review).
+Restore each path by concatenating `review.path_prefix` and `suffix`
+literally. Keep the entire review with its ID. When using `--pair`
+and `--write-files`, choose the writer's
+[`--receipt --numbered`](edit-host.md#return-file-numbers-in-the-receipt)
+before approval to reuse those numbers. If either reply is clipped,
+stop and inspect the files and index before taking further action.
 
 For an approved edit in a private, quiet checkout with a recoverable
 copy, the optional [writers](edit-host.md) can consume a reviewed
@@ -141,12 +151,19 @@ approval of an execution wrapper. The MCP server cannot run commands.
 `sash-edit.exe --help` 都会显示同一份已跟踪文件的替换示例。先用第一条命令审阅，
 对实际选择单独批准后才能执行第二条。回执核对选定范围内的字节和全仓暂存条目，
 无法证明范围外的工作区文件未变。
-当前 Windows 源码构建的三处帮助还提供[同时改名示例](edit-host.md#apply-simultaneous-renames)。
-0.23.0 下载版支持这两条命令。按原文同时把 A 改为 B、B 改为 C 时，
+从 0.24.0 起，Windows 上的三处帮助还提供[同时改名示例](edit-host.md#apply-simultaneous-renames)。
+0.23.0 下载版已支持这两条命令。按原文同时把 A 改为 B、B 改为 C 时，
 原文 `A B` 会变为 `B C`，因此 `verification.receipt.remaining` 可能包含新产生的 B。
 只审阅时在 `find` 后停下。审阅会在工作区外保存记录。
 不允许保存记录时，用普通检索搭配 `--also` 和 `--no-store`，不能同时使用
 `--pair` 或 `--review`。普通检索不会授权写入。
+
+长路径较多时，0.24.0 的 CLI 可用
+[`--review --numbered --file-table`](cli.md#share-the-directory-prefix-in-a-numbered-review)。
+把 `review.path_prefix` 与每个后缀原样拼接，逐个核对完整路径。将完整审阅和 ID 一起保留。
+用 `--pair` 和 `--write-files` 选择文件时，可在批准前选用写入器的
+[`--receipt --numbered`](edit-host.md#return-file-numbers-in-the-receipt) 沿用原编号。
+任一回复被截断就停止。若已尝试写入，先检查工作树和暂存区。
 
 请使用已安装版本输出的指引。从 0.22.0 起，写入指引使用
 [`--review --brief`](cli.md#shorten-a-successful-review)，

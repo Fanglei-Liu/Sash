@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-15 · Prepare the 0.24.0 Windows preview
+
+The [release example](releases/v0.24.0.md) keeps a UTF-16LE file
+unchanged while renaming two original keys in a UTF-8 file. The
+[package check](../scripts/writer-smoke.cjs) verifies the exact example
+arguments, both resulting B positions and the original Git index.
+
 ## 2026-12-15 · Fit more complete paths in a review
 
 The optional [file table](cli.md#share-the-directory-prefix-in-a-numbered-review)

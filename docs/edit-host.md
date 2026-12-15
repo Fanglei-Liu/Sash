@@ -8,7 +8,7 @@ that needs judgment, concurrent workspaces, secrets or larger batches.
 Sash itself supplies a read-only plan and the final check. MCP has no
 write tool.
 
-On Windows the [0.23.0 ZIP](install.md) includes a separate
+On Windows the [0.24.0 ZIP](install.md) includes a separate
 [`sash-edit.exe`](#short-windows-receipt) alongside the Python script.
 You can run the native program without Python or Node.js. Choose one
 editor before approval. Neither editor is a fallback after a write.
@@ -17,7 +17,7 @@ With Node.js 20+, a trusted host can use
 [`proposePairs`](../examples/review/README.md#propose-simultaneous-renames)
 to present two to eight literal rules together for independent approval.
 Keep all five modules in `review` with both Windows executables from the
-same 0.23.0 ZIP, or use matching sources and builds.
+same 0.24.0 ZIP, or use matching sources and builds.
 
 ## Before using the host
 
@@ -179,7 +179,7 @@ ASCII JSON reply, `verdict=passed` and a valid receipt. A timeout or
 failed check can follow a write. Inspect all approved paths and the
 index before any further action. Never replay with another writer.
 
-**Directory sharing in 0.23.0.** A writer checking many
+**Directory sharing since 0.23.0.** A writer checking many
 files under the same directories may hold those directories open during
 a reread or a closing Git inventory. A rename or removal of a directory
 in the checked scope can briefly fail, even if it contains no write
@@ -191,7 +191,7 @@ the actual write targets still apply. See the
 
 ### Apply simultaneous renames on Windows
 
-Use both Windows executables from the [0.23.0 ZIP](install.md) or
+Use both Windows executables from the [0.24.0 ZIP](install.md) or
 [build them together](#windows-writer-from-source). Check that
 `sash-edit.exe --help` lists `--pair`. The 0.22.0 Windows writer and
 Node.js session accept one pair per edit. The Python editor still
@@ -241,7 +241,7 @@ C:\Tools\Sash\sash-edit.exe ID --pair A B --pair B C --scope tracked --expect 2 
 #### Approve a batch by file number
 
 Long paths repeated for both targets and exceptions can exceed the
-Windows command line limit. With matching 0.23.0 tools, choose this form
+Windows command line limit. With matching 0.23.0 or later tools, choose this form
 **before** editing. Use it once, as an alternative to the commands above.
 
 ```powershell
@@ -266,15 +266,15 @@ and checks it against a fresh scan even if there are no exceptions.
 By default the receipt includes full paths and source pattern numbers.
 Capture all of it in the host.
 
-For batches with long paths, a matching source build can return the
+For batches with long paths, 0.24.0 or later can return the
 [numbered review as a file table](cli.md#share-the-directory-prefix-in-a-numbered-review).
 Check `kind=numbered_pair_table` and restore every path before approval.
 The same file numbers apply to the command and any numbered receipt.
 
 #### Return file numbers in the receipt
 
-For long paths, keep the complete `numbered_pair_review` and its file
-mapping. With a [current Windows source build](#windows-writer-from-source),
+For long paths, keep the complete `numbered_pair_review` or
+`numbered_pair_table` and its file mapping. With the [0.24.0 ZIP](install.md),
 check that **the writer's** help lists `--numbered`. The 0.23.0 download
 supports numbered approval but still returns paths. Choose the response
 format **before** approving a write. Never repeat an edit for a shorter reply.
@@ -390,7 +390,7 @@ Use a compatible editor in that case.
 
 ## 中文
 
-**0.23.0 的目录检查。** 在文件集中的目录，独立 Windows 写入器可能在复读或
+**从 0.23.0 起的目录检查。** 在文件集中的目录，独立 Windows 写入器可能在复读或
 末次清单核对期间短暂持有目录句柄。此时范围内的目录可能无法改名或删除，
 即使其中没有待写文件。每个文件仍会单独打开。无法取得整组目录句柄时，
 写入器恢复逐路径检查。真正写入前的目标身份和访问权限检查照常执行。
@@ -414,14 +414,14 @@ Use a compatible editor in that case.
 的第 2 行，用 `--write-files` 列出实际要改动的文件编号。不能混用路径或跨审阅
 复用编号。默认回执仍含完整路径和位置，请由宿主收齐后复核。
 
-**缩短首次审阅。** 当前源码构建的 CLI 支持在 `--review --numbered` 后加
+**缩短首次审阅。** 从 0.24.0 起，CLI 支持在 `--review --numbered` 后加
 [`--file-table`](cli.md#share-the-directory-prefix-in-a-numbered-review)。
 多规则要求完整的 `numbered_pair_table`，单规则要求 `numbered_table`。
 按 `review.columns` 读取每份文件，把 `review.path_prefix` 和 `suffix` 原样拼接。
 逐项核对完整路径、编号、编码、次数、原文和位置。若有 `nearby` 列，也要检查上下文。
 输出仍可能被截断。看不全时停止，不能据此批准写入。0.23.0 下载版不含此选项。
 
-**按编号返回回执。** 使用当前 Windows 源码构建，先确认写入器帮助列出
+**按编号返回回执。** 使用 0.24.0 的 Windows 程序，先确认写入器帮助列出
 `--numbered`，并保留完整审阅和路径映射。0.23.0 下载版只支持编号审批。
 若要缩短回复，在审批前选择[编号回执命令](#return-file-numbers-in-the-receipt)，
 用 `--receipt --numbered` 搭配 `--pair` 与 `--write-files`，只执行一次写入。
@@ -433,9 +433,9 @@ Use a compatible editor in that case.
 
 可信的 Node.js 20+ 宿主也可用
 [`proposePairs`](../examples/review/README.md#propose-simultaneous-renames)
-一次提交 2 到 8 组规则，再单独审批。请保留同一份 0.23.0 压缩包中 `review` 目录下的全部五个模块及配套程序。
+一次提交 2 到 8 组规则，再单独审批。请保留同一份 0.24.0 压缩包中 `review` 目录下的全部五个模块及配套程序。
 
-Windows 用户可用[同一份已核验的 0.23.0 压缩包](install.md)里的两个程序，
+Windows 用户可用[同一份已核验的 0.24.0 压缩包](install.md)里的两个程序，
 也可[从同一份源码构建](#windows-writer-from-source)。直接运行原生程序无需 Python 和 Node.js。
 把程序和私有状态放在项目之外。先用 `sash.exe` 搜索并完成
 下述审阅。单独批准 `sash-edit.exe` 的完整命令。分项指定词对、范围和次数时须加 `--receipt`。
