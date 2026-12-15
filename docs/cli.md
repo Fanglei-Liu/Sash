@@ -26,7 +26,7 @@ when a requested page was complete but more lines exist.
 
 ### Read files and check changes together
 
-In a build from current source, add `--changes` when you need both
+In 0.25.0 or later, add `--changes` when you need both
 file contents and the repository's staged and unstaged paths. Run this
 at the root of a trusted checkout. The command reads the selected lines,
 then runs the same repository-wide inventory as `sash changes`. Even a
@@ -269,7 +269,7 @@ the inventory. A displayed list can be truncated even when counting finished.
 The inventory contains names and statuses. To verify the entire tracked
 tree, keep the default search scope.
 
-In Windows builds from current source, the index and status queries
+On Windows in 0.25.0 or later, the index and status queries
 can overlap after the root and filter checks. Both share the same
 30-second deadline. Their observations can differ if files change.
 Allow up to 8 MiB of retained data per output stream per query, plus

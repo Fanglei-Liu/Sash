@@ -11,9 +11,13 @@ def main(exe, root):
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_OPTIONAL_LOCKS="0")
 
-    def git(*args):
-        subprocess.run(["git", *args], cwd=root, env=env, check=True,
+    def git(*args, cwd=root):
+        subprocess.run(["git", *args], cwd=cwd, env=env, check=True,
                        capture_output=True, timeout=15)
+
+    def commit_base(cwd=root):
+        git("-c", "user.name=Sash Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Synthetic base", cwd=cwd)
 
     def inventory():
         before = (root / ".git/index").read_bytes()
@@ -28,8 +32,7 @@ def main(exe, root):
     path = root / "both"
     path.write_bytes(b"base\n")
     git("add", "--", ".gitignore", "old.txt", "both")
-    git("-c", "user.name=Sash Fixture", "-c", "user.email=fixture@example.invalid",
-        "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Synthetic base")
+    commit_base()
     if inventory()["clean"] is not True:
         raise ValueError("clean tree expected")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, env=env).decode().strip()
@@ -54,8 +57,9 @@ def main(exe, root):
             raw = subprocess.check_output([exe, *args, "--json"], cwd=root, env=env, timeout=35)
             return json.loads(raw)
 
-        def check_read(*args, read_code=0, changes_code=0, cwd=root, ascii_json=False):
-            before = (root / ".git/index").read_bytes()
+        def check_read(*args, read_code=0, changes_code=0, cwd=root, ascii_json=False,
+                       index=root / ".git/index"):
+            before = index.read_bytes()
 
             def observe(code, *cmd):
                 proc = subprocess.run([exe, *cmd], cwd=cwd, env=env,
@@ -63,7 +67,7 @@ def main(exe, root):
                 data = json.loads(proc.stdout)
                 if (proc.returncode != code or data["cli_exit"] != code or proc.stderr
                         or ("--ascii-json" in cmd and not proc.stdout.isascii())
-                        or before != (root / ".git/index").read_bytes()):
+                        or before != index.read_bytes()):
                     raise ValueError((cmd, proc, data))
                 return data
 
@@ -76,6 +80,53 @@ def main(exe, root):
             if combined != dict(schema_version=1, kind="read_changes", cli_exit=code,
                                 complete=code == 0, read=page, changes=changes):
                 raise ValueError(combined)
+            return combined
+
+        # Exercise the release command verbatim, substituting only the tested binary.
+        paths = ("config/a.ini", "config/b.ini")
+        notes = Path(__file__).resolve().parents[1] / "docs/releases/v0.25.0.md"
+        commands = [line for line in notes.read_text("utf-8").splitlines()
+                    if line.startswith("C:\\Tools\\Sash\\")]
+        expected = " ".join((r"C:\Tools\Sash\sash.exe", "read", *paths, "--changes", "--ascii-json"))
+        if commands != [expected]:
+            raise ValueError(("unexpected release example", commands))
+        with tempfile.TemporaryDirectory(prefix="sash-preview-") as folder:
+            example = Path(folder).resolve()
+            git("init", "--quiet", "--template=", cwd=example)
+            (example / "config").mkdir()
+            a, b = (example / name for name in paths)
+            a.write_bytes(b"mode=dev\n")
+            b.write_bytes("\ufeffname=old\r\n".encode("utf-16le"))
+            git("add", "--", *paths, cwd=example)
+            commit_base(example)
+            a.write_bytes(b"mode=prod\n")
+            git("add", "--", paths[0], cwd=example)
+            b.write_bytes("\ufeffname=新\r\n".encode("utf-16le"))
+            todo = example / "todo.txt"
+            todo.write_bytes(b"untracked\n")
+            files = {p: p.read_bytes() for p in (a, b, todo)}
+            index = example / ".git/index"
+            reply = check_read(*paths, cwd=example, index=index, ascii_json=True)
+            items = [(i["path"], i["encoding"], i["text"], i["next_line"], i["issue"])
+                     for i in reply["read"]["items"]]
+            changes = reply["changes"]
+            statuses = {i["path"]: i["xy"] for i in changes["changes"]}
+            if (items != [(paths[0], "utf-8", "mode=prod\n", None, None),
+                          (paths[1], "utf-16le", "name=新\r\n", None, None)]
+                    or changes["clean"] is not False or changes["total"] != 3
+                    or statuses != {paths[0]: "M.", paths[1]: ".M", "todo.txt": "??"}
+                    or any(p.read_bytes() != data for p, data in files.items())):
+                raise ValueError(reply)
+
+            # Only this disposable checkout gets an invalid index. Even if both
+            # Git queries fail, keep the index error and the independent read.
+            index.write_bytes(b"invalid test index")
+            failed = check_read(*paths, cwd=example, index=index, ascii_json=True, changes_code=3)
+            if (failed["changes"]["error"] != "git_ls-files_failed_with_external_filters_disabled"
+                    or failed["read"] != reply["read"]
+                    or any(p.read_bytes() != data for p, data in files.items())):
+                raise ValueError(failed)
+        print("PASS 0.25 release example, mixed encodings, Git status and index error priority")
 
         check_read("both", "新 name.txt")
         check_read("both", "old.txt", read_code=2, ascii_json=True)

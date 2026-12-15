@@ -4,6 +4,12 @@ Choose one guide for the task and the tools the agent has. These commands
 print short Markdown snippets. They do not change
 the project, register a server or grant permission.
 
+In 0.25.0 or later, when you need both file contents and a list of
+existing changes, start at a trusted Git root with
+[`sash read config/a.ini config/b.ini --changes --ascii-json`](releases/v0.25.0.md).
+Check both `cli_exit` values. The inventory covers the whole checkout.
+Use plain `read` when you only need the text.
+
 Starting in 0.23.0 on Windows, `sash.exe --help`,
 `sash.exe find --help` and `sash-edit.exe --help` show the same short
 example for a tracked replacement. Use the first command in the example
@@ -141,6 +147,10 @@ approval of an execution wrapper. The MCP server cannot run commands.
 
 根据任务选择一份指引。已配好可信的命令行时，一般操作用 `cli`，跨文件字面替换
 从 0.13.0 起可用 `edits`。只接入四个只读工具时用 `mcp`。
+
+从 0.25.0 起，需要同时查看原文和已有改动时，可在可信 Git 根目录运行
+[`sash read config/a.ini config/b.ini --changes --ascii-json`](releases/v0.25.0.md)。
+分别查看两项 `cli_exit`。变动清单覆盖整个仓库。只看原文时用普通 `read`。
 
 已部署配套的 0.21.0 或更新版独立 Windows 编辑器时，可用
 [`sash guide --agent writer --lang zh`](writer.zh-CN.md)。先用可信绝对路径
