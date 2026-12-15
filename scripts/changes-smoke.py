@@ -125,11 +125,12 @@ def main(exe, root):
                 raise ValueError(reply)
 
             # Keep the caller's file order even though review rows are sorted.
-            def check_review(*args, read_code=0, changes_code=0, refused=0):
+            def check_review(*args, read_code=0, changes_code=0, refused=0, lines=None):
                 observe = observer(example, index, files)
                 query = ("find", *args, "--path", paths[1], "--path", paths[0], "--review")
                 plain = observe(refused, *query, "--json")
-                flags = ["--read-paths"] if read_code is not None else []
+                page = ["--lines", str(lines)] if lines is not None else []
+                flags = ["--read-paths", *page] if read_code is not None else []
                 if changes_code is not None:
                     flags.append("--changes")
                 code = max(refused, read_code or 0, changes_code or 0)
@@ -146,7 +147,7 @@ def main(exe, root):
                 expected = dict(schema_version=1, kind="review_checks", cli_exit=code,
                                 complete=code == 0, proposal=proposal)
                 if read_code is not None:
-                    expected["read"] = observe(read_code, "read", *reversed(paths),
+                    expected["read"] = observe(read_code, "read", *reversed(paths), *page,
                                                "--if-unchanged", proposal["id"], "--json")
                 if changes_code is not None:
                     expected["changes"] = observe(changes_code, "changes", "--json")
@@ -172,6 +173,18 @@ def main(exe, root):
             page = check_review(*single, changes_code=None)
             if page["read"]["items"][1]["next_line"] != 101:
                 raise ValueError(page)
+            expanded = check_review(*pairs, lines=2000)
+            item = expanded["read"]["items"][1]
+            if item["next_line"] is not None or item["text"] != a.read_text(encoding="utf8"):
+                raise ValueError(expanded)
+            # Each line fits on its own. Both paths still share one text budget.
+            a.write_bytes(files[a] + b"x" * 32750 + b"\n")
+            limited = check_review(*single, lines=2000, read_code=2)
+            if (limited["read"]["items"][1]["issue"] != "output_limit"
+                    or limited["read"]["items"][1]["next_line"] != 2
+                    or not limited["proposal"]["complete"] or not limited["changes"]["complete"]):
+                raise ValueError(limited)
+            print("PASS review page size, independent read parity and shared text budget")
             # An oversized nonmatching line only affects the guarded read.
             a.write_bytes(files[a] + b"x" * 32769)
             partial = check_review(*single, read_code=2)

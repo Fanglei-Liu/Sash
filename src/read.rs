@@ -13,7 +13,8 @@ pub use written::Written;
 const MAX_FILES: usize = 16;
 const MAX_PATH_BYTES: usize = 8 * 1024;
 const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
-const MAX_LINES: usize = 2_000;
+/// Maximum lines per file or range, independent of the shared text budget.
+pub const MAX_LINES: usize = 2_000;
 const TEXT_BUDGET: usize = 32 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

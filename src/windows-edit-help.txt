@@ -1,8 +1,9 @@
 Review a literal replacement in tracked files (Windows)
   Use trusted EXEs from one build in a quiet, backed-up Git root on a local fixed drive.
   sash.exe find OLD --also NEW --path src/a.ini --path src/b.ini --review --brief --read-paths --ascii-json
-  --read-paths reads up to 100 lines each from 1 to 16 named files. Omit it for
-  directories or if you only need matches. Add --changes only for a full Git inventory.
+  --read-paths reads up to 100 lines per named file (1 to 16 files). For longer
+  files with short lines, add --lines 250 (1 to 2000, shared 32 KiB text budget).
+  Omit both for directories or matches alone. Add --changes only for a full Git inventory.
   With either extra flag require complete review_checks. Inspect requested results
   (read.items, next_line, changes). Use proposal.id as ID, or id without extras.
   Check the query and every review.files row (under proposal with extras).

@@ -139,9 +139,14 @@ enum Action {
         /// Review every original source by file and line for --also NEW or simultaneous pairs (JSON)
         #[arg(long, conflicts_with_all = ["plan", "compact", "no_store"])]
         review: bool,
-        /// With --review, read the first 100 lines of each explicit --path file (1 to 16), checked against the saved ID
+        /// With --review, read each explicit --path file (1 to 16) against the saved ID, up to 100 lines each by default
         #[arg(long, requires_all = ["review", "paths"], conflicts_with_all = ["plan", "compact", "no_store"])]
         read_paths: bool,
+        /// First N lines per --read-paths file (1 to 2000). Check next_line and the shared 32 KiB text limit
+        #[arg(long, value_name = "N", requires_all = ["read_paths", "review", "paths"],
+              conflicts_with_all = ["plan", "compact", "no_store"],
+              value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(1..=read::MAX_LINES as u64))]
+        lines: Option<usize>,
         /// After a successful --review, include Git changes for the whole checkout
         #[arg(long, requires = "review", conflicts_with_all = ["plan", "compact", "no_store"])]
         changes: bool,
@@ -375,7 +380,7 @@ fn part(result: Result<Value, String>, exit: &mut u8) -> Value {
 fn review_checks(
     root: &Path,
     proposal: Value,
-    paths: Option<Vec<String>>,
+    page: Option<(Vec<String>, Option<usize>)>,
     changes: bool,
 ) -> Result<(Value, u8), String> {
     let code = verify::exit(&proposal);
@@ -385,7 +390,7 @@ fn review_checks(
     }
     let mut exit = 0;
     let mut data = json!({"schema_version":1, "kind":"review_checks"});
-    if let Some(paths) = paths {
+    if let Some((paths, lines)) = page {
         // Never infer paths from a stored result or fall back to an unguarded read.
         let id = proposal["id"].as_str().ok_or("review_not_saved")?;
         let read = batch(
@@ -395,7 +400,7 @@ fn review_checks(
                 ranges: None,
                 if_unchanged: Some(id.into()),
                 start: None,
-                lines: None,
+                lines,
                 encoding: None,
             },
         );
@@ -423,12 +428,13 @@ fn execute(root: &Path, command: Action) -> Result<(Value, u8), String> {
             query,
             review: true,
             read_paths,
+            lines,
             changes,
             ..
         } if *read_paths || *changes => {
-            let paths = read_paths.then(|| query.paths.clone());
+            let page = read_paths.then(|| (query.paths.clone(), *lines));
             let changes = *changes;
-            return review_checks(root, dispatch(root, command)?, paths, changes);
+            return review_checks(root, dispatch(root, command)?, page, changes);
         }
         _ => {}
     }
@@ -1583,7 +1589,11 @@ fn main() -> ExitCode {
                         || s == "--file-table"
                         || s == "--receipt"
                         || (command == Some("read") && s == "--changes")
-                        || (command == Some("find") && (s == "--changes" || s == "--read-paths"))
+                        || (command == Some("find")
+                            && (s == "--changes"
+                                || s == "--read-paths"
+                                || s == "--lines"
+                                || s.as_encoded_bytes().starts_with(b"--lines=")))
                 }),
                 args.iter().any(|s| s == "--ascii-json"),
             );
