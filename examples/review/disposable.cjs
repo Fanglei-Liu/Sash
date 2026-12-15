@@ -43,4 +43,5 @@ module.exports = function withCheckout(body) {
     if (!(result instanceof Promise)) cleanup();
   }
   if (result instanceof Promise) return result.finally(cleanup);
+  return result;
 };

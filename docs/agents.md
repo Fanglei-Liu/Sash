@@ -11,8 +11,8 @@ Check both `cli_exit` values. The inventory covers the whole checkout.
 Use plain `read` when you only need the text.
 
 When filenames are unknown, Sash 0.29.0 can [read files with OLD hits](cli.md#read-files-discovered-by-a-review).
-For example, use `find OLD --also NEW --scope working --suffix .cfg --review --brief --read-matches`
-when you need to see the header of every matching configuration file.
+To see just the first line alongside the matches in each configuration file,
+use `find OLD --also NEW --scope working --suffix .cfg --review --brief --read-matches --lines 1 --ascii-json`.
 This can expose text beyond the matches. Stop on an incomplete read.
 On 0.28.0, review first and use `read --if-unchanged ID` with those paths.
 
@@ -186,8 +186,8 @@ approval of an execution wrapper. The MCP server cannot run commands.
 分别查看两项 `cli_exit`。变动清单覆盖整个仓库。只看原文时用普通 `read`。
 
 事先不知道文件名、又需要看每份命中配置文件的开头时，0.29.0 可用
-[`find OLD --also NEW --scope working --suffix .cfg --review --brief --read-matches`](cli.md#read-files-discovered-by-a-review)。
-这会返回匹配行之外的原文，可能含敏感信息。读取不完整时停下。
+[`find OLD --also NEW --scope working --suffix .cfg --review --brief --read-matches --lines 1 --ascii-json`](cli.md#read-files-discovered-by-a-review)，
+在命中行之外只附读每份文件的首行。原文可能含敏感信息。读取不完整时停下。
 0.28.0 需先审阅，再用 `read --if-unchanged ID` 和审阅中的文件名读取。
 
 从 0.26.0 起，已知文件和改名规则时，可在 [`find --review` 后加 `--read-paths`](cli.md#read-named-files-with-a-review)

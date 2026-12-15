@@ -59,6 +59,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "sash.exe find",
                     "--review --brief --ascii-json",
                     "--read-paths",
+                    "--read-matches",
                     "--changes",
                     "review_checks",
                     "proposal.id",

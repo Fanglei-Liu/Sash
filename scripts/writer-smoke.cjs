@@ -355,7 +355,7 @@ function releaseExamples(version) {
   return {notes,blocks};
 }
 
-function releaseMatchHeaders({cwd,run,sash}) {
+function releaseMatchHeaders({cwd,run,sash},find) {
   const {notes,blocks} = releaseExamples("0.29.0");
   const bin = "C:\\Tools\\Sash\\";
   const commands = [
@@ -369,7 +369,8 @@ function releaseMatchHeaders({cwd,run,sash}) {
   for (const section of languages) {
     for (const command of commands) assert.ok(section.includes(command));
   }
-  const [find,write] = blocks.slice(0,2).map(line => line.trimEnd().split(" ").slice(1));
+  const [review,write] = blocks.slice(0,2).map(line => line.trimEnd().split(" ").slice(1));
+  assert.deepEqual(find,review);
   const a = "north.ini", b = "south.ini", c = "west.ini";
   const file = name => path.join(cwd,name);
   const wide = word => Buffer.from("\ufeffedit=yes\r\nname="+word+","+word+"\r\n","utf16le");
@@ -734,9 +735,9 @@ function helpCommands({run,sash}) {
       const help = run(exe,args);
       assert.match(help,/require baseline\.keep_on_verify\. Before --write add\s+--keep-line src\/a\.ini:2 /);
       assert.match(help,/COUNT excludes all\s+OLD matches on those lines/);
-      assert.match(help,/--suffix \.ini/);
-      assert.match(help,/unknown paths use --read-matches/);
-      assert.match(help,/--scope working on find and working on the writer/);
+      assert.match(help,/Unknown paths, first line/);
+      assert.match(help,/secrets and kept lines/);
+      assert.match(help,/--scope working on find use working in the writer/);
       assert.match(help,/--preview-keep-prefix '# keep'/);
       assert.match(help,/preview\.expect, preview\.write and preview\.keep_lines/);
       assert.match(help,/preview\.unavailable/);
@@ -748,12 +749,14 @@ function helpCommands({run,sash}) {
     });
   const expected = [
     "sash.exe find OLD --also NEW --path src/a.ini --path src/b.ini --review --brief --read-paths --ascii-json",
+    "sash.exe find OLD --also NEW --suffix .ini --scope working --review --brief --read-matches --lines 1 --ascii-json",
     "sash-edit.exe ID --replace OLD NEW tracked COUNT --write src/a.ini src/b.ini",
     "sash.exe find --pair A B --pair B C --path src/a.ini --path src/b.ini --review --brief --read-paths --changes --ascii-json",
     "sash-edit.exe ID --pair A B --pair B C --scope tracked --expect COUNT --receipt --write src/a.ini src/b.ini",
   ];
   for (const lines of commands) assert.deepEqual(lines,expected);
-  return commands[0].map(line => line.split(" ").slice(1));
+  const [find,headers,write,pairFind,pairWrite] = commands[0].map(line => line.split(" ").slice(1));
+  return {find,headers,write,pairFind,pairWrite};
 }
 
 // Match the release instructions against the checked arguments. The notes
@@ -772,8 +775,8 @@ function checkReleaseReview(find,write,remaining) {
 
 // The writer checks its own plan. No extra command is needed even with
 // two exceptions on the same line. Test a later guarded read separately.
-function helpExample({cwd,run,sash},keepLine) {
-  const [find,write] = helpCommands({run,sash});
+function helpExample({cwd,run,sash},help,keepLine) {
+  const find = help.find.slice(), write = help.write.slice();
   const a = "src/a.ini", b = "src/b.ini";
   const file = p => path.join(cwd,p);
   const wide = word => Buffer.from("\ufeffvalue="+word+"\r\n","utf16le");
@@ -1093,9 +1096,10 @@ async function check() {
   console.log("PASS release file table distinguishes new and protected positions across encodings");
   withCheckout(releaseChain);
   console.log("PASS release chain with 257 tracked files and mixed line endings");
-  withCheckout(ctx => helpExample(ctx,false));
+  const help = withCheckout(helpCommands);
+  withCheckout(ctx => helpExample(ctx,help,false));
   console.log("PASS Windows help review and writer receipt with unstaged edits");
-  withCheckout(ctx => helpExample(ctx,true));
+  withCheckout(ctx => helpExample(ctx,help,true));
   console.log("PASS Windows help preserves both matches on one line and staged entries");
   withCheckout(suffixHelpExample);
   console.log("PASS Windows help suffix review, unavailable preview and kept-only file");
@@ -1104,9 +1108,9 @@ async function check() {
   console.log("PASS 0.27 release review through line 101 and verified UTF-16LE readback");
   withCheckout(releaseBytePages);
   console.log("PASS 0.28 release review within 16 KiB, UTF-16LE continuation and changed-file refusal");
-  withCheckout(releaseMatchHeaders);
-  console.log("PASS 0.29 bilingual release review identifies the editable UTF-16LE file by its first line");
-  withCheckout(ctx => pairedHelpExample(ctx,...helpCommands(ctx).slice(2)));
+  withCheckout(ctx => releaseMatchHeaders(ctx,help.headers));
+  console.log("PASS Windows help and 0.29 bilingual release identify the editable UTF-16LE file by its first line");
+  withCheckout(ctx => pairedHelpExample(ctx,help.pairFind,help.pairWrite));
   console.log("PASS Windows help paired review, count refusal and verified remaining positions");
   withCheckout(numberedPairs);
   console.log("PASS numbered pair IDs reject changed rows, damaged records and incompatible approvals");
