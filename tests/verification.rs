@@ -100,6 +100,86 @@ fn multi_pattern_baseline_can_check_both_sides_of_a_rename() {
 }
 
 #[test]
+fn joint_deltas_compare_each_term_per_file_and_exclude_unconfirmed_removals() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap().join("tree");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("a"), "A A B").unwrap();
+    fs::write(root.join("b"), "B").unwrap();
+    fs::write(root.join("lost"), "A A").unwrap();
+    fs::write(root.join("quiet"), "one").unwrap();
+    // Losing this BOM exposes two new ASCII matches, both unconfirmed.
+    fs::write(root.join("utf16"), [0xff, 0xfe, b'B', b'A']).unwrap();
+    let first = call(
+        &root,
+        &[
+            "find",
+            "A",
+            "--also",
+            "B",
+            "--also",
+            "C",
+            "--scope",
+            "directory",
+        ],
+        0,
+    );
+    let id = first["id"].as_str().unwrap();
+    fs::write(root.join("a"), "A C C").unwrap();
+    fs::write(root.join("fresh"), "B B").unwrap();
+    fs::remove_file(root.join("lost")).unwrap();
+    fs::write(root.join("quiet"), "two").unwrap();
+    fs::write(root.join("utf16"), b"BA").unwrap();
+
+    let now = call(
+        &root,
+        &["verify", id, "--expect-all", "absent,present,present"],
+        1,
+    );
+    assert_eq!(now["complete"], false);
+    let checks = now["checks"].as_array().unwrap();
+    assert_eq!(checks.len(), 3);
+    // B moved between files. A global count subtraction would miss the removal.
+    for (i, (removed, remaining, added)) in
+        [(1, 1, 0), (1, 1, 2), (0, 0, 2)].into_iter().enumerate()
+    {
+        assert_eq!(checks[i]["pattern"], i);
+        assert_eq!(checks[i]["confirmed"], remaining + added);
+        assert_eq!(
+            checks[i]["delta"],
+            serde_json::json!({"removed":removed,"remaining":remaining,"added":added,"changed_paths":3})
+        );
+    }
+}
+
+#[test]
+fn one_term_keeps_the_first_fifty_changes_in_order() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap().join("tree");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("00"), "old").unwrap();
+    let first = call(&root, &["find", "old", "--scope", "directory"], 0);
+    let id = first["id"].as_str().unwrap();
+    for i in (0..51).rev() {
+        fs::write(root.join(format!("{i:02}")), "new").unwrap();
+    }
+    let now = call(&root, &["verify", id], 0);
+    let delta = &now["delta"];
+    assert_eq!(delta["changed_paths"], 51);
+    assert_eq!(delta["changes_truncated"], true);
+    let changes = delta["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 50);
+    assert_eq!(
+        changes[0],
+        serde_json::json!({"path":"00","before":1,"after":0})
+    );
+    assert_eq!(
+        changes[49],
+        serde_json::json!({"path":"49","before":null,"after":0})
+    );
+}
+
+#[test]
 fn losing_a_utf16_bom_cannot_disguise_the_original_text() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().canonicalize().unwrap().join("work");
