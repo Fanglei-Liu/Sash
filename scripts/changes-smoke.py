@@ -65,6 +65,10 @@ def main(exe, root):
                 proc = subprocess.run([exe, *cmd], cwd=cwd, env=env,
                                       capture_output=True, timeout=35)
                 data = json.loads(proc.stdout)
+                if "--page-bytes" in cmd:
+                    cap = int(cmd[cmd.index("--page-bytes") + 1])
+                    if len(proc.stdout.removesuffix(b"\n")) > cap:
+                        raise ValueError(("page budget", cmd, len(proc.stdout)))
                 if (proc.returncode != code or data["cli_exit"] != code or proc.stderr
                         or ("--ascii-json" in cmd and not proc.stdout.isascii())
                         or before != index.read_bytes()
@@ -185,6 +189,27 @@ def main(exe, root):
                     or not limited["proposal"]["complete"] or not limited["changes"]["complete"]):
                 raise ValueError(limited)
             print("PASS review page size, independent read parity and shared text budget")
+
+            # Count escaped characters and the Git inventory in the same reply.
+            body = "mode=prod\n" + "# 文🙂\r\n" * 160 + "freeze=true"
+            a.write_bytes(body.encode())
+            observe = observer(example, index, files)
+            opts = ("--page-bytes", "3072", "--ascii-json")
+            first = observe(0, "find", *pairs, "--path", paths[0], "--path", paths[1],
+                            "--review", "--read-paths", "--changes", *opts)
+            rid = first["proposal"]["id"]
+            head, short = first["read"]["items"]
+            if (not first["complete"] or first["changes"] != observe(0, "changes", "--json")
+                    or first["read"]["baseline_id"] != rid or not head["next_line"]
+                    or short["text"] != "name=新\r\n" or short["next_line"] is not None):
+                raise ValueError(first)
+            tail = observe(0, "read", paths[0], "--start", str(head["next_line"]),
+                           "--if-unchanged", rid, *opts)
+            last = tail["items"][0]
+            if (tail["baseline_id"] != rid or last["sha256"] != head["sha256"]
+                    or last["next_line"] is not None or head["text"] + last["text"] != body):
+                raise ValueError(tail)
+            print("PASS byte-bounded review, Git status and guarded continuation")
             # An oversized nonmatching line only affects the guarded read.
             a.write_bytes(files[a] + b"x" * 32769)
             partial = check_review(*single, read_code=2)

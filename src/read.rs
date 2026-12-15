@@ -40,7 +40,7 @@ pub struct Item {
 
 /// Charge JSON string contents without allocating an escaped copy. Metadata
 /// has separate bounds on path lengths and item count.
-fn json_bytes(s: &str) -> usize {
+pub fn json_bytes(s: &str) -> usize {
     s.bytes()
         .map(|b| match b {
             b'"' | b'\\' | b'\n' | b'\r' | b'\t' | 8 | 12 => 2,
@@ -177,6 +177,16 @@ pub fn read_paths(
     encoding: Option<&str>,
     if_unchanged: Option<&str>,
 ) -> Result<Batch, String> {
+    let requests = path_requests(paths, start, lines, encoding)?;
+    ranges(root, &requests, if_unchanged)
+}
+
+fn path_requests(
+    paths: &[String],
+    start: usize,
+    lines: usize,
+    encoding: Option<&str>,
+) -> Result<Vec<Range>, String> {
     if !(1..=MAX_FILES).contains(&paths.len()) {
         return Err(format!("expected 1 to {MAX_FILES} paths"));
     }
@@ -186,7 +196,7 @@ pub fn read_paths(
     if paths.iter().any(|p| p.len() > MAX_PATH_BYTES) {
         return Err("path budget exceeded".into());
     }
-    let requests: Vec<_> = paths
+    Ok(paths
         .iter()
         .map(|path| Range {
             path: path.clone(),
@@ -194,8 +204,63 @@ pub fn read_paths(
             lines,
             encoding: encoding.map(str::to_owned),
         })
-        .collect();
-    ranges(root, &requests, if_unchanged)
+        .collect())
+}
+
+/// Select a common line count before applying a host's tighter wire limit.
+/// An early path must not spend the entire shared budget on its own.
+pub fn read_page(
+    root: &Path,
+    paths: &[String],
+    start: usize,
+    encoding: Option<&str>,
+    if_unchanged: Option<&str>,
+) -> Result<Batch, String> {
+    let requests = path_requests(paths, start, MAX_LINES, encoding)?;
+    let mut items = observe(root, &requests, if_unchanged)?;
+    let mut costs = vec![0; MAX_LINES];
+    let mut height = MAX_LINES;
+    for item in &items {
+        for (row, line) in item.text.split_inclusive('\n').enumerate() {
+            costs[row] += json_bytes(line);
+        }
+        // fill stopped before this line. A page ending just before it is valid.
+        if item.issue.as_deref() == Some("output_limit") {
+            height = height.min(item.end - (start - 1));
+        }
+    }
+    let mut used = 0;
+    for (row, cost) in costs.into_iter().take(height).enumerate() {
+        used += cost;
+        if used > TEXT_BUDGET {
+            height = row;
+            break;
+        }
+    }
+    let last = (start - 1) + height;
+    for item in &mut items {
+        // A shared page never advances only some nonempty paths. If even
+        // one row per path exceeds 32 KiB, ask the caller to split the list.
+        if item.end > last {
+            let bytes = item
+                .text
+                .split_inclusive('\n')
+                .take(height)
+                .map(str::len)
+                .sum();
+            item.text.truncate(bytes);
+            item.end = last;
+            item.next_line = Some(last + 1);
+            if height == 0 {
+                item.issue.get_or_insert_with(|| "output_limit".into());
+            }
+        }
+        if height != 0 && item.issue.as_deref() == Some("output_limit") {
+            item.issue = None;
+        }
+    }
+    let complete = items.iter().all(|item| item.issue.is_none());
+    Ok(Batch { items, complete })
 }
 
 /// Group identical paths for one full-file observation. Serve independently
@@ -205,6 +270,16 @@ pub fn ranges(
     requests: &[Range],
     if_unchanged: Option<&str>,
 ) -> Result<Batch, String> {
+    observe(root, requests, if_unchanged).map(limit_batch)
+}
+
+// Each item is still independently bounded by fill. The two paging modes
+// allocate the shared budget after observing each distinct file once.
+fn observe(
+    root: &Path,
+    requests: &[Range],
+    if_unchanged: Option<&str>,
+) -> Result<Vec<Item>, String> {
     if !(1..=MAX_FILES).contains(&requests.len()) {
         return Err(format!("expected 1 to {MAX_FILES} paths"));
     }
@@ -332,12 +407,16 @@ pub fn ranges(
             }
         }
     }
+    Ok(items)
+}
+
+fn limit_batch(mut items: Vec<Item>) -> Batch {
     let mut remaining = TEXT_BUDGET;
     for item in &mut items {
         limit(item, &mut remaining);
     }
     let complete = items.iter().all(|item| item.issue.is_none());
-    Ok(Batch { items, complete })
+    Batch { items, complete }
 }
 
 #[cfg(test)]
