@@ -70,30 +70,31 @@ fn valid_name(name: &str) -> bool {
     if name.contains(':') || name.ends_with([' ', '.']) {
         return false;
     }
-    let stem = name
-        .split('.')
-        .next()
-        .unwrap_or("")
-        .trim_end()
-        .to_ascii_uppercase();
-    !matches!(
-        stem.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-    ) && !["COM", "LPT"].iter().any(|&prefix| {
-        matches!(
-            stem.strip_prefix(prefix),
-            Some("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
-        )
+    let stem = name.split('.').next().unwrap_or("").trim_end();
+    if stem.len() > "CONOUT$".len() {
+        return true;
+    }
+    if ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"]
+        .iter()
+        .any(|device| stem.eq_ignore_ascii_case(device))
+    {
+        return false;
+    }
+    !stem.split_at_checked(3).is_some_and(|(prefix, digit)| {
+        (prefix.eq_ignore_ascii_case("COM") || prefix.eq_ignore_ascii_case("LPT"))
+            && matches!(
+                digit,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
     })
 }
 
 // "." selects the whole root. Parent components are rejected even if the final
 // path would land under the root. No globbing, case folding or Git pathspecs.
-pub(crate) fn relative(name: &str) -> Result<String, String> {
+fn checked_parts<'a>(name: &'a str, mut visit: impl FnMut(&'a str)) -> Result<(), String> {
     if name.is_empty() || name.contains('\0') {
         return Err("unsafe_path".into());
     }
-    let mut parts = Vec::new();
     for component in Path::new(name).components() {
         match component {
             Component::CurDir => continue,
@@ -103,11 +104,17 @@ pub(crate) fn relative(name: &str) -> Result<String, String> {
                 if !valid_name(part) {
                     return Err("unsafe_path".into());
                 }
-                parts.push(part);
+                visit(part);
             }
             _ => return Err("unsafe_path".into()),
         }
     }
+    Ok(())
+}
+
+pub(crate) fn relative(name: &str) -> Result<String, String> {
+    let mut parts = Vec::new();
+    checked_parts(name, |part| parts.push(part))?;
     Ok(parts.join("/"))
 }
 
@@ -495,12 +502,16 @@ fn working_entry(record: &[u8]) -> Result<(&[u8], Option<&'static str>), String>
     }
 }
 
-pub(crate) fn index_path(raw: &str) -> Result<String, String> {
-    let name = relative(raw)?;
-    if name.is_empty() || name != raw {
+pub(crate) fn index_path(raw: &str) -> Result<&str, String> {
+    // Compare with the normalized components without rebuilding every index
+    // path. Keep validating after a mismatch so unsafe paths take precedence.
+    let mut original = raw.split('/');
+    let mut canonical = true;
+    checked_parts(raw, |part| canonical &= original.next() == Some(part))?;
+    if !canonical || original.next().is_some() {
         return Err("ambiguous_git_path".into());
     }
-    Ok(name)
+    Ok(raw)
 }
 
 #[cfg(windows)]
@@ -679,14 +690,14 @@ fn git_files(
                 continue;
             }
         };
-        let blocked_ancestor = problem.is_some() && filters.iter().any(|p| under(p, &path));
-        if !(selected(&path, filters) || blocked_ancestor) {
+        let blocked_ancestor = problem.is_some() && filters.iter().any(|p| under(p, path));
+        if !(selected(path, filters) || blocked_ancestor) {
             continue;
         }
         if let Some(reason) = problem {
-            listing.issue(&path, reason);
+            listing.issue(path, reason);
         } else {
-            candidates.push(path);
+            candidates.push(path.to_owned());
         }
     }
     listing.index_sha256 = index.map(|digest| format!("{:x}", digest.finalize()));
@@ -984,6 +995,14 @@ mod tests {
         assert_eq!(tracked.index_sha256, working.index_sha256);
         assert_eq!(stable_index(&root), working.index_sha256);
         assert_eq!(stable_index(&root.join(".hidden")), None);
+        // A narrow selection skips missing files outside it, but the evidence
+        // still covers every stage record, including those paths.
+        for scope in [Scope::Tracked, Scope::Working] {
+            let subset = enumerate(&root, scope, &[".hidden".into()]).unwrap();
+            assert_eq!(subset.files, [".hidden/name [1]"]);
+            assert!(subset.issues.is_empty());
+            assert_eq!(subset.index_sha256, tracked.index_sha256);
+        }
         let ignored = enumerate(&root, Scope::Working, &["ignored".into()]).unwrap();
         assert_eq!(ignored.issues[0].reason, "no_candidates");
 
@@ -1165,6 +1184,54 @@ mod tests {
         assert!(inventory_leaf(&path).unwrap());
         drop(locked);
         assert_eq!(read_file(&root, "locked", 12).unwrap(), b"locked");
+    }
+
+    #[test]
+    fn borrowed_index_names_agree_with_relative_spelling_and_error_priority() {
+        let pieces = [
+            "", ".", "..", "src", "a.b", "aux.txt", "未", "c:", "b ", "a\0c",
+        ];
+        for a in pieces {
+            for b in pieces {
+                for sep in ["/", "//", "/./", "\\"] {
+                    let raw = format!("{a}{sep}{b}");
+                    let expected = relative(&raw).and_then(|name| {
+                        if name.is_empty() || name != raw {
+                            Err("ambiguous_git_path".into())
+                        } else {
+                            Ok(name)
+                        }
+                    });
+                    assert_eq!(index_path(&raw).map(str::to_owned), expected, "{raw:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn index_names_must_match_the_full_normalized_path() {
+        for raw in ["a/b.ini", ".hidden", "src/报告 ①/🦀.txt"] {
+            assert_eq!(index_path(raw).unwrap(), raw);
+        }
+        for raw in [".", "./file", "a/./b", "a//b", "a/", "a/."] {
+            assert_eq!(index_path(raw).unwrap_err(), "ambiguous_git_path", "{raw}");
+        }
+        for raw in ["", "a\0b", "../file", "./a/../b", "a//b/.."] {
+            assert_eq!(index_path(raw).unwrap_err(), "unsafe_path", "{raw:?}");
+        }
+        #[cfg(unix)]
+        assert_eq!(index_path(r"a\b.ini").unwrap(), r"a\b.ini");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_device_stems_remain_case_insensitive() {
+        for name in ["cOnOut$.log", "conin$ .cfg", "lPt².ini", "CoM³", "coM¹.txt"] {
+            assert_eq!(index_path(&format!("./{name}")).unwrap_err(), "unsafe_path");
+        }
+        for name in ["conout$x", "COM0", "lpt10.ini", "COM⁴", "a界", ".con"] {
+            assert_eq!(index_path(name).unwrap(), name);
+        }
     }
 
     #[cfg(windows)]

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reduce path copying in Git searches and reviews with a narrow scope.
+  Sash still validates paths outside the selection and checks the full
+  staged listing when recording index evidence.
+
 - Freeze [routine scenario limits](evals/trials/README.md#interpret-the-report)
   before a new trial. Report every slowdown against the scenario leader.
   Keep the overall 10% savings requirement, quality and tail checks.

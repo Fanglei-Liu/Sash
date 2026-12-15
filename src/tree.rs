@@ -216,7 +216,11 @@ fn parse_filtered_tree(
             (Err(reason), _) => fixed.issues.push(issue(name, &reason)),
             (Ok(_), Some(reason)) => fixed.issues.push(issue(name, reason)),
             (Ok(path), None) => {
-                if fixed.blobs.insert(path, oid.to_owned()).is_some() {
+                if fixed
+                    .blobs
+                    .insert(path.to_owned(), oid.to_owned())
+                    .is_some()
+                {
                     return Err("duplicate_git_tree_path".into());
                 }
             }

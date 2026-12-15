@@ -158,7 +158,7 @@ impl Inventory {
         }
     }
 
-    fn path(&mut self, raw: &[u8]) -> Option<String> {
+    fn path<'a>(&mut self, raw: &'a [u8]) -> Option<&'a str> {
         if raw.len() > 4096 {
             self.issue(".", "git_path_too_long");
             return None;
@@ -207,7 +207,7 @@ impl Inventory {
                 _ => continue,
             };
             if let Some(path) = self.path(&entry[tab + 1..]) {
-                self.issue(&path, reason);
+                self.issue(path, reason);
             }
         }
         Ok(())
@@ -262,7 +262,7 @@ impl Inventory {
             return;
         };
         if change.submodule {
-            self.issue(&path, "submodule_contents_not_checked");
+            self.issue(path, "submodule_contents_not_checked");
         }
         let source = match change.source {
             None => None,

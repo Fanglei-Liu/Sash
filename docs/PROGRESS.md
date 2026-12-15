@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-15 · Copy selected Git paths after validation
+
+A search in one directory can encounter many unrelated index entries.
+[Scope enumeration](../src/scope.rs) checks each name directly in the
+Git output and copies it only when retaining the path. Windows device
+names no longer need an uppercase copy. Tests exercise repeated separators,
+unsafe parents, Unicode and reserved names. Narrow tracked and working
+searches still record the same index digest as the full search.
+
+Local Windows trials found a benefit when many entries lay outside the
+selected paths. Small checkouts had mixed results. These tests compare
+two builds of Sash and do not measure a full agent task.
+
 ## 2026-12-15 · Limit scenario slowdowns in new trials
 
 The [scoring protocol](../evals/trials/README.md#interpret-the-report)
