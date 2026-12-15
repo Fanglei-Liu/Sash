@@ -260,6 +260,37 @@ def check_focus(exe, base):
             raise ValueError("traceback included unretained bytes")
     print("PASS pytest short and line assertions inside a gap, exact bytes and saved diagnosis")
 
+    # Put an exception on either side of the assertion and a second copy on
+    # the other pipe. Never infer which test owns a location from its name.
+    lookup = b"test_cache.py:3: in test_get\r\n    row['id']\r\nE   KeyError: 'id'"
+    cleanup = r"D:\project path\test_cache.py:12: RuntimeError: cleanup".encode()
+    source = (
+        "import sys\nopen('exception-counter','xb').close()\n"
+        "gap = b'\\n' + b'x' * 16000 + b'\\n'\n"
+        f"sys.stdout.buffer.write(gap + {lookup!r} + gap + {short!r} + gap + {cleanup!r} + gap)\n"
+        f"sys.stderr.buffer.write(gap + {lookup!r} + gap)\n"
+        "raise SystemExit(1)\n"
+    )
+    out = json.loads(read(*opts, "2048", "--tail-bytes", "2048", "--", sys.executable,
+                          "-I", "-S", "-c", source, code=1))
+    diag = out["diagnosis"]
+    if (diag["outcome"] != "unknown" or diag["failures"] or not (work / "exception-counter").exists()
+            or json.loads(read("diagnose", out["id"], "--framework", "pytest", "--json"))["diagnosis"] != diag):
+        raise ValueError("exception evidence changed the verdict or saved diagnosis")
+    wanted = []
+    for pipe, fragments in (("stdout", [lookup, short, cleanup]), ("stderr", [lookup])):
+        offset = 16002
+        for raw in fragments:
+            wanted.append(dict(stream=pipe, kind="pytest_message", offset=offset,
+                               length=len(raw), text=raw.decode()))
+            if read("output", out["id"], "--stream", pipe, "--offset", str(offset),
+                    "--length", "65536", "--raw") != raw:
+                raise ValueError("wrong exception bytes or gap boundary")
+            offset += len(raw) + 16002
+    if diag["focus_evidence"] != wanted:
+        raise ValueError("exception location or assertion missing from first reply")
+    print("PASS pytest exception frames and assertions in both saved streams")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

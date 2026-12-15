@@ -277,8 +277,27 @@ With `--tb=line`, a single line such as
 Both formats work with [focused capture](#focus-on-failures-inside-a-long-log).
 The 0.22.0 download may miss these locations. The parser looks for plain
 UTF-8 output with a positive Python line number and a recognizable
-assertion. Colors, custom formatting, other exceptions or a cut line
+assertion. Colors, custom formatting or a cut line
 can prevent recognition. Sash does not change pytest arguments.
+
+When built from this source, Sash can also retain exception locations
+in those two formats. The 0.26.0 download can miss them. For example,
+the short form can show a lookup that failed without a literal `raise`.
+
+```text
+test_cache.py:3: in test_get
+    row['id']
+E   KeyError: 'id'
+```
+
+The one-line equivalent can read `test_cache.py:3: KeyError: 'id'`.
+Sash looks for a simple ASCII name starting with a capital and ending in
+`Error`, followed by a colon, a space and a nonempty message. It considers
+up to three such excerpts per stream in each retained section, using the
+space left after ordinary messages and assertions. A short frame may
+extend an existing `E` line back to the location. These excerpts cannot
+change the verdict or resolve ambiguous test names. A gap still makes
+the diagnosis inconclusive.
 
 Use the saved ID from the previous example to check an excerpt.
 
@@ -393,6 +412,12 @@ Rust 的 `-q` 输出若保留了测试数量标题，也能提取失败名称。
 两种格式均适用于下方的 `--focus` 摘录。
 0.22.0 下载版可能漏掉这两种位置。只识别连续的 UTF-8 明文、正行号和可识别的
 断言。带颜色的输出、自定义格式或被截断的行可能无法识别。Sash 不会改写测试参数。
+
+从当前源码构建时，两种格式也能保留部分异常的位置，例如
+`test_cache.py:3: KeyError: 'id'`。0.26.0 下载版可能漏掉这些行号。
+异常名须为大写字母开头、以 `Error` 结尾的简单 ASCII 标识符，冒号和空格后有非空消息。
+短回溯的位置、缩进源码和 `E` 行必须连续。先保留原有消息和断言，再用剩余预算
+补充位置。摘录不改变诊断结论，同一文件中的多个失败仍不会被强行分配行号。
 
 当失败信息可能埋在长日志中间时，0.22.0 起可在运行前加
 [`--framework pytest --focus` 或 `--framework rust --focus`](#focus-on-failures-inside-a-long-log)。

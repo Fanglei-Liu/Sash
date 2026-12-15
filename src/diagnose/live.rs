@@ -1,6 +1,6 @@
 //! Optional capture while draining a pipe. Keep exact, whole failure excerpts
 //! even if the ordinary prefix and rolling tail will miss those lines.
-use super::excerpts::{excerpt, KIND_BYTES, MAX_BYTES, PER_KIND};
+use super::excerpts::{excerpt, supplement, Excerpt, KIND_BYTES, MAX_BYTES, PER_KIND};
 use crate::run::Framework;
 
 pub(crate) const RESERVE: usize = 2 * KIND_BYTES;
@@ -47,11 +47,13 @@ pub(crate) struct Collector {
     pytest: bool,
     prefix: u64,
     prefix_lf: Option<u8>,
+    deferred_lf: bool,
     start: u64,
     pending: String,
     line: Vec<u8>,
     discard: bool,
     saved: Vec<Fragment>,
+    extra: Vec<Fragment>,
 }
 
 impl Collector {
@@ -60,11 +62,13 @@ impl Collector {
             pytest: matches!(framework, Framework::Pytest),
             prefix: 0,
             prefix_lf: None,
+            deferred_lf: false,
             start: 0,
             pending: String::new(),
             line: Vec::new(),
             discard: false,
             saved: Vec::new(),
+            extra: Vec::new(),
         }
     }
 
@@ -118,31 +122,48 @@ impl Collector {
     }
 
     fn consume(&mut self) {
-        if let Some((kind, text)) = excerpt(&self.pending, self.pytest) {
+        if let Some(Excerpt {
+            kind,
+            text,
+            supplement,
+        }) = excerpt(&self.pending, self.pytest)
+        {
             // The excerpt itself may fit while the prefix ends between
             // CR and LF. Keep the observed LF so complete_lines sees it.
             if self.start + text.len() as u64 + 1 == self.prefix
                 && self.pending[text.len()..].starts_with("\r\n")
             {
-                self.prefix_lf = Some(self.pending.as_bytes()[text.len() + 1]);
+                if supplement {
+                    self.deferred_lf = true;
+                } else {
+                    self.prefix_lf = Some(b'\n');
+                }
             }
-            let same = self.saved.iter().filter(|q| q.kind == kind);
             if self.start + text.len() as u64 >= self.prefix
                 && self
                     .saved
                     .last()
                     .is_none_or(|prev| prev.end() <= self.start)
-                && same.clone().count() < PER_KIND
-                && same.map(|q| q.text.len()).sum::<usize>()
-                    + text.len()
-                    + usize::from(self.prefix_lf.is_some())
-                    <= KIND_BYTES
             {
-                self.saved.push(Fragment {
-                    offset: self.start,
-                    text: text.into(),
-                    kind: kind.into(),
-                });
+                let target = if supplement {
+                    &mut self.extra
+                } else {
+                    &mut self.saved
+                };
+                let same = target.iter().filter(|q| q.kind == kind);
+                if same.clone().count() < PER_KIND
+                    && (supplement
+                        || same.map(|q| q.text.len()).sum::<usize>()
+                            + text.len()
+                            + usize::from(self.prefix_lf.is_some())
+                            <= KIND_BYTES)
+                {
+                    target.push(Fragment {
+                        offset: self.start,
+                        text: text.into(),
+                        kind: kind.into(),
+                    });
+                }
             }
         }
         let end = self.pending.find('\n').expect("whole lines only") + 1;
@@ -160,6 +181,24 @@ impl Collector {
         self.flush();
         // A heading exactly at the cut would be discarded by tail_lines.
         // A matching line starting later belongs to the ordinary tail.
+        self.saved.retain(|q| q.offset <= tail_start);
+        self.extra.retain(|q| q.offset <= tail_start);
+        // A new one-line exception can end on the CR at the prefix cut.
+        // Its LF must not displace an assertion from either existing budget.
+        if self.deferred_lf && self.saved.iter().map(|q| q.text.len()).sum::<usize>() < RESERVE {
+            self.prefix_lf = Some(b'\n');
+        }
+        supplement(
+            &mut self.saved,
+            self.extra,
+            KIND_BYTES - usize::from(self.prefix_lf.is_some()),
+            |q| ("pipe", q.kind.as_str(), q.offset, q.text.as_str()),
+            |q, n| {
+                q.text.drain(..n);
+                q.offset += n as u64;
+            },
+        );
+        // Splitting an adjacent one-line failure can move it into the tail.
         self.saved.retain(|q| q.offset <= tail_start);
         (self.saved, self.prefix_lf)
     }
@@ -235,6 +274,86 @@ mod tests {
             assert_eq!(rows.len(), 1);
             assert_eq!(rows[0].text, "E   assert False");
         }
+    }
+
+    #[test]
+    fn pytest_error_positions_survive_chunk_boundaries_without_crossing_damage() {
+        let short = "src/数据.py:9: in test_value\r\n    row['price']\r\nE   KeyError: 'price'";
+        let line = "src/read.py:7: RuntimeError: offline";
+        let data = format!("{short}\r\n{line}\npartial.py:1: ValueError: unfinished");
+        for chunk in 1..=data.len() {
+            let rows = collect(data.as_bytes(), Framework::Pytest, 13, 3, chunk);
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[0].text, short);
+            assert_eq!(rows[1].text, line);
+        }
+        for gap in [vec![0xff], vec![0x1b], vec![b'x'; 1024]] {
+            let mut data = b"f.py:2: in test_price\n    row['price']\n".to_vec();
+            data.extend(gap);
+            data.extend_from_slice(b"\nE   KeyError: 'price'\n");
+            let rows = collect(&data, Framework::Pytest, 0, 0, 1);
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].text, "E   KeyError: 'price'");
+        }
+    }
+
+    #[test]
+    fn live_error_locations_use_only_spare_slots_and_bytes() {
+        let assertion = format!("s.py:12: assert {}", "x".repeat(600));
+        let code = "lookup".repeat(100);
+        let error = "E   RuntimeError: missing";
+        let mixed = format!("s.py:4: in f\n    {code}\n{error}\n{assertion}\n");
+        let rows = collect(mixed.as_bytes(), Framework::Pytest, 0, 0, 2);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].text, error);
+        assert_eq!(rows[1].text, assertion);
+        let line = "s.py:6: KeyError: missing\n";
+        let repeated = format!("{}{assertion}\n", line.repeat(20));
+        let rows = collect(repeated.as_bytes(), Framework::Pytest, 0, 0, 3);
+        assert_eq!(rows.len(), PER_KIND);
+        assert_eq!(rows[2].text, assertion);
+        assert!(rows.iter().map(|q| q.text.len()).sum::<usize>() <= KIND_BYTES);
+    }
+
+    #[test]
+    fn supplement_at_crlf_cut_never_reserves_space_ahead_of_existing_messages() {
+        let extra = "a.py:1: RuntimeError: first\r\n";
+        let row = "a.py:2: assert ";
+        let assertion = format!("{row}{}", "x".repeat(KIND_BYTES / 2 - row.len()));
+        let input = format!("{extra}{assertion}\n{assertion}\nnoise\n");
+        for chunk in [1, 17, 900, input.len()] {
+            let mut collector = Collector::new(Framework::Pytest);
+            for (i, bytes) in input.as_bytes().chunks(chunk).enumerate() {
+                collector.record(bytes, (i * chunk) as u64, extra.len() - 1);
+            }
+            let (rows, lf) = collector.finish(input.len() as u64);
+            assert_eq!(rows.len(), 2);
+            assert!(rows.iter().all(|q| q.text == assertion));
+            assert_eq!(lf, Some(b'\n'));
+        }
+        let name = "FAILED a.py::test_error - ";
+        let failure = format!("{name}{}", "y".repeat(KIND_BYTES / 2 - name.len()));
+        let both = format!("{input}{failure}\n{failure}\n");
+        let mut collector = Collector::new(Framework::Pytest);
+        collector.record(both.as_bytes(), 0, extra.len() - 1);
+        let (rows, lf) = collector.finish(both.len() as u64);
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows.iter().map(|q| q.text.len()).sum::<usize>(), RESERVE);
+        assert_eq!(lf, None);
+    }
+
+    #[test]
+    fn adjacent_e_and_location_keep_the_original_assertion_budget() {
+        let first = format!("E   first\na.py:1: ValueError: {}", "a".repeat(640));
+        let data = format!(
+            "{first}\nE   {}\na.py:2: assert x\na.py:3: assert y\n",
+            "b".repeat(400)
+        );
+        let rows = collect(data.as_bytes(), Framework::Pytest, 0, 0, 23);
+        assert_eq!(
+            rows.iter().map(|q| q.text.as_str()).collect::<Vec<_>>(),
+            [first.as_str(), "a.py:2: assert x", "a.py:3: assert y"]
+        );
     }
 
     #[test]
