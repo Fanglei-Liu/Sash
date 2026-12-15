@@ -84,7 +84,10 @@ Keep versioned directories side by side and point a new terminal at the
 preferred version. Switch both executables and the optional `review/`
 modules together. Finish pending reviews in their original version.
 Keep 0.23.0 and its state to finish numbered multi-rule reviews.
-Version 0.22.0 cannot open those IDs. The 0.23.0 Windows writer can
+If you open one of those IDs in 0.22.0, `show` and `verify` exit with
+code 3 and report `invalid_result`. Try the same ID in 0.23.0 with the
+original workspace and state directory before assuming the record is lost.
+The 0.23.0 Windows writer can
 briefly block directory renames or removal during a verification pass.
 Use a separate private state directory per version and keep the original
 path with each ID. Never repeat an edit to recreate a record.
@@ -94,7 +97,9 @@ Review the [state paths](cli.md) before discarding them. No service is installed
 
 将新旧版本解压到不同目录，两个程序和可选的 `review/` 模块一起切换。
 未完成的审阅请在原版本中完成。按编号审阅多条规则时，请保留 0.23.0 及对应记录。
-0.22.0 无法读取此类编号。0.23.0 的 Windows 写入器核验期间可能短暂阻止目录改名或移除。
+在 0.22.0 中用 `show` 或 `verify` 打开此类编号会报告 `invalid_result`，退出码为 3。
+先切回 0.23.0，在原工作区和原状态目录读取同一编号，再判断记录是否损坏。
+0.23.0 的 Windows 写入器核验期间可能短暂阻止目录改名或移除。
 建议各版本使用独立私有状态目录，记下每个编号对应的目录。勿为重建记录而重复编辑。
 关闭终端即可撤销会话 PATH 变动。
 删除解压目录可卸载。保存的查询和原文片段位于独立的[状态目录](cli.md)，请按需清理。
