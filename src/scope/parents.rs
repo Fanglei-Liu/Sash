@@ -99,6 +99,24 @@ pub(super) struct Concurrent<'root> {
     dirs: BTreeMap<String, Flight>,
 }
 
+// A deep path or too many parents need not disable sharing everywhere.
+// Prefer runs long enough for a full round of readers. Git can split a
+// directory across runs, so this may miss a chance to share a check.
+// Never reorder the paths or retain a map of every parent in the tree.
+fn dense_parents(names: &[String]) -> BTreeMap<String, Flight> {
+    let mut dirs = BTreeMap::new();
+    for run in names.chunk_by(|a, b| split(a).0 == split(b).0) {
+        if run.len() < FULL_ROUND || run[0].split('/').count() > MAX_DEPTH {
+            continue;
+        }
+        dirs.entry(split(&run[0]).0.to_owned()).or_default();
+        if dirs.len() == MAX_PARENTS {
+            break;
+        }
+    }
+    dirs
+}
+
 impl<'root> Concurrent<'root> {
     pub(super) fn new(root: &'root Path, access: Access, names: &[String]) -> Self {
         let mut dirs = BTreeMap::new();
@@ -109,7 +127,7 @@ impl<'root> Concurrent<'root> {
                     continue;
                 }
                 if dirs.len() == MAX_PARENTS || name.split('/').count() > MAX_DEPTH {
-                    dirs.clear();
+                    dirs = dense_parents(names);
                     break;
                 }
                 dirs.insert(parent.to_owned(), Flight::default());
