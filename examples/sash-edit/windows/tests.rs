@@ -54,7 +54,7 @@ fn require_one_explicit_selection() {
         assert_eq!(validate(&args), Err("invalid_path"), "{name}");
     }
     args.write[0] = "a".to_owned();
-    args.new = "B\u{7}".to_owned();
+    args.terms[1] = "B\u{7}".to_owned();
     assert!(validate(&args).is_err());
 }
 
@@ -131,8 +131,7 @@ fn short_approval_preserves_the_original_selection() {
     assert!(short.brief);
     validate(&short).unwrap();
     assert_eq!(short.id, full.id);
-    assert_eq!(short.old, full.old);
-    assert_eq!(short.new, full.new);
+    assert_eq!(short.terms, full.terms);
     assert_eq!(short.scope, full.scope);
     assert_eq!(short.expect, full.expect);
     assert_eq!(short.write, full.write);
@@ -175,6 +174,45 @@ fn short_approval_cannot_supply_missing_or_conflicting_fields() {
     }
     let ignore = parse(&[&REQUEST[..2], pair, &["--write", "a/.gitignore"]].concat()).unwrap();
     assert_eq!(validate(&ignore), Err("invalid_path"));
+}
+
+#[test]
+fn simultaneous_approval_requires_every_rule_and_the_full_receipt() {
+    let rules = &["--pair", "a", "b", "--pair", "b", "a"];
+    let required = &[
+        "--scope",
+        "working",
+        "--expect",
+        "2",
+        "--receipt",
+        "--write",
+        "x",
+    ];
+    let approve = |a: &[&str], b: &[&str]| parse(&[&REQUEST[..2], a, b].concat());
+    let approved = approve(rules, required).unwrap();
+    assert_eq!(approved.terms, ["a", "b", "b", "a"]);
+    assert!(!approved.brief);
+    validate(&approved).unwrap();
+    assert!(approve(&rules[..3], required).is_err());
+    assert!(approve(&rules.repeat(5), required).is_err());
+    for n in 0..required.len() {
+        let mut subset = required.to_vec();
+        subset.remove(n);
+        assert!(approve(rules, &subset).is_err());
+    }
+    for extra in [
+        &["--replace", "a", "b", "tracked", "2"][..],
+        &["--old", "a"],
+        &["--new", "b"],
+        &["--write-files", "1"],
+        &["--keep-row", "1:1"],
+    ] {
+        assert!(approve(rules, &[extra, required].concat()).is_err());
+    }
+    for (old, new) in [("a", "x"), ("b", "b"), ("b", "x\u{202e}"), ("b", "")] {
+        let args = approve(&["--pair", "a", "b", "--pair", old, new], required).unwrap();
+        assert_eq!(validate(&args), Err("invalid_selection"));
+    }
 }
 
 #[test]
@@ -250,14 +288,21 @@ fn report_partial_write_on_sync_failure() {
     let mut calls = 0;
     let mut report = json!({});
     let mut written = Vec::new();
-    let result = apply(&root, &args, &plan, &mut report, &mut written, |file| {
-        calls += 1;
-        if calls == 1 {
-            file.sync_all()
-        } else {
-            Err(std::io::Error::other("test failure"))
-        }
-    });
+    let result = apply(
+        &root,
+        &args,
+        Batch::Single(plan),
+        &mut report,
+        &mut written,
+        |file| {
+            calls += 1;
+            if calls == 1 {
+                file.sync_all()
+            } else {
+                Err(std::io::Error::other("test failure"))
+            }
+        },
+    );
     assert_eq!(result, Err("sync_failed"));
     assert_eq!(calls, 2);
     assert_eq!(written, ["a"]);

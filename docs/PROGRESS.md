@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Apply an approved batch to the original rows
+
+The [Windows writer](edit-host.md#apply-simultaneous-renames-on-windows)
+can now use one complete paired review for a chain or swap. Approval
+binds every rule in order, the scope, exceptions, count and changed paths.
+The [Windows checks](../scripts/writer-smoke.cjs) include UTF-16, GBK,
+protected files, wrong approvals and a change to the index alone.
+The CLI and MCP have no new write capability.
+
 ## 2026-12-15 · Keep the source line with a short pytest assertion
 
 A [short traceback](run.md#read-a-failing-assertion-directly) can put

@@ -14,8 +14,8 @@ use std::{
 };
 
 pub const MAX_FILE: u64 = 8 * 1024 * 1024;
-const MAX_HITS: usize = 2048;
-const MAX_DETAIL: usize = 6 * 1024 * 1024;
+pub(crate) const MAX_HITS: usize = 2048;
+pub(crate) const MAX_DETAIL: usize = 6 * 1024 * 1024;
 const MAX_SCAN: usize = 512 * 1024 * 1024;
 const MAX_FILES: usize = 40_000;
 
@@ -657,6 +657,11 @@ fn scan_with(
             // Verification scans the unchanged files too. Do not issue a plan
             // that would push the projected scope over the scan budget.
             if record.is_some() {
+                // Once the budget is exhausted the next scan stops before
+                // opening another file, even when that file is empty.
+                if after_budget == 0 {
+                    return Err("plan_scan_budget".into());
+                }
                 after_budget = after_budget
                     .checked_sub(after_bytes)
                     .ok_or("plan_scan_budget")?;

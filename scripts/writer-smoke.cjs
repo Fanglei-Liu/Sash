@@ -127,9 +127,89 @@ function pairedReview({cwd,run,sash}) {
   assert.deepEqual(fs.readFileSync(index),staged);
 }
 
+function pairedWriter({cwd,run,sash}) {
+  const a = "a 费用.ini", b = "b.ini", c = "c.ini", d = "d.ini";
+  const put = (name,data) => fs.writeFileSync(path.join(cwd,name),data);
+  const snapshot = () => [a,b,c,d,".git/index"].map(name => fs.readFileSync(path.join(cwd,name)));
+  const stage = (...names) => run("git",["-c","core.autocrlf=false","add","--",...names]);
+  const wide = line => Buffer.from("\ufeff"+line+"\r\n# A LONG","utf16le");
+  const gbk = word => Buffer.concat([Buffer.from([0xc2,0xa9]),Buffer.from("="+word+"\r\n")]);
+  put(a,"already staged");
+  put(c,"# A");
+  put(d,"10");
+  stage(a,c,d);
+  put(a,wide("🙂 A LONG"));
+  put(b,gbk("LONG"));
+  const pairs = ["--pair","A","LONG","--pair","LONG","A"];
+  const find = ["find",...pairs,"--scope","working","--encoding-path",b+"=gbk","--ascii-json"];
+  const review = (status=0) => JSON.parse(run(sash,[...find,"--review","--brief"],status));
+  const keep = ["--keep-line",a+":2","--keep-line",c+":1"];
+  function approve(id,{rules=pairs,scope="working",count="3",files=[a,b]}={}) {
+    return [id,...rules,"--scope",scope,"--expect",count,"--receipt",...keep,"--write",...files];
+  }
+  function refuse(id,options) {
+    const before = snapshot();
+    const report = JSON.parse(run(nativeEditor,approve(id,options),1));
+    assert.deepEqual(snapshot(),before);
+    assert.equal(report.verdict,"stopped");
+    assert.equal(report.partial_path,null);
+    assert.deepEqual(report.written,[]);
+  }
+
+  // Identical reviewed bytes and counts cannot authorize a different mapping.
+  const original = review();
+  refuse(original.id,{rules:["--pair","A","LONG","--pair","LONG","B"]});
+  refuse(original.id,{rules:["--pair","LONG","A","--pair","A","LONG"]});
+  refuse(original.id,{scope:"tracked"});
+  refuse(original.id,{count:"4"});
+  refuse(original.id,{files:[a,c]});
+  refuse(JSON.parse(run(sash,find)).id);
+  refuse(JSON.parse(run(sash,["verify",original.id,...keep,"--receipt","--ascii-json"],1)).id);
+  put(a,wide("x".repeat(1100)+" A LONG"));
+  const clipped = review(2);
+  assert.equal(clipped.reason,"review_clipped_line");
+  refuse(clipped.id);
+  put(a,wide("🙂 A LONG"));
+  put(d,"11");
+  refuse(original.id);
+  stage(d);
+  put(d,"10");
+  refuse(original.id); // Only the index has changed.
+
+  const fresh = review();
+  assert.equal(fresh.kind,"brief_pair_review");
+  assert.equal(fresh.baseline.keep_on_verify,true);
+  assert.deepEqual(fresh.review.files,[
+    {path:a,encoding:"utf-16le",count:4,rows:[[1,[[0,3],[2,5]],"🙂 A LONG"],[2,[[0,3],[2,5]],"# A LONG"]]},
+    {path:b,encoding:"gbk",count:1,rows:[[1,[[2,3]],"漏=LONG"]]},
+    {path:c,encoding:"utf-8",count:1,rows:[[1,[[0,3]],"# A"]]},
+  ]);
+  const before = snapshot();
+  const wire = run(nativeEditor,approve(fresh.id));
+  assert.doesNotMatch(wire,/[^\x00-\x7f]/);
+  const report = JSON.parse(wire);
+  assert.equal(report.verdict,"passed");
+  assert.deepEqual(report.written,[a,b]);
+  assert.deepEqual(snapshot(),[wide("🙂 LONG A"),gbk("A"),...before.slice(2)]);
+  const v = report.verification;
+  assert.equal(v.baseline_id,fresh.id);
+  assert.match(v.id,/^R[A-Za-z0-9]{24}$/);
+  assert.notEqual(v.id,fresh.id);
+  assert.equal(v.index_entries.verdict,"passed");
+  assert.equal(v.replacement.verified_replacements,3);
+  assert.deepEqual(v.receipt,{changed:[a,b],remaining:[
+    {path:a,pattern:0,positions:[[1,8],[2,3]]},
+    {path:a,pattern:2,positions:[[1,3],[2,5]]},
+    {path:b,pattern:0,positions:[[1,3]]},
+    {path:c,pattern:0,positions:[[1,3]]},
+  ]});
+}
+
 async function check() {
   withCheckout(pairedReview);
   console.log("PASS paired UTF-16 review, single-pair writer refusal and external edit receipt");
+  withCheckout(pairedWriter);
+  console.log("PASS native paired swap with protected rows, mixed encodings and approval drift");
   for (const lang of ["en","zh"]) {
     withCheckout(({cwd,run,sash}) => {
       const a = "config/a.cfg", b = "config/legacy/b.cfg";

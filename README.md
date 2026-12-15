@@ -75,7 +75,9 @@ With `sash find --pair A B --pair B C --json`, the expected result for
 `A B` is `B C`. Only the original B becomes C. Add [`--review`](docs/cli.md#review-the-original-names-in-a-batch)
 at the Git root to see each source row once. Apply the batch in your editor,
 then check `sash verify ID --receipt --json`. The bundled writers accept
-one pair per edit.
+one pair per edit. With a current source build on Windows, a separate
+[paired writer](docs/edit-host.md#apply-simultaneous-renames-on-windows)
+can apply the approved rules together and check every remaining source position.
 
 If some occurrences must stay, start a new baseline with
 [`--keep-line PATH:LINE`](docs/cli.md#preserve-specific-lines) for each

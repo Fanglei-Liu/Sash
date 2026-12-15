@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The [separate Windows writer](docs/edit-host.md#apply-simultaneous-renames-on-windows)
+  can apply 2 to 8 explicitly approved literal rules to one original
+  review, then verify the final bytes, staged entries and source positions.
+
 - Preserve source locations in [pytest assertion excerpts](docs/run.md#read-a-failing-assertion-directly)
   for short and single-line tracebacks, including focused log capture.
 

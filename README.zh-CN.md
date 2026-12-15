@@ -68,6 +68,8 @@ sash verify $both.id --expect-all absent,present
 只有原有的 B 会变为 C。在 Git 根目录加 [`--review`](docs/cli.md#review-the-original-names-in-a-batch)
 可按行查看各组旧词，每行只列一次。用自己的编辑器对照原文完成整批修改，
 再运行 `sash verify ID --receipt --json`。随包提供的两个编辑器每次只接受一对替换。
+在 Windows 上从当前主干构建的[独立写入器](docs/edit-host.md#apply-simultaneous-renames-on-windows)
+可以按一次批准的多组规则同时改名，并复核全部剩余来源位置。
 
 有些旧词需要保留，例如其他依赖恰好用了同一版本号。可以在编辑前加
 [`--keep-line 路径:行号`](docs/cli.md#preserve-specific-lines) 重新查询，每个保留行指定一次。

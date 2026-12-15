@@ -3,7 +3,7 @@ mod image;
 mod receipt;
 
 use clap::{CommandFactory, Parser};
-use sash_agent::{search, verify};
+use sash_agent::{scope::Scope, search, verify};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeSet,
@@ -21,14 +21,18 @@ use std::{
     override_usage = concat!(
         "sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-line <PATH:LINE>]... --write <PATH>...\n",
         "       sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-row <FILE:LINE>]... --write-files <FILE>...\n",
+        "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-line <PATH:LINE>]... --receipt --write <PATH>...\n",
         "       sash-edit <ID> --old <OLD> --new <NEW> --scope <SCOPE> --expect <COUNT> ",
         "[--keep-line <PATH:LINE>]... --receipt --write <PATH>..."
     ),
     about = "Write and verify an explicitly approved literal edit in a quiet, backed-up Git root. A failure may leave partial changes. Never retry a write automatically."
 )]
 struct Cli {
-    /// Original two-literal search in the current Git root
+    /// Original search or paired review in the current Git root
     id: String,
+    /// Approve 2 to 8 simultaneous replacements, in the original review order
+    #[arg(long, num_args = 2, value_names = ["OLD", "NEW"], conflicts_with_all = ["old", "new", "replace", "write_files"])]
+    pair: Vec<String>,
     /// Approve a tracked or working edit and return a short verified receipt on success
     #[arg(long, num_args = 4, value_names = ["OLD", "NEW", "SCOPE", "COUNT"], action = clap::ArgAction::Set)]
     replace: Vec<String>,
@@ -73,8 +77,7 @@ fn row(s: &str) -> Result<(usize, usize), &'static str> {
 
 struct Args {
     id: String,
-    old: String,
-    new: String,
+    terms: Vec<String>,
     scope: String,
     expect: usize,
     keep_line: Vec<String>,
@@ -97,11 +100,16 @@ impl Cli {
             self.expect,
             self.receipt,
         );
-        let (old, new, scope, expect, brief) = match fields {
-            ([], Some(old), Some(new), Some(scope), Some(expect), true) => {
-                (old, new, scope, expect, false)
+        let (terms, scope, expect, brief) = match fields {
+            ([], None, None, Some(scope), Some(expect), true)
+                if (4..=16).contains(&self.pair.len()) && self.pair.len().is_multiple_of(2) =>
+            {
+                (self.pair, scope, expect, false)
             }
-            ([old, new, scope, count], None, None, None, None, false) => {
+            ([], Some(old), Some(new), Some(scope), Some(expect), true) if self.pair.is_empty() => {
+                (vec![old, new], scope, expect, false)
+            }
+            ([old, new, scope, count], None, None, None, None, false) if self.pair.is_empty() => {
                 let invalid = || usage("expected --replace OLD NEW <tracked|working> <1..65536>");
                 if !matches!(scope.as_str(), "working" | "tracked")
                     || count.len() > 5
@@ -111,11 +119,11 @@ impl Cli {
                     return Err(invalid());
                 }
                 let expect = count.parse().map_err(|_| invalid())?;
-                (old.clone(), new.clone(), scope.clone(), expect, true)
+                (vec![old.clone(), new.clone()], scope.clone(), expect, true)
             }
             _ => {
                 return Err(usage(
-                    "supply either --replace or all of --old, --new, --scope, --expect and --receipt",
+                    "use --replace, or supply --scope, --expect and --receipt with --old and --new or 2 to 8 --pair rules",
                 ));
             }
         };
@@ -133,8 +141,7 @@ impl Cli {
         }
         Ok(Args {
             id: self.id,
-            old,
-            new,
+            terms,
             scope,
             expect,
             brief,
@@ -182,11 +189,16 @@ fn valid_name(name: &str) -> bool {
 }
 
 fn validate(args: &Args) -> Result<(), &'static str> {
+    let mut sources = BTreeSet::new();
     if !valid_id(&args.id)
-        || !visible(&args.old)
-        || !visible(&args.new)
+        || args.terms.iter().any(|s| !visible(s))
+        || args
+            .terms
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .any(|p| p[0] == p[1] || !sources.insert(&p[0]))
         || args.keep_line.iter().any(|v| !visible(v))
-        || args.old == args.new
         || !(1..=65_536).contains(&args.expect)
         || !(1..=64).contains(&args.write.len())
         || args.keep_line.len() > 128
@@ -227,7 +239,33 @@ fn refusal(doc: &Value) -> Value {
     info
 }
 
-fn plan(root: &Path, args: &mut Args, report: &mut Value) -> Result<Plan, &'static str> {
+enum Batch {
+    Single(Plan),
+    Paired(verify::PairedPlan),
+}
+
+fn plan(root: &Path, args: &mut Args, report: &mut Value) -> Result<Batch, &'static str> {
+    if args.terms.len() > 2 {
+        let scope = match args.scope.as_str() {
+            "working" => Scope::Working,
+            "tracked" => Scope::Tracked,
+            _ => return Err("invalid_scope"),
+        };
+        let pairs = verify::paired_plan(root, &args.id, &args.terms, scope, &args.keep_line)
+            .map_err(|_| "paired_plan_refused")?;
+        if pairs.edits != args.expect {
+            return Err("count_mismatch");
+        }
+        let approved = args
+            .write
+            .iter()
+            .map(String::as_str)
+            .collect::<BTreeSet<_>>();
+        if !pairs.targets().map(|(p, _)| p).eq(approved) {
+            return Err("targets_mismatch");
+        }
+        return Ok(Batch::Paired(pairs));
+    }
     let doc = if args.write_files.is_empty() {
         verify::replacement_plan(root, &args.id, &args.keep_line).map_err(|_| "plan_refused")?
     } else {
@@ -250,8 +288,8 @@ fn plan(root: &Path, args: &mut Args, report: &mut Value) -> Result<Plan, &'stat
         || doc["index_entries"]["verdict"] != "passed"
         || doc["baseline_id"] != args.id
         || doc["scope"] != args.scope
-        || doc["old"] != args.old
-        || doc["new"] != args.new
+        || doc["old"] != args.terms[0]
+        || doc["new"] != args.terms[1]
         || doc["verify_keep_lines"] != json!(args.keep_line)
         || doc["supports_receipt"] != true
     {
@@ -273,10 +311,10 @@ fn plan(root: &Path, args: &mut Args, report: &mut Value) -> Result<Plan, &'stat
     {
         return Err("count_mismatch");
     }
-    Ok(plan)
+    Ok(Batch::Single(plan))
 }
 
-fn original(file: &mut File, target: &image::Target) -> Result<Vec<u8>, &'static str> {
+fn original(file: &mut File, before_sha256: &str) -> Result<Vec<u8>, &'static str> {
     let len = file.metadata().map_err(|_| "read_failed")?.len();
     if len > search::MAX_FILE {
         return Err("source_too_large");
@@ -286,7 +324,7 @@ fn original(file: &mut File, target: &image::Target) -> Result<Vec<u8>, &'static
     file.take(len + 1)
         .read_to_end(&mut data)
         .map_err(|_| "read_failed")?;
-    if data.len() as u64 != len || search::hash(&data) != target.before_sha256 {
+    if data.len() as u64 != len || search::hash(&data) != before_sha256 {
         return Err("original_changed");
     }
     Ok(data)
@@ -295,46 +333,73 @@ fn original(file: &mut File, target: &image::Target) -> Result<Vec<u8>, &'static
 fn apply(
     root: &Path,
     args: &Args,
-    plan: &Plan,
+    mut plan: Batch,
     report: &mut Value,
     written: &mut Vec<String>,
     mut sync: impl FnMut(&File) -> std::io::Result<()>,
-) -> Result<(), &'static str> {
+) -> Result<receipt::Expected, &'static str> {
     let mut batch = Vec::new();
     let mut identities = BTreeSet::new();
     let mut total = 0;
     report["phase"] = json!("preflight");
-    for item in &plan.files {
-        report["path"] = json!(item.path);
-        let (mut handle, id) = files::open(root, &item.path)?;
+    let targets: Vec<_> = match &plan {
+        Batch::Single(one) => one
+            .files
+            .iter()
+            .map(|f| (f.path.clone(), f.before_sha256.clone()))
+            .collect(),
+        Batch::Paired(pairs) => pairs
+            .targets()
+            .map(|(p, hash)| (p.to_owned(), hash.to_owned()))
+            .collect(),
+    };
+    for (i, (path, digest)) in targets.into_iter().enumerate() {
+        report["path"] = json!(path);
+        let (mut handle, id) = files::open(root, &path)?;
         if !identities.insert(id) {
             return Err("duplicate_identity");
         }
-        let image = item.project(&original(&mut handle, item)?, &args.old, &args.new)?;
+        let bytes = original(&mut handle, &digest)?;
+        let image = match &mut plan {
+            Batch::Single(one) => one.files[i].project(&bytes, &args.terms[0], &args.terms[1])?,
+            Batch::Paired(pairs) => pairs.project(&path, &bytes)?,
+        };
         total += image.len();
         if total > 64 * 1024 * 1024 {
             return Err("batch_limit");
         }
-        batch.push((item, handle, id, image));
+        batch.push((path, digest, handle, id, image));
     }
 
+    let expected = match plan {
+        Batch::Single(one) => receipt::Expected {
+            files: one.files_checked,
+            protected: one.protected_occurrences,
+            remaining: None,
+        },
+        Batch::Paired(pairs) => receipt::Expected {
+            files: pairs.files_checked,
+            protected: pairs.protected,
+            remaining: Some(pairs.expected_remaining()?),
+        },
+    };
     report["phase"] = json!("write");
-    for (item, handle, id, image) in &mut batch {
-        report["path"] = json!(item.path);
-        files::recheck(root, &item.path, handle, id)?;
-        original(handle, item)?;
+    for (path, digest, handle, id, image) in &mut batch {
+        report["path"] = json!(path);
+        files::recheck(root, path, handle, id)?;
+        original(handle, digest)?;
         handle.rewind().map_err(|_| "seek_failed")?;
-        report["partial_path"] = json!(item.path);
+        report["partial_path"] = json!(path);
         handle.write_all(image).map_err(|_| "write_failed")?;
         handle
             .set_len(image.len() as u64)
             .map_err(|_| "truncate_failed")?;
         sync(handle).map_err(|_| "sync_failed")?;
-        written.push(item.path.clone());
+        written.push(path.clone());
         report["partial_path"] = Value::Null;
     }
     report.as_object_mut().unwrap().remove("path");
-    Ok(())
+    Ok(expected)
 }
 
 fn run(args: &mut Args, report: &mut Value, written: &mut Vec<String>) -> Result<(), &'static str> {
@@ -352,7 +417,7 @@ fn run(args: &mut Args, report: &mut Value, written: &mut Vec<String>) -> Result
     }
     report["phase"] = json!("plan");
     let plan = plan(&root, args, report)?;
-    apply(&root, args, &plan, report, written, File::sync_all)?;
+    let expected = apply(&root, args, plan, report, written, File::sync_all)?;
     report["phase"] = json!("verify");
     let mut doc =
         verify::edit_receipt(&root, &args.id, &args.keep_line).map_err(|_| "verify_refused")?;
@@ -360,13 +425,7 @@ fn run(args: &mut Args, report: &mut Value, written: &mut Vec<String>) -> Result
     if verify::exit(&doc) != 0 {
         report["sash"] = refusal(&doc);
     }
-    receipt::check(
-        &doc,
-        args,
-        written,
-        plan.files_checked,
-        plan.protected_occurrences,
-    )?;
+    receipt::check(&doc, args, written, expected)?;
     report["verification"]["receipt"] = doc["receipt"].take();
     Ok(())
 }

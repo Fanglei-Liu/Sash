@@ -173,6 +173,54 @@ ASCII JSON reply, `verdict=passed` and a valid receipt. A timeout or
 failed check can follow a write. Inspect all approved paths and the
 index before any further action. Never replay with another writer.
 
+### Apply simultaneous renames on Windows
+
+**Current source build only.** The 0.22.0 download, Python editor and
+Node session accept one pair per edit. Build both Windows executables
+from the same revision and check that `sash-edit.exe --help` lists
+`--pair`. Follow the [checkout and approval requirements](#before-using-the-host).
+
+Suppose `config/app.ini` contains two lines, both reading `A B`. Change
+the first to `B C` and keep the second intact. Applying the two rules in
+sequence would produce `C C`. Start at the Git root and review all
+sources before choosing exceptions.
+
+```powershell
+C:\Tools\Sash\sash.exe find --pair A B --pair B C --scope tracked --path config --review --brief --ascii-json
+```
+
+Require a successful, complete `brief_pair_review` or `pair_review`,
+the original saved ID, the expected query and scope, both readiness
+flags and every source row. Stop on any gap or clipped display.
+Use a search without preselected exceptions. For any line to be kept,
+require `baseline.keep_on_verify=true` and select the whole original
+line. Here the review shows four source occurrences. Protecting the
+second line leaves **two** approved changes, both in the same file.
+
+**The next command writes in place.** Substitute the actual ID and
+independently approve the complete invocation first.
+
+```powershell
+C:\Tools\Sash\sash-edit.exe ID --pair A B --pair B C --scope tracked --expect 2 --keep-line config/app.ini:2 --receipt --write config/app.ini
+```
+
+- Repeat all 2 to 8 pairs in their original order. Supply the scope,
+  total edit count, each exception and exactly the changed paths.
+  Use literal paths. Numbered approvals and `--replace` are separate
+  single-pair forms. A file with every source protected gets no write.
+- The writer rechecks the review, all selected bytes and staged entries.
+  It prepares each file from its original byte ranges, checks the expected
+  hash and predicts the final source locations before the first write.
+  The review and predicted receipt must fit the capture limits of
+  2,048 source hits and 6 MiB of hit details each.
+- Check exit zero, no diagnostics, `verdict=passed`, `written` and
+  `verification.receipt`. In this example `remaining` has pattern 0
+  (A) at line 2 column 1 and pattern 2 (B) at line 1 column 1 and line 2
+  column 3. The new B counts even though its source was A. The writer
+  compares every predicted position with the verified bytes and checks
+  staging. Follow the [failure procedure](#failures-and-limits) on any
+  uncertainty. Never replay the batch to get another report.
+
 ### Short Windows receipt
 
 Check `sash.exe --version` and `sash-edit.exe --version` for a matching
@@ -257,6 +305,18 @@ Python's strict codecs can reject GBK byte spellings accepted by Sash.
 Use a compatible editor in that case.
 
 ## 中文
+
+**当前主干的多项改名**适用于从同一版本源码构建的两个 Windows 程序。
+请先看[两步示例](#apply-simultaneous-renames-on-windows)。0.22.0 下载版、Python
+脚本和 Node 会话每次仍只接受一对替换。先在 Git 根目录用 `--review` 查看全部
+原文，初查时不设保留行。确认范围、每组词和两个就绪标记，输出不全即停。
+有例外时还要确认 `baseline.keep_on_verify=true`。核对后单独批准原地写入命令，
+按原顺序重复全部 2 到 8 组 `--pair`，明确指定范围、排除整行后的总次数、
+每个保留行、所有待写文件和 `--receipt`。只保留不改动的文件不要列入写入清单。
+示例只把第一行的 `A B` 改为 `B C`，第二行不动。原文和预计结果各需满足
+2,048 个来源位置及 6 MiB 详情的上限。成功回执中的 `pattern` 为从零开始的
+来源词下标，第一组为 0，第二组为 2。检查实际写入清单、所有剩余位置与暂存结论。
+发生错误可能已经部分写入，先核对现场，不要重试。
 
 Windows 用户可用[同一份已核验的 0.22.0 压缩包](install.md)里的两个程序，
 也可[从同一份源码构建](#windows-writer-from-source)。直接运行原生程序无需 Python 和 Node.js。

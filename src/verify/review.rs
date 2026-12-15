@@ -1,5 +1,5 @@
 //! A complete, read-only projection of the original OLD hits. Saved pages
-//! remain usable for show and verify. Plans accept only single pairs.
+//! remain usable for show and verify. Numbering requires a single pair.
 use super::{scope, search_result, Query, Selection, Snapshot};
 use crate::text::Hit;
 use serde::{Deserialize, Serialize};
