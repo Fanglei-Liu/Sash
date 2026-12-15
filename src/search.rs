@@ -24,8 +24,9 @@ pub struct Query {
     /// First literal or line-oriented regex
     #[arg(
         required = false,
-        required_unless_present = "pair",
-        default_value_if("pair", clap::builder::ArgPredicate::IsPresent, "")
+        required_unless_present_any = ["pair", "terms_stdin"],
+        default_value_if("pair", clap::builder::ArgPredicate::IsPresent, ""),
+        default_value_if("terms_stdin", clap::builder::ArgPredicate::IsPresent, "")
     )]
     pub query: String,
     /// Include another pattern in the same scan, repeatable

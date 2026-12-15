@@ -139,6 +139,9 @@ enum Action {
     Find {
         #[command(flatten)]
         query: Query,
+        /// Read two literals ["OLD","NEW"] from a trusted UTF-8 JSON pipe (BOM required on Windows)
+        #[arg(long, conflicts_with_all = ["query", "also", "pair", "simultaneous", "regex"])]
+        terms_stdin: bool,
         /// Save a baseline for 2 to 8 simultaneous literal changes. Repeat per pair. Conflicts with --no-store
         #[arg(long, value_names = ["OLD", "NEW"], num_args = 2,
             conflicts_with_all = ["query", "also", "simultaneous", "regex", "commit", "hit_pattern", "plan", "no_store"])]
@@ -269,6 +272,7 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
         ),
         Action::Find {
             mut query,
+            terms_stdin,
             pair,
             suffixes,
             plan,
@@ -279,7 +283,11 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             compact,
             ..
         } => {
-            if !pair.is_empty() {
+            if terms_stdin {
+                let [old, new] = sash_agent::run::piped_terms()?;
+                query.query = old;
+                query.also.push(new);
+            } else if !pair.is_empty() {
                 let mut terms = pair.into_iter();
                 query.query = terms.next().ok_or("expected_two_to_eight_pairs")?;
                 query.also = terms.collect();
@@ -560,7 +568,16 @@ fn git_listing_failed(error: &str) -> bool {
 }
 
 fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
-    if reason == "source_run_unsuccessful" {
+    if matches!(
+        reason,
+        "expected_two_literal_terms" | "invalid_literal_terms"
+    ) {
+        Some(if zh {
+            "向 --terms-stdin 传入仅含旧词和新词的 JSON 数组。两词须非空、不同、各不超过 4096 个 UTF-8 字节且不含控制字符。"
+        } else {
+            "Pipe a JSON array of two distinct nonempty strings to --terms-stdin. Use at most 4096 UTF-8 bytes per term and no control characters."
+        })
+    } else if reason == "source_run_unsuccessful" {
         Some(if zh {
             "来源命令未成功结束或输入写入不完整。先核对原运行记录。未启动接收程序。"
         } else {

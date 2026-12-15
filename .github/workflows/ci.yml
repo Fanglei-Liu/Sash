@@ -64,6 +64,9 @@ jobs:
       - name: Exercise both Windows writer guides and the Node approval session
         if: runner.os == 'Windows'
         run: node scripts/writer-smoke.cjs target/debug/sash.exe target/debug/examples/sash-edit.exe examples/review
+      - name: Check quoted literal reviews and approvals in both PowerShell versions
+        if: runner.os == 'Windows'
+        run: python -B scripts/quoted-edit-smoke.py target/debug/sash.exe target/debug/examples/sash-edit.exe
       - run: node examples/review/demo.cjs target/debug/sash.exe python
         if: runner.os == 'Windows'
       - run: node examples/review/demo.cjs target/debug/sash python3

@@ -23,6 +23,35 @@ fn parse(argv: &[&str]) -> Result<Args, clap::Error> {
 }
 
 #[test]
+fn piped_terms_need_the_rest_of_the_approval_on_the_command_line() {
+    // Parse only, before reading any stdin or opening the checkout.
+    let args = [&REQUEST[..2], &["--terms-stdin"], &REQUEST[6..]].concat();
+    assert!(Cli::try_parse_from(&args).is_ok());
+    for missing in [
+        &["--scope", "tracked"][..],
+        &["--expect", "2"],
+        &["--receipt"],
+        &["--write", "a", "b"],
+    ] {
+        let partial = args.iter().filter(|x| !missing.contains(x));
+        assert!(Cli::try_parse_from(partial).is_err(), "{missing:?}");
+    }
+    for extra in [
+        &["--terms-stdin"][..],
+        &["--old", "A"],
+        &["--new", "B"],
+        &["--replace", "A", "B", "tracked", "2"],
+        &["--pair", "A", "B", "--pair", "C", "D"],
+        &["--keep-row", "1:2"],
+        &["--write-files", "1"],
+        &["--numbered"],
+    ] {
+        let mixed = [&args[..3], extra, &args[3..]].concat();
+        assert!(Cli::try_parse_from(&mixed).is_err(), "{extra:?}");
+    }
+}
+
+#[test]
 fn require_one_explicit_selection() {
     Cli::command().debug_assert();
     let mut args = parse(REQUEST).unwrap();

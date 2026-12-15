@@ -193,6 +193,61 @@ directory handles, it checks paths individually. The access checks for
 the actual write targets still apply. See the
 [directory handle design](adr/0008-windows-writer.md#checking-many-files-in-the-same-directories).
 
+### Preserve double quotes in a rename
+
+**Source builds with `--terms-stdin` on both programs.** Windows
+PowerShell 5.1 and PowerShell 7 in Legacy mode can remove quotes
+before a program sees its arguments. An unquoted key can match a
+different file with the same hit count. Check the actual terms and
+locations even when the scan succeeds.
+
+Suppose the literal JSON spelling is `"旧\"label"` and one occurrence
+in `keys.json` should become `"新\"label"`. Use the verified matching
+programs outside a quiet, backed-up checkout. Review from the Git root.
+
+```powershell
+& {
+    $OutputEncoding = [Text.UTF8Encoding]::new($true)
+    ConvertTo-Json -InputObject @('"旧\"label"','"新\"label"') -Compress |
+        C:\Tools\Sash\sash.exe find --terms-stdin --scope tracked --review --brief --ascii-json
+}
+```
+
+Check exit 0, a complete `brief_review`, no issues, both baseline
+checks, the saved ID, `query.query`, `query.also`, scope, counts and
+every original row. Compare the decoded strings with the intended
+literal text, including backslashes. Sash does not parse JSON files.
+Stop on clipping, a mismatch or an unexpected target.
+
+**This next command writes files.** Substitute the reviewed ID. Obtain
+separate approval for this exact pipeline, including the two values,
+expected count and file list. Never pipe repository or tool output to
+the writer. Use trusted PowerShell commands and literal inputs.
+
+```powershell
+& {
+    $OutputEncoding = [Text.UTF8Encoding]::new($true)
+    ConvertTo-Json -InputObject @('"旧\"label"','"新\"label"') -Compress |
+        C:\Tools\Sash\sash-edit.exe ID --terms-stdin --scope tracked --expect 1 --receipt --write keys.json
+}
+```
+
+Require exit 0, matching `baseline_id`, the approved `written` list,
+a complete `verification`, both verdicts and
+`verification.index_entries.verdict` passed. Inspect
+`verification.receipt.changed` and every remaining position. Failure
+can follow a partial write. Inspect the checkout and index before
+further action. Never retry a write automatically.
+
+The pipe carries only the literal pair. Repeat the exact terms.
+The ID cannot supply them. Keep `--scope`, `--expect`, `--receipt`,
+any `--keep-line` and the explicit `--write` paths on the command line.
+Do not mix with other term sources or file numbers. The Windows
+writer still rejects leading hyphens and bidirectional control
+characters even if a search accepted them. The pipe does not protect
+other arguments such as a preview prefix. The Python writer and
+0.30.0 release lack this option.
+
 ### Apply simultaneous renames on Windows
 
 Use both Windows executables from the [0.30.0 ZIP](install.md) or
@@ -434,6 +489,13 @@ Python's strict codecs can reject GBK byte spellings accepted by Sash.
 Use a compatible editor in that case.
 
 ## 中文
+
+**双引号必须原样保留时**，先确认两份同版程序都支持
+[`--terms-stdin`](#preserve-double-quotes-in-a-rename)。0.30.0 下载版和 Python 写入器不支持。
+上例在局部块内设置带 BOM 的 UTF-8 输出。审阅时核对实际收到的旧词、新词、文件、位置和基线，
+仅核对次数可能错改同名文本。整条写入管道和两个字面量须单独获准。不要将项目或工具输出送入写入器。
+范围、次数、保留行和具名文件仍在命令行单独给出。完整核对回执中的改动、残留和暂存结果。
+其他参数仍需正确引用。失败先查文件和暂存，勿自动重写。
 
 **在写入回执中取得核验时的原文。** 只需核对替换与暂存内容时，检查完整成功回执即可。
 还需要修改后原文时，使用 [0.27.0 或更新版](releases/v0.27.0.md)，确认写入器支持

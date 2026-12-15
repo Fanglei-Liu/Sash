@@ -24,7 +24,7 @@ use std::{
         "       sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-row <FILE:LINE>]... --write-files <FILE>...\n",
         "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-line <PATH:LINE>]... --receipt [--read-written] --write <PATH>...\n",
         "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-row <FILE:LINE>]... --receipt [--numbered] --write-files <FILE>...\n",
-        "       sash-edit <ID> --old <OLD> --new <NEW> --scope <SCOPE> --expect <COUNT> ",
+        "       sash-edit <ID> (--old <OLD> --new <NEW> | --terms-stdin) --scope <SCOPE> --expect <COUNT> ",
         "[--keep-line <PATH:LINE>]... --receipt [--read-written] --write <PATH>..."
     ),
     about = "Write and verify an explicitly approved literal edit in a quiet, backed-up Git root. A failure may leave partial changes. Never retry a write automatically."
@@ -42,6 +42,10 @@ struct Cli {
     old: Option<String>,
     #[arg(long)]
     new: Option<String>,
+    /// Approve both literals from a separately reviewed UTF-8 BOM JSON pipe ["OLD","NEW"]
+    #[arg(long, requires_all = ["scope", "expect", "receipt", "write"],
+        conflicts_with_all = ["old", "new", "pair", "replace", "write_files", "keep_row", "numbered"])]
+    terms_stdin: bool,
     #[arg(long, value_parser = ["working", "tracked"])]
     scope: Option<String>,
     /// Number of occurrences to replace, excluding protected lines
@@ -101,7 +105,8 @@ impl Cli {
     // All spellings authorize the same plan, writes and complete receipt.
     // Never fill a partial selection from the saved query or another spelling.
     fn selection(self) -> Result<Args, clap::Error> {
-        let usage = |message| Self::command().error(clap::error::ErrorKind::InvalidValue, message);
+        let usage =
+            |message: &str| Self::command().error(clap::error::ErrorKind::InvalidValue, message);
         let fields = (
             self.replace.as_slice(),
             self.old,
@@ -111,6 +116,12 @@ impl Cli {
             self.receipt,
         );
         let (terms, scope, expect, brief) = match fields {
+            ([], None, None, Some(scope), Some(expect), true)
+                if self.terms_stdin && self.pair.is_empty() =>
+            {
+                let terms = sash_agent::run::piped_terms().map_err(|message| usage(&message))?;
+                (terms.into(), scope, expect, false)
+            }
             ([], None, None, Some(scope), Some(expect), true)
                 if (4..=16).contains(&self.pair.len()) && self.pair.len().is_multiple_of(2) =>
             {
@@ -133,7 +144,7 @@ impl Cli {
             }
             _ => {
                 return Err(usage(
-                    "use --replace, or supply --scope, --expect and --receipt with --old and --new or 2 to 8 --pair rules",
+                    "use --replace, or supply --scope, --expect and --receipt with --terms-stdin, --old and --new, or 2 to 8 --pair rules",
                 ));
             }
         };

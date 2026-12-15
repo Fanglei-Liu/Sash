@@ -445,6 +445,18 @@ content or load the resulting historical IDs.
 
 ## Track the old and new names together
 
+In source builds, `find --terms-stdin` reads one UTF-8 JSON array of
+two distinct, nonempty literal strings in place of `OLD --also NEW`.
+Keep each within 4096 UTF-8 bytes and omit control characters. Use
+one input source only. Regexes, simultaneous rules, `--pair` and
+`--also` conflict with this option. Normal scope and storage rules apply.
+
+See the [PowerShell example with embedded quotes](edit-host.md#preserve-double-quotes-in-a-rename).
+Use a trusted pipe of at most 1 MiB including the final line ending.
+On Windows include a UTF-8 BOM. The same [transport checks](run.md#choose-the-argument-source)
+as `run --args-stdin` apply. The values remain data even if they
+look like options. Only the two terms come from the pipe.
+
 ```powershell
 $both = sash find OLD_FLAG --also NEW_FLAG --json | ConvertFrom-Json
 $both.counts
