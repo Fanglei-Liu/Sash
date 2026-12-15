@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Windows 0.26.0 preview
+
+The [Windows example](releases/v0.26.0.md) reads two files during review
+and keeps one comment intact. The [package test](../scripts/writer-smoke.cjs)
+checks the documented arguments and runs them against a private checkout.
+The [rollback instructions](install.md) show how to read the same files
+against the review ID on 0.25.0.
+
 ## 2026-12-15 · Protect a whole line in one approved edit
 
 The [Windows help](../src/windows-edit-help.txt) starts by reading named

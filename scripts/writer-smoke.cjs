@@ -433,6 +433,22 @@ function helpCommands({run,sash}) {
   return commands[0].map(line => line.split(" ").slice(1));
 }
 
+// Match the release instructions against the checked arguments. The notes
+// never select a program, supply arguments or run as shell input.
+function checkReleaseReview(find,write,remaining) {
+  const notes = fs.readFileSync(path.join(__dirname,"../docs/releases/v0.26.0.md"),"utf8")
+    .replace(/\r\n/g,"\n");
+  const blocks = [...notes.matchAll(/^```powershell\n([\s\S]*?)^```$/gm)].map(m => m[1]);
+  const bin = "C:\\Tools\\Sash\\";
+  assert.deepEqual(blocks,[
+    bin+"sash.exe "+find.join(" ")+"\n",
+    bin+"sash-edit.exe ID "+write.slice(1).join(" ")+"\n",
+    bin+"sash.exe "+find.filter(arg => arg !== "--read-paths").join(" ")+"\n",
+    bin+"sash.exe read src/a.ini src/b.ini --if-unchanged ID --ascii-json\n",
+  ]);
+  assert.ok(notes.split("\n").includes(JSON.stringify(remaining)));
+}
+
 // The writer checks its own plan. No extra command is needed even with
 // two exceptions on the same line. Test a later guarded read separately.
 function helpExample({cwd,run,sash},keepLine) {
@@ -487,11 +503,13 @@ function helpExample({cwd,run,sash},keepLine) {
   write[write.indexOf("COUNT")] = "3";
   const exceptions = keepLine ? ["--keep-line",a+":2"] : [];
   assert.deepEqual(write,[review.id,"--replace","OLD","NEW","tracked","3",...exceptions,"--write",a,b]);
+  const remaining = keepLine ? [{path:a,positions:[[2,3],[2,7]]}] : [];
+  if (keepLine) checkReleaseReview(find,write,remaining);
   const receipt = JSON.parse(run(nativeEditor,write));
   assert.deepEqual(receipt,{
     schema_version:1,kind:"edit_receipt",verdict:"passed",baseline_id:review.id,id:receipt.id,
     scope:"tracked",checked_files:2,edits:3,counts:[keepLine ? 2 : 0,3],index_entries:"passed",
-    changed:[a,b],remaining:keepLine ? [{path:a,positions:[[2,3],[2,7]]}] : [],
+    changed:[a,b],remaining,
   });
   assert.match(receipt.id,/^R[A-Za-z0-9]{24}$/);
   assert.notEqual(receipt.id,review.id);
@@ -701,6 +719,7 @@ async function check() {
   console.log("PASS Windows help review and writer receipt with unstaged edits");
   withCheckout(ctx => helpExample(ctx,true));
   console.log("PASS Windows help preserves both matches on one line and staged entries");
+  console.log("PASS 0.26 release review, approved edit and two protected positions");
   withCheckout(ctx => pairedHelpExample(ctx,...helpCommands(ctx).slice(2)));
   console.log("PASS Windows help paired review, count refusal and verified remaining positions");
   withCheckout(numberedPairs);
