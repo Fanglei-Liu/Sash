@@ -146,6 +146,9 @@ Each source row identifies all matching pattern indices and columns.
 Omit previews and compact mode. Check for a complete `pair_review`
 with `review.files`. A response over the MCP budget loses the entire
 review and returns `unknown`. Never act on a partial list.
+In 0.24.0 the [file table](cli.md#share-the-directory-prefix-in-a-numbered-review)
+and [numbered receipt](edit-host.md#return-file-numbers-in-the-receipt) are
+command-line options. MCP reviews and receipts still use paths.
 
 Starting in 0.23.0, if a complete paired review reports `baseline.keep_on_verify=true`,
 you may [choose whole rows](cli.md#choose-exceptions-from-a-paired-review)
@@ -276,6 +279,9 @@ Claude Code 用户可在项目目录按上例注册，使用 `claude mcp get sas
 在 Git 根目录加 `"review":true` 可只保留旧词位置，同时统计所有词。
 要求 `pair_review` 返回完整的 `review.files`，逐行核对模式下标、列号与原文。
 输出超限或旧词位置不全时不得据此修改。
+0.24.0 的[文件表](cli.md#share-the-directory-prefix-in-a-numbered-review)和
+[编号回执](edit-host.md#return-file-numbers-in-the-receipt)只适用于命令行。
+MCP 的审阅和回执仍使用路径。
 从 0.23.0 起，如果完整配对审阅返回 `baseline.keep_on_verify=true`，可在读完原文后、批准编辑前
 选定要保留的整行。每次复查在原 ID 和 `"receipt":true` 上加
 `"keep_lines":["src/app.ini:2"]`。保留行内所有旧词。检索时已指定的例外不可更改。

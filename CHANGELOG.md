@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.24.0 · 2026-12-15
+
+The [Windows x64 preview](docs/releases/v0.24.0.md) shows how to review
+two files, protect a line and verify the remaining locations by file number.
+
 - Share a [directory prefix](docs/cli.md#share-the-directory-prefix-in-a-numbered-review)
   across numbered review rows with `--file-table`. Each file keeps
   its number, encoding, original text, positions and context.

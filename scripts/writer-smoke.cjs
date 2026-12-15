@@ -594,7 +594,59 @@ function releaseChain({cwd,run,sash}) {
   assert.deepEqual(fs.readFileSync(file(".git/index")),index);
 }
 
+function releaseTable({cwd,run,sash}) {
+  const rules = ["--pair","A","B","--pair","B","C","--scope","tracked"];
+  const find = ["find",...rules,"--path","config","--review","--numbered","--file-table","--ascii-json"];
+  const write = [...rules,"--expect","2","--keep-row","2:1","--receipt","--numbered","--write-files","1"];
+  const notes = fs.readFileSync(path.join(__dirname,"../docs/releases/v0.24.0.md"),"utf8");
+  assert.deepEqual(notes.split(/\r?\n/).filter(line => line.startsWith("C:\\Tools\\Sash\\")),[
+    "C:\\Tools\\Sash\\sash.exe "+find.join(" "),
+    "C:\\Tools\\Sash\\sash-edit.exe ID "+write.join(" "),
+  ]);
+  const app = path.join(cwd,"config/app.ini");
+  const legacy = path.join(cwd,"config/legacy.ini");
+  const kept = Buffer.from("\ufeff# B\r\n","utf16le");
+  fs.mkdirSync(path.dirname(app));
+  fs.writeFileSync(app,"staged\n");
+  fs.writeFileSync(legacy,kept);
+  run("git",["-c","core.autocrlf=false","add","--","config"]);
+  const index = path.join(cwd,".git/index");
+  const staged = fs.readFileSync(index);
+  fs.writeFileSync(app,"A B\n");
+  const d = JSON.parse(run(sash,find));
+  assert.equal(d.kind,"numbered_pair_table");
+  assert.match(d.id,/^R[A-Za-z0-9]{24}$/);
+  assert.equal(d.boundary,"git_root");
+  assert.equal(d.verdict,"observed");
+  assert.ok(d.complete && d.baseline.exact_ready && d.baseline.index_ready && d.baseline.keep_on_verify);
+  assert.deepEqual(d.issues,[]);
+  assert.deepEqual(d.query,{query:"A",also:["B","B","C"],scope:"tracked",paths:["config"],
+    simultaneous:true,source_hits_only:true});
+  assert.deepEqual(d.counts,[1,2,2,0]);
+  assert.deepEqual(d.review,{path_prefix:"config/",columns:["file","suffix","encoding","count","rows"],
+    files:[[1,"app.ini","utf-8",2,[[1,[[0,1],[2,3]],"A B"]]],
+           [2,"legacy.ini","utf-16le",1,[[1,[[2,3]],"# B"]]]]});
+  assert.equal(fs.readFileSync(app,"utf8"),"A B\n");
+  assert.deepEqual(fs.readFileSync(legacy),kept);
+  assert.deepEqual(fs.readFileSync(index),staged);
+
+  const receipt = JSON.parse(run(nativeEditor,[d.id,...write]));
+  assert.match(receipt.id,/^R[A-Za-z0-9]{24}$/);
+  assert.notEqual(receipt.id,d.id);
+  assert.deepEqual(receipt,{
+    schema_version:1,kind:"numbered_pair_receipt",verdict:"passed",baseline_id:d.id,id:receipt.id,
+    scope:"tracked",checked_files:2,edits:2,counts:[0,2,2,1],index_entries:"passed",changed:[1],
+    remaining:[[1,2,[[1,1]]],[2,2,[[1,3]]]],
+  });
+  assert.ok(notes.split(/\r?\n/).includes(JSON.stringify(receipt.remaining)));
+  assert.equal(fs.readFileSync(app,"utf8"),"B C\n");
+  assert.deepEqual(fs.readFileSync(legacy),kept);
+  assert.deepEqual(fs.readFileSync(index),staged);
+}
+
 async function check() {
+  withCheckout(releaseTable);
+  console.log("PASS release file table distinguishes new and protected positions across encodings");
   withCheckout(releaseChain);
   console.log("PASS release chain with 257 tracked files and mixed line endings");
   withCheckout(ctx => helpExample(ctx,...helpCommands(ctx).slice(0,2)));
