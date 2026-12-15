@@ -347,6 +347,87 @@ function pairedWriter({cwd,run,sash}) {
   ]});
 }
 
+// Compare examples with fixed arguments. Never run commands from the notes.
+function releaseExamples(version) {
+  const notes = fs.readFileSync(path.join(__dirname,"../docs/releases/v"+version+".md"),"utf8")
+    .replace(/\r\n/g,"\n");
+  const blocks = [...notes.matchAll(/^```powershell\n([\s\S]*?)^```$/gm)].map(m => m[1]);
+  return {notes,blocks};
+}
+
+function checkThemeReview(result,file,lastLine) {
+  const {proposal:p} = result;
+  assert.equal(result.kind,"review_checks");
+  assert.equal(result.complete,true);
+  assert.equal(p.kind,"brief_review");
+  assert.equal(p.complete,true);
+  assert.equal(p.boundary,"git_root");
+  assert.equal(p.files_read,1);
+  assert.match(p.id,/^R[A-Za-z0-9]{24}$/);
+  assert.deepEqual(p.issues,[]);
+  assert.deepEqual(p.query,{query:"OLD",also:["NEW"],paths:[file],scope:"tracked"});
+  assert.deepEqual(p.counts,[2,0]);
+  assert.ok(p.baseline.exact_ready && p.baseline.index_ready && p.baseline.keep_on_verify);
+  assert.deepEqual(p.review.files,[{path:file,encoding:"utf-16le",count:2,
+    rows:[[1,[3],"# OLD"],[lastLine,[1],"OLD=蓝"]]}]);
+}
+
+function releaseBytePages({cwd,run,sash}) {
+  const file = "config/theme.ini";
+  const name = path.join(cwd,file);
+  const line = "# "+"蓝".repeat(18)+"\r\n";
+  const first = "# OLD\r\n"+line.repeat(135);
+  const last = line.repeat(63)+"OLD=蓝\n";
+  const raw = head => Buffer.from("\ufeff"+head+last,"utf16le");
+  const bytes = raw(first);
+  fs.mkdirSync(path.dirname(name));
+  fs.writeFileSync(name,bytes);
+  run("git",["-c","core.autocrlf=false","add","--",file]);
+  const index = () => fs.readFileSync(path.join(cwd,".git/index"));
+  const before = index();
+
+  const limit = 16384;
+  const flags = ["--page-bytes",String(limit),"--ascii-json"];
+  const find = ["find","OLD","--also","NEW","--path",file,"--review","--brief","--read-paths",...flags];
+  const page = (start,id) => ["read",file,"--start",String(start),"--if-unchanged",id,...flags];
+  const {blocks} = releaseExamples("0.28.0");
+  assert.deepEqual(blocks.slice(0,2),[find,page(137,"ID")].map(args =>
+    "C:\\Tools\\Sash\\sash.exe "+args.join(" ")+"\n"));
+
+  function call(args,status=0) {
+    const wire = run(sash,args,status);
+    assert.doesNotMatch(wire,/[^\x00-\x7f]/);
+    assert.equal(wire.at(-1),"\n");
+    const size = Buffer.byteLength(wire)-1; // Only the final LF is outside the cap.
+    assert.ok(size <= limit,`${args[0]} returned ${size} JSON bytes, limit ${limit}`);
+    const result = JSON.parse(wire);
+    assert.equal(result.cli_exit,status);
+    assert.equal(result.complete,status===0);
+    return result;
+  }
+
+  const checks = call(find);
+  checkThemeReview(checks,file,200);
+  const {id} = checks.proposal;
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  function checkPage(read,start,end,text,next_line) {
+    assert.equal(read.baseline_id,id);
+    assert.equal(read.complete,true);
+    assert.deepEqual(read.items,[{path:file,encoding:"utf-16le",sha256,start,end,text,next_line,issue:null}]);
+  }
+  checkPage(checks.read,1,136,first,137);
+  const next = page(checks.read.items[0].next_line,id);
+  checkPage(call(next),137,200,last,null);
+  assert.deepEqual(fs.readFileSync(name),bytes);
+
+  // Changing only the first page must invalidate the unchanged tail.
+  fs.writeFileSync(name,raw(first.replace("OLD","NEW")));
+  const stale = call(next,2);
+  assert.equal(stale.baseline_id,id);
+  assert.deepEqual(stale.items.map(i => [i.path,i.issue,i.text]),[[file,"changed_since_search",""]]);
+  assert.deepEqual(index(),before);
+}
+
 function releaseReadback({cwd,run,sash}) {
   const file = "config/theme.ini";
   const name = path.join(cwd,file);
@@ -362,9 +443,7 @@ function releaseReadback({cwd,run,sash}) {
   const write = ["--replace","OLD","NEW","tracked","1","--keep-line",file+":1","--read-written","--write",file];
   const sized = ["--lines","101","--ascii-json"];
   const page = (id,flag) => ["read","--if-unchanged",id,flag,"101",file,"--ascii-json"];
-  const notes = fs.readFileSync(path.join(__dirname,"../docs/releases/v0.27.0.md"),"utf8")
-    .replace(/\r\n/g,"\n");
-  const blocks = [...notes.matchAll(/^```powershell\n([\s\S]*?)^```$/gm)].map(m => m[1]);
+  const {blocks} = releaseExamples("0.27.0");
   const bin = "C:\\Tools\\Sash\\";
   assert.deepEqual(blocks,[
     bin+"sash.exe "+[...find,...sized].join(" ")+"\n",
@@ -385,15 +464,7 @@ function releaseReadback({cwd,run,sash}) {
   checkPage(read(...page(split.proposal.id,"--start")),split.proposal.id,"OLD=蓝\n",null);
   const result = read(...find,...sized);
   const {proposal:p} = result;
-  assert.equal(result.kind,"review_checks");
-  assert.equal(result.complete,true);
-  assert.equal(p.complete,true);
-  assert.deepEqual(p.issues,[]);
-  assert.deepEqual(p.query,{query:"OLD",also:["NEW"],paths:[file],scope:"tracked"});
-  assert.deepEqual(p.counts,[2,0]);
-  assert.ok(p.baseline.exact_ready && p.baseline.index_ready && p.baseline.keep_on_verify);
-  assert.deepEqual(p.review.files,[{path:file,encoding:"utf-16le",count:2,
-    rows:[[1,[3],"# OLD"],[101,[1],"OLD=蓝"]]}]);
+  checkThemeReview(result,file,101);
   checkPage(result.read,p.id,text("OLD"),null);
   assert.deepEqual(index(),before);
   assert.deepEqual(fs.readFileSync(name),raw("OLD"));
@@ -623,9 +694,7 @@ function helpCommands({run,sash}) {
 // Match the release instructions against the checked arguments. The notes
 // never select a program, supply arguments or run as shell input.
 function checkReleaseReview(find,write,remaining) {
-  const notes = fs.readFileSync(path.join(__dirname,"../docs/releases/v0.26.0.md"),"utf8")
-    .replace(/\r\n/g,"\n");
-  const blocks = [...notes.matchAll(/^```powershell\n([\s\S]*?)^```$/gm)].map(m => m[1]);
+  const {notes,blocks} = releaseExamples("0.26.0");
   const bin = "C:\\Tools\\Sash\\";
   assert.deepEqual(blocks,[
     bin+"sash.exe "+find.join(" ")+"\n",
@@ -960,6 +1029,8 @@ async function check() {
   console.log("PASS 0.26 release review, approved edit and two protected positions");
   withCheckout(releaseReadback);
   console.log("PASS 0.27 release review through line 101 and verified UTF-16LE readback");
+  withCheckout(releaseBytePages);
+  console.log("PASS 0.28 release review within 16 KiB, UTF-16LE continuation and changed-file refusal");
   withCheckout(ctx => pairedHelpExample(ctx,...helpCommands(ctx).slice(2)));
   console.log("PASS Windows help paired review, count refusal and verified remaining positions");
   withCheckout(numberedPairs);

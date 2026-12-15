@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.28.0 · 2026-12-16
+
+The [Windows x64 preview](docs/releases/v0.28.0.md) shows how to read
+a 200-line UTF-16 file across two replies under a 16 KiB JSON limit,
+using the same review ID to check for changes between pages.
+
 - Show how to [review a file type](docs/cli.md#preview-a-literal-rule)
   and preserve lines by prefix in Windows help. Explain which exceptions
   to pass to the writer and how to check the staged entries in its reply.
