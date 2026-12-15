@@ -38,12 +38,16 @@ function stopped(doc) {
 
 // Only the host supplies the trusted launch context. The form is a separate
 // JSON record. Call once, after read authorization, on a quiet Git root.
-async function prepare({sash, cwd, env, signal}, form) {
+function prepare(host, form) {
+  return read(host, form, false);
+}
+
+async function read({sash, cwd, env, signal}, form, paired) {
   if (!Array.isArray(form?.paths) || !form.paths.every(p => typeof p === "string" &&
       !/[\\:*?]/.test(p) && p.split("/").every(s => s && s !== "." && s !== ".."))) {
     throw Error("supply explicit paths or [] for the entire root");
   }
-  const query = reviewQuery(form).native;
+  const query = paired ? reviewQuery.pairs(form) : reviewQuery(form).native;
   const state = absolute(env?.SASH_STATE_DIR);
   const environment = {...env};
   const [root, exe] = await Promise.all([realpath(absolute(cwd)), realpath(absolute(sash))]);
@@ -82,8 +86,10 @@ async function prepare({sash, cwd, env, signal}, form) {
   });
   if (signal?.aborted) throw Error("Sash read interrupted");
   if (doc?.baseline?.exact_ready === false) throw stopped(doc);
+  if (paired) return query.inspect(doc);
   const {view, preview, proposal, select, selectKept, selectSession, receipt} = query.inspect(doc);
   return Object.freeze({text:reviewQuery.display(view), preview, proposal, select, selectKept, selectSession, receipt});
 }
 
+prepare.pairs = (host, form) => read(host, form, true);
 module.exports = prepare;

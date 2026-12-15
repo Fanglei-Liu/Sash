@@ -243,7 +243,7 @@ try {
     # Only ship the host's built-in-only runtime modules. No test fixtures,
     # project configuration, dependencies or default approval callback.
     $modules = [IO.Directory]::CreateDirectory((Join-Path $payload 'review')).FullName
-    foreach ($name in @('session.cjs', 'prepare.cjs', 'review.cjs', 'paths.cjs')) {
+    foreach ($name in @('session.cjs', 'prepare.cjs', 'review.cjs', 'paths.cjs', 'pairs.cjs')) {
         Copy-Item -LiteralPath (Join-Path $root "examples/review/$name") -Destination $modules
     }
     $archive = Join-Path $scratch $zipName

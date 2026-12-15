@@ -314,6 +314,129 @@ function nativeHost({cwd, env, sash}) {
   return {cwd:fs.realpathSync.native(cwd), env:{...env}, sash, nativeEditor:fs.realpathSync.native(writer)};
 }
 
+fixture("native paired proposal checks original rows and remaining coordinates", async ({host, read, write, stage}) => {
+  const a = "a.ini", b = "b 货.ini", c = "c.ini", d = "d.ini";
+  const wide = text => Buffer.from("\ufeff🚢 " + text + "\r\n# NEXT 漏\r\n", "utf16le");
+  const raw = Buffer.from("©"); // C2 A9 means 漏 only in the explicitly selected GBK file.
+  write(a, "# NEXT 漏\r\n");
+  write(b, "staged");
+  write(d, raw);
+  stage();
+  write(b, wide("漏 NEXT 漏"));
+  write(c, raw);
+  const snapshot = () => [a,b,c,d,".git/index"].map(read);
+  const before = snapshot();
+  const search = {pairs:[["漏","NEXT"],["NEXT","END"]],scope:"working",paths:[],encoding_paths:[c+"=gbk"]};
+  const expectedRemaining = [
+    {path:a,pattern:2,line:1,column:3}, {path:a,pattern:0,line:1,column:8},
+    {path:b,pattern:2,line:1,column:3}, {path:b,pattern:2,line:1,column:12},
+    {path:b,pattern:2,line:2,column:3}, {path:b,pattern:0,line:2,column:8},
+    {path:c,pattern:2,line:1,column:1},
+  ];
+  const config = nativeHost(host);
+  let id, calls = 0;
+  config.chooseAndApprove = text => {
+    calls++;
+    const {review,rule,invocation} = JSON.parse(text);
+    id = review.id;
+    assert.match(id, /^R[A-Za-z0-9]{24}$/);
+    assert.deepEqual(rule, {keepPrefix:"# "});
+    assert.deepEqual(review.files, [
+      {file:1,path:a,encoding:"utf-8",count:2,rows:[[1,[[2,3],[0,8]],"# NEXT 漏"]]},
+      {file:2,path:b,encoding:"utf-16le",count:5,rows:[
+        [1,[[0,3],[2,5],[0,10]],"🚢 漏 NEXT 漏"], [2,[[2,3],[0,8]],"# NEXT 漏"],
+      ]},
+      {file:3,path:c,encoding:"gbk",count:1,rows:[[1,[[0,1]],"漏"]]},
+    ]);
+    assert.deepEqual(invocation, {cwd:config.cwd,program:config.nativeEditor,search,
+      requireOnlyKept:false,matchPolicy:"simultaneous",expectedRemaining,
+      argv:[id,"--pair","漏","NEXT","--pair","NEXT","END","--scope","working","--expect","4",
+        "--receipt","--keep-row","1:1","--keep-row","2:2","--write-files","2","3"]});
+    assert.deepEqual(snapshot(), before);
+    return {id,expect:4,write:[2,3],keep:[[1,1],[2,2]]};
+  };
+  const input = structuredClone(search);
+  const pending = start.proposePairs(config, input, {keepPrefix:"# "});
+  input.pairs[0][1] = "changed";
+  input.encoding_paths.length = 0;
+  const result = await pending;
+  assert.equal(calls, 1);
+  assert.match(result.verificationId, /^R[A-Za-z0-9]{24}$/);
+  assert.notEqual(result.verificationId, id);
+  assert.deepEqual(result, {id,verificationId:result.verificationId,changed:[b,c],
+    edits:4,indexSame:true,checkedFiles:4,remaining:expectedRemaining});
+  assert.deepEqual(snapshot(), [before[0],wide("NEXT END NEXT"),Buffer.from("NEXT"),raw,before[4]]);
+});
+
+fixture("native paired proposal swaps a single line with an explicit empty keep list", async ({host, read, write, stage}) => {
+  write("one", "A B A");
+  stage();
+  const index = read(".git/index");
+  const search = {pairs:[["A","B"],["B","A"]],scope:"tracked",paths:[]};
+  const result = await start.proposePairs({...nativeHost(host),chooseAndApprove:text => {
+    const {review,rule} = JSON.parse(text);
+    assert.deepEqual(rule, {all:true});
+    assert.deepEqual(review.files, [{file:1,path:"one",encoding:"utf-8",count:3,
+      rows:[[1,[[0,1],[2,3],[0,5]],"A B A"]]}]);
+    return {id:review.id,expect:3,write:[1],keep:[]};
+  }}, search, {all:true});
+  assert.equal(read("one").toString(), "B A B");
+  assert.deepEqual(read(".git/index"), index);
+  assert.deepEqual(result.remaining.map(h => [h.pattern,h.column]), [[2,1],[0,3],[2,5]]);
+});
+
+fixture("paired proposal refuses changed approvals and drift without retry", async ({host, read, write, stage}) => {
+  write("one", "# A B\nA B\n");
+  write("other", "no hits");
+  stage();
+  const search = {pairs:[["A","B"],["B","A"]],scope:"tracked",paths:[]};
+  const snapshot = () => ["one","other",".git/index"].map(read);
+  const before = snapshot();
+  async function refuse(decide, drift = false) {
+    let calls = 0, expected, id;
+    const controller = new AbortController();
+    const config = {...nativeHost(host),signal:controller.signal,chooseAndApprove:text => {
+      calls++;
+      id = JSON.parse(text).review.id;
+      const answer = decide({id,expect:2,write:[1],keep:[[1,1]]}, controller);
+      expected = snapshot();
+      return answer;
+    }};
+    await assert.rejects(start.proposePairs(config, search, {keepPrefix:"# "}), error => {
+      if (drift) {
+        assert.equal(error.report.baseline_id, id);
+        assert.equal(error.report.phase, "plan");
+        assert.equal(error.report.reason, "numbered_selection_refused");
+        assert.deepEqual(error.report.written, []);
+      } else assert.equal(error.report, undefined);
+      return true;
+    });
+    assert.equal(calls, 1);
+    assert.deepEqual(snapshot(), expected);
+    if (!drift) assert.deepEqual(expected, before);
+  }
+  await refuse(() => false);
+  await refuse(() => true);
+  await refuse(({id,expect,write}) => ({id,expect,write}));
+  await refuse(choice => ({...choice,id:choice.id.slice(0,-1) + (choice.id.endsWith("a") ? "b" : "a")}));
+  await refuse(choice => ({...choice,expect:1}));
+  await refuse(choice => ({...choice,write:[2]}));
+  // An equally sized edit of a different row is a different invocation.
+  await refuse(choice => ({...choice,keep:[[1,2]]}));
+  await refuse((choice,controller) => { controller.abort(); return choice; });
+  for (const indexOnly of [false,true]) {
+    write("other", "no hits");
+    await refuse(choice => {
+      write("other", "NO HITS");
+      if (indexOnly) {
+        stage();
+        write("other", "no hits");
+      }
+      return choice;
+    }, true);
+  }
+});
+
 fixture("approve the native invocation in either session API", async ({host, read, write, stage}) => {
   const a = "a [票] & fare.ini", b = "b.ini";
   const wide = word => Buffer.from("\ufeff# 🚢漏漏\r\n" + word + "\r\n", "utf16le");

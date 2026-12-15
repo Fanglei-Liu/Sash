@@ -80,6 +80,9 @@ one pair per edit. With a current source build on Windows, a separate
 can apply the approved rules together and check every remaining source position.
 If repeated paths would make the command too long,
 [approve the batch by file number](docs/edit-host.md#approve-a-batch-by-file-number).
+With the current Windows source build, a Node.js host can also
+[present all pairs for one approval](examples/review/README.md#propose-simultaneous-renames).
+The reviewer sees the original lines and every predicted remaining match.
 
 If some occurrences must stay, start a new baseline with
 [`--keep-line PATH:LINE`](docs/cli.md#preserve-specific-lines) for each

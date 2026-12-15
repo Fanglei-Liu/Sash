@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Let a Windows Node.js host [propose two to eight simultaneous renames](examples/review/README.md#propose-simultaneous-renames)
+  in one request. Require an independent decision on the numbered files
+  and protected lines. Check all final counts and source coordinates.
+
 - Reduce repeated parent lookups during Windows writer verification
   in dense local directories. A [held directory](docs/adr/0008-windows-writer.md#checking-many-files-in-the-same-directories)
   can briefly block a rename during a reread or final inventory.

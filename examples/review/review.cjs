@@ -4,6 +4,10 @@
 // shell. Keep the original checkout, tools, environment and result private.
 // Display the full expanded argument list for approval before ANY write.
 function reviewQuery(input) {
+  return queryFor(input, false);
+}
+
+function queryFor(input, paired) {
   const requireThat = (ok, message) => { if (!ok) throw new Error(message); };
   const keys = (o, names) => requireThat(o && typeof o === "object" && !Array.isArray(o) &&
     Object.keys(o).every(k => names.includes(k)), "unexpected argument");
@@ -19,10 +23,10 @@ function reviewQuery(input) {
     requireThat(list(values, x => string(x) && !x.startsWith("-")), "invalid argument");
     return [...values];
   };
-  keys(input, ["old","new","scope","paths","globs","suffixes","encoding","encoding_paths"]);
-  const [old, next] = literals([input.old, input.new]);
+  const fields = paired ? ["pairs"] : ["old","new"];
+  keys(input, [...fields,"scope","paths","globs","suffixes","encoding","encoding_paths"]);
   const {scope} = input;
-  requireThat(old !== next && ["working","tracked"].includes(scope), "invalid literal or scope");
+  requireThat(["working","tracked"].includes(scope), "invalid literal or scope");
   const paths = literals(input.paths), patterns = literals(input.globs), suffixes = literals(input.suffixes);
   requireThat(!patterns.length || !suffixes.length, "choose globs or suffixes");
   const globs = suffixes.length ? suffixes.map(s => {
@@ -60,9 +64,19 @@ function reviewQuery(input) {
     return path + rule.slice(split);
   });
   requireThat(!encoding.length || !encodingPaths.length, "choose encoding or encoding_paths");
-  const args = ["find", old, "--also", next, "--scope", scope, ...options("--path", paths),
+  const filters = [...options("--path", paths),
     ...options("-g", patterns), ...options("--suffix", suffixes),
     ...options("--encoding", encoding), ...options("--encoding-path", encodingPaths)];
+  if (paired) {
+    requireThat(list(input.pairs, p => Array.isArray(p) && p.length === 2) &&
+      input.pairs.length >= 2 && input.pairs.length <= 8, "expected two to eight pairs");
+    const terms = input.pairs.flatMap(([a,b]) => literals([a,b]));
+    return require("./pairs.cjs")(terms, scope, filters,
+      {paths,globs,encoding,encoding_paths:encodingPaths}, string);
+  }
+  const [old, next] = literals([input.old, input.new]);
+  requireThat(old !== next, "invalid literal or scope");
+  const args = ["find", old, "--also", next, "--scope", scope, ...filters];
   const find = [...args, "--hit-pattern","0","--limit","100","--compact","--ascii-json"];
 
   function checkQuery(doc) {
@@ -509,4 +523,5 @@ reviewQuery.display = value => JSON.stringify(value).replace(
   c => "\\u" + c.codePointAt(0).toString(16).padStart(4, "0")
 );
 
+reviewQuery.pairs = input => queryFor(input, true);
 module.exports = reviewQuery;

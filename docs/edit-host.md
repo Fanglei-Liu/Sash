@@ -13,6 +13,10 @@ On Windows the [0.22.0 ZIP](install.md) includes a separate
 You can run the native program without Python or Node.js. Choose one
 editor before approval. Neither editor is a fallback after a write.
 
+The [current Node.js source example](../examples/review/README.md#propose-simultaneous-renames)
+can also present several literal rules in one Windows approval dialog.
+Use the matching source build for the CLI and Windows writer.
+
 ## Before using the host
 
 - Use a private, quiet Git working copy. Have a recoverable copy of
