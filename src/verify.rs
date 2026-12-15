@@ -488,36 +488,71 @@ fn stage_changes_between_verify_passes_do_not_become_a_fresh_baseline() {
     );
 }
 
-fn delta(old: &Snapshot, new: &Snapshot, pattern: Option<usize>) -> Value {
-    let count = |file: &search::File| pattern.map_or(file.count, |n| file.counts[n]);
-    let mut changes = Vec::new();
-    let (mut removed, mut remaining, mut added, mut changed_paths) = (0, 0, 0, 0);
+#[derive(Default, Clone, Copy)]
+struct Delta {
+    removed: usize,
+    remaining: usize,
+    added: usize,
+}
+
+impl Delta {
+    fn record(&mut self, before: usize, after: usize) {
+        self.removed += before.saturating_sub(after);
+        self.remaining += before.min(after);
+        self.added += after.saturating_sub(before);
+    }
+
+    fn summary(self, changed_paths: usize) -> Value {
+        json!({"removed":self.removed,"remaining":self.remaining,
+            "added":self.added,"changed_paths":changed_paths})
+    }
+}
+
+// Gaps and byte changes apply to a path, regardless of which term we count.
+// Visit current files only. A missing file is not evidence of a removed hit.
+fn compare_files(
+    old: &Snapshot,
+    new: &Snapshot,
+    mut visit: impl FnMut(&str, Option<&search::File>, &search::File, bool),
+) -> usize {
     let gaps: BTreeSet<_> = new.issues.iter().map(|i| &i.path).collect();
+    let mut changed_paths = 0;
     for (path, file) in &new.files {
         if gaps.contains(path) {
             continue;
         }
         let prior = old.files.get(path);
-        let before = prior.map_or(0, count);
-        let after = count(file);
-        remaining += before.min(after);
-        added += after.saturating_sub(before);
-        removed += before.saturating_sub(after);
-        if prior.is_none_or(|f| f.sha256 != file.sha256) {
-            changed_paths += 1;
-            // Do not repeat long path lists for every member of a combined check.
-            if pattern.is_none() && changes.len() < 50 {
-                changes.push(json!({"path":path,"before":prior.map(count),"after":after}));
-            }
+        let changed = prior.is_none_or(|f| f.sha256 != file.sha256);
+        changed_paths += usize::from(changed);
+        visit(path, prior, file, changed);
+    }
+    changed_paths
+}
+
+fn delta(old: &Snapshot, new: &Snapshot) -> Value {
+    let mut total = Delta::default();
+    let mut changes = Vec::new();
+    let changed_paths = compare_files(old, new, |path, prior, file, changed| {
+        let before = prior.map(|f| f.count);
+        total.record(before.unwrap_or(0), file.count);
+        if changed && changes.len() < 50 {
+            changes.push(json!({"path":path,"before":before,"after":file.count}));
         }
-    }
-    let mut summary = json!({"removed":removed,"remaining":remaining,"added":added,
-        "changed_paths":changed_paths});
-    if pattern.is_none() {
-        summary["changes_truncated"] = json!(changed_paths > changes.len());
-        summary["changes"] = json!(changes);
-    }
+    });
+    let mut summary = total.summary(changed_paths);
+    summary["changes_truncated"] = json!(changed_paths > changes.len());
+    summary["changes"] = json!(changes);
     summary
+}
+
+fn pattern_deltas(old: &Snapshot, new: &Snapshot) -> impl Iterator<Item = Value> {
+    let mut totals = vec![Delta::default(); new.counts.len()];
+    let changed_paths = compare_files(old, new, |_, prior, file, _| {
+        for (n, total) in totals.iter_mut().enumerate() {
+            total.record(prior.map_or(0, |f| f.counts[n]), file.counts[n]);
+        }
+    });
+    totals.into_iter().map(move |d| d.summary(changed_paths))
 }
 
 fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<Value, String> {
@@ -1433,11 +1468,12 @@ pub fn verify_all(
     let (now, confirmed) = recheck(root, &old, no_store)?;
     let mut overall = "passed";
     let mut checks = Vec::with_capacity(size);
-    for (n, &expect) in expectations.iter().enumerate() {
+    let deltas = pattern_deltas(&old, &now);
+    for (n, (&expect, delta)) in expectations.iter().zip(deltas).enumerate() {
         let verdict = decide(expect, confirmed[n], now.issues.is_empty());
         overall = combine(overall, verdict);
         checks.push(json!({"pattern":n,"expect":expect,"confirmed":confirmed[n],
-            "verdict":verdict,"delta":delta(&old,&now,Some(n))}));
+            "verdict":verdict,"delta":delta}));
     }
     let mut data = observed(root, &now, no_store, overall)?;
     data["checks"] = json!(checks);
@@ -1482,7 +1518,7 @@ pub fn verify(
     data["baseline_pattern"] = json!(pattern.unwrap_or(0));
     data["baseline_id"] = json!(id);
     data["confirmed"] = json!(confirmed);
-    data["delta"] = delta(&old, &now, None);
+    data["delta"] = delta(&old, &now);
     Ok(data)
 }
 
