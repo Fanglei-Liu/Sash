@@ -173,6 +173,16 @@ ASCII JSON reply, `verdict=passed` and a valid receipt. A timeout or
 failed check can follow a write. Inspect all approved paths and the
 index before any further action. Never replay with another writer.
 
+**Directory sharing in current source builds.** A writer checking many
+files under the same directories may hold those directories open during
+a reread or a closing Git inventory. A rename or removal of a directory
+in the checked scope can briefly fail, even if it contains no write
+target. The writer still opens each file separately and checks the
+current parent attributes. If it cannot acquire a complete set of
+directory handles, it checks paths individually. The access checks for
+the actual write targets still apply. See the
+[directory handle design](adr/0008-windows-writer.md#checking-many-files-in-the-same-directories).
+
 ### Apply simultaneous renames on Windows
 
 **Current source build only.** The 0.22.0 download, Python editor and
@@ -333,6 +343,11 @@ Python's strict codecs can reject GBK byte spellings accepted by Sash.
 Use a compatible editor in that case.
 
 ## 中文
+
+**当前主干的目录检查。** 在文件集中的目录，独立 Windows 写入器可能在复读或
+末次清单核对期间短暂持有目录句柄。此时范围内的目录可能无法改名或删除，
+即使其中没有待写文件。每个文件仍会单独打开。无法取得整组目录句柄时，
+写入器恢复逐路径检查。真正写入前的目标身份和访问权限检查照常执行。
 
 **当前主干的多项改名**适用于从同一版本源码构建的两个 Windows 程序。
 请先看[两步示例](#apply-simultaneous-renames-on-windows)。0.22.0 下载版、Python

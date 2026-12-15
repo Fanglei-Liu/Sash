@@ -284,7 +284,7 @@ fn plan(root: &Path, args: &mut Args, report: &mut Value) -> Result<Batch, &'sta
         return Ok(Batch::Paired(pairs));
     }
     let doc = if args.write_files.is_empty() {
-        verify::replacement_plan(root, &args.id, &args.keep_line).map_err(|_| "plan_refused")?
+        verify::writer_plan(root, &args.id, &args.keep_line).map_err(|_| "plan_refused")?
     } else {
         let selection = verify::numbered_plan(root, &args.id, &args.write_files, &args.keep_row)
             .map_err(|_| "numbered_selection_refused")?;
@@ -444,7 +444,7 @@ fn run(args: &mut Args, report: &mut Value, written: &mut Vec<String>) -> Result
     let expected = apply(&root, args, plan, report, written, File::sync_all)?;
     report["phase"] = json!("verify");
     let mut doc =
-        verify::edit_receipt(&root, &args.id, &args.keep_line).map_err(|_| "verify_refused")?;
+        verify::writer_receipt(&root, &args.id, &args.keep_line).map_err(|_| "verify_refused")?;
     report["verification"] = receipt::summary(&doc);
     if verify::exit(&doc) != 0 {
         report["sash"] = refusal(&doc);

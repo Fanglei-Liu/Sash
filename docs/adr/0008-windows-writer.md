@@ -15,9 +15,9 @@ Offer [a Windows example](../../examples/sash-edit/main.rs) built from
 source using the same library as the CLI. Keep the initial read and the
 approval boundary. The caller grants write access to a single invocation
 with a saved ID, literals, scope, count, exceptions and explicit file list.
-The process calls `replacement_plan`, checks the approved intervals and
-target identities, writes through existing handles and calls
-`edit_receipt`. Its output fits the existing host's receipt checker.
+The process obtains a fresh plan, checks the approved intervals and
+target identities, writes through existing handles and verifies a fresh
+receipt. Its output fits the existing host's receipt checker.
 
 The example never grants permission, launches the Python editor or
 registers a tool. The CLI and MCP do not invoke it. Shipping a second
@@ -40,6 +40,30 @@ partial edits. File IDs, path spelling, link checks and sharing modes
 reduce mistakes in a quiet checkout. They do not isolate hostile writers.
 A missing reply, timeout or incomplete receipt calls for inspection.
 Never fall back to another editor automatically.
+
+## Checking many files in the same directories
+
+On fixed local Windows drives, each file may require several parent
+lookups. The [editor path](../../src/scope/parents.rs) can open a bounded
+set of parent chains during a complete reread. It releases them before
+starting the closing Git inventory. After parsing that new inventory it
+can acquire another set. No handle survives the phase that acquired it.
+Initial searches, read-only CLI commands and MCP use ordinary path checks.
+
+The writer first checks the distribution of paths. It needs at least 64
+files, at most 32 runs of sibling names, at least eight files per run on
+average and at most eight directories per chain including the checkout
+root. Sparse inventories bypass the optimization before any handle
+request. A failure to acquire the complete set releases partial chains
+and leaves ordinary path validation in force.
+
+List access without delete sharing limits renames of the held directories.
+See the [Windows file sharing rules](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew).
+Each visit rechecks parent attributes on the held handles and opens
+the leaf separately. Cached directory entries cannot establish the
+[current NTFS file attributes](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-findfirstfilew#remarks).
+No file content, stage listing or timestamp is reused to prove a later read.
+The stricter checks on write targets remain separate.
 
 ## Limits
 

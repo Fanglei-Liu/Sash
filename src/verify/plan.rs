@@ -32,7 +32,14 @@ struct Changes {
 /// may have only a fraction of the occurrences in its display cache.
 pub fn replacement_plan(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
     let old = baseline(root, id, true)?;
-    replay(root, id, &old, keep_lines, false)
+    replay(root, id, &old, keep_lines, false, scope::Access::Shared)
+}
+
+/// Replay for the separate writer in a quiet checkout. The CLI uses
+/// replacement_plan so that read-only plans do not hold directories.
+pub fn writer_plan(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
+    let old = baseline(root, id, true)?;
+    replay(root, id, &old, keep_lines, false, scope::Access::Writer)
 }
 
 /// Explicit path selection and the independent plan to check against it.
@@ -45,6 +52,8 @@ pub struct NumberedPlan<T = Value> {
 
 /// Expand file numbers against the saved review only. Never number the
 /// current directory or the smaller set of files left after exceptions.
+/// Used by the Windows writer in a quiet checkout. Like writer_plan,
+/// this may briefly prevent directory renames during verification.
 pub fn numbered_plan(
     root: &Path,
     id: &str,
@@ -54,7 +63,7 @@ pub fn numbered_plan(
     let record: super::review::Numbered<Snapshot> = crate::store::load(root, id)?;
     let old = record.checked()?;
     let (write, keep_lines) = resolve_numbers(&old, files, keep)?;
-    let plan = replay(root, id, &old, &keep_lines, true)?;
+    let plan = replay(root, id, &old, &keep_lines, true, scope::Access::Writer)?;
     Ok(NumberedPlan {
         write,
         keep_lines,
@@ -101,6 +110,7 @@ fn replay(
     old: &Snapshot,
     keep_lines: &[String],
     numbered: bool,
+    access: scope::Access,
 ) -> Result<Value, String> {
     if old.query.replacement().is_none() {
         return Err("replacement_requires_two_distinct_working_tree_literals".into());
@@ -124,6 +134,7 @@ fn replay(
         selection,
         keep_lines,
         numbered,
+        access,
     )
 }
 
@@ -133,7 +144,15 @@ pub fn find_plan(root: &Path, query: Query) -> Result<Value, String> {
     if query.replacement().is_none() {
         return Err("replacement_requires_two_distinct_working_tree_literals".into());
     }
-    generate(root, query, None, Selection::default(), &[], false)
+    generate(
+        root,
+        query,
+        None,
+        Selection::default(),
+        &[],
+        false,
+        scope::Access::Shared,
+    )
 }
 
 fn generate(
@@ -143,6 +162,7 @@ fn generate(
     selection: Selection<'_>,
     keep_lines: &[String],
     numbered: bool,
+    access: scope::Access,
 ) -> Result<Value, String> {
     if query.scope == scope::Scope::Directory {
         return Err("git_root_required".into());
@@ -179,7 +199,7 @@ fn generate(
     if now.boundary != Some(scope::Boundary::GitRoot) {
         return Err("git_root_required".into());
     }
-    let confirmed = check_selected(root, &mut now, prior.map(|(_, s)| s), None);
+    let confirmed = check_selected(root, &mut now, prior.map(|(_, s)| s), None, access);
     if let Some(issue) = now.issues.first() {
         let mut blocked = refused(id, "unknown", &issue.path, &issue.reason);
         blocked["issue_count"] = json!(now.issues.len());

@@ -11,7 +11,7 @@ use crate::{
     store, text,
 };
 pub use paired::{numbered_paired_plan, paired_plan, PairedPlan};
-pub use plan::{find_plan, numbered_plan, replacement_plan, NumberedPlan};
+pub use plan::{find_plan, numbered_plan, replacement_plan, writer_plan, NumberedPlan};
 pub use review::{find_review, numbered_review, review_with_preview, PreviewOptions};
 use selection::Selection;
 use serde::{Deserialize, Serialize};
@@ -41,7 +41,7 @@ struct Confirmed {
 }
 
 fn check_current(root: &Path, s: &mut Snapshot, old: &Snapshot) -> Confirmed {
-    check_selected(root, s, Some(old), None)
+    check_selected(root, s, Some(old), None, scope::Access::Shared)
 }
 
 // A new plan also needs a stable second read and a final inventory, even
@@ -51,6 +51,7 @@ fn check_selected(
     s: &mut Snapshot,
     old: Option<&Snapshot>,
     selection: Option<&Selection<'_>>,
+    access: scope::Access,
 ) -> Confirmed {
     let mut verified_selections = BTreeSet::new();
     let mut endings = BTreeMap::new();
@@ -93,10 +94,20 @@ fn check_selected(
             (path, file, expected)
         })
         .collect();
+    #[cfg(windows)]
+    let held =
+        scope::parents::Held::acquire(root, access, entries.iter().map(|(p, _, _)| p.as_str()));
+    let read = |path: &str| {
+        #[cfg(windows)]
+        if let Some(dirs) = &held {
+            return dirs.read(path, MAX_FILE);
+        }
+        scope::read_file(root, path, MAX_FILE)
+    };
     crate::ordered::visit_all(
         &entries,
         |&(path, file, expected)| {
-            let bytes = scope::read_file(root, path, MAX_FILE).ok()?;
+            let bytes = read(path).ok()?;
             (search::hash(&bytes) == file.sha256).then(|| {
                 (
                     bytes.is_empty() || bytes.starts_with(&[0xef, 0xbb, 0xbf]),
@@ -133,11 +144,14 @@ fn check_selected(
             }
         },
     );
+    // Close all reread handles before asking Git for an independent inventory.
+    #[cfg(windows)]
+    drop(held);
     let mut boundary_changed =
         old.is_some_and(|s0| s0.boundary.is_some() && s0.boundary != s.boundary);
-    let mut last = match Globs::compile(&s.query.globs)
-        .and_then(|globs| scope::enumerate_filtered(root, s.query.scope, &s.query.paths, &globs))
-    {
+    let mut last = match Globs::compile(&s.query.globs).and_then(|globs| {
+        scope::enumerate_filtered(root, s.query.scope, &s.query.paths, &globs, access)
+    }) {
         Ok(listing) => {
             boundary_changed |= listing.boundary != s.boundary;
             if s.index_sha256 != listing.index_sha256 {
@@ -1121,19 +1135,46 @@ pub fn exact_with_lines(
 
 /// Require both checks and an addressable, exhaustive list of OLD locations.
 pub fn edit_receipt(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
-    check_edit(root, id, false, true, EditCheck::Receipt, keep_lines)
+    check_edit(
+        root,
+        id,
+        false,
+        true,
+        EditCheck::Receipt(scope::Access::Shared),
+        keep_lines,
+    )
+}
+
+/// Receipt for the separate writer in a quiet checkout. Windows may
+/// briefly prevent parent directory renames during each complete pass.
+pub fn writer_receipt(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
+    check_edit(
+        root,
+        id,
+        false,
+        true,
+        EditCheck::Receipt(scope::Access::Writer),
+        keep_lines,
+    )
 }
 
 /// MCP must reject CLI-only history IDs before interpreting their queries.
 pub fn workspace_receipt(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
-    check_edit(root, id, false, false, EditCheck::Receipt, keep_lines)
+    check_edit(
+        root,
+        id,
+        false,
+        false,
+        EditCheck::Receipt(scope::Access::Shared),
+        keep_lines,
+    )
 }
 
 #[derive(PartialEq)]
 enum EditCheck {
     Bytes,
     BytesAndIndex,
-    Receipt,
+    Receipt(scope::Access),
 }
 
 fn check_edit(
@@ -1155,12 +1196,16 @@ fn check_edit(
     let original_occurrences = originals(&old.counts);
     let selection = Selection::new(&old, keep_lines)?;
     let mut extra = search::ReceiptGroups::new();
-    let mut now = if check == EditCheck::Receipt {
+    let mut now = if matches!(check, EditCheck::Receipt(_)) {
         search::scan_for_receipt(root, old.query.clone(), &mut extra)?
     } else {
         search::scan_for_storage(root, old.query.clone(), !no_store)?
     };
-    let confirmed = check_selected(root, &mut now, Some(&old), Some(&selection));
+    let access = match check {
+        EditCheck::Receipt(access) => access,
+        _ => scope::Access::Shared,
+    };
+    let confirmed = check_selected(root, &mut now, Some(&old), Some(&selection), access);
     let mut mismatches: Vec<(&str, &str)> = Vec::new();
     let mut unavailable: Vec<(&str, &str)> = Vec::new();
     let mut checked_files = 0;
@@ -1279,7 +1324,7 @@ fn check_edit(
         data["replacement"]["verdict"] = json!(verdict);
         data["verdict"] = json!(combine(verdict, index));
     }
-    if check == EditCheck::Receipt && data["verdict"] == "passed" {
+    if matches!(check, EditCheck::Receipt(_)) && data["verdict"] == "passed" {
         add_receipt(&mut data, &now, &changed, extra);
     }
     Ok(data)

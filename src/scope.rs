@@ -2,6 +2,9 @@
 //! Directory checks assume cooperative writers. Callers must keep the host's
 //! filesystem sandbox in force to protect against concurrent link substitution.
 
+#[cfg(windows)]
+pub(crate) mod parents;
+
 use crate::filters::Globs;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -608,6 +611,14 @@ pub(crate) fn stable_index(root: &Path) -> Option<String> {
     (first == observe()?).then_some(first)
 }
 
+// Only the separate editor operates during an approved quiet period.
+// Read-only CLI and MCP requests must never restrict directory renames.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Access {
+    Shared,
+    Writer,
+}
+
 fn git_files(
     root: &Path,
     filters: &[String],
@@ -615,6 +626,7 @@ fn git_files(
     listing: &mut Listing,
     working: bool,
     scan: &mut Option<FirstRead<'_>>,
+    _access: Access,
 ) -> Result<(), String> {
     let output = stage_listing(root, listing.boundary == Some(Boundary::GitRoot), working)?;
     if !output.stderr.is_empty() {
@@ -719,12 +731,21 @@ fn git_files(
     }
     // Keep reporting path problems beyond the byte budget without requesting
     // data access. Enumeration-only callers always take this branch.
+    #[cfg(windows)]
+    let held = if visited == 0 && scan.is_none() && base.as_deref().is_ok_and(|p| p == root) {
+        parents::Held::acquire(root, _access, candidates.iter().map(String::as_str))
+    } else {
+        None
+    };
     crate::ordered::visit_all(
         &candidates[visited..],
         |path| {
             #[cfg(windows)]
             if verbatim_drive(root) && base.as_deref().is_ok_and(|base| base == root) {
-                let file = checked_parent(root, path)?;
+                let file = match &held {
+                    Some(dirs) => dirs.checked_path(path)?,
+                    None => checked_parent(root, path)?,
+                };
                 if inventory_leaf(&file)? {
                     return Ok(());
                 }
@@ -745,7 +766,7 @@ fn git_files(
 }
 
 pub fn enumerate(root: &Path, scope: Scope, paths: &[String]) -> Result<Listing, String> {
-    enumerate_filtered(root, scope, paths, &Globs::default())
+    enumerate_filtered(root, scope, paths, &Globs::default(), Access::Shared)
 }
 
 pub(crate) fn enumerate_filtered(
@@ -753,8 +774,9 @@ pub(crate) fn enumerate_filtered(
     scope: Scope,
     paths: &[String],
     globs: &Globs,
+    access: Access,
 ) -> Result<Listing, String> {
-    enumerate_and_read(root, scope, paths, globs, None)
+    enumerate_with(root, scope, paths, globs, None, access)
 }
 
 pub(crate) fn enumerate_and_read(
@@ -762,7 +784,18 @@ pub(crate) fn enumerate_and_read(
     scope: Scope,
     paths: &[String],
     globs: &Globs,
+    scan: Option<FirstRead<'_>>,
+) -> Result<Listing, String> {
+    enumerate_with(root, scope, paths, globs, scan, Access::Shared)
+}
+
+fn enumerate_with(
+    root: &Path,
+    scope: Scope,
+    paths: &[String],
+    globs: &Globs,
     mut scan: Option<FirstRead<'_>>,
+    access: Access,
 ) -> Result<Listing, String> {
     if !metadata(root)?.is_dir() {
         return Err("not_directory".into());
@@ -787,9 +820,15 @@ pub(crate) fn enumerate_and_read(
             Scope::Tracked | Scope::Working => {
                 listing.boundary = Some(git_boundary(root)?);
                 let working = scope == Scope::Working;
-                if let Err(reason) =
-                    git_files(root, &filters, globs, &mut listing, working, &mut scan)
-                {
+                if let Err(reason) = git_files(
+                    root,
+                    &filters,
+                    globs,
+                    &mut listing,
+                    working,
+                    &mut scan,
+                    access,
+                ) {
                     // If the combined listing failed, try to retain tracked
                     // evidence. Never certify this as a complete working scan.
                     if !working
@@ -799,7 +838,15 @@ pub(crate) fn enumerate_and_read(
                         return Err(reason);
                     }
                     listing.issue(".", &reason);
-                    git_files(root, &filters, globs, &mut listing, false, &mut scan)?;
+                    git_files(
+                        root,
+                        &filters,
+                        globs,
+                        &mut listing,
+                        false,
+                        &mut scan,
+                        access,
+                    )?;
                 }
             }
         }
