@@ -280,7 +280,7 @@ UTF-8 output with a positive Python line number and a recognizable
 assertion. Colors, custom formatting or a cut line
 can prevent recognition. Sash does not change pytest arguments.
 
-When built from this source, Sash can also retain exception locations
+From 0.27.0, Sash can also retain exception locations
 in those two formats. The 0.26.0 download can miss them. For example,
 the short form can show a lookup that failed without a literal `raise`.
 
@@ -413,7 +413,7 @@ Rust 的 `-q` 输出若保留了测试数量标题，也能提取失败名称。
 0.22.0 下载版可能漏掉这两种位置。只识别连续的 UTF-8 明文、正行号和可识别的
 断言。带颜色的输出、自定义格式或被截断的行可能无法识别。Sash 不会改写测试参数。
 
-从当前源码构建时，两种格式也能保留部分异常的位置，例如
+从 0.27.0 起，两种格式也能保留部分异常的位置，例如
 `test_cache.py:3: KeyError: 'id'`。0.26.0 下载版可能漏掉这些行号。
 异常名须为大写字母开头、以 `Error` 结尾的简单 ASCII 标识符，冒号和空格后有非空消息。
 短回溯的位置、缩进源码和 `E` 行必须连续。先保留原有消息和断言，再用剩余预算
