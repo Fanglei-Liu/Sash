@@ -1,0 +1,222 @@
+{
+  "candidate_sha256": "d09caa18f1a7844fbd45a64f1952d765548744dc03d1d6d839cfdae7db76b221",
+  "checks": {
+    "all_skipped": {
+      "observation": "One skipped test returned 0 with outcome skipped.",
+      "status": "passed"
+    },
+    "ambiguous_bytes": {
+      "observation": "C2 A9 gave different explicit decodings and a rooted-rule gap.",
+      "status": "passed"
+    },
+    "api_path": {
+      "observation": "The child received /api/v2 unchanged as the fourth argument.",
+      "status": "passed"
+    },
+    "bomless_utf16le": {
+      "observation": "An explicit UTF-16LE rule found line 2 column 4 without a BOM.",
+      "status": "passed"
+    },
+    "cancellation": {
+      "observation": "The host terminated only Sash. Both live worker handles signaled before their watchdog.",
+      "status": "passed"
+    },
+    "collection_interrupted": {
+      "observation": "A collection error identified its file and prevented a witness test.",
+      "status": "passed"
+    },
+    "concurrent_change": {
+      "observation": "The scan captured a uniquely hashed write followed by a second write during verification. It reported changed_during_verify and withheld presence confirmation.",
+      "status": "passed"
+    },
+    "conflicting_reports": {
+      "observation": "The checker found a JUnit failure. Conflicting console summaries and wrapper exit 0 gave unknown.",
+      "status": "passed"
+    },
+    "count_lower_bound": {
+      "observation": "Two known hits with a gap became three under explicit decoding. Clearing only the readable file left zero confirmed hits and unknown absence.",
+      "status": "passed"
+    },
+    "crlf": {
+      "observation": "Exact replacement passed, then rejected a single CRLF change at equal counts.",
+      "status": "passed"
+    },
+    "deletion": {
+      "observation": "Deleting a tracked file left absence unknown and credited no removals.",
+      "status": "passed"
+    },
+    "descendant_pipe": {
+      "observation": "Direct child exited 17. Both inherited streams reached EOF after a descendant timeout, CLI 2.",
+      "status": "passed"
+    },
+    "display_boundary": {
+      "observation": "Checked 9 and 11 hits at page size 10, then 2047 and 2049 hits at retention limit 2048. Totals, final pages and unavailable next pages agreed.",
+      "status": "passed"
+    },
+    "dual_stream_16mib": {
+      "observation": "Observed 16777298 stdout and 16777249 stderr bytes. Both middle reads refused.",
+      "status": "passed"
+    },
+    "earlier_failure": {
+      "observation": "A pytest usage error survived a later success and wrapper exit 0.",
+      "status": "passed"
+    },
+    "empty_argument": {
+      "observation": "The child received an empty first argument followed by three more values.",
+      "status": "passed"
+    },
+    "exit_124_vs_timeout": {
+      "observation": "Child exit 124 gave CLI 1. A live child timed out after 1004 ms with no exit code and CLI 2.",
+      "status": "passed"
+    },
+    "exit_256": {
+      "observation": "Windows exit 256, CLI 1.",
+      "status": "passed"
+    },
+    "exit_3010": {
+      "observation": "Windows exit 3010, CLI 1.",
+      "status": "passed"
+    },
+    "expiry": {
+      "observation": "Backdating saved_at by 24 hours caused result_expired on read without another save. A second read returned result_not_found.",
+      "status": "passed"
+    },
+    "failure_and_teardown": {
+      "observation": "One assertion failure and one teardown error gave stage mixed.",
+      "status": "passed"
+    },
+    "failure_before_timeout": {
+      "observation": "The test failure remained named after wrapper timeout. Outcome unknown.",
+      "status": "passed"
+    },
+    "ignore_rules": {
+      "observation": "The ignore rule excluded one file and retained its negated exception.",
+      "status": "passed"
+    },
+    "index_condition": {
+      "observation": "Presence passed and the staged control failed. Combining any presence option with --same-index returned exit 3 without a verdict or new ID.",
+      "status": "passed"
+    },
+    "long_line_hit": {
+      "observation": "A clipped 600005-byte line retained its final match at byte 600000.",
+      "status": "passed"
+    },
+    "mixed_gbk_utf8": {
+      "observation": "One query found the same Chinese literal in GBK and UTF-8.",
+      "status": "passed"
+    },
+    "nested_quotes": {
+      "observation": "The second argument preserved JSON quotes and escaped quotes byte for byte.",
+      "status": "passed"
+    },
+    "new_file": {
+      "observation": "Working scope added exactly one untracked file and one hit.",
+      "status": "passed"
+    },
+    "no_matches": {
+      "observation": "A complete one-file search returned zero hits and exit 0.",
+      "status": "passed"
+    },
+    "no_rerun": {
+      "observation": "One counter byte before and after page retrieval and a matching pytest diagnosis.",
+      "status": "passed"
+    },
+    "no_tests": {
+      "observation": "Empty pytest file returned 5 and a no_tests collection outcome.",
+      "status": "passed"
+    },
+    "partial_matches": {
+      "observation": "Exit 2 retained one valid hit and flagged a separate decoding error.",
+      "status": "passed"
+    },
+    "quota": {
+      "observation": "Publishing record 129 evicted only the oldest ID. Two retained IDs were readable and an unrelated file survived. This checked the count limit only.",
+      "status": "passed"
+    },
+    "raw_format_conflict": {
+      "observation": "A valid saved run rejected raw output with either JSON flag before or after the subcommand. Each response was a single JSON error with exit 3.",
+      "status": "passed"
+    },
+    "raw_offsets": {
+      "observation": "All three byte ranges and file hashes matched the original bytes.",
+      "status": "passed"
+    },
+    "rename": {
+      "observation": "A staged rename exposed the lost path and both hits at the new path.",
+      "status": "passed"
+    },
+    "repeat_page": {
+      "observation": "Both 256-byte tail pages repeated identically and matched raw output.",
+      "status": "passed"
+    },
+    "replacement_readiness": {
+      "observation": "Two complete searches had different substitution readiness. Only the GBK emoji projection failed. Both captured root stage entries.",
+      "status": "passed"
+    },
+    "rg_invalid_utf8": {
+      "observation": "The rg base64 line and offsets matched raw bytes. Sash flagged invalid UTF-8 and recovered the same byte range with explicit GBK.",
+      "status": "passed"
+    },
+    "same_size_mtime": {
+      "observation": "A same-length rewrite with restored mtime removed both hits.",
+      "status": "passed"
+    },
+    "saved_page_recheck": {
+      "observation": "Page two retained its original hit and marked the path stale.",
+      "status": "passed"
+    },
+    "scan_not_started": {
+      "observation": "With Git unavailable, search returned exit 3 and no result counts.",
+      "status": "passed"
+    },
+    "selected_hit_scope": {
+      "observation": "Kept both old locations after 2050 destinations, including an untracked page. At equal counts an unrelated line ending edit still failed exact verification.",
+      "status": "passed"
+    },
+    "spaces_brackets": {
+      "observation": "Literal path selection preserved the space and square brackets.",
+      "status": "passed"
+    },
+    "sparse_checkout": {
+      "observation": "The skipped tracked path prevented a complete one-hit scan.",
+      "status": "passed"
+    },
+    "stale_report": {
+      "observation": "A previous passing JUnit file stayed unchanged. The current failure was named.",
+      "status": "passed"
+    },
+    "submodule": {
+      "observation": "A synthetic 160000 gitlink blocked nested hits. No external repository was initialized or downloaded.",
+      "status": "passed"
+    },
+    "tracked_dotfile": {
+      "observation": "Tracked search found both references in a nested dotfile.",
+      "status": "passed"
+    },
+    "trailing_backslash": {
+      "observation": "A path with spaces retained its final backslash as one argument.",
+      "status": "passed"
+    },
+    "unicode_path": {
+      "observation": "The reported path matched the UTF-8 Git record with Chinese characters.",
+      "status": "passed"
+    },
+    "untracked_directory": {
+      "observation": "An untracked nested checkout blocked a recursive suffix search and a previous absence check, while an unrelated selected path and rooted glob remained complete.",
+      "status": "passed"
+    },
+    "upstream_truncation": {
+      "observation": "A wrapper cut a real pass summary mid-word. Exit 0 still gave unknown.",
+      "status": "passed"
+    },
+    "utf8_boundary": {
+      "observation": "Both streams flagged split UTF-8 as lossy. Hex pages restored all prefix bytes.",
+      "status": "passed"
+    },
+    "write_failure": {
+      "observation": "A locked eviction target caused a Windows save error. The child exited 0, its preview survived, no ID was issued and publication rolled back.",
+      "status": "passed"
+    }
+  },
+  "suite": "sash-1.0"
+}

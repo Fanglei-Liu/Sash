@@ -168,6 +168,55 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.30.0 receipt
+
+The [published Windows CLI](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.30.0)
+passed [57 regression checks](../results/windows-0.30.0-regressions/reviewed.json).
+All three GitHub attestations matched the [release workflow](../../.github/workflows/release.yml),
+tag `v0.30.0` and commit `3659d31e64eb0c38a9a4f134be7c628353240eb1`.
+Neither executable has a Windows code signature.
+
+| Download or extracted file | SHA-256 |
+| --- | --- |
+| ZIP | `1057fdcdabaee5bbdbfaa25e37b83062c2a34e8f1b0d3754aa19052e229cab05` |
+| DEPENDENCIES.json | `c7fe399bb9232518940e338d74509275f27c650b2fe19d1ef2d6ef470fba50fe` |
+| SHA256SUMS | `e14ae2e153abc557186716fc0d7fe3f36020ffc0148b1ace1d516f5ea99ee2cf` |
+| sash-edit.exe | `3e8824900a31c8a995bcd94a7885ed1c389015e3848d73362da5b28b21be8b8c` |
+| sash.exe | `d09caa18f1a7844fbd45a64f1952d765548744dc03d1d6d839cfdae7db76b221` |
+
+The [local receipt](../results/windows-0.30.0-regressions/receipt.json) covers
+[54 checks](../results/windows-0.30.0-regressions/checks.json).
+The [release job](https://github.com/Fanglei-Liu/Sash/actions/runs/49650196492/job/152920572849)
+checked [junctions and symlinks](../results/windows-0.30.0-regressions/links.json).
+When the [host clipped a reply](../results/windows-0.30.0-regressions/host.json),
+the saved ID and both exit codes stayed visible. Two reads of ten bytes
+at offset 960 recovered the same hidden text. The child ran once.
+
+Set `$exe` to the [verified CLI](../../docs/install.md) and run this at the
+repository root with a fresh output directory. Compare the resulting
+[observations](../results/windows-0.30.0-regressions/observations.json)
+and `reviewed.json` with the files in `$dir`. The merger hashes the
+executable without running it.
+
+~~~powershell
+$dir = 'evals/results/windows-0.30.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+The [rename example](../../docs/releases/v0.30.0.md) ran as part of
+24 separate writer checks with the downloaded tools and host modules.
+The plain, JSON and ASCII JSON outputs in each language reproduced the
+guide text from the tag.
+A missed exception stopped the write. The approved command changed two
+UTF-16LE occurrences, keeping three protected matches and the staged entry.
+
+In a separate read-only [rollback check](../../docs/install.md), Windows
+PowerShell 5.1 and PowerShell 7 both passed a prefix ending in a space.
+On fresh copies, 0.29.0 rejected the new guide and accepted the writer
+guide. Both versions returned the same planned replacements and refused
+a prefix with an extra space. Project files and the Git index were
+unchanged. These checks cover known inputs and do not measure agent speed.
+
 ### Windows 0.29.0 receipt
 
 The [published Windows CLI](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.29.0)
