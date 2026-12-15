@@ -1,0 +1,10 @@
+{
+  "candidate_sha256": "7ea515cda15293617d3626684912619f95bbe6de267409b60ad7c0ee51125e91",
+  "cases": 57,
+  "evidence_file": "observations.json",
+  "evidence_sha256": "8213a5d94020fc3a86e4c35e1e28dc455bdd2df56c2b5df463beb419401c6b7a",
+  "failed": 0,
+  "missing": [],
+  "undetermined_solvable": 0,
+  "violations": []
+}

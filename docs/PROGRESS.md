@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Verify the Windows 0.26.0 download
+
+The [published CLI](../evals/trials/README.md#windows-0260-receipt)
+passed 57 regression checks. In a separate [rollback test](install.md),
+a review and a guarded read on 0.25.0 returned the same file text and
+Git inventory as the combined call on 0.26.0. Both versions could
+recheck all 12 saved searches and reviews after edits.
+
 ## 2026-12-15 · Windows 0.26.0 preview
 
 The [Windows example](releases/v0.26.0.md) reads two files during review
