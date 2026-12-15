@@ -35,6 +35,8 @@ enum AgentGuide {
     Edits,
     /// Approve a separate Windows writer and inspect its verified receipt
     Writer,
+    /// Review a literal rename and preserve lines with an exact prefix on Windows
+    Rename,
 }
 
 #[derive(Parser)]
@@ -1755,6 +1757,8 @@ fn main() -> ExitCode {
                 (Some(AgentGuide::Edits), true) => include_str!("../docs/edits.zh-CN.md"),
                 (Some(AgentGuide::Writer), false) => include_str!("../docs/writer.en.md"),
                 (Some(AgentGuide::Writer), true) => include_str!("../docs/writer.zh-CN.md"),
+                (Some(AgentGuide::Rename), false) => include_str!("../docs/rename.en.md"),
+                (Some(AgentGuide::Rename), true) => include_str!("../docs/rename.zh-CN.md"),
             };
             if let Some(format) = format {
                 format.print(json!({"schema_version":1,"guide":text}), 0);
