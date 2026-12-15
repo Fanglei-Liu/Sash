@@ -31,6 +31,7 @@ pub struct PairedPlan {
 
 /// Replay only a complete original paired review. All rules and exceptions
 /// are supplied explicitly by the host, never inferred from an edit count.
+/// This writer operation may briefly prevent directory renames on Windows.
 pub fn paired_plan(
     root: &Path,
     id: &str,
@@ -44,6 +45,7 @@ pub fn paired_plan(
 
 /// Resolve numbers and replay the same saved snapshot. The caller must
 /// compare the exact expanded write set and count with the returned plan.
+/// Use the same quiet checkout as for paired_plan on Windows.
 pub fn numbered_paired_plan(
     root: &Path,
     id: &str,
@@ -95,7 +97,7 @@ fn replay(
     // A saved-style pair scan computes independent projected hashes and
     // charges the full projected worktree against the verification budget.
     let mut now = search::scan_for_storage(root, query, true)?;
-    let confirmed = check_selected(root, &mut now, Some(&old), None);
+    let confirmed = check_selected(root, &mut now, Some(&old), None, scope::Access::Writer);
     if !now.issues.is_empty()
         || confirmed.paths.len() != old.files.len()
         || compare_index(&old, &now).0 != "passed"

@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-15 · Reuse parent handles during Windows writer checks
+
+The [Windows writer](edit-host.md#windows-writer-from-source) can hold
+parent directories for one verification phase at a time in dense trees.
+The [Windows tests](../src/scope/parents.rs) check that a replaced file
+is observed through a fresh handle, a directory rename is possible
+again after release and a sharing conflict releases earlier handles.
+Read-only commands keep their existing sharing behavior.
+
 ## 2026-12-15 · Fit a paired approval on the Windows command line
 
 With 64 long paths and 128 protected lines, spelling out the paths alone

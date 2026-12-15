@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reduce repeated parent lookups during Windows writer verification
+  in dense local directories. A [held directory](docs/adr/0008-windows-writer.md#checking-many-files-in-the-same-directories)
+  can briefly block a rename during a reread or final inventory.
+
 - [Approve several renames by file number](docs/edit-host.md#approve-a-batch-by-file-number)
   on Windows when repeated paths would make the command too long.
   The writer checks the original mapping and still returns full paths.
