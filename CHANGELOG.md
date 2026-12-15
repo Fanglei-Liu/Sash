@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Show how to [review simultaneous renames](docs/agents.md) from Windows
+  help. The example covers approval, tracked files and expected matches
+  left by one rule that supplies another rule's source text.
+
 ## 0.23.0 · 2026-12-15
 
 See the [Windows x64 preview notes](docs/releases/v0.23.0.md) for a
