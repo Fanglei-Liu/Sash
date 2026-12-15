@@ -1,6 +1,5 @@
-//! Short-lived parent handles for the Windows writer's scans, complete
-//! rereads and final Git inventories. Each phase opens and drops its own set.
-//! Continue to query the whole chain and open a new leaf on every visit.
+//! Windows Git path checks. Read-only callers can share an overlapping
+//! lookup. Only the writer holds parent handles across calls.
 use super::{
     check_link, checked_parent, io_reason, named_file, read_file, relative, Access, CheckedFile,
 };
@@ -10,7 +9,10 @@ use std::{
     fs::{File, OpenOptions},
     os::windows::fs::OpenOptionsExt,
     path::{Component, Path, PathBuf, Prefix},
-    sync::{OnceLock, RwLock},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex, OnceLock, RwLock,
+    },
 };
 use windows_sys::Win32::Storage::FileSystem::{
     GetDriveTypeW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY,
@@ -59,6 +61,79 @@ fn hold(path: &Path) -> Option<File> {
 fn split(name: &str) -> (&str, &str) {
     name.rsplit_once('/').unwrap_or(("", name))
 }
+
+// One lookup can cover other requests for this exact directory only if
+// they registered before it started. A sequential caller always checks again.
+#[derive(Default)]
+struct Flight {
+    arrived: AtomicUsize,
+    passed: Mutex<usize>,
+}
+
+impl Flight {
+    fn register(&self) -> usize {
+        // At most one ticket per candidate in this finite Git listing.
+        self.arrived.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn check(
+        &self,
+        ticket: usize,
+        inspect: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut passed = self.passed.lock().unwrap();
+        if ticket > *passed {
+            // A failed lookup revokes permission even for older waiters
+            // that have yet to take the lock. They must inspect again.
+            *passed = 0;
+            let through = self.arrived.load(Ordering::SeqCst);
+            inspect()?;
+            *passed = through;
+        }
+        Ok(())
+    }
+}
+
+pub(super) struct Concurrent<'root> {
+    root: &'root Path,
+    dirs: BTreeMap<String, Flight>,
+}
+
+impl<'root> Concurrent<'root> {
+    pub(super) fn new(root: &'root Path, access: Access, names: &[String]) -> Self {
+        let mut dirs = BTreeMap::new();
+        if access == Access::Shared && names.len() >= 256 && local(root) {
+            for name in names {
+                let parent = split(name).0;
+                if dirs.contains_key(parent) {
+                    continue;
+                }
+                if dirs.len() == MAX_PARENTS || name.split('/').count() > MAX_DEPTH {
+                    dirs.clear();
+                    break;
+                }
+                dirs.insert(parent.to_owned(), Flight::default());
+            }
+        }
+        Self { root, dirs }
+    }
+
+    // Git candidates passed index_path. Each caller still opens its own
+    // leaf and verifies its spelling after dropping the lock.
+    pub(super) fn git_path(&self, name: &str) -> Result<PathBuf, String> {
+        let Some(flight) = self.dirs.get(split(name).0) else {
+            return checked_parent(self.root, name);
+        };
+        let ticket = flight.register();
+        flight.check(ticket, || checked_parent(self.root, name).map(drop))?;
+        let mut path = self.root.to_owned();
+        path.extend(name.split('/'));
+        Ok(path)
+    }
+}
+
+#[cfg(test)]
+mod overlap_tests;
 
 struct Chain {
     path: PathBuf,

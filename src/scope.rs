@@ -142,7 +142,8 @@ fn metadata(path: &Path) -> Result<Metadata, String> {
 }
 
 // The caller has already validated the relative name. Check each ancestor
-// immediately before descending. Do not cache parents across file opens.
+// before descending. Concurrent Git requests can share a check started
+// after both requests arrived. A later request always needs a fresh check.
 fn checked_parent(root: &Path, name: &str) -> Result<PathBuf, String> {
     let mut path = root.to_owned();
     for part in name.split('/') {
@@ -706,6 +707,11 @@ fn git_files(
     drop(output);
     #[cfg(windows)]
     let base = root.canonicalize().map_err(io_reason);
+    #[cfg(windows)]
+    let canonical = base.as_deref().is_ok_and(|p| p == root);
+    #[cfg(windows)]
+    let concurrent =
+        parents::Concurrent::new(root, _access, if canonical { &candidates } else { &[] });
     // Consume a pending first scan only after parsing the entire Git output.
     // Over the file cap we need the complete list of valid paths first.
     let mut visited = 0;
@@ -713,7 +719,7 @@ fn git_files(
         candidates.sort_unstable();
         candidates.dedup();
         #[cfg(windows)]
-        let probe = if base.as_deref().is_ok_and(|base| base == root) {
+        let probe = if canonical {
             parents::FirstScan::new(root, _access, &candidates)
         } else {
             None
@@ -726,10 +732,10 @@ fn git_files(
             allowance,
             |path| -> Result<_, String> {
                 #[cfg(windows)]
-                if base.as_deref().is_ok_and(|base| base == root) {
+                if canonical {
                     let opened = match &probe {
                         Some(scan) => scan.open(path)?,
-                        None => named_file(root, &checked_parent(root, path)?)?,
+                        None => named_file(root, &concurrent.git_path(path)?)?,
                     };
                     if let Some(checked) = opened {
                         return Ok(checked.read(read.max_file));
@@ -768,7 +774,7 @@ fn git_files(
     // Keep reporting path problems beyond the byte budget without requesting
     // data access. Enumeration-only callers always take this branch.
     #[cfg(windows)]
-    let held = if visited == 0 && scan.is_none() && base.as_deref().is_ok_and(|p| p == root) {
+    let held = if visited == 0 && scan.is_none() && canonical {
         parents::Held::acquire(root, _access, candidates.iter().map(String::as_str))
     } else {
         None
@@ -777,10 +783,10 @@ fn git_files(
         &candidates[visited..],
         |path| {
             #[cfg(windows)]
-            if verbatim_drive(root) && base.as_deref().is_ok_and(|base| base == root) {
+            if verbatim_drive(root) && canonical {
                 let file = match &held {
                     Some(dirs) => dirs.checked_path(path)?,
-                    None => checked_parent(root, path)?,
+                    None => concurrent.git_path(path)?,
                 };
                 if inventory_leaf(&file)? {
                     return Ok(());

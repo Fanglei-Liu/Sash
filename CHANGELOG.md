@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Compare file changes once across all conditions in `verify --expect-all`.
+  On Windows, overlapping read-only Git requests for the same directory
+  can share one fresh parent check. Each leaf is still checked separately.
 - [Read files discovered by a review](docs/cli.md#read-files-discovered-by-a-review)
   with `find --review --read-matches`. Check the first page of up to 16
   files with original source hits against the same saved review ID.

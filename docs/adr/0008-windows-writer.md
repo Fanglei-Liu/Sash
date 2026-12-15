@@ -48,7 +48,10 @@ lookups. The [editor path](../../src/scope/parents.rs) can open a bounded
 set of parent chains while scanning, rereading and checking the closing
 Git inventory. Each pass acquires its own handles and releases them before
 the next pass. Searches before approval, read-only plans, CLI verification
-and MCP use ordinary path checks.
+and MCP use ordinary path checks. Overlapping read-only Git requests
+in a single listing can share a fresh check of the same parent chain.
+They hold no directory handles. A failed check clears earlier success
+for any pending readers. Content rereads continue checking independently.
 
 During the first scan of a writer plan or receipt, wait for 24 successful
 reads in order, each smaller than 64 KiB. This is one full group for each
