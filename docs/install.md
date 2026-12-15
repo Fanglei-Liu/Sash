@@ -89,6 +89,9 @@ Run the review without `--read-paths` or `--changes`, check its top-level
 `id`, then use that ID with `read --if-unchanged` on the same files.
 Add `--changes` to `read` only when you need the Git inventory. Check both
 replies and every `next_line` before proposing an edit.
+The [rollback check](../evals/trials/README.md#windows-0260-receipt)
+confirmed that `find` rejects either extra flag with exit 3 on 0.25.0.
+The two calls recovered the same text and Git inventory.
 
 On 0.24.0, `read --changes` exits with code 3. To get the results of
 [the combined read](releases/v0.25.0.md), run
@@ -127,6 +130,8 @@ Review the [state paths](cli.md) before discarding them. No service is installed
 先去掉 `--read-paths` 和 `--changes` 审阅，再用返回的顶层 `id` 执行
 `read --if-unchanged` 读取原文件，需要 Git 清单才给 `read` 加 `--changes`。
 逐项核对两个结果和所有 `next_line`，再决定是否申请写入。
+[回退实测](../evals/trials/README.md#windows-0260-receipt)中，0.25.0 的 `find`
+遇到任一新选项都会以退出码 3 结束。分开调用后，文件原文和 Git 清单均与新版一致。
 
 回到 0.24.0 后，`read --changes` 会以退出码 3 结束。
 在可信 Git 根目录将[组合命令](releases/v0.25.0.md)拆为
