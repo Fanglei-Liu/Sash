@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show how to review a Windows rename across several folders and file
+  extensions in one command, including how to specify a known encoding.
+
 ## 0.30.0 · 2026-12-16
 
 The [Windows x64 preview](docs/releases/v0.30.0.md) shows how to
