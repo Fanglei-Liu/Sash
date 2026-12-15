@@ -83,10 +83,13 @@ an independent baseline. Never repeat the write to obtain another ID.
 Keep versioned directories side by side and point a new terminal at the
 preferred version. Switch both executables and the optional `review/`
 modules together. Finish pending reviews in their original version.
-On 0.24.0, replace [the combined read](releases/v0.25.0.md) with
+On 0.24.0, `read --changes` exits with code 3. To get the results of
+[the combined read](releases/v0.25.0.md), run
 `sash read config/a.ini config/b.ini --ascii-json` and
 `sash changes --ascii-json` at the trusted checkout root. Check both
-exit codes. Neither approach provides an atomic snapshot.
+exit codes. In the [0.25.0 rollback check](../evals/trials/README.md#windows-0250-receipt),
+the file contents remained available even when a damaged index caused
+the Git check to fail. Neither approach provides an atomic snapshot.
 
 If you switch back to 0.23.0, `find` rejects `--file-table` with exit 3
 before creating a review. For a new batch, keep `--review --numbered`
@@ -113,9 +116,11 @@ extracted directory to uninstall. Stored plaintext excerpts live separately.
 Review the [state paths](cli.md) before discarding them. No service is installed.
 
 将新旧版本解压到不同目录，两个程序和可选的 `review/` 模块一起切换。
-未完成的审阅请在原版本中完成。回到 0.24.0 后，在可信 Git 根目录将[组合命令](releases/v0.25.0.md)拆为
+未完成的审阅请在原版本中完成。回到 0.24.0 后，`read --changes` 会以退出码 3 结束。
+在可信 Git 根目录将[组合命令](releases/v0.25.0.md)拆为
 `sash read config/a.ini config/b.ini --ascii-json` 和 `sash changes --ascii-json`，
-两次都要核对退出码。新旧两种方式都无法保证同一时刻的快照。
+两次都要核对退出码。[0.25.0 回退检查](../evals/trials/README.md#windows-0250-receipt)中，
+即使索引损坏导致 Git 查询失败，仍能拿到文件原文。新旧两种方式都无法保证同一时刻的快照。
 
 回到 0.23.0 后，`find` 遇到 `--file-table`
 会以退出码 3 结束，未创建新审阅。新批次保留 `--review --numbered`，

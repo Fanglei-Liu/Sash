@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-15 · Verify the Windows 0.25.0 download
+
+The [published CLI](../evals/trials/README.md#windows-0250-receipt)
+passed 57 regression checks. In a separate [rollback check](install.md),
+the two commands on 0.24.0 returned the same file text and Git results
+as `read --changes` on 0.25.0, including the error for a damaged index.
+Both versions could open and recheck the 12 saved searches and reviews.
+
 ## 2026-12-15 · Windows 0.25.0 preview
 
 The [release example](releases/v0.25.0.md) reads a staged UTF-8 file
