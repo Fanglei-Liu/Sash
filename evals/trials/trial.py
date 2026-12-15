@@ -67,15 +67,18 @@ def repository_id(value):
     """Compare common clone spellings locally. No fork or redirect lookup."""
     key = value.strip().casefold().rstrip("/")
     remote = re.fullmatch(
-        r"(?:https://github\.com(?::443)?/|http://github\.com(?::80)?/|"
+        r"(?:https://(?:[a-z0-9_.-]+@)?github\.com(?::443)?/|"
+        r"http://(?:[a-z0-9_.-]+@)?github\.com(?::80)?/|"
+        r"ssh://git@ssh\.github\.com(?::443)?/|"
         r"ssh://git@github\.com(?::22)?/|git@github\.com:/*|github\.com/)"
         r"([a-z0-9_.-]+/[a-z0-9_.-]+)", key)
     if remote:
         key = remote.group(1)
     else:
-        require(not key.startswith(
-            ("github.com", "git@github.com", "https://github.com", "http://github.com",
-             "ssh://git@github.com")), "unsupported GitHub repository ID")
+        # Unsupported GitHub remotes must not become unrelated opaque IDs.
+        require(not re.match(r"(?:(?:[a-z][a-z0-9+.-]*:)?//)?(?:[^/?#]*@)?"
+                             r"(?:(?:ssh|www)\.)?github\.com\.?(?:[:/?#]|$)", key),
+                "unsupported GitHub repository ID")
     key = key.removesuffix(".git").strip()
     require(key and not key.endswith("/"), "invalid repository ID")
     return key
@@ -171,6 +174,7 @@ def freeze(spec, root):
     spellings, batches, scenarios = {}, {}, {}
     for task in spec["tasks"]:
         require(all(label(task[k]) for k in ("id", "repo", "batch", "language")), "bad task")
+        require(task["batch"] == task["batch"].strip(), "invalid batch ID")
         require(task["id"] not in ids, f"duplicate task {task['id']}")
         ids.add(task["id"])
         require(task["kind"] in ("normal", "edge") and task["cache"] in ("cold", "warm"),
@@ -250,7 +254,9 @@ def collect(lock, rows):
         require(row["sha256"] == lock["sha256"], "wrong study digest")
         require(canonical({k: row[k] for k in slot}) == canonical(slot),
                 f"missing, duplicate or reordered slot {slot['slot']}")
-        require(label(row["session"]) and row["session"] not in sessions, "reused session")
+        require(label(row["session"]) and row["session"] == row["session"].strip(),
+                "invalid session ID")
+        require(row["session"] not in sessions, "reused session")
         sessions.add(row["session"])
         status = row["status"]
         require(status in OUTCOMES and integer(row["elapsed_ms"], 1), "bad status or duration")

@@ -77,6 +77,7 @@ as en or zh, **kind** (normal or edge), **cache** (cold or warm), and four
 file paths. **source** is an immutable repository snapshot, **brief** the
 task description, **prompt** the exact host input and **checker** the independent
 grader with its reference data. Repeated source and brief pairs are rejected.
+Batch IDs must have no leading or trailing whitespace.
 Every normal task also needs a nonempty **scenario** name. Use consistent
 spelling without surrounding spaces. A scenario groups whole development
 tasks across batches, for example a project-wide rename, changing API
@@ -107,7 +108,9 @@ and briefs. Different revisions of the same repository count as a single
 repository for resampling. Use one spelling throughout. Freeze compares
 IDs case-insensitively, ignoring surrounding space, a trailing slash
 and a terminal `.git`. Common GitHub HTTPS, SSH and `owner/repo` forms
-compare equally. This local check makes no network requests.
+compare equally, including HTTPS with a username and SSH on
+`ssh.github.com:443`. Prefer `owner/repo` and keep credentials out of
+the design. This local check makes no network requests.
 
 Holdout mode also loads [known development inputs](development.json)
 beside the scoring program and pins their contents in the lock. Keep
@@ -1022,7 +1025,7 @@ Copy the matrix into a separate UTF-8 JSON Lines results file, preserving
 
 | Field | Meaning |
 | --- | --- |
-| session | Unique opaque session ID |
+| session | Unique opaque session ID with no leading or trailing whitespace |
 | status | ok, wrong, timeout, invalid, refused, human_wait or outage |
 | elapsed_ms | Positive integer from task submission through final grading, including setup, model calls, tool declarations, indexing, retries and retrieval |
 | first_ok, used | Booleans for a correct first submission and actual use of the assigned tool |

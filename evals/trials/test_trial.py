@@ -202,6 +202,9 @@ class TrialTests(unittest.TestCase):
             "git@github.com:Example/Widget.git", "ssh://git@github.com/EXAMPLE/widget.git",
             "https://github.com:443/Example/Widget.git", "git@github.com:/Example/Widget.git",
             "ssh://git@github.com:22/Example/Widget.git",
+            "ssh://git@ssh.github.com:443/EXAMPLE/widget.git",
+            "https://user@github.com/Example/Widget.git",
+            "https://example-user@github.com:443/Example/Widget.git",
         ):
             for development, held in ((repo, alias), (alias, repo)):
                 spec = dict(self.spec, mode="holdout", development_repos=["unrelated", development],
@@ -209,7 +212,16 @@ class TrialTests(unittest.TestCase):
                 with self.subTest(development=development, held=held), \
                         self.assertRaisesRegex(ValueError, "development repo"):
                     trial.freeze(spec, self.root)
+        for unsupported in ("ssh://git@ssh.github.com:22/Example/Widget.git",
+                            "//github.com/Example/Widget.git",
+                            "https://github.com./Example/Widget.git",
+                            "https://user@github.com/Example/Widget/tree/main"):
+            with self.subTest(repo=unsupported), self.assertRaisesRegex(ValueError, "unsupported"):
+                trial.freeze(dict(self.spec, mode="holdout", tasks=[dict(task, repo=unsupported)]),
+                             self.root)
         for distinct in ("another/widget", "example/widget-extra", "example/widget.git-tools",
+                         "https://user@code.example.org/example/widget.git",
+                         "https://github.com.example.org/example/widget.git",
                          "https://code.example.org/example/widget.git"):
             trial.freeze(dict(self.spec, mode="holdout", development_repos=[repo],
                               tasks=[dict(task, repo=distinct)]), self.root)
@@ -651,6 +663,25 @@ class TrialTests(unittest.TestCase):
             return trial.report(lock, observations, self.root, lock["sha256"], *manifest)
 
         return study, rows, receipt, bundle, rescore
+
+    def test_holdout_rejects_padded_batch_and_session_ids(self):
+        study, rows, _, _, rescore = self.mock_holdout()
+        study["development_repos"] = ["separate-repo"]
+        for row in rows:
+            if row["task"] == "synthetic-0" and row["repeat"] == 1 and row["arm"] != "example":
+                row.update(status="wrong", first_ok=False)
+        rows[0]["session"] = "Session A"
+        rows[1]["session"] = "session A"
+        self.assertEqual(rescore()["primary_gate"], "met")
+        for padded in (" session A", "session A\t"):
+            rows[0]["session"] = padded
+            with self.subTest(session=padded), self.assertRaisesRegex(ValueError, "session ID"):
+                rescore()
+        rows[0]["session"] = "Session A"
+        for task in study["tasks"]:
+            task["batch"] = {"0": "one", "1": " one", "2": "one "}[task["batch"]]
+        with self.assertRaisesRegex(ValueError, "batch ID"):
+            rescore()
 
     def test_regressions_require_pinned_complete_evidence(self):
         study, rows, receipt, bundle, rescore = self.mock_holdout()
