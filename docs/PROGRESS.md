@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-16 · Verify each approved write in a trial
+
+The [trial guide](../evals/trials/README.md#verify-each-approved-write)
+now covers one patch and separate writes to the same set of files. In a
+local Windows exercise, both routes produced the expected three files and
+preserved the Git index. With the first write reply withheld, only one file
+changed and the session stopped without a retry. The exercise checked
+the review procedure on one development task. Comparative performance
+still needs independent tasks.
+
 ## 2026-12-16 · Describe Sash in project instructions
 
 The [agent guide](agents.md#describe-the-installed-tools) includes an optional
