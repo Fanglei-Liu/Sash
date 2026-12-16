@@ -512,6 +512,21 @@ It cannot establish whether the host received the earlier reply. If
 anything is uncertain, inspect all authorized paths and the index and
 recover from your copy as needed.
 
+**Which fields should a host read?** For one rule, the Windows
+`edit_receipt` and a separate `sash verify ID --receipt` report use
+different JSON paths. In either report, `baseline_id` must match the
+original review ID. If the writer's reply is unavailable, compare the
+read-only result directly with the approved changes.
+
+| Evidence | Windows `edit_receipt` | Read-only `verify --receipt` |
+| --- | --- | --- |
+| File check | `verdict` | `verdict` and `replacement.verdict` |
+| Staged entries | `index_entries` | `index_entries.verdict` |
+| Files checked | `checked_files` | `replacement.checked_files` |
+| Replacements | `edits` | `replacement.verified_replacements` |
+| Modified paths | `changed` | `receipt.changed` |
+| Remaining positions | `remaining` | `receipt.remaining` |
+
 Each batch is limited to 64 files, 8 MiB per source or result, 64 MiB of
 projected data, the [plan limits](cli.md#plan-literal-edits) and OS
 argument limits. Use ordinary local files with stable identities. Links,
@@ -676,6 +691,20 @@ Windows 用户可用[同一份已核验的 0.33.0 压缩包](install.md)里的�
 `index_entries` 的判决都通过，计数、`receipt.changed` 和 `receipt.remaining`
 均符合预期。复查能确认当前文件与暂存条目，无法证明宿主收到过先前的回复。
 有任何不确定时，核查全部授权文件和暂存区，按需从备份恢复。
+
+**如何读取两种回执？** 单条规则下，Windows 写入器的 `edit_receipt`
+和单独执行 `sash verify ID --receipt` 的结果使用不同的 JSON 路径。
+两者的 `baseline_id` 都应指向最初的审阅。即使丢失了写入回执，
+仍可用原先批准的变更逐项核对复查结果。
+
+| 核对项 | Windows `edit_receipt` | 只读 `verify --receipt` |
+| --- | --- | --- |
+| 文件核验 | `verdict` | `verdict` 和 `replacement.verdict` |
+| 暂存条目 | `index_entries` | `index_entries.verdict` |
+| 核验文件数 | `checked_files` | `replacement.checked_files` |
+| 替换次数 | `edits` | `replacement.verified_replacements` |
+| 修改路径 | `changed` | `receipt.changed` |
+| 剩余位置 | `remaining` | `receipt.remaining` |
 
 如需在同一轮取全改动路径和剩余位置，在批准的命令中将 `--receipt` 放在
 `--write` 前。脚本会先检查程序是否支持，成功时查看
