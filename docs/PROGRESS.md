@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-17 · Verify the 0.34.1 Windows download
+
+The [published programs](../evals/trials/README.md#windows-0341-receipt)
+passed all 57 fixed checks. In the two-file example, a change to the file
+without matches blocked writing even with its original length and timestamp.
+Both versions preserved staged entries in separate rollback checks.
+
 ## 2026-12-17 · Prepare the 0.34.1 Windows preview
 
 The [two-file example](releases/v0.34.1.md) shows why the file count
