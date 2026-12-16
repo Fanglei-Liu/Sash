@@ -125,7 +125,12 @@ Use the [writer instructions](writer.en.md) only with a trusted
 `sash-edit.exe` that supports `--replace`. Confirm the same version with
 `sash.exe --version` and `sash-edit.exe --version`. Both tools need the
 same private state outside the repository. Stop on a missing reply.
-The successful receipt includes the exact check and the Git index check.
+For exit 0 with a complete `edit_receipt`, match `baseline_id` to the
+approved ID, confirm both `verdict` and `index_entries` passed and
+inspect `changed` and `remaining`. This already checks file bytes and
+staging. Repeat `verify` only to observe a later state. If a task needs
+the updated text too, request `--read-written` before `--write` and
+check that `readback.complete` is true and `readback.id` matches `id`.
 Use the guide emitted by your installed CLI. Since 0.22.0 the writer guide uses
 [`--review --brief`](cli.md#shorten-a-successful-review). The 0.21.0 ZIP
 emits its own guide for full reviews.
@@ -268,7 +273,11 @@ approval of an execution wrapper. The MCP server cannot run commands.
 [`sash guide --agent writer --lang zh`](writer.zh-CN.md)。先用可信绝对路径
 运行 `sash.exe --version` 和 `sash-edit.exe --version` 核对版本，
 确保两次调用都能访问工作区外的同一私有状态。先备份并审阅原文，
-单独批准完整写入命令。成功回执已包含字节和暂存条目复查。没有回执时检查现场，勿重写。
+单独批准完整写入命令。退出码为 0 且 `edit_receipt` 完整时，核对 `baseline_id` 与批准的 ID
+相符、`verdict` 和 `index_entries` 均通过，再查看 `changed` 和 `remaining`。
+这已核验文件字节和暂存条目。只在需要观察稍后状态时再运行 `verify`。
+还需修改后正文时，在 `--write` 前加 `--read-written`，检查 `readback.complete`
+为真且 `readback.id` 与 `id` 相符。没有回执时检查现场，勿重写。
 从 0.23.0 起，Windows 上的 `sash.exe --help`、`sash.exe find --help` 和
 `sash-edit.exe --help` 都会显示同一份已跟踪文件的替换示例。先审阅原文，
 单独批准完整的写入命令后才能写入。回执核对选定范围内的字节和全仓暂存条目，

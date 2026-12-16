@@ -25,6 +25,9 @@ Exit 0 means complete observation or assertion satisfied. Exit 1 refutes the
 assertion. Exit 2 marks a gap or unknown result. Exit 3 means an operation error.
 Choose exceptions before editing. With baseline.keep_on_verify=true,
 add --keep-line PATH:LINE to verify ID --receipt for each original line to keep.
+The writer checks bytes and staging. With a full passing edit_receipt for the
+approved ID, run verify again only if you need a later observation.
+In PowerShell quote arguments such as '-Clinker-flavor=ld.lld'.
 Use --scope working for new non-ignored files. For GBK at every depth,
 use --encoding '**/*.ini=gbk'. Adapt the extension to your files.
 Use --commit with a full local Git commit ID to check the same fixed tree again.

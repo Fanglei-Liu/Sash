@@ -150,6 +150,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "Legacy",
                     "cli_exit",
                     "sash guide --agent writer",
+                    "edit_receipt",
                     "--review --brief",
                     "baseline.keep_on_verify",
                     "sash verify ID --receipt",
