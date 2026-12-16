@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-16 · Read the right fields after a missing edit reply
+
+The [Windows recovery guide](edit-host.md#failures-and-limits) maps the
+short writer receipt to a fresh read-only check in English and Chinese.
+The smoke test now checks that the original review ID, files checked and
+replacement count agree across the two formats, including protected lines.
+No output fields changed.
+
 ## 2026-12-16 · Verify each approved write in a trial
 
 The [trial guide](../evals/trials/README.md#verify-each-approved-write)

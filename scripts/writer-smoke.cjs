@@ -1000,9 +1000,13 @@ function keepNewExample({cwd,run,sash}) {
   const verify = ["verify",review.id,"--receipt","--keep-line",a+":2",
     "--keep-line",a+":3","--keep-line",b+":1","--ascii-json"];
   const checked = JSON.parse(run(sash,verify));
+  assert.equal(checked.baseline_id,review.id);
+  assert.equal(checked.complete,true);
   assert.equal(checked.verdict,"passed");
   assert.equal(checked.replacement.verdict,"passed");
   assert.equal(checked.index_entries.verdict,"passed");
+  assert.equal(checked.replacement.checked_files,receipt.checked_files);
+  assert.equal(checked.replacement.verified_replacements,receipt.edits);
   assert.deepEqual(checked.counts,receipt.counts);
   assert.deepEqual(checked.receipt,{changed:receipt.changed,remaining:receipt.remaining});
   assert.deepEqual(snapshot(),edited);
