@@ -193,6 +193,12 @@ and [numbered receipt](../../docs/edit-host.md#return-file-numbers-in-the-receip
 are CLI options. The Node.js API is unchanged. `proposePairs` still
 checks `numbered_pair_review` and returns full paths after verification.
 
+On the development branch, use the matching host and CLI together.
+When a review includes [decoder counts](../../docs/encoding.md#check-files-without-old),
+the host checks the totals against the scope and displayed files before
+offering a write. Inspect the actual decoder choices and the full rule.
+Older paired hosts can reject the new field.
+
 Suppose the task is to change each original `item` to `product_name`
 and each original `product_name` to `display`. Preserve whole lines
 starting with `# legacy`. Sequential replacements could change both
@@ -613,6 +619,10 @@ Windows 上的可信宿主可按[源码示例](#propose-simultaneous-renames)使
 
 0.24.0 的[文件表和编号回执](../../docs/edit-host.md#中文)只适用于命令行。
 Node.js 接口不变。`proposePairs` 仍检查 `numbered_pair_review`，核验后返回完整路径。
+
+开发版请搭配同一构建的宿主与 CLI。若审阅带有[解码统计](../../docs/encoding.md#check-files-without-old)，
+宿主会在提出写入方案前核对总文件数及已展示文件的编码。请检查实际使用的解码器和完整规则。
+旧版多项改名宿主可能拒绝新增字段。
 
 例如同时将原有 `item` 改为 `product_name`，将原有 `product_name` 改为
 `display`。输入 2 到 8 组字面量，均按原文替换一次。仅适用于原生写入器，

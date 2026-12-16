@@ -452,7 +452,7 @@ pub(crate) fn scan_with_access(
         save,
         MAX_DETAIL,
         None,
-        ReceiptCapture::default(),
+        ScanCapture::default(),
         access,
     )
 }
@@ -461,12 +461,31 @@ pub(crate) fn scan_with_access(
 /// hits fill the saved pages. Keep these groups separate from the snapshot.
 pub(crate) type ReceiptGroups = BTreeMap<(String, usize), Vec<[usize; 2]>>;
 
-// These are independent. A source-filtered scan needs no extra positions,
-// but can still supply the complete verified text of requested files.
+// Gather these only for the current response. None belongs in stored pages.
 #[derive(Default)]
-struct ReceiptCapture<'a> {
+struct ScanCapture<'a> {
+    decoders: Option<&'a mut BTreeMap<&'static str, usize>>,
     positions: Option<&'a mut ReceiptGroups>,
     written: Option<&'a mut crate::read::Written>,
+}
+
+pub(crate) fn scan_for_review(
+    root: &Path,
+    query: Query,
+    decoders: &mut BTreeMap<&'static str, usize>,
+) -> Result<Snapshot, String> {
+    scan_with(
+        root,
+        query,
+        true,
+        MAX_DETAIL,
+        None,
+        ScanCapture {
+            decoders: Some(decoders),
+            ..ScanCapture::default()
+        },
+        scope::Access::Shared,
+    )
 }
 
 pub(crate) fn scan_for_receipt(
@@ -483,7 +502,8 @@ pub(crate) fn scan_for_receipt(
         true,
         MAX_DETAIL,
         None,
-        ReceiptCapture {
+        ScanCapture {
+            decoders: None,
             positions: unfiltered.then_some(extra),
             written,
         },
@@ -521,7 +541,7 @@ pub(crate) fn scan_projected(
             kept_hits,
             emit: record,
         }),
-        ReceiptCapture::default(),
+        ScanCapture::default(),
         access,
     )
 }
@@ -532,7 +552,7 @@ fn scan_with(
     save: bool,
     mut remaining: usize,
     mut record: Option<Recorder<'_, '_>>,
-    mut receipt: ReceiptCapture<'_>,
+    mut capture: ScanCapture<'_>,
     access: scope::Access,
 ) -> Result<Snapshot, String> {
     if query.encoding.len() > 64 || query.encoding_paths.len() > 64 {
@@ -607,7 +627,7 @@ fn scan_with(
                 *total += n;
             }
             let sha256 = hash(raw);
-            if let Some(written) = receipt.written.as_deref_mut() {
+            if let Some(written) = capture.written.as_deref_mut() {
                 written.observe(path, &result.encoding, &sha256, source.as_str());
             }
             total += result.total;
@@ -627,7 +647,7 @@ fn scan_with(
                 remaining -= bytes;
                 hits.push(entry);
             }
-            if let Some(extra) = receipt.positions.as_deref_mut() {
+            if let Some(extra) = capture.positions.as_deref_mut() {
                 let saved = &hits[first..];
                 if saved.len() < result.total
                     && receipt_bytes != 0
@@ -757,6 +777,9 @@ fn scan_with(
                     replacement = Some(Err("plan_scan_budget".into()));
                 }
                 after_budget = after_budget.saturating_sub(after_bytes);
+            }
+            if let Some(decoders) = capture.decoders.as_deref_mut() {
+                *decoders.entry(source.encoding()).or_default() += 1;
             }
             Ok(File {
                 planned,

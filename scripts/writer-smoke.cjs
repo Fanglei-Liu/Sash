@@ -44,13 +44,24 @@ function writerExceptions({cwd,run,sash},lang) {
   assert.equal(refused.baseline.exact_ready,false);
   assert.equal(refused.issues[0].path,b);
   assert.equal(refused.issues[0].reason,"encoding conflicts with BOM");
+  assert.ok(!("text_check" in refused));
   assert.equal(fs.readFileSync(file(a),"utf8"),original);
   assert.deepEqual(fs.readFileSync(file(".git/index")),index);
 
   const keep = "# OLD\r\n";
   fs.writeFileSync(file(b),keep);
+  const extra = "config/idle.cfg";
+  fs.writeFileSync(file(extra),"idle\0");
+  const binary = JSON.parse(run(sash,find,2));
+  assert.equal(binary.reason,"review_incomplete_search");
+  assert.equal(binary.issues[0].path,extra);
+  assert.equal(binary.issues[0].code,"decoded_nul");
+  assert.ok(!("text_check" in binary));
+  fs.writeFileSync(file(extra),"空闲\r\n");
   const review = JSON.parse(run(sash,find));
   assert.equal(review.kind,"brief_review");
+  assert.equal(review.files_read,3);
+  assert.deepEqual(review.text_check,{strictly_decoded:{"utf-8":3},nul_free:true,without_old:1});
   assert.equal(review.boundary,"git_root");
   assert.ok(review.complete && review.baseline.exact_ready && review.baseline.index_ready && review.baseline.keep_on_verify);
   assert.deepEqual(review.issues,[]);
@@ -66,11 +77,13 @@ function writerExceptions({cwd,run,sash},lang) {
   assert.equal(receipt.baseline_id,review.id);
   assert.equal(receipt.verdict,"passed");
   assert.equal(receipt.index_entries,"passed");
+  assert.equal(receipt.checked_files,3);
   assert.equal(receipt.edits,2);
   assert.deepEqual(receipt.changed,[a]);
   assert.deepEqual(receipt.remaining,[{path:a,positions:[[2,3]]},{path:b,positions:[[1,3]]}]);
   assert.equal(fs.readFileSync(file(a),"utf8"),"NEW NEW\r\n# OLD\n");
   assert.equal(fs.readFileSync(file(b),"utf8"),keep);
+  assert.equal(fs.readFileSync(file(extra),"utf8"),"空闲\r\n");
   assert.deepEqual(fs.readFileSync(file(".git/index")),index);
 }
 

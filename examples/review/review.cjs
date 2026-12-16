@@ -18,6 +18,28 @@ function queryFor(input, paired) {
   const same = (a, b) => Array.isArray(a) && a.length === b.length && b.every((s,i) => s === a[i]);
   const resultId = value => string(value) && /^R[A-Za-z0-9]{24}$/.test(value);
   const count = n => Number.isSafeInteger(n) && n >= 0;
+  function checkedText(doc) {
+    const {text_check:check, auto_utf16_without_hits:wide, files_read:read} = doc;
+    const files = doc.review.files;
+    if (Object.hasOwn(doc,"auto_utf16_without_hits")) {
+      requireThat(positive(wide) && wide <= read-files.length, "invalid automatic UTF-16 count");
+    }
+    if (!Object.hasOwn(doc,"text_check")) return;
+    keys(check, ["strictly_decoded","nul_free","without_old"]);
+    const totals = check.strictly_decoded;
+    keys(totals, ["utf-8","gbk","utf-16le","utf-16be"]);
+    requireThat(check.nul_free === true && positive(check.without_old) &&
+      check.without_old === read-files.length && Object.values(totals).every(positive) &&
+      Object.values(totals).reduce((a,b) => a+b,0) === read, "invalid decoder totals");
+    const unseen = new Map(Object.entries(totals));
+    for (const {encoding} of files) {
+      requireThat(positive(unseen.get(encoding)), "decoder totals omit a reviewed file");
+      unseen.set(encoding,unseen.get(encoding)-1);
+    }
+    requireThat((wide ?? 0) <= (unseen.get("utf-16le") ?? 0)+(unseen.get("utf-16be") ?? 0),
+      "automatic UTF-16 count exceeds unmatched files");
+    return check;
+  }
   const options = (flag, values) => values.flatMap(v => [flag, v]);
   const literals = (values = []) => {
     requireThat(list(values, x => string(x) && !x.startsWith("-")), "invalid argument");
@@ -72,7 +94,7 @@ function queryFor(input, paired) {
       input.pairs.length >= 2 && input.pairs.length <= 8, "expected two to eight pairs");
     const terms = input.pairs.flatMap(([a,b]) => literals([a,b]));
     return require("./pairs.cjs")(terms, scope, filters,
-      {paths,globs,encoding,encoding_paths:encodingPaths}, string);
+      {paths,globs,encoding,encoding_paths:encodingPaths}, string, checkedText);
   }
   const [old, next] = literals([input.old, input.new]);
   requireThat(old !== next, "invalid literal or scope");
@@ -224,7 +246,10 @@ function queryFor(input, paired) {
       requireThat(hits.length - start === file.count, "file count");
     }
     requireThat(hits.length === counts[0], "incomplete review");
-    return buildReview(id, read, [...counts], allowKeep, hits, true);
+    const result = buildReview(id, read, [...counts], allowKeep, hits, true);
+    const check = checkedText(doc);
+    if (check) result.view.text_check = structuredClone(check);
+    return result;
   }
 
   function buildReview(id, read, counts, allowKeep, hits, native = false) {

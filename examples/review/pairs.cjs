@@ -175,7 +175,7 @@ function checker(id, read, original, plan) {
   };
 }
 
-module.exports = function pairs(terms, scope, filters, options, visible) {
+module.exports = function pairs(terms, scope, filters, options, visible, checkedText) {
   const sources = terms.filter((_,i) => i % 2 === 0);
   requireThat(new Set(sources).size === sources.length &&
     terms.every(t => typeof t === "string" && t.length && Buffer.byteLength(t) <= 4096) &&
@@ -186,7 +186,8 @@ module.exports = function pairs(terms, scope, filters, options, visible) {
   for (const [key,items] of Object.entries(options)) if (items.length) query[key] = items;
 
   function inspect(doc) {
-    const {id,baseline,files_read:read,source_count:original,counts,review,hint,hint_code,...header} = doc;
+    const {id,baseline,files_read:read,source_count:original,counts,review,hint,hint_code,
+      text_check,auto_utf16_without_hits,...header} = doc;
     const allowKeep = baseline?.keep_on_verify === true;
     // Only the complete numbered reply omits pagination and diagnostic
     // fields. Never accept a partial result carrying a contradictory flag.
@@ -201,7 +202,9 @@ module.exports = function pairs(terms, scope, filters, options, visible) {
       Array.isArray(review?.files) && equal(Object.keys(review),["files"]) &&
       review.files.length <= read, "invalid pair totals");
     const rows = originalRows(review.files, terms, counts, scope, visible);
-    const text = JSON.stringify({id,query,read,counts,files:review.files,hint,hint_code});
+    checkedText(doc);
+    const text = JSON.stringify({id,query,read,counts,files:review.files,hint,hint_code,
+      text_check,auto_utf16_without_hits});
     let offered = false;
     function proposal(rule) {
       requireThat(!offered, "already proposed");

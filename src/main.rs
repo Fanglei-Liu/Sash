@@ -889,6 +889,11 @@ fn limit_response(data: &mut Value) -> Result<String, String> {
     if let Some(text) = encode(data)? {
         return Ok(text);
     }
+    if reply::omit_text_check(data) {
+        if let Some(text) = encode(data)? {
+            return Ok(text);
+        }
+    }
     data["display_limited"] = json!(true);
     // Whole reviews and receipts are indivisible. Keep the saved ID and
     // independent checks for recovery, but never offer a partial selection.
@@ -985,7 +990,10 @@ fn mcp_text_fits_exactly_at_the_combined_limit() {
     page["review"]["line"] =
         json!(page["review"]["line"].as_str().unwrap().to_owned() + &"x".repeat(pad));
     assert_eq!(bytes(&page), 127 * 1024);
+    let original = page.clone();
+    page["text_check"] = json!({"strictly_decoded":{"utf-8":2},"nul_free":true,"without_old":1});
     let text = limit_response(&mut page).unwrap();
+    assert_eq!(page, original);
     assert!(text.starts_with("{\"verdict\":\"observed\""));
     assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), page);
     page["review"]["line"] = json!(page["review"]["line"].as_str().unwrap().to_owned() + "x");

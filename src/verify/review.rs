@@ -1,7 +1,7 @@
 //! A complete, read-only projection of the original source hits. Saved pages
 //! remain usable for show and verify. Numbers refer only to this review.
 use super::{scope, search_result, Query, Selection, Snapshot};
-use crate::text::Hit;
+use crate::{search, text::Hit};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -341,7 +341,9 @@ fn review(
     } else {
         query.hit_pattern = Some(0);
     }
-    let (s, mut data) = search_result(root, query, false, numbered)?;
+    let mut decoders = BTreeMap::new();
+    let s = search::scan_for_review(root, query, &mut decoders)?;
+    let mut data = search_result(root, &s, false, numbered)?;
     data["kind"] = json!(if pairs {
         "pair_review"
     } else {
@@ -387,6 +389,15 @@ fn review(
             file
         })
         .collect();
+    // Source rows already name their decoders. When some files have no
+    // rows, account for the whole selection without exposing more paths.
+    if s.files.len() > files.len() {
+        data["text_check"] = json!({
+            "strictly_decoded": decoders,
+            "nul_free": true,
+            "without_old": s.files.len() - files.len(),
+        });
+    }
     if hidden_utf16 > 0 {
         data["auto_utf16_without_hits"] = json!(hidden_utf16);
         if data.get("hint").is_none() {

@@ -3,6 +3,20 @@ mod page;
 use serde::{ser::SerializeMap, Serialize, Serializer};
 use serde_json::{json, Value};
 
+// Preserve the original rows and diagnostics when a bounded reply is full.
+// A stopped preview is returned directly, even with --read-matches.
+pub(crate) fn omit_text_check(data: &mut Value) -> bool {
+    let review = if data.get("proposal").is_some() {
+        &mut data["proposal"]
+    } else {
+        data
+    };
+    review
+        .as_object_mut()
+        .and_then(|o| o.remove("text_check"))
+        .is_some()
+}
+
 /// Only shorten a fresh CLI review after the full search and any preview.
 /// The ordinary response is the fallback, including for zero OLD matches.
 /// Keep the selection, evidence, hints and future query options by default.
@@ -217,6 +231,7 @@ impl Serialize for DecisionFirst<'_> {
             "storage_error",
             "storage_hint",
             "baseline",
+            "text_check",
             "auto_utf16_without_hits",
             "hint_code",
             "hint",

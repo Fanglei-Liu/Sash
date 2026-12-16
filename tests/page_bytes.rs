@@ -193,6 +193,50 @@ fn bounded_review_keeps_all_matches_and_guards_later_pages() {
 }
 
 #[test]
+fn optional_decoder_counts_never_displace_review_text_or_preview_errors() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap().join("work");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("a"), "OLD.v2\n").unwrap();
+    fs::write(root.join("b"), "other\n").unwrap();
+    track(&root);
+    let base = [
+        "find",
+        "OLD",
+        "--also",
+        "OLD.v2",
+        "--review",
+        "--brief",
+        "--read-matches",
+        "--ascii-json",
+    ];
+    for code in [0, 2] {
+        let mut args = base.to_vec();
+        if code == 2 {
+            args.push("--preview-keep-new");
+        }
+        let (full, size) = call(&root, &args, code);
+        let part = if code == 2 { &full } else { &full["proposal"] };
+        assert_eq!(part["text_check"]["without_old"], 1);
+        let cost = serde_json::to_vec(&json!({"text_check":part["text_check"]}))
+            .unwrap()
+            .len()
+            - 1;
+        let tight = page(&root, &args, size - cost, code);
+        let review = if code == 2 {
+            assert_eq!(tight["preview"]["unavailable"], "no_edits");
+            &tight
+        } else {
+            assert_eq!(tight["read"]["items"][0]["text"], "OLD.v2\n");
+            &tight["proposal"]
+        };
+        assert!(review.get("text_check").is_none());
+        assert_eq!(review["review"], part["review"]);
+        too_small(&page(&root, &args, size - cost - 1, 2), size - cost - 1);
+    }
+}
+
+#[test]
 fn insufficient_space_does_not_mask_a_git_failure() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
