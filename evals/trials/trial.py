@@ -576,18 +576,18 @@ def check_reviews(lock, rows, path, published):
             arm_sha256=lock["files"][lock["design"]["arms"][row["arm"]]],
         )
         require(isinstance(review, dict), f"invalid review at slot {slot}")
+        if lock["design"]["mode"] in ("preselection", "holdout") or "prompt_sha256" in review:
+            expected["prompt_sha256"] = lock["files"][task["prompt"]]
         if "startup_ms" in row:
             expected["startup_ms"] = row["startup_ms"]
         else:
             require("startup_ms" not in review, f"review mismatch at slot {slot} for startup_ms")
-        if "commands" in review or "commands" in row:
-            expected["commands"] = row.get("commands")
         for key, value in expected.items():
             require(key in review and canonical(review[key]) == canonical(value),
                     f"review mismatch at slot {slot} for {key}")
         evidence = review.get("evidence_sha256")
         require(sha256_hex(evidence), f"invalid evidence digest at slot {slot}")
-        for key in ("tokens", "cost_microusd"):
+        for key in ("commands", "tokens", "cost_microusd"):
             require(canonical(review.get(key)) == canonical(row.get(key)),
                     f"review mismatch at slot {slot} for {key}")
     return sha
