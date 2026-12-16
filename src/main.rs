@@ -1299,6 +1299,13 @@ fn human(d: &Value, zh: bool) {
             if let Some(reason) = item["issue"].as_str() {
                 println!("! {reason}");
             }
+            if let Some(offset) = item["invalid_utf8_at"].as_u64() {
+                if zh {
+                    println!("  无效 UTF-8 序列的字节偏移为 {offset}（从 0 开始）");
+                } else {
+                    println!("  Invalid UTF-8 at byte offset {offset} (zero-based)");
+                }
+            }
             if let Some(next) = item["next_line"].as_u64() {
                 if zh {
                     println!("  下一行 {next}");

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Locate the first invalid UTF-8 sequence in `read` and `sash_read` with
+  the optional `invalid_utf8_at` byte offset. The read stays incomplete.
+
 ## 0.31.0 · 2026-12-16
 
 The [Windows x64 preview](docs/releases/v0.31.0.md) shows how to rename

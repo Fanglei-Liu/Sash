@@ -24,6 +24,14 @@ escaped paths and 2,000 lines per item. Check `complete` and each `issue`.
 An item can be partial while another succeeds. `next_line` also appears
 when a requested page was complete but more lines exist.
 
+In builds after 0.31.0, a failed UTF-8 decode adds `invalid_utf8_at`
+to the item. It marks the start of the first invalid sequence in the
+whole file, even outside the requested lines. Count bytes from zero,
+including the BOM. For example, a byte `FF` after UTF-8 `键=` is at
+offset 4, or 7 with a UTF-8 BOM. The item returns empty text and the
+batch stays incomplete. A valid U+FFFD is preserved. Check `issue`
+even when the offset is absent.
+
 ### Fit a page to the JSON reply
 
 Starting in [0.28.0](releases/v0.28.0.md), use `--page-bytes` when

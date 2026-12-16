@@ -274,12 +274,16 @@ impl Encoding {
         Ok((explicit.or(bom).unwrap_or(Self::Utf8), skip))
     }
 
-    fn decode(self, body: &[u8]) -> Result<Cow<'_, str>, String> {
+    fn decode(self, raw: &[u8], skip: usize) -> Result<Cow<'_, str>, DecodeIssue> {
+        let body = &raw[skip..];
         let codec = match self {
             Self::Utf8 => {
                 return std::str::from_utf8(body)
                     .map(Cow::Borrowed)
-                    .map_err(|_| "invalid UTF-8; specify the file encoding".into());
+                    .map_err(|error| DecodeIssue {
+                        reason: "invalid UTF-8; specify the file encoding".into(),
+                        invalid_utf8_at: Some(skip + error.valid_up_to()),
+                    });
             }
             Self::Utf16Le => UTF_16LE,
             Self::Utf16Be => UTF_16BE,
@@ -287,7 +291,7 @@ impl Encoding {
         };
         let decoded = codec
             .decode_without_bom_handling_and_without_replacement(body)
-            .ok_or_else(|| format!("invalid {} byte sequence", self.name()))?;
+            .ok_or_else(|| DecodeIssue::plain(format!("invalid {} byte sequence", self.name())))?;
         if self == Self::Gbk {
             // encoding_rs shares GBK's decoder with GB18030. A GB18030 four-byte
             // character cannot be counted as a GBK pair. Verify the whole file
@@ -297,11 +301,15 @@ impl Encoding {
                 remaining = match remaining {
                     [0..=0x80, rest @ ..] => rest,
                     [0x81..=0xfe, 0x40..=0x7e | 0x80..=0xfe, rest @ ..] => rest,
-                    _ => return Err("invalid GBK sequence or unsupported GB18030".into()),
+                    _ => {
+                        return Err(DecodeIssue::plain(
+                            "invalid GBK sequence or unsupported GB18030",
+                        ))
+                    }
                 };
             }
             if !remaining.is_empty() {
-                return Err("ambiguous GBK byte offsets".into());
+                return Err(DecodeIssue::plain("ambiguous GBK byte offsets"));
             }
         }
         Ok(decoded)
@@ -326,7 +334,7 @@ impl Encoding {
             Self::Utf16Be => Cow::Owned(new.encode_utf16().flat_map(u16::to_be_bytes).collect()),
             Self::Gbk => {
                 let (bytes, _, errors) = GBK.encode(new);
-                if errors || !self.decode(&bytes).is_ok_and(|text| text == new) {
+                if errors || !self.decode(&bytes, 0).is_ok_and(|text| text == new) {
                     return Err("replacement_unencodable");
                 }
                 bytes
@@ -378,9 +386,24 @@ pub(crate) const CONTROL_REASON: &str =
 pub(crate) const NUL_REASON: &str =
     "binary data or ambiguous encoding (NUL U+0000 control byte in decoded text)";
 
-pub(crate) fn decoded<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, String> {
-    let (codec, skip) = Encoding::detect(raw, encoding)?;
-    let text = codec.decode(&raw[skip..])?;
+#[derive(Debug)]
+pub(crate) struct DecodeIssue {
+    pub reason: String,
+    pub invalid_utf8_at: Option<usize>,
+}
+
+impl DecodeIssue {
+    fn plain(reason: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+            invalid_utf8_at: None,
+        }
+    }
+}
+
+fn decode_source<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, DecodeIssue> {
+    let (codec, skip) = Encoding::detect(raw, encoding).map_err(DecodeIssue::plain)?;
+    let text = codec.decode(raw, skip)?;
     if text
         .bytes()
         .any(|b| matches!(b, 0..=8 | 11 | 14..=31 | 127))
@@ -388,9 +411,9 @@ pub(crate) fn decoded<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, 
         // Check only rejected text. A NUL can follow another control, and raw
         // UTF-16 often contains zero bytes even without a decoded U+0000.
         if text.contains('\0') {
-            return Err(NUL_REASON.into());
+            return Err(DecodeIssue::plain(NUL_REASON));
         }
-        return Err(CONTROL_REASON.into());
+        return Err(DecodeIssue::plain(CONTROL_REASON));
     }
     Ok(Decoded {
         raw,
@@ -400,11 +423,15 @@ pub(crate) fn decoded<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, 
     })
 }
 
+pub(crate) fn decoded<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, String> {
+    decode_source(raw, encoding).map_err(|issue| issue.reason)
+}
+
 pub(crate) fn decode_text<'a>(
     raw: &'a [u8],
     encoding: &str,
-) -> Result<(&'static str, Cow<'a, str>), String> {
-    let source = decoded(raw, encoding)?;
+) -> Result<(&'static str, Cow<'a, str>), DecodeIssue> {
+    let source = decode_source(raw, encoding)?;
     Ok((source.codec.name(), source.text))
 }
 
@@ -1262,19 +1289,23 @@ mod tests {
     fn nul_diagnostic_requires_a_decoded_null_character() {
         let reason = scan(b"x\0", "auto", "x", 0, 0).unwrap_err();
         assert!(reason.contains("NUL U+0000"));
-        assert_eq!(decode_text(b"x\x01\0", "gbk").unwrap_err(), reason);
-        assert!(!decode_text(b"x\x01", "auto").unwrap_err().contains("NUL"));
+        assert_eq!(decode_text(b"x\x01\0", "gbk").unwrap_err().reason, reason);
+        assert!(!decode_text(b"x\x01", "auto")
+            .unwrap_err()
+            .reason
+            .contains("NUL"));
         for le in [true, false] {
             let raw = utf16("\u{feff}x", le);
             assert_eq!(decode_text(&raw, "auto").unwrap().1, "x");
             let raw = utf16("\u{feff}x\0", le);
-            assert_eq!(decode_text(&raw, "auto").unwrap_err(), reason);
+            assert_eq!(decode_text(&raw, "auto").unwrap_err().reason, reason);
         }
         assert!(decode_text(b"x\0\xff", "auto")
             .unwrap_err()
+            .reason
             .contains("invalid UTF-8"));
         assert_eq!(
-            decode_text(b"\xff\xfex\0", "utf-8").unwrap_err(),
+            decode_text(b"\xff\xfex\0", "utf-8").unwrap_err().reason,
             "encoding conflicts with BOM"
         );
     }
