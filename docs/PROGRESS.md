@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-16 · Check command starts and completions
+
+An [offline trial helper](../evals/trials/README.md#check-a-serial-command-trace)
+compares a single turn of serial commands with independent dispatch and
+return records. It detects missing starts, changed results and earlier
+events replaced after review. The scoring program and binaries are unchanged.
+
 ## 2026-12-16 · Check an incomplete search and a missing edit reply
 
 The [MCP checks](mcp.md) cover Unicode columns, byte offsets and a zero
