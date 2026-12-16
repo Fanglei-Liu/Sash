@@ -54,6 +54,8 @@ pub(crate) struct Collector {
     discard: bool,
     saved: Vec<Fragment>,
     extra: Vec<Fragment>,
+    headings: Vec<Fragment>,
+    heading_lf: bool,
 }
 
 impl Collector {
@@ -69,6 +71,8 @@ impl Collector {
             discard: false,
             saved: Vec::new(),
             extra: Vec::new(),
+            headings: Vec::new(),
+            heading_lf: false,
         }
     }
 
@@ -165,6 +169,25 @@ impl Collector {
                     });
                 }
             }
+        } else if self.pytest && self.pending.starts_with("__") {
+            // Keep the original banner. The later ERROR node alone cannot
+            // distinguish fixture setup from teardown.
+            let text = self.pending.lines().next().expect("whole lines only");
+            if text.len() <= MAX_BYTES
+                && text.ends_with("__")
+                && super::pytest_heading(text).is_some()
+            {
+                let end = self.start + text.len() as u64;
+                if end + 1 == self.prefix && self.pending[text.len()..].starts_with("\r\n") {
+                    self.heading_lf = true;
+                } else if end >= self.prefix && self.headings.len() < PER_KIND {
+                    self.headings.push(Fragment {
+                        offset: self.start,
+                        text: text.into(),
+                        kind: "pytest_failure".into(),
+                    });
+                }
+            }
         }
         let end = self.pending.find('\n').expect("whole lines only") + 1;
         self.pending.drain(..end);
@@ -200,6 +223,28 @@ impl Collector {
         );
         // Splitting an adjacent one-line failure can move it into the tail.
         self.saved.retain(|q| q.offset <= tail_start);
+        // Give existing failures and exception locations first choice of
+        // the budget, even if the banner appeared earlier in the stream.
+        if self.heading_lf && self.saved.iter().map(|q| q.text.len()).sum::<usize>() < RESERVE {
+            self.prefix_lf = Some(b'\n');
+        }
+        for heading in self.headings {
+            let failures = self.saved.iter().filter(|q| q.kind == "pytest_failure");
+            if heading.offset <= tail_start
+                && failures.clone().count() < PER_KIND
+                && failures.map(|q| q.text.len()).sum::<usize>()
+                    + heading.text.len()
+                    + usize::from(self.prefix_lf.is_some())
+                    <= KIND_BYTES
+                && self
+                    .saved
+                    .iter()
+                    .all(|q| q.end() <= heading.offset || heading.end() <= q.offset)
+            {
+                let i = self.saved.partition_point(|q| q.offset < heading.offset);
+                self.saved.insert(i, heading);
+            }
+        }
         (self.saved, self.prefix_lf)
     }
 }
@@ -389,6 +434,48 @@ mod tests {
             PER_KIND
         );
         assert!(rows.iter().map(|q| q.text.len()).sum::<usize>() <= RESERVE);
+    }
+
+    #[test]
+    fn pytest_headings_use_only_unclaimed_failure_slots_and_bytes() {
+        let heading = "___ ERROR at teardown of test_清理 ___";
+        let failed = "FAILED t.py::test_one";
+        let error = "ERROR t.py::test_two";
+        let repeated = format!("{heading}\r\n").repeat(20);
+        let input = format!("{repeated}{failed}\n{error}\n");
+        for chunk in [1, 13, input.len()] {
+            let rows = collect(input.as_bytes(), Framework::Pytest, 0, 0, chunk);
+            assert_eq!(
+                rows.iter().map(|q| q.text.as_str()).collect::<Vec<_>>(),
+                [heading, failed, error]
+            );
+        }
+        let full = format!("{input}FAILED t.py::test_three\n");
+        let rows = collect(full.as_bytes(), Framework::Pytest, 0, 0, 1);
+        assert_eq!(rows.len(), PER_KIND);
+        assert!(rows.iter().all(|q| q.text != heading));
+
+        let row = format!("{failed} - ");
+        let wide = format!("{row}{}", "x".repeat(KIND_BYTES / 2 - row.len()));
+        let input = format!("{heading}\n{wide}\n{wide}\n");
+        let rows = collect(input.as_bytes(), Framework::Pytest, 0, 0, 17);
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|q| q.text == wide));
+    }
+
+    #[test]
+    fn pytest_headings_require_complete_plain_banners_on_the_right_framework() {
+        let invalid = format!(
+            "__ ERROR at setup of {} __\n__ ERROR at setup of x\n__ ERROR test_a __\n\
+             __ ERROR at setup of y\u{1b} __\n__ ERROR at teardown of z __",
+            "x".repeat(MAX_BYTES)
+        );
+        assert!(collect(invalid.as_bytes(), Framework::Pytest, 0, 0, 7).is_empty());
+        let raw = b"__ ERROR collecting x.py __\n";
+        assert!(collect(raw, Framework::Rust, 0, 0, 1).is_empty());
+        let mut bad = raw.to_vec();
+        bad[20] = 0xff;
+        assert!(collect(&bad, Framework::Pytest, 0, 0, 1).is_empty());
     }
 
     #[test]

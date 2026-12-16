@@ -367,6 +367,15 @@ foreach ($q in $r.diagnosis.focus_evidence) {
   pipes, the process status and all gaps. The optional excerpts do not
   make an incomplete stream eligible for `--stdin-from`.
 
+**On the development branch.** A pytest summary can show the same
+`ERROR test_order.py::test_total` for setup and teardown. With
+`--framework pytest --focus`, look for an underlined heading such as
+`___ ERROR at teardown of test_total ___` in `diagnosis.focus_evidence`.
+Sash keeps collection, setup and teardown headings in spare
+`pytest_failure` slots after the failure names. The heading is a
+verbatim clue. It does not attach a stage to a specific error across
+a gap. The 0.32.0 download can miss these headings in the middle.
+
 ## 中文速查
 
 `run` 仅限本地命令行，继承调用方权限。先核对程序和全部参数，保留宿主审批和隔离。
@@ -432,3 +441,9 @@ Rust 的 `-q` 输出若保留了测试数量标题，也能提取失败名称。
 `resume_offsets` 从各路首个可读位置取回。查看 `focus_ranges` 与 `missing_ranges`
 了解各段，`missing_range` 仅表示第一处缺口。连续读取看 `next_offset`，
 跨缺口另用 `next_range`。有诊断线索不代表结果完整。
+
+**开发版**　pytest 准备和清理失败时，摘要可能同为 `ERROR test_order.py::test_total`。
+使用 `--framework pytest --focus` 时，可在 `diagnosis.focus_evidence` 中查看
+`___ ERROR at teardown of test_total ___` 这样的标题。保留失败标识后，若
+`pytest_failure` 仍有空位和字节额度，再摘录收集、准备和清理阶段的标题。
+标题仅供定位，不能跨日志缺口把阶段归到某个错误上。0.32.0 下载件可能漏掉中段标题。
