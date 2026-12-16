@@ -300,6 +300,15 @@ later. It can match real files and still miss the suffix you meant.
 The hint never expands the search. If a different set is needed, capture
 a new baseline before editing. The same rule applies to MCP `globs`.
 
+In file and encoding globs, `?` matches one UTF-8 byte and bracket
+classes also operate on bytes. The pattern `??.csv` selects `ab.csv`
+and skips `周末.csv`. The two Chinese characters occupy six bytes.
+Even a complete result can cover just the first file. Development
+builds can return `hint_code: byte_glob` when a pattern uses these
+operators. A more specific hint such as an ambiguous encoding takes
+priority. Check [literal names and decoders](encoding.md#multibyte-filenames)
+before approving changes. Saved queries retain their original scope.
+
 Globs are case-sensitive, use forward slashes and match files in the
 selected scope. Repeated globs form a union. A file matching twice is read
 once per scan. Each literal path still needs a candidate. An empty selection

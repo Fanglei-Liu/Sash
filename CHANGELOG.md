@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Explain [byte matching](docs/encoding.md#multibyte-filenames) when
+  file or encoding globs use question marks or bracket classes.
+
 - Refuse a [redirected Git context](docs/cli.md#check-the-git-context)
   before checking the wrong checkout or index. The Windows writer stops
   during planning if the host switches to a temporary index.

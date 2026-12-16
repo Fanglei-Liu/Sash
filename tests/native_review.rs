@@ -374,6 +374,61 @@ fn brief_review_keeps_every_old_row_and_the_saved_page_size() {
 }
 
 #[test]
+fn byte_glob_hint_keeps_file_and_decoder_selection_distinct() {
+    let (_dir, root) = repo(b"");
+    fs::create_dir(root.join("rosters")).unwrap();
+    fs::write(root.join("rosters/ab.csv"), b"plain").unwrap();
+    // The same bytes mean 漏 in GBK and © in UTF-8.
+    fs::write(root.join("rosters/周末.csv"), [0xc2, 0xa9]).unwrap();
+    git(&root, &["add", "--", "rosters"]);
+    let find = |args: &[&str], code| {
+        let query = ["find", "漏", "--also", "©", "--ascii-json"];
+        call(&root, &[&query[..], args].concat(), code)
+    };
+    // Two question marks cover ab but not the six UTF-8 bytes of 周末.
+    for (glob, decoder, files, counts) in [
+        ("??.csv", "rosters/*.csv=gbk", 1, json!([0, 0])),
+        ("[周a][末b].csv", "rosters/*.csv=gbk", 1, json!([0, 0])),
+        ("*.csv", "rosters/??.csv=gbk", 2, json!([0, 1])),
+    ] {
+        let d = find(&["-g", glob, "--encoding", decoder], 0);
+        assert_eq!(d["complete"], true);
+        assert_eq!(d["files_read"], files);
+        assert_eq!(d["counts"], counts);
+        assert_eq!(d["hint_code"], "byte_glob");
+        assert!(d["hint"].as_str().unwrap().contains("UTF-8"));
+        let id = d["id"].as_str().unwrap();
+        let expect = if counts[1] == 1 {
+            "absent,present"
+        } else {
+            "absent,absent"
+        };
+        for action in [
+            &["show", id, "--json"][..],
+            &["verify", id, "--expect-all", expect, "--compact"],
+        ] {
+            let again = call(&root, action, 0);
+            assert_eq!(again["hint_code"], "byte_glob");
+            assert_eq!(again["counts"], counts);
+        }
+    }
+    let exact = find(
+        &[
+            "--path",
+            "rosters/周末.csv",
+            "--encoding-path",
+            "rosters/周末.csv=gbk",
+        ],
+        0,
+    );
+    assert_eq!(exact["counts"], json!([1, 0]));
+    assert_eq!(exact["hits"][0]["encoding"], "gbk");
+    assert!(exact.get("hint_code").is_none());
+    let gap = find(&["-g", "*.csv", "--encoding", "??.csv=gbk"], 2);
+    assert_eq!(gap["hint_code"], "encoding_scope_ambiguous");
+}
+
+#[test]
 fn brief_review_preserves_filters_hints_and_exception_limits() {
     let (_dir, root) = repo(b"not selected");
     fs::create_dir(root.join("nested")).unwrap();

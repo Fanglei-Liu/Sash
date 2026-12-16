@@ -193,6 +193,9 @@ def glob_queries(exe, root, env, cli):
             return client.call("sash_find", query="OLD", scope="directory", globs=patterns, **extra)
 
         second = find(globs, paths=["src"], encoding=[rule])
+        narrow = find(["src/?.rs"], compact=True)
+        fields("MCP byte glob", narrow, files_read=1, total=1, hint_code="byte_glob")
+        check("encoding_paths" in narrow["hint"], "missing literal path guidance")
         for data in (first, second):
             fields("glob union", data, complete=True, files_read=2, total=2)
             fields("saved filters", data["query"], paths=["src"], globs=globs)
