@@ -137,7 +137,7 @@ enum Action {
         #[arg(last = true, requires = "handoff", value_name = "SAMPLE")]
         sample: Vec<std::ffi::OsString>,
     },
-    /// Find text and coverage gaps. Add --review --read-matches for pages from files with OLD hits
+    /// Find text and coverage gaps. To read files with OLD hits use OLD --also NEW --review --read-matches
     #[cfg_attr(windows, command(after_help = include_str!("windows-edit-help.txt")))]
     Find {
         #[command(flatten)]
@@ -500,7 +500,7 @@ fn review_checks(
     (data, exit)
 }
 
-fn execute(root: &Path, command: Action) -> Result<(Value, u8), String> {
+fn execute(root: &Path, command: Action, zh: bool) -> Result<(Value, u8), String> {
     match &command {
         Action::Read { changes: true, .. } => {
             let mut exit = 0;
@@ -513,6 +513,8 @@ fn execute(root: &Path, command: Action) -> Result<(Value, u8), String> {
         Action::Find {
             query,
             review: true,
+            pair,
+            terms_stdin,
             read_paths,
             read_matches,
             lines,
@@ -530,7 +532,33 @@ fn execute(root: &Path, command: Action) -> Result<(Value, u8), String> {
             };
             let (lines, auto, changes) = (*lines, page_bytes.is_some(), *changes);
             let (brief, table) = (*brief || *numbered, *file_table);
-            let mut proposal = dispatch(root, command)?;
+            // A single search term is valid outside a replacement review.
+            // Let dispatch validate filters and preview options first.
+            let missing_target = query.also.is_empty()
+                && !query.query.is_empty()
+                && pair.is_empty()
+                && !terms_stdin
+                && !query.simultaneous
+                && !query.regex
+                && query.commit.is_none()
+                && query.scope != sash_agent::scope::Scope::Directory
+                && query.keep_lines.is_empty()
+                && query.hit_pattern.unwrap_or(0) == 0;
+            let mut proposal = match dispatch(root, command) {
+                Err(error)
+                    if missing_target
+                        && error == "replacement_requires_two_distinct_working_tree_literals" =>
+                {
+                    let mut data = error_json(&error);
+                    data["hint"] = json!(if zh {
+                        "保留范围和筛选条件。审阅替换用 sash find OLD --also NEW --review，新旧词须不同。仅搜索用 sash find OLD --ascii-json，去掉审阅选项。"
+                    } else {
+                        "Keep the scope and filters. To review a replacement use sash find OLD --also NEW --review with different literals. For search only, use sash find OLD --ascii-json without review options."
+                    });
+                    return Ok((data, 3));
+                }
+                result => result?,
+            };
             let code = verify::exit(&proposal);
             if code != 0 {
                 // Preserve the original diagnostic. Never attach unchecked text.
@@ -1848,7 +1876,7 @@ fn main() -> ExitCode {
     let format = format.or_else(|| (compact || structured).then_some(CliJson::Utf8));
     let result = root
         .map_err(|e| e.to_string())
-        .and_then(|root| execute(&root, cli.command));
+        .and_then(|root| execute(&root, cli.command, zh));
     if let Some(limit) = page_bytes {
         let (data, exit) = result.unwrap_or_else(|error| (error_json(&error), 3));
         let (wire, code) = format

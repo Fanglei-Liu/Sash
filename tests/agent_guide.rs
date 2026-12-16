@@ -8,6 +8,7 @@ fn first_search_follows_each_bom_and_reports_page_boundaries() {
     let help = Command::new(bin).args(["find", "--help"]).output().unwrap();
     assert!(help.status.success());
     let text = String::from_utf8(help.stdout).unwrap();
+    assert!(text.contains("OLD --also NEW --review --read-matches"));
     assert!(text.contains("UTF-16 BOM") && text.contains("1 through 100"));
     assert!(text.contains("--encoding <GLOB=ENCODING>"));
     let temp = tempfile::tempdir().unwrap();

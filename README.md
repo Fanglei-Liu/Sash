@@ -152,7 +152,9 @@ a new name. Check the scope and both verdicts. If the receipt is
 missing, inspect the checks before taking further action. Never
 repeat a write to retrieve missing output.
 
-For repeated lines across many pages, try
+For a search alone, use `sash find OLD --ascii-json` with the desired filters.
+To review a replacement, supply both literals, even if you only need the
+lines containing OLD. For repeated lines across many pages, try
 `sash find OLD --also NEW --review --context 1 --ascii-json`.
 The [native review](docs/cli.md#review-all-old-lines-together) groups
 all OLD columns by file and line and shows adjacent text once.
