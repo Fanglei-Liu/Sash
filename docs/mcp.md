@@ -248,7 +248,7 @@ Starting in 0.32.0, a UTF-8 decode failure includes `invalid_utf8_at`.
 This zero-based byte offset counts any BOM and locates the first invalid
 sequence in the whole file. The affected item returns no text.
 
-In builds after 0.32.0, inspect `issues[].invalid_utf8_at` on a failed
+Starting in 0.33.0, inspect `issues[].invalid_utf8_at` on a failed
 UTF-8 decode in `sash_find`. The offset uses the same units as `sash_read`.
 `sash_show` keeps the saved observation. `sash_verify` reports the new scan.
 The offset alone cannot determine which encoding the author intended.
@@ -301,7 +301,7 @@ Claude Code 用户可在项目目录按上例注册，使用 `claude mcp get sas
 它表示整个文件中首个无效序列的起始字节偏移，从 0 开始，包含 BOM。
 错误可能出现在请求行之外，对应项的文本为空。
 
-在 0.32.0 之后的构建中，`sash_find` 遇到无效 UTF-8 时，可在
+从 0.33.0 起，`sash_find` 遇到无效 UTF-8 时，可在
 `issues[].invalid_utf8_at` 查看偏移，计数方式与 `sash_read` 相同。
 `sash_show` 保留当时的位置，`sash_verify` 返回复查时观察到的结果。
 仅凭偏移无法确定原文件使用的编码。

@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.33.0 · 2026-12-16
+
+The [Windows x64 preview](docs/releases/v0.33.0.md) shows how to change
+one quoted JSON key and verify the result in a short reply.
+
+- The Windows writer accepts `--receipt --brief` with `--terms-stdin`
+  or a single explicit `--old` and `--new` rule. It returns a short
+  `edit_receipt` on success and retains the original refusal details.
+  The full report remains the default for these forms.
+- Windows `doctor --handoff` can point to the quoted input path after
+  a failed JSON sample. The [quickstart](README.md) reads JSON directly
+  to avoid output pipe failures in restricted hosts.
+- Search issues can include [the first invalid UTF-8 byte offset](docs/cli.md).
+  A failed decode still leaves a gap.
+- The [offline scorer](evals/trials/README.md) separates control selection
+  from holdout scoring, checks paid usage records and can report startup
+  delays without excluding them from elapsed time.
 
 - [Focused pytest capture](docs/run.md#focus-on-failures-inside-a-long-log)
   can keep collection, setup and teardown headings from the middle of
