@@ -32,6 +32,37 @@ For a literal directory, replace the encoding option with
 or `"encoding_paths":["src=utf-8"]`. Both rules accept a UTF-8 BOM.
 A UTF-16 BOM or invalid UTF-8 leaves coverage incomplete.
 
+### Check files without OLD
+
+On the development branch, a successful CLI or read-only MCP review
+can include `text_check` when at least one selected file has no OLD
+hits. Look under `proposal` in a combined CLI reply. For example, a
+review of four files with OLD in three can include
+
+```json
+{"text_check":{"strictly_decoded":{"utf-8":4},"nul_free":true,"without_old":1}}
+```
+
+The decoder counts cover **all** selected files. They add up to
+`files_read`. Empty files count toward `without_old`. A file containing
+only NEW qualifies only if it has no source matches. For example,
+`topic.v2` still matches `topic`. With simultaneous rules, a hit on any
+source term puts the file in the review rows. `nul_free` refers to decoded U+0000.
+UTF-16 can contain zero bytes without a decoded NUL.
+
+Check the actual scope, filters and encoding rules. For a complete
+review with the expected selection and strict UTF-8 throughout, the
+example already answers whether every selected file decoded as UTF-8
+without NUL. It gives no list of unmatched paths or staged changes.
+The decoder used cannot establish the intended encoding of ambiguous
+bytes. A text check cannot authorize an edit or turn an unavailable
+preview into a valid plan. Inspect the rows and get approval before any write.
+
+The 0.34.0 download and saved pages lack this field. MCP and CLI
+`--page-bytes` can omit it to fit the review and requested text.
+Never infer an encoding from a missing
+summary. Stop on incomplete coverage or a truncated response.
+
 ### Check automatic decoding during review
 
 Since 0.33.2, a successful `find --review` or MCP `sash_find` review reports

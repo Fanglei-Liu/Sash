@@ -933,41 +933,41 @@ fn replacement_baseline(s: &Snapshot, saved: bool) -> Value {
 }
 
 pub fn find(root: &Path, query: Query, no_store: bool) -> Result<Value, String> {
-    search_result(root, query, no_store, false).map(|(_, data)| data)
+    let s = search::scan_for_storage(root, query, !no_store)?;
+    search_result(root, &s, no_store, false)
 }
 
 fn search_result(
     root: &Path,
-    query: Query,
+    s: &Snapshot,
     no_store: bool,
     numbered: bool,
-) -> Result<(Snapshot, Value), String> {
-    let s = search::scan_for_storage(root, query, !no_store)?;
-    let mut data = if numbered && !no_store && review::can_number(&s) {
+) -> Result<Value, String> {
+    let mut data = if numbered && !no_store && review::can_number(s) {
         let saved = if s.query.simultaneous {
             store::save(
                 root,
                 &review::NumberedPairs {
-                    numbered_pairs_v1: &s,
+                    numbered_pairs_v1: s,
                 },
             )
         } else {
-            store::save(root, &review::Numbered { numbered_v1: &s })
+            store::save(root, &review::Numbered { numbered_v1: s })
         };
-        observation(&s, "observed", saved.map(Some))?
+        observation(s, "observed", saved.map(Some))?
     } else {
-        observed(root, &s, no_store, "observed")?
+        observed(root, s, no_store, "observed")?
     };
     if s.query.simultaneous || s.query.replacement().is_some() {
-        let mut base = replacement_baseline(&s, data["id"].is_string());
+        let mut base = replacement_baseline(s, data["id"].is_string());
         // A stopped search may be the last request. Compare staged entries
         // now without claiming complete coverage or rerunning the search.
         if !s.issues.is_empty() && base["index_ready"] == true {
-            base["index_recheck"] = index_report(root, &s);
+            base["index_recheck"] = index_report(root, s);
         }
         data["baseline"] = base;
     }
-    Ok((s, data))
+    Ok(data)
 }
 
 pub fn show(root: &Path, id: &str, page: usize, history: bool) -> Result<Value, String> {

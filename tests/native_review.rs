@@ -374,6 +374,86 @@ fn brief_review_keeps_every_old_row_and_the_saved_page_size() {
 }
 
 #[test]
+fn review_checks_text_even_in_files_with_no_source_hits() {
+    let (_dir, root) = repo(b"OLD\n");
+    fs::write(root.join(".gitignore"), b"ignored.ini\n").unwrap();
+    fs::write(root.join("ignored.ini"), b"\0").unwrap();
+    fs::write(root.join("other.txt"), b"\xff").unwrap();
+    let silent = root.join("silent.ini");
+    fs::write(&silent, b"\xef\xbb\xbfNEW\r\n").unwrap();
+    fs::write(root.join("empty.ini"), b"").unwrap();
+    let args = [
+        REVIEW,
+        &[
+            "--brief",
+            "--suffix",
+            ".ini",
+            "--encoding",
+            "**/*.ini=utf-8",
+        ],
+    ]
+    .concat();
+    let tracked = call(&root, &args, 0);
+    assert_eq!(tracked["files_read"], 1);
+    assert!(tracked.get("text_check").is_none());
+
+    let working = [&args[..], &["--scope", "working"]].concat();
+    let d = call(&root, &working, 0);
+    assert_eq!(d["kind"], "brief_review");
+    assert_eq!(d["counts"], json!([1, 1]));
+    assert_eq!(d["files_read"], 3);
+    assert_eq!(d["review"]["files"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        d["text_check"],
+        json!({
+            "strictly_decoded":{"utf-8":3},"nul_free":true,"without_old":2
+        })
+    );
+    assert!(!d.to_string().contains("silent.ini"));
+    let page = call(&root, &["show", d["id"].as_str().unwrap(), "--json"], 0);
+    assert!(page.get("text_check").is_none());
+
+    for bytes in [b"NEW\0".as_slice(), b"NEW\xff", b"\xff\xfeX\0"] {
+        fs::write(&silent, bytes).unwrap();
+        let gap = call(&root, &working, 2);
+        assert_eq!(gap["reason"], "review_incomplete_search");
+        assert_eq!(gap["issues"][0]["path"], "silent.ini");
+        assert!(gap.get("text_check").is_none());
+    }
+}
+
+#[test]
+fn review_counts_sources_inside_existing_targets_and_decodes_unmatched_gbk() {
+    let (_dir, root) = repo(b"topic.v2");
+    fs::write(root.join("extra.ini"), b"\xd6\xd0").unwrap();
+    let d = response(
+        &root,
+        &[
+            "find",
+            "topic",
+            "--also",
+            "topic.v2",
+            "--scope",
+            "working",
+            "--encoding-path",
+            "extra.ini=gbk",
+            "--review",
+            "--preview-keep-new",
+        ],
+        2,
+    );
+    assert_eq!(d["preview"]["unavailable"], "no_edits");
+    assert_eq!(d["counts"], json!([1, 1]));
+    assert_eq!(d["review"]["files"][0]["path"], "a.ini");
+    assert_eq!(
+        d["text_check"],
+        json!({
+            "strictly_decoded":{"utf-8":1,"gbk":1},"nul_free":true,"without_old":1
+        })
+    );
+}
+
+#[test]
 fn review_reports_auto_detected_utf16_even_without_a_matching_line() {
     let (_dir, root) = repo(b"OLD");
     fs::create_dir_all(root.join("src/nested")).unwrap();
@@ -394,11 +474,19 @@ fn review_reports_auto_detected_utf16_even_without_a_matching_line() {
         assert!(d["hint"].as_str().unwrap().contains("UTF-8"));
         assert_eq!(d["counts"], json!([1, 0]));
         assert_eq!(d["files_read"], 3);
+        assert_eq!(
+            d["text_check"],
+            json!({
+                "strictly_decoded":{"utf-8":1,"utf-16le":1,"utf-16be":1},
+                "nul_free":true,"without_old":2
+            })
+        );
         assert_eq!(d["review"]["files"].as_array().unwrap().len(), 1);
         assert!(!d.to_string().contains("nested"));
     }
     let combined = review(&["--brief", "--read-matches", "--page-bytes", "2048"], 0);
     assert_eq!(combined["proposal"]["auto_utf16_without_hits"], 2);
+    assert_eq!(combined["proposal"]["text_check"]["without_old"], 2);
     assert_eq!(combined["read"]["items"].as_array().unwrap().len(), 1);
     for rule in [
         ["--encoding-path", "src=utf-8"],
@@ -426,6 +514,7 @@ fn review_reports_auto_detected_utf16_even_without_a_matching_line() {
     fs::write(root.join("src/a.csv"), b"unrelated").unwrap();
     let zero = review(&[], 0);
     assert_eq!(zero["auto_utf16_without_hits"], 2);
+    assert_eq!(zero["text_check"]["without_old"], 3);
     assert_eq!(zero["review"]["files"], json!([]));
     assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
 }
@@ -447,6 +536,12 @@ fn review_counts_only_implicit_utf16_files_missing_from_the_source_rows() {
     ];
     let paired = call(&root, &[&pairs[..], &select].concat(), 0);
     assert_eq!(paired["auto_utf16_without_hits"], 1);
+    assert_eq!(
+        paired["text_check"],
+        json!({
+            "strictly_decoded":{"utf-8":1,"utf-16le":3},"nul_free":true,"without_old":2
+        })
+    );
     assert_eq!(paired["review"]["files"].as_array().unwrap().len(), 2);
     let visible = call(
         &root,

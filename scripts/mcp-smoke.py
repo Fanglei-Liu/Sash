@@ -710,6 +710,7 @@ def review_and_receipt(exe, base, env):
             dict(path=FILE, encoding="utf-8", count=2, rows=[[2, [3], "🙂 OLD"], [3, [4], "第二 OLD"]])
         ])
         check("auto_utf16_without_hits" not in plain, "unexpected UTF-16 detection")
+        check("text_check" not in plain, "redundant decoder summary")
         wide = root / "unmatched.csv"
         wide.write_bytes(codecs.BOM_UTF16_LE + "other".encode("utf-16le"))
         scoped = dict(query="OLD", also=["NEW"], scope="working", review=True, paths=[FILE, wide.name])
@@ -717,8 +718,11 @@ def review_and_receipt(exe, base, env):
         fields("implicit UTF-16 outside hits", auto, complete=True, auto_utf16_without_hits=1,
                hint_code="auto_utf16", files_read=2)
         fields("unchanged hit rows", auto, review=plain["review"])
+        fields("all selected files", auto["text_check"], strictly_decoded={"utf-8": 1, "utf-16le": 1},
+               without_old=1, nul_free=True)
         strict = client.call("sash_find", **scoped, encoding_paths=[wide.name + "=utf-8"])
         fields("explicit UTF-8 refusal", strict, complete=False, verdict="unknown")
+        check("text_check" not in strict, "incomplete review supplied a decoder summary")
         fields("UTF-16 BOM in selection", strict["issues"][0], path=wide.name,
                reason="encoding conflicts with BOM")
         fields("all edits", review(preview_all=True)["preview"], rule={"all": True},
@@ -786,7 +790,7 @@ def review_and_receipt(exe, base, env):
         limited = client.call("sash_find", **scoped)
         fields("oversized mixed review", limited, verdict="unknown", reason="review_response_too_large",
                auto_utf16_without_hits=1, display_limited=True)
-        check({"review", "hint_code"}.isdisjoint(limited), "partial review or stale advice")
+        check({"review", "hint_code", "text_check"}.isdisjoint(limited), "partial review or stale advice")
 
 
 def keep_existing_targets(exe, base, env):

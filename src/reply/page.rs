@@ -21,7 +21,10 @@ impl CliJson {
 
     pub(crate) fn page(self, mut data: Value, exit: u8, limit: usize) -> (String, u8) {
         data["cli_exit"] = json!(exit);
-        let wire = self.encode(&data);
+        let mut wire = self.encode(&data);
+        if wire.len() > limit && super::omit_text_check(&mut data) {
+            wire = self.encode(&data);
+        }
         if wire.len() <= limit {
             return (wire, exit);
         }

@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-17 · Account for files without matching lines
+
+A review can check four files and show rows for only three. The
+[decoder summary](encoding.md#check-files-without-old) counts all four
+in the original scan. It exposes no extra paths. Both the CLI and the
+read-only MCP review withhold it on a coverage gap. The Windows
+writer test checks that a NUL in an unmatched file stops the review
+and that verification still covers that file after its text is fixed.
+
 ## 2026-12-17 · Report verified edits directly
 
 The [English](writer.en.md) and [Chinese](writer.zh-CN.md) writer
