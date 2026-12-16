@@ -263,6 +263,21 @@ def check_commands(data):
         require(data["retries"] <= max(0, calls - 2), "no failed command before retry")
 
 
+def check_startup(row):
+    if "startup_ms" not in row:
+        return
+    data = row["startup_ms"]
+    error = f"invalid startup_ms at slot {row['slot']}"
+    require(isinstance(data, dict) and set(data) == {"entered", "prompt_ready"}, error)
+    entered, ready = data["entered"], data["prompt_ready"]
+    require(entered is None or (integer(entered) and entered <= row["elapsed_ms"]), error)
+    if ready is None:
+        require(row["status"] in INTERRUPTIONS | {"timeout", "invalid"}, error)
+    else:
+        require(entered is not None and integer(ready) and entered <= ready <= row["elapsed_ms"],
+                error)
+
+
 def collect(lock, rows):
     """Validate all scheduled observations before excluding interrupted blocks."""
     spec = lock["design"]
@@ -283,6 +298,7 @@ def collect(lock, rows):
         require(type(row["first_ok"]) is bool and type(row["used"]) is bool, "bad flags")
         require(not row["first_ok"] or status == "ok", "inconsistent first-pass flag")
         check_commands(row.get("commands"))
+        check_startup(row)
         require(isinstance(row["violations"], list) and set(row["violations"]) <= VIOLATIONS,
                 "invalid or absent safety classification")
         for key in ("cost_microusd", "tokens"):
@@ -315,6 +331,27 @@ def summarize_commands(records):
     return result
 
 
+def summarize_startup(records):
+    """Use raw dispatch-to-grading time on the same complete sessions for every phase."""
+    observed = [r for r in records if "startup_ms" in r]
+    complete = [r for r in observed if r["startup_ms"]["prompt_ready"] is not None]
+    entered = sum(r["startup_ms"]["entered"] for r in complete)
+    ready = sum(r["startup_ms"]["prompt_ready"] for r in complete)
+    elapsed = sum(r["elapsed_ms"] for r in complete)
+    longest = max(complete, key=lambda r: r["startup_ms"]["prompt_ready"], default=None)
+    return dict(
+        complete_sessions=len(complete), partial_sessions=len(observed) - len(complete),
+        missing_sessions=len(records) - len(observed),
+        before_entry_ms=entered if complete else None,
+        entry_to_ready_ms=ready - entered if complete else None,
+        after_ready_ms=elapsed - ready if complete else None,
+        raw_elapsed_ms=elapsed if complete else None,
+        longest_startup={k: longest[k] for k in (
+            "slot", "task", "repeat", "session", "status", "startup_ms", "elapsed_ms",
+        )} if complete else None,
+    )
+
+
 def summarize(records):
     if not records:
         return None
@@ -325,7 +362,7 @@ def summarize(records):
     result = dict(
         attempts=n, correct=ok, outcomes=dict(outcomes), success=ok / n,
         first_success=sum(r["first_ok"] for r in records) / n,
-        commands=summarize_commands(records),
+        commands=summarize_commands(records), startup=summarize_startup(records),
         refusal=outcomes["refused"] / n, unused=sum(not r["used"] for r in records),
         total_ms=sum(times), ms_per_correct=sum(times) / ok if ok else None,
         p95_ms=percentile(times, .95),
@@ -532,6 +569,10 @@ def check_reviews(lock, rows, path, published):
             arm_sha256=lock["files"][lock["design"]["arms"][row["arm"]]],
         )
         require(isinstance(review, dict), f"invalid review at slot {slot}")
+        if "startup_ms" in row:
+            expected["startup_ms"] = row["startup_ms"]
+        else:
+            require("startup_ms" not in review, f"review mismatch at slot {slot} for startup_ms")
         if "commands" in review or "commands" in row:
             expected["commands"] = row.get("commands")
         for key, value in expected.items():
@@ -587,8 +628,8 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
     violations = violations_by_arm[candidate]
     regressions = regression_status(lock, root)
 
-    def by_arm(subset):
-        return {arm: summarize([r for r in subset if r["arm"] == arm]) for arm in spec["arms"]}
+    def by_arm(subset, aggregate=summarize):
+        return {arm: aggregate([r for r in subset if r["arm"] == arm]) for arm in spec["arms"]}
 
     primary = [r for r in kept if r["info"]["kind"] == "normal"]
     normal = by_arm(primary)
@@ -618,6 +659,7 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
         excluded_task_repeats=interrupted, interruptions=dict(Counter(
             r["status"] for r in rows if r["status"] in INTERRUPTIONS
         )),
+        startup_all_by_arm=by_arm(rows, summarize_startup),
         ceilings=lock["ceilings"], known_cost_microusd=(
             known_spend if missing_costs < len(rows) else None
         ), missing_costs=missing_costs,

@@ -1188,7 +1188,8 @@ Copy the matrix into a separate UTF-8 JSON Lines results file, preserving
 | --- | --- |
 | session | Unique opaque session ID with no leading or trailing whitespace |
 | status | ok, wrong, timeout, invalid, refused, human_wait or outage |
-| elapsed_ms | Positive integer from task submission through final grading, including setup, model calls, tool declarations, indexing, retries and retrieval |
+| elapsed_ms | Positive integer from slot dispatch through final grading, including setup, model calls, tool declarations, indexing, retries and retrieval |
+| startup_ms | Optional host observations of session entry and prompt delivery, measured from the same dispatch |
 | first_ok, used | Booleans for a correct first submission and actual use of the assigned tool |
 | commands | Optional counts from a complete session trace. Omit or use null if unavailable |
 | tokens, cost_microusd | Nonnegative integer totals including recovery. Use null or omit unavailable values |
@@ -1201,6 +1202,21 @@ and *invalid* the entire time limit. For a predeclared external interruption
 (*outage* or *human_wait*) retain the row and exclude its entire paired block
 from performance analysis. Keep its spend and safety events. Such a study
 remains preliminary.
+
+### Optional startup observations
+
+Define the host events in the frozen conditions and use the same monotonic
+clock and dispatch origin across both milestones and `elapsed_ms`. Record
+only cumulative millisecond offsets in `startup_ms`, for example
+`{"entered":120,"prompt_ready":170}`. The host first confirms session entry
+at `entered`. At `prompt_ready` the executor has received the task and can
+start processing it. Keep all startup time in `elapsed_ms`.
+
+Both keys are required when the object is present. Use nonnegative integers
+with `entered <= prompt_ready <= elapsed_ms`. For a timeout, invalid run or
+external interruption, set each unreached milestone to null, including both
+if entry never occurred. A recorded *ok*, *wrong* or *refused* reply requires
+both offsets when instrumented. Omit the object if timing was unavailable.
 
 ### Optional command observations
 
@@ -1248,6 +1264,7 @@ these from the results file would defeat the independent check.
 | --- | --- |
 | sha256, slot, task, repeat, arm | Frozen study digest and assigned slot |
 | session, elapsed_ms, status, first_ok, used, violations | Independently reviewed session and grade, using the results schema |
+| startup_ms | Match presence and both offsets exactly, including null milestones on interrupted runs |
 | commands | Same four command fields when observed. Both records must agree on coverage |
 | tokens, cost_microusd | Match any recorded usage in every mode, including zero-budget studies. Omitted and null both denote missing values |
 | observed_cache | Observed cold or warm state in that session |
@@ -1281,6 +1298,17 @@ attempts by total charged milliseconds divided by correct completions.
 Token and cost ratios use the same denominator and become null if any
 relevant measurement is missing. Never infer a cost advantage from incomplete
 billing. p95 is the nearest-rank percentile of all charged routine attempts.
+
+Each arm's `startup` counts `complete_sessions` (both offsets),
+`partial_sessions` (one or both milestones unreached) and `missing_sessions`
+(object omitted). Only complete sessions contribute to `before_entry_ms`,
+`entry_to_ready_ms` and `after_ready_ms`. These totals sum to
+`raw_elapsed_ms` before any failure charges. `longest_startup` identifies
+the first scheduled complete session with the largest `prompt_ready`.
+Without complete sessions, all four totals and that record are null.
+These summaries use retained blocks. `startup_all_by_arm` also includes
+every interrupted block in full. Timing coverage and phase totals have
+no effect on rankings, bootstrap intervals or gates.
 
 Each arm summary keeps `first_success` for the first submitted answer.
 Its `commands` totals cover only `observed_sessions`. Check `missing_sessions`

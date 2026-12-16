@@ -761,6 +761,90 @@ class TrialTests(unittest.TestCase):
                 self.rows[0].update(commands=bad, status="outage", first_ok=False)
                 trial.collect(self.lock, self.rows)
 
+    def test_startup_uses_complete_raw_times_without_changing_scores(self):
+        self.spec["budget"]["timeout_ms"] = 200000
+        self.lock = trial.freeze(self.spec, self.root)
+        for row in self.rows:
+            row["sha256"] = self.lock["sha256"]
+        slow, timeout, partial = [r for r in self.rows if r["task"] == "synthetic-0"
+                                  and r["arm"] == "example"]
+        slow.update(elapsed_ms=165199)
+        timeout.update(status="timeout", first_ok=False, elapsed_ms=220000)
+        partial.update(status="invalid", first_ok=False, elapsed_ms=123)
+        baseline = self.score()
+        self.assertEqual(baseline["normal"]["example"]["startup"]["missing_sessions"], 36)
+        slow.update(startup_ms=dict(entered=145440, prompt_ready=149347))
+        timeout.update(startup_ms=dict(entered=0, prompt_ready=0))
+        partial.update(startup_ms=dict(entered=123, prompt_ready=None))
+        result = self.score()
+        for key in ("comparisons", "fastest_observed", "scenario_leaders", "primary_gate",
+                    "limitations", "failed_checks"):
+            self.assertEqual(result[key], baseline[key])
+        normal = result["normal"]["example"]
+        self.assertEqual(normal["total_ms"], 33 * 800 + 165199 + 2 * 200000)
+        self.assertEqual(normal["startup"], dict(
+            complete_sessions=2, partial_sessions=1, missing_sessions=33,
+            before_entry_ms=145440, entry_to_ready_ms=3907, after_ready_ms=15852 + 220000,
+            raw_elapsed_ms=165199 + 220000,
+            longest_startup={k: slow[k] for k in (
+                "slot", "task", "repeat", "session", "status", "startup_ms", "elapsed_ms",
+            )},
+        ))
+        scenario = result["scenarios"]["rename"]["example"]["startup"]
+        self.assertEqual(scenario["raw_elapsed_ms"], normal["startup"]["raw_elapsed_ms"])
+        group = next(s for s in result["strata"] if s["kind"] == "normal"
+                     and s["language"] == "en" and s["cache"] == "warm")
+        self.assertEqual(group["arms"]["example"]["startup"]["partial_sessions"], 1)
+
+    def test_startup_includes_interrupted_blocks_only_in_all_sessions(self):
+        edge = [r for r in self.rows if r["task"] == "synthetic-12"]
+        outage, wait, _ = [r for r in edge if r["arm"] == "example"]
+        outage.update(status="outage", first_ok=False,
+                      startup_ms=dict(entered=None, prompt_ready=None))
+        wait.update(status="human_wait", first_ok=False,
+                    startup_ms=dict(entered=5, prompt_ready=None))
+        peer = next(r for r in edge if r["arm"] == "native" and r["repeat"] == wait["repeat"])
+        peer.update(startup_ms=dict(entered=0, prompt_ready=peer["elapsed_ms"]))
+        result = trial.report(self.lock, self.rows, self.root, self.lock["sha256"],
+                              *self.reviews(self.lock, self.rows))
+        all_arms = result["startup_all_by_arm"]
+        self.assertEqual(all_arms["example"], dict(
+            complete_sessions=0, partial_sessions=2, missing_sessions=58, before_entry_ms=None,
+            entry_to_ready_ms=None, after_ready_ms=None, raw_elapsed_ms=None, longest_startup=None,
+        ))
+        self.assertEqual(all_arms["native"]["longest_startup"]["slot"], peer["slot"])
+        self.assertEqual(all_arms["native"]["after_ready_ms"], 0)
+        for arm in ("native", "example"):
+            self.assertEqual(result["edge"][arm]["startup"]["missing_sessions"], 22)
+            self.assertIsNone(result["edge"][arm]["startup"]["longest_startup"])
+
+    def test_startup_reviews_bind_presence_and_values_even_on_interruption(self):
+        timing = dict(entered=1, prompt_ready=None)
+        self.rows[0].update(status="outage", first_ok=False, startup_ms=timing)
+        for change in (lambda items: items[0].pop("startup_ms"),
+                       lambda items: items[0].update(startup_ms=dict(timing, entered=True)),
+                       lambda items: items[1].update(startup_ms=dict(entered=0, prompt_ready=0)),
+                       lambda items: items[1].update(startup_ms=None)):
+            manifest = self.reviews(self.lock, self.rows, change)
+            with self.assertRaisesRegex(ValueError, "startup_ms"):
+                trial.check_reviews(self.lock, self.rows, *manifest)
+
+    def test_invalid_startup_values_and_incomplete_replies(self):
+        row = self.rows[0]
+        row.update(status="outage", first_ok=False, elapsed_ms=10)
+        for bad in (None, [], {}, {"entered": 1}, dict(entered=1, prompt_ready=2, extra=3),
+                    dict(entered=None, prompt_ready=1), dict(entered=1, prompt_ready=0),
+                    dict(entered=-1, prompt_ready=2), dict(entered=True, prompt_ready=2),
+                    dict(entered=0, prompt_ready=False), dict(entered=0, prompt_ready=1.0),
+                    dict(entered=11, prompt_ready=None), dict(entered=1, prompt_ready=11)):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "startup_ms"):
+                row.update(startup_ms=bad)
+                trial.collect(self.lock, self.rows)
+        for status in ("ok", "wrong", "refused"):
+            with self.subTest(status=status), self.assertRaisesRegex(ValueError, "startup_ms"):
+                row.update(status=status, startup_ms=dict(entered=0, prompt_ready=None))
+                trial.collect(self.lock, self.rows)
+
     def test_failure_charges_and_nearest_rank(self):
         for r in self.rows:
             r.update(tokens=10, cost_microusd=2)
