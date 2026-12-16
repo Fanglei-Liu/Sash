@@ -745,10 +745,10 @@ changes in the saved record, the approval command or the receipt.
 
 ### Preview a literal rule
 
-In 0.20.0 or later, add one optional rule to `--review` when the task
+In 0.20.0 or later, add a preview rule to `--review` when the task
 already specifies it. Use `--preview-all` for every OLD or
 `--preview-keep-prefix TEXT` to leave whole matching lines alone.
-Omit both when choosing lines by meaning or context. For example,
+Omit preview options when choosing lines by meaning or context. For example,
 to keep lines starting with the exact text `# legacy ` including the space,
 
 ```powershell
@@ -779,6 +779,45 @@ Literal and path restrictions also apply. A complete review can then
 remain visible with exit 2, `verdict=unknown` and `preview.unavailable`.
 Stop and inspect the reason. Never substitute an all-files approval.
 An incomplete review supplies no suggestion.
+
+#### Keep existing copies of the new name
+
+In builds after 0.31.0, use `--preview-keep-new` when NEW contains OLD
+and the task explicitly protects existing NEW. For example, changing
+`cart.open` to `cart.open.v2` a second time could produce `cart.open.v2.v2`.
+For a tracked `routes.ini` with these lines,
+
+```ini
+active=cart.open
+backup=cart.open.v2
+history=cart.open
+```
+
+review both exceptions in one call.
+
+```powershell
+sash find cart.open --also cart.open.v2 --path routes.ini --review --brief --preview-keep-new --preview-keep-prefix 'history=' --ascii-json
+```
+
+The original counts are `[3,1]`. Check all three rows. The preview suggests
+one change and keeps lines 2 and 3.
+
+```json
+{"preview":{"rule":{"keep_new":true,"keep_prefix":"history="},"expect":1,"write":["routes.ini"],"keep_lines":["routes.ini:2","routes.ini:3"]}}
+```
+
+A prefix rule protects the entire line first. On other lines with NEW,
+every OLD match must fall entirely inside a single NEW match. Both searches
+are literal, case-sensitive and independently non-overlapping. A line
+like `both=cart.open,cart.open.v2` needs a finer edit. Sash returns
+`mixed_old_and_new_line` with no suggested count, files or exceptions.
+Check `preview.unavailable` and inspect the original lines. An unrelated
+NEW or a missing NEW also stops the suggestion. Do not add this flag
+for a full replacement, a numbered review or simultaneous rules.
+
+The preview only suggests whole lines. Pass each approved `--keep-line`
+again to the writer or verifier. An old name can still occur inside
+the new name after a correct edit. Check the exact receipt and locations.
 
 ### Verify an exact replacement
 

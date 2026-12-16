@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-16 · Keep names that already have the new suffix
+
+A prefix can protect historical lines while leaving existing versions
+on active lines exposed to another rename. The [new preview](cli.md#keep-existing-copies-of-the-new-name)
+uses original match positions to suggest which lines to keep. If a line
+needs both a replacement and an exception, the preview stops and keeps
+the review visible. The writer still requires separate approval.
+
+Windows help also distinguishes a staged-entry check at the end of an
+incomplete search from a later comparison. The [writer checks](../scripts/writer-smoke.cjs)
+stage an unrelated file after a stopped search to test the distinction.
+
 ## 2026-12-16 · Locate a failed UTF-8 read
 
 A literal U+FFFD in valid text can look just like a character inserted

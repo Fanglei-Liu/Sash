@@ -198,6 +198,7 @@ fn numbered_review_never_numbers_a_partial_result_or_a_preview() {
     for flag in [
         "--brief",
         "--preview-all",
+        "--preview-keep-new",
         "--no-store",
         "--compact",
         "--plan",
@@ -449,6 +450,84 @@ fn preview_counts_occurrences_without_changing_the_saved_query() {
 }
 
 #[test]
+fn preview_keeps_versioned_lines_and_explicit_prefixes_without_saving_a_selection() {
+    let source = "🚢通道 通道\r\n历史 通道 通道.v2\r\n通道.v2\r\n通道\r\n";
+    let (_dir, root) = repo(source.as_bytes());
+    fs::write(root.join("b.ini"), "通道.v2").unwrap();
+    let args = [
+        "find",
+        "通道",
+        "--also",
+        "通道.v2",
+        "--scope",
+        "working",
+        "--review",
+        "--brief",
+        "--preview-keep-prefix",
+        "历史 ",
+        "--ascii-json",
+    ];
+    let prefix = call(&root, &args, 0);
+    assert_eq!(prefix["preview"]["expect"], 5);
+    let both = call(&root, &[&args[..], &["--preview-keep-new"]].concat(), 0);
+    assert_eq!(both["kind"], "brief_review");
+    assert_eq!(both["counts"], json!([7, 3]));
+    assert_eq!(both["review"], prefix["review"]);
+    assert_eq!(
+        both["preview"],
+        json!({
+            "rule":{"keep_prefix":"历史 ","keep_new":true},"expect":3,"write":["a.ini"],
+            "keep_lines":["a.ini:2","a.ini:3","b.ini:1"]
+        })
+    );
+    let id = both["id"].as_str().unwrap();
+    let plan = call(&root, &["plan", id, "--json"], 0);
+    assert_eq!(plan["planned_replacements"], 7);
+    assert_eq!(fs::read(root.join("a.ini")).unwrap(), source.as_bytes());
+}
+
+#[test]
+fn keep_new_preview_checks_every_old_span_and_refuses_partial_line_choices() {
+    let (_dir, root) = repo(b"v-xyxy v-xyxy\nxy");
+    let preview = ["--review", "--preview-keep-new", "--brief"];
+    let args = [&["find", "xy", "--also", "v-xyxy"][..], &preview].concat();
+    let d = call(&root, &args, 0);
+    assert_eq!(
+        d["preview"],
+        json!({"rule":{"keep_new":true},"expect":1,"write":["a.ini"],"keep_lines":["a.ini:1"]})
+    );
+    let missing = response(
+        &root,
+        &[&args[..], &["--preview-keep-prefix", "#"]].concat(),
+        2,
+    );
+    assert_eq!(missing["preview"]["unavailable"], "prefix_not_found");
+
+    for (old, new, text, reason) in [
+        ("xy", "abc", "xy\nabc", "new_does_not_contain_old"),
+        ("xy", "xyz", "xyZ", "new_not_found"),
+        ("xy", "xyz", "xyz", "no_edits"),
+        ("xy", "xyz", "xyz xy\nxy", "mixed_old_and_new_line"),
+        ("xy", "xyz", "xy xyz\nxy", "mixed_old_and_new_line"),
+        // The first aa overlaps the start of aab but isn't inside it.
+        ("aa", "aab", "aaab\naa", "mixed_old_and_new_line"),
+        // The middle aa straddles two adjacent aaa spans.
+        ("aa", "aaa", "aaaaaa\naa", "mixed_old_and_new_line"),
+    ] {
+        fs::write(root.join("a.ini"), text).unwrap();
+        let args = [&["find", old, "--also", new][..], &preview].concat();
+        let d = response(&root, &args, 2);
+        assert_eq!(d["verdict"], "unknown");
+        assert_eq!(d["kind"], "search_review");
+        assert!(d["review"]["files"].is_array());
+        assert_eq!(
+            d["preview"],
+            json!({"rule":{"keep_new":true},"unavailable":reason})
+        );
+    }
+}
+
+#[test]
 fn unavailable_preview_preserves_review_without_selection_fields() {
     let (_dir, root) = repo(b"OLD\nOLD\n");
     let refusal = |prefix: Option<&str>, reason: &str| {
@@ -523,17 +602,42 @@ fn preview_rejects_unusable_literals_without_hiding_the_original() {
 }
 
 #[test]
-fn preview_requires_one_explicit_rule_and_a_review() {
+fn incompatible_modes_never_silently_drop_a_review_option() {
+    let (_dir, root) = repo(b"OLD\nOLD.v2\n");
+    for flags in [
+        &["--preview-all"][..],
+        &["--preview-keep-prefix", "#"],
+        &["--preview-keep-new"],
+        &["--brief"],
+    ] {
+        for mode in ["--plan", "--compact", "--no-store"] {
+            let args = [
+                &["find", "OLD", "--also", "OLD.v2"][..],
+                flags,
+                &[mode, "--ascii-json"],
+            ]
+            .concat();
+            let d = call(&root, &args, 3);
+            assert!(d.get("id").is_none());
+        }
+    }
+    assert!(!root.parent().unwrap().join("state").exists());
+}
+
+#[test]
+fn preview_requires_compatible_rules_and_a_review() {
     let (_dir, root) = repo(b"OLD");
-    for flags in [&["--preview-all"][..], &["--preview-keep-prefix", "#"]] {
+    for flags in [
+        &["--preview-all"][..],
+        &["--preview-keep-prefix", "#"],
+        &["--preview-keep-new"],
+    ] {
         call(&root, &[&REVIEW[..4], flags, &["--ascii-json"]].concat(), 3);
         call(&root, &[REVIEW, flags, flags].concat(), 3);
     }
-    call(
-        &root,
-        &[REVIEW, &["--preview-all", "--preview-keep-prefix", "#"]].concat(),
-        3,
-    );
+    for keep in [&["--preview-keep-prefix", "#"][..], &["--preview-keep-new"]] {
+        call(&root, &[REVIEW, &["--preview-all"], keep].concat(), 3);
+    }
     for prefix in ["", "a\nb", "#\u{7}", "a\u{202e}b", "\u{2068}"] {
         call(
             &root,

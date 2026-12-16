@@ -17,7 +17,7 @@ PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
     "sash_find": {"query", "also", "simultaneous", "hit_pattern", "keep_lines", "regex", "scope", "paths",
                   "globs", "suffixes", "encoding", "encoding_paths", "context", "limit", "compact",
-                  "review", "preview_all", "preview_keep_prefix"},
+                  "review", "preview_all", "preview_keep_prefix", "preview_keep_new"},
     "sash_show": {"id", "page"},
     "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "same_index",
                     "keep_lines", "compact", "receipt"},
@@ -106,10 +106,13 @@ class Client:
             schema = tool["inputSchema"]
             fields(name, schema, type="object", additionalProperties=False)
             check(set(schema["properties"]) == TOOLS[name], f"{name}: unexpected inputs")
-            for option in TOOLS[name] & {"review", "preview_all", "receipt", "simultaneous"}:
+            for option in TOOLS[name] & {"review", "preview_all", "preview_keep_new", "receipt", "simultaneous"}:
                 fields(option, schema["properties"][option], type="boolean", default=False)
             if name == "sash_find":
                 props = schema["properties"]
+                check(all(term in props["preview_keep_new"]["description"]
+                          for term in ("OLD", "NEW", "preview_keep_prefix", "preview_all")),
+                      "missing existing target preview guidance")
                 check(all(term in props["encoding"]["description"]
                           for term in ("UTF-16 BOM", "gbk", "GLOB=ENCODING")),
                       "missing BOM, GBK or encoding rule guidance")
@@ -666,7 +669,8 @@ def review_and_receipt(exe, base, env):
         page = client.call("sash_show", id=selected["id"], page=2)
         fields("saved original", page["hits"][0], line=3, column=4, text="第二 OLD")
         verify = dict(id=selected["id"], receipt=True, keep_lines=keep)
-        for invalid in (dict(preview_all=True), dict(preview_keep_prefix="第二"),
+        for invalid in (dict(preview_all=True), dict(preview_keep_prefix="第二"), dict(preview_keep_new=True),
+                        dict(review=True, preview_keep_new=True, preview_all=True),
                         dict(review=True, compact=True), dict(review=True, preview_keep_prefix=""),
                         dict(review=True, preview_keep_prefix="a\tb"),
                         dict(review=True, preview_all=True, preview_keep_prefix="第二")):
@@ -719,6 +723,40 @@ def review_and_receipt(exe, base, env):
                line=100, clipped=False)
 
 
+def keep_existing_targets(exe, base, env):
+    root = base / "keep-existing"
+    original = codecs.BOM_UTF8 + "OLD_NEW OLD_NEW\r\n# OLD_NEW OLD\r\n🙂 OLD".encode()
+    repository(root, env, original)
+    source, index = root / FILE, root / ".git/index"
+    staged = index.read_bytes()
+    query = dict(query="OLD", also=["OLD_NEW"], review=True, preview_keep_new=True, limit=1)
+    with session(exe, root, env) as client:
+        mixed = client.call("sash_find", **query)
+        reason = "mixed_old_and_new_line"
+        fields("mixed row", mixed, verdict="unknown", complete=True, reason=reason, counts=[5, 3],
+               preview={"rule": {"keep_new": True}, "unavailable": reason})
+        selected = client.call("sash_find", **query, preview_keep_prefix="# ")
+        keep = [f"{FILE}:1", f"{FILE}:2"]
+        fields("combined preview", selected, verdict="observed", complete=True, review=mixed["review"],
+               preview=dict(rule={"keep_new": True, "keep_prefix": "# "}, expect=1,
+                            write=[FILE], keep_lines=keep))
+        check(source.read_bytes() == original and index.read_bytes() == staged, "preview changed files")
+
+        # An external editor updates line 3. The preview never sets the verifier's selection.
+        edited = original + b"_NEW"
+        source.write_bytes(edited)
+        options = dict(id=selected["id"], receipt=True)
+        fields("no implicit protection", client.call("sash_verify", **options), verdict="failed")
+        checked = client.call("sash_verify", **options, keep_lines=keep)
+        fields("kept existing targets", checked, verdict="passed", baseline_id=selected["id"],
+               counts=[5, 4], keep_line_count=2)
+        fields("one edit", checked["replacement"], verdict="passed", verified_replacements=1)
+        fields("index unchanged", checked["index_entries"], verdict="passed")
+        fields("all original literals", checked["receipt"], changed=[FILE],
+               remaining=[dict(path=FILE, positions=[[1, 1], [1, 9], [2, 3], [2, 11], [3, 3]])])
+        check(source.read_bytes() == edited and index.read_bytes() == staged, "verification changed files")
+
+
 def simultaneous_edits(exe, base, env):
     root = base / "pairs"
     original = codecs.BOM_UTF8 + b"A B\r\nA B\r\n"
@@ -729,6 +767,7 @@ def simultaneous_edits(exe, base, env):
                  keep_lines=[f"{FILE}:2"], paths=[FILE], limit=1)
     with session(exe, root, env) as client:
         for extra in (dict(regex=True), dict(hit_pattern=0), dict(also=["B", "B"]),
+                      dict(review=True, preview_keep_new=True, keep_lines=[]),
                       dict(review=True, preview_all=True), dict(also=["B", "A", "C"])):
             client.request("tools/call", {"name": "sash_find", "arguments": {
                 **query, **extra,
@@ -829,6 +868,7 @@ def exercise(exe, base):
     boundaries(exe, base, env)
     strict_utf8_reads(exe, base, env)
     review_and_receipt(exe, base, env)
+    keep_existing_targets(exe, base, env)
     simultaneous_edits(exe, base, env)
     oversized_receipt(exe, base, env)
     root, other = base / "示例 workspace", base / "other"

@@ -158,7 +158,7 @@ def main(executable):
                     or not {"same_index", "keep_lines"} <= verify_args.keys()
                     or "expect_all" not in server["tools"]["sash_verify"]["description"]):
                 raise ValueError("scope or verification guidance missing from Codex")
-            for option in (find["review"], find["preview_all"], verify_args["receipt"]):
+            for option in (find["review"], find["preview_all"], find["preview_keep_new"], verify_args["receipt"]):
                 if option["type"] != "boolean" or option.get("default") is not False:
                     raise ValueError("Codex did not expose the opt-in review and receipt schema")
             print("PASS Codex isolated discovery, descriptions, schemas and hints", ", ".join(names))

@@ -61,15 +61,18 @@ struct Cli {
 }
 
 // An option conflicting with a required flag can waive that requirement
-// in clap. Reject the same combinations on the table itself.
-const NUMBERED_CONFLICTS: [&str; 6] = [
+// in clap. Reject incompatible modes directly even if --review is absent.
+const REVIEW_FORMATS: [&str; 4] = [
     "brief",
     "preview_all",
     "preview_keep_prefix",
-    "plan",
-    "no_store",
-    "compact",
+    "preview_keep_new",
 ];
+const NON_REVIEW_MODES: [&str; 3] = ["plan", "compact", "no_store"];
+
+fn numbered_conflicts() -> impl Iterator<Item = &'static str> {
+    REVIEW_FORMATS.into_iter().chain(NON_REVIEW_MODES)
+}
 
 #[derive(Subcommand)]
 enum Action {
@@ -150,22 +153,22 @@ enum Action {
         #[arg(long = "suffix", value_name = "SUFFIX")]
         suffixes: Vec<String>,
         /// For two literal terms, return a checked byte plan instead of a page of hits
-        #[arg(long)]
+        #[arg(long, conflicts_with_all = REVIEW_FORMATS)]
         plan: bool,
         /// Review every original source by file and line for --also NEW or simultaneous pairs (JSON)
-        #[arg(long, conflicts_with_all = ["plan", "compact", "no_store"])]
+        #[arg(long, conflicts_with_all = NON_REVIEW_MODES)]
         review: bool,
         /// With --review, read each explicit --path file (1 to 16) against the saved ID, up to 100 lines each by default
         #[arg(long, group = "review_read", requires_all = ["review", "paths"],
-              conflicts_with_all = ["plan", "compact", "no_store"])]
+              conflicts_with_all = NON_REVIEW_MODES)]
         read_paths: bool,
         /// With --review, read files with OLD hits, including kept lines (up to 16 files, default 100 lines each)
         #[arg(long, group = "review_read", requires = "review",
-              conflicts_with_all = ["plan", "compact", "no_store"])]
+              conflicts_with_all = NON_REVIEW_MODES)]
         read_matches: bool,
         /// First N lines per file with --read-paths or --read-matches (1 to 2000). Check next_line and the shared 32 KiB text limit
         #[arg(long, value_name = "N", requires = "review_read",
-              conflicts_with_all = ["plan", "compact", "no_store"],
+              conflicts_with_all = NON_REVIEW_MODES,
               value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(1..=read::MAX_LINES as u64))]
         lines: Option<usize>,
         /// Fit the review and a page of each requested file to N JSON bytes (min 512). Check next_line
@@ -174,24 +177,24 @@ enum Action {
               value_parser = parse_page_bytes)]
         page_bytes: Option<NonZeroUsize>,
         /// After a successful --review, include Git changes for the whole checkout
-        #[arg(long, requires = "review", conflicts_with_all = ["plan", "compact", "no_store"])]
+        #[arg(long, requires = "review", conflicts_with_all = NON_REVIEW_MODES)]
         changes: bool,
         /// With --review, shorten the header on success. Keep every OLD row and diagnostic
         #[arg(long, requires = "review")]
         brief: bool,
-        /// With --review, number files for the Windows writer. Conflicts with --brief, --preview-all and --preview-keep-prefix
-        #[arg(long, requires = "review", conflicts_with_all = NUMBERED_CONFLICTS)]
+        /// With --review, number files for the Windows writer. Conflicts with --brief and all preview options
+        #[arg(long, requires = "review", conflicts_with_all = numbered_conflicts())]
         numbered: bool,
         /// With --review --numbered, share a directory prefix and show one row per file in JSON
-        #[arg(long, requires_all = ["review", "numbered"], conflicts_with_all = NUMBERED_CONFLICTS)]
+        #[arg(long, requires_all = ["review", "numbered"], conflicts_with_all = numbered_conflicts())]
         file_table: bool,
         #[command(flatten)]
         preview: verify::PreviewOptions,
         /// Emit compact JSON with match lines. Use show for full saved coordinates
-        #[arg(long)]
+        #[arg(long, conflicts_with_all = REVIEW_FORMATS)]
         compact: bool,
         /// Skip persistence of this result
-        #[arg(long)]
+        #[arg(long, conflicts_with_all = REVIEW_FORMATS)]
         no_store: bool,
     },
     /// Read a frozen result page and check its files for changes
