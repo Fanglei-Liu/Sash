@@ -241,6 +241,54 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.34.1 receipt
+
+The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.34.1)
+passed [57 fixed checks](../results/windows-0.34.1-regressions/reviewed.json).
+We verified all three GitHub artifact attestations against the
+[release workflow](../../.github/workflows/release.yml), hosted runners,
+tag `v0.34.1` and commit `922bf4c1c7477d258bf23adeb4c821b1ab9e5349`.
+Neither executable has a Windows Authenticode signature.
+
+| File | SHA-256 |
+| --- | --- |
+| DEPENDENCIES.json | `bd1b002ec13492a9cc8ca84e0143812d33a2b7d43bed1b7e496e0d1822bc47ce` |
+| ZIP | `41ac7523fdc8070b4f236f453ef1e2bc71beeb18280cb0c179202c53febc7aa0` |
+| SHA256SUMS | `009b97935d08eb20296092dee107a177a54d1221e1dd23ff1b153c6cf4d4e1e6` |
+| sash.exe | `128037f5e35862575c597de427e7a2cc5ed5df6b0a359e65b37516fa03f0a7bd` |
+| sash-edit.exe | `27987247d3e1dc41ae974f6ccb94de855b1a4c8958152396b324946e8dcfa6e2` |
+
+The [local receipt](../results/windows-0.34.1-regressions/receipt.json) identifies
+[54 checks](../results/windows-0.34.1-regressions/checks.json).
+The [Windows build](https://github.com/Fanglei-Liu/Sash/actions/runs/49927812116/job/153883130943)
+supplied the [junction and symlink checks](../results/windows-0.34.1-regressions/links.json).
+In the [host check](../results/windows-0.34.1-regressions/host.json), Codex clipped
+a 620-token response at 230 tokens. The result ID and exit codes survived.
+Two reads at byte offset 960 returned `RANGE_3401`. The command ran once.
+
+To reproduce the merge, set `$exe` to the verified CLI and use a fresh output
+directory. Compare the results with the published
+[observations](../results/windows-0.34.1-regressions/observations.json)
+and `reviewed.json`. The merger hashes the executable without running it.
+
+~~~powershell
+$dir = 'evals/results/windows-0.34.1-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+**Additional checks.** We ran the [English and Chinese examples](../../docs/releases/v0.34.1.md)
+on Windows PowerShell 5.1 and PowerShell 7. Four edits changed one file each.
+Twelve changes to the file without a match blocked writing even when its size
+and modification time stayed the same. Eight initial encoding or NUL issues
+stopped the review before the writer ran. In separate checkouts, we tested
+a redirected index and switched from 0.34.1 to 0.34.0 and back. Each version
+verified the intended edit and preserved staged entries.
+
+The download passed 29 [writer checks](../../scripts/writer-smoke.cjs),
+24 [quoted edit cases](../../scripts/quoted-edit-smoke.py) and six
+[read-only MCP suites](../../scripts/mcp-smoke.py). These checks cover
+known cases. Comparing end-to-end task time requires separate Agent runs.
+
 ### Windows 0.34.0 receipt
 
 The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.34.0)

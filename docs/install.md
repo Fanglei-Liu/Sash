@@ -91,6 +91,8 @@ The [0.34.1 review](releases/v0.34.1.md) can include `text_check`.
 The 0.34.0 paired Node.js host can reject this field. To roll back,
 switch the whole package. Keep the explicit encoding rules even when
 the older review omits the summary.
+The [rollback check](../evals/trials/README.md#windows-0341-receipt)
+verified the same edit with each complete package in a fresh checkout.
 
 In [0.34.0](releases/v0.34.0.md), keep the original ID and the exact
 exceptions with the approval. Repeat temporary choices on each check.
@@ -223,6 +225,8 @@ Review the [state paths](cli.md) before discarding them. No service is installed
 [0.34.1 审阅](releases/v0.34.1.md#中文)可附带 `text_check`。
 0.34.0 的多项改名 Node.js 宿主可能拒绝该字段。回退时整包切换，
 旧版没有这份统计，仍应保留显式编码规则。
+[回退测试](../evals/trials/README.md#windows-0341-receipt)分别使用两个完整版本，
+在各自独立的工作区验证了同一项修改。
 
 新任务请用同版工具重新审阅。[0.34.0](releases/v0.34.0.md#中文) 的审批记录应包含原始编号和完整例外，
 每次复查都需提供临时选择。0.33.2 写入器不支持 `--keep-file` 或 `--keep-hit`。
