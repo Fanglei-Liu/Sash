@@ -22,17 +22,19 @@ These fixtures provide no measured evidence about Sash or any other tool.
 
 ## Freeze before collecting observations
 
-1. Pilot the native host, the fixed preinstalled Python and Git control
-   and applicable stock products on development repositories. Select the
-   fastest applicable control meeting the quality requirement. Record
+1. Use [preselection](#select-a-control-on-development-tasks) to compare the native host,
+   the fixed preinstalled Python and Git control and applicable stock
+   products on development repositories. Record
    settings, exclusions and justification. Keep the fixed script separate
    from product scores. Exclude all other custom workflows from the study,
    including selection of the fastest control and each scenario leader.
 2. Use fresh repositories for the holdout. Freeze three independent batches
    of at least 20 tasks each. Each batch needs at least two-thirds routine edits
    and at least one edge task. Include routine tasks in both English and Chinese
-   and both cold and warm starts. With three arms and three independent sessions
-   per task per arm this requires at least 540 sessions.
+   and both cold and warm starts. A three-arm design requires at least 540
+   sessions. Retaining the native host, prepared control and one stock
+   product alongside the candidate requires at least 720. Each additional
+   arm adds 180 sessions for the same 60 tasks.
 3. Place the design and inputs together. Keep sensitive material local. Freeze
    once, record the printed SHA-256 independently and publish the protocol
    before observing any outcome. Protect the original lock and matrix.
@@ -60,11 +62,12 @@ paths must be files under the design directory. Keep the lock beside it.
 
 | Field | Meaning |
 | --- | --- |
-| mode, seed | synthetic, pilot or holdout and a nonnegative integer |
+| mode, seed | synthetic, pilot, preselection or holdout and a nonnegative integer |
 | host, workflow, model | One host, workflow and pinned model revision per design. The primary pair is windows-codex and edit-verify |
 | conditions | File documenting hardware, tool and host versions, configuration, permissions, cache preparation, concurrency, prompts, invalid-run rules and the budget rationale |
 | arms | Map of arm IDs to distinct files. Use the candidate executable and pinned control recipes or bundles with component hashes |
-| candidate, native, preselected | Three different arm IDs. Include other applicable competitors in arms |
+| candidate, native, preselected | Three different arm IDs. In preselection replace preselected with prepared |
+| minimum_correct | Preselection only. Freeze separate minimum correct counts for normal and edge tasks |
 | competitors | Distinct stock competitor arm IDs. Include preselected only if it is an eligible product. Exclude the candidate, native arm and prepared script. Required for a definitive decision |
 | budget | Positive integer timeout_ms and max_tokens per session, plus max_cost_microusd for the whole study. One USD is 1,000,000 microdollars |
 | development_repos | Nonempty list of canonical development repository IDs for final analysis. Use consistent identities for forks and mirrors |
@@ -100,6 +103,54 @@ workflow can handle, and the reasons for any exclusions. The offline
 scorer cannot establish these facts from arm IDs. Limit any claim to the
 workflows compared.
 
+### Select a control on development tasks
+
+Set `mode` to `preselection` for a **single** session per task and arm.
+Use 12 routine and 8 edge tasks. Give each task distinct source and host
+prompt bytes as a pair. The following fields illustrate a four-arm design.
+Choose the two thresholds before freezing. These counts are examples.
+
+~~~json
+{
+  "mode": "preselection",
+  "candidate": "candidate",
+  "native": "native",
+  "prepared": "fixed-script",
+  "competitors": ["stock-product"],
+  "minimum_correct": {"normal": 11, "edge": 8}
+}
+~~~
+
+Omit `preselected`. Register the fixed Python and Git control as
+`prepared`. List every remaining arm beyond the candidate, native
+host and prepared control in `competitors`. Include at least one stock
+product. Use the same freeze, schedule, independent review and report
+commands. Check that the schedule has 80 sessions for four arms and
+20 more for each additional product. The other modes retain three
+repetitions per task and arm. Four arms on a 60-task holdout still
+require 720 sessions.
+
+Inspect `violations_by_arm` and `preselection.exclusions` before using
+the result. One confirmed violation anywhere in the matrix or a miss
+on either quality minimum rules an arm out of selection. A correct
+answer on an edge case can describe a gap. Only routine timings
+determine speed. Failed attempts still cost time. Ties go to the
+higher routine success rate, then to the earlier arm ID.
+
+The native host remains a separate baseline even if it wins overall.
+`fastest_observed` includes it. `preselection.fastest_eligible` compares
+the prepared control and qualifying products. Check
+`preselection.fastest_eligible_competitor` for the stock products alone.
+Missing independent digests or reviews, interruptions, known overruns,
+incomplete paid usage, a candidate safety failure or failed regressions
+leave `preselection.recommended_control` null. Confirm applicability,
+program identity and coverage before registering any recommendation
+as the holdout's `preselected` arm. Keep other applicable products and
+the prepared control in that study. This mode runs no bootstrap and
+cannot return a passing primary gate.
+
+### Holdout inputs
+
 For a holdout, the same source bytes and host prompt bytes cannot count
 as two tasks, even across batches with different briefs or filenames.
 Keep each source digest in one batch under one repository ID. Multiple
@@ -114,8 +165,9 @@ the design. This local check makes no network requests.
 
 Holdout mode also loads [known development inputs](development.json)
 beside the scoring program and pins their contents in the lock. Keep
-that file with the original scorer. Record additional pilot repositories
-and known snapshot digests in the design before freezing. The built-in
+that file with the original scorer. Include every pilot and preselection
+repository and its known snapshot digests in the holdout exclusions
+before freezing. The built-in
 list covers Sash release edits and the `futures-util` 0.3.34 archive used
 for a two-comment edit. The archive checksum is in [Cargo.lock](../../Cargo.lock).
 Do not reuse synthetic scenarios as independent tasks. Compare forks,
@@ -1196,6 +1248,7 @@ these from the results file would defeat the independent check.
 | sha256, slot, task, repeat, arm | Frozen study digest and assigned slot |
 | session, elapsed_ms, status, first_ok, used, violations | Independently reviewed session and grade, using the results schema |
 | commands | Same four command fields when observed. Both records must agree on coverage |
+| tokens, cost_microusd | Match the recorded usage for preselection and all positive budgets. Omitted and null both denote missing values |
 | observed_cache | Observed cold or warm state in that session |
 | source_sha256, checker_sha256, arm_sha256 | Actual input snapshot, checker and arm file digests, checked against the lock |
 | evidence_sha256 | Lowercase SHA-256 of the retained per-session record, including checker findings |
@@ -1295,7 +1348,12 @@ studies with their original scoring program, frozen design and development
 list. Do not relabel old tasks to score them under the new rules.
 
 Confirmed candidate safety violations or failed fixed regressions block a
-real study. Missing evidence, insufficient coverage, other tracks or known
+real study. Control violations, including those on edge tasks or excluded
+blocks, remain visible in `violations_by_arm`. On a holdout these add
+`control_violation:ARM` to the limitations and prevent certification.
+Keep the raw overall and scenario leaders visible. Never remove a fast
+control after observing a violation to award a pass against a slower one.
+Missing evidence, insufficient coverage, other tracks or known
 budget overruns leave it preliminary. Only a qualifying holdout can produce
 *met* or *not_met*. This is a primary performance gate. Release readiness
 also requires independent review of correctness, control coverage and the

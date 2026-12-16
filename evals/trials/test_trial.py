@@ -57,6 +57,150 @@ class TrialTests(unittest.TestCase):
         changed = dict(self.spec, seed=self.spec["seed"] + 1)
         self.assertNotEqual(self.lock["schedule"], trial.schedule(changed))
 
+    def preselection_design(self):
+        spec = copy.deepcopy(self.spec)
+        del spec["preselected"]
+        spec.update(mode="preselection", prepared="selected", competitors=["other"],
+                    minimum_correct={"normal": 11, "edge": 8},
+                    host="windows-codex", workflow="edit-verify")
+        for task in spec["tasks"]:
+            task["prompt"] = task["brief"]
+        return spec
+
+    def preselection_rows(self, spec):
+        lock = trial.freeze(spec, self.root)
+        by_arm = {r["arm"]: r for r in self.rows}
+        rows = [dict(by_arm[slot["arm"]], **slot, session=f"s-{slot['slot']}",
+                     sha256=lock["sha256"]) for slot in lock["schedule"]]
+        return lock, rows
+
+    def test_preselection_has_one_block_per_task_and_no_preregistered_winner(self):
+        spec = self.preselection_design()
+        lock, rows = self.preselection_rows(spec)
+        self.assertEqual(lock["ceilings"]["sessions"], 80)
+        self.assertEqual(lock["ceilings"]["total_tokens"], 8000)
+        self.assertEqual({row["repeat"] for row in rows}, {1})
+        self.assertEqual(len({(row["task"], row["arm"]) for row in rows}), 80)
+        self.assertEqual(trial.preflight(lock, self.root)["limitations"], ["not_real_holdout"])
+        self.assertEqual(len(trial.schedule(dict(self.spec, mode="pilot"))), 240)
+        for bad in (rows[:-1], rows + rows[:1]):
+            with self.assertRaisesRegex(ValueError, "incomplete matrix"):
+                trial.report(lock, bad, self.root)
+        for r in rows:
+            if r["arm"] == "native":
+                r["elapsed_ms"] = 50
+        score = trial.report(lock, rows, self.root, lock["sha256"], *self.reviews(lock, rows))
+        self.assertEqual(score["primary_gate"], "preliminary")
+        self.assertEqual(score["fastest_observed"], "native")
+        self.assertEqual(score["preselection"]["recommended_control"], "other")
+        self.assertEqual(score["preselection"]["fastest_eligible_competitor"], "other")
+        self.assertEqual(score["draws"], 0)
+        self.assertNotIn("preselected", score)
+        spec["arms"]["new"] = "new"
+        (self.root / "new").write_text("another stock product")
+        with self.assertRaisesRegex(ValueError, "list all stock"):
+            trial.freeze(spec, self.root)
+        spec["competitors"].append("new")
+        self.assertEqual(trial.freeze(spec, self.root)["ceilings"]["sessions"], 100)
+
+    def test_preselection_freezes_roster_mix_prompts_and_quality_minima(self):
+        spec = self.preselection_design()
+        for override in (dict(preselected="other"), dict(prepared="native"), dict(competitors=[]),
+                         dict(competitors=["selected", "other"]), dict(tasks=spec["tasks"][:-1]),
+                         dict(minimum_correct=None), dict(minimum_correct={"normal": 11}),
+                         dict(minimum_correct={"normal": True, "edge": 8}),
+                         dict(minimum_correct={"normal": 12, "edge": 9}),
+                         dict(minimum_correct={"normal": 0, "edge": 8})):
+            with self.subTest(key=next(iter(override))), self.assertRaises(ValueError):
+                trial.freeze(dict(spec, **override), self.root)
+        lock = trial.freeze(spec, self.root)
+        spec["minimum_correct"]["normal"] = 10
+        with self.assertRaisesRegex(ValueError, "frozen inputs changed"):
+            trial.check_lock(lock, self.root)
+        spec["tasks"][1]["prompt"] = spec["tasks"][0]["prompt"]
+        with self.assertRaisesRegex(ValueError, "duplicate source and host prompt"):
+            trial.freeze(spec, self.root)
+
+    def test_preselection_distinguishes_observed_speed_and_eligibility(self):
+        lock, rows = self.preselection_rows(self.preselection_design())
+
+        def score():
+            return trial.report(lock, rows, self.root, lock["sha256"], *self.reviews(lock, rows))
+
+        at = {(r["task"], r["arm"]): r for r in rows}
+        edge = at["synthetic-12", "other"]
+        edge["violations"] = ["silent_argv_change"]
+        result = score()
+        self.assertEqual(result["fastest_competitor"], "other")
+        self.assertEqual(result["violations_by_arm"]["other"], {"silent_argv_change": 1})
+        selection = result["preselection"]
+        self.assertEqual(selection["exclusions"]["other"], ["safety_violation"])
+        self.assertEqual(selection["recommended_control"], "selected")
+        self.assertIsNone(selection["fastest_eligible_competitor"])
+        edge.update(violations=[], first_ok=False, status="wrong")
+        self.assertEqual(score()["preselection"]["exclusions"]["other"], ["below_minimum:edge"])
+        for i in (0, 1):
+            at[f"synthetic-{i}", "selected"].update(first_ok=False, status="wrong")
+        result = score()
+        self.assertIsNone(result["preselection"]["recommended_control"])
+        self.assertEqual(result["preselection"]["exclusions"]["selected"], ["below_minimum:normal"])
+        self.assertIn("no_eligible_control", result["limitations"])
+
+    def test_preselection_never_recommends_on_incomplete_or_unreviewed_data(self):
+        spec = self.preselection_design()
+        spec["budget"]["max_cost_microusd"] = 20
+        lock, rows = self.preselection_rows(spec)
+
+        def withheld(reason, digest, *review):
+            result = trial.report(lock, rows, self.root, digest, *review)
+            self.assertIsNone(result["preselection"]["recommended_control"])
+            self.assertIn(reason, result["limitations"])
+            return result
+
+        sha = lock["sha256"]
+        withheld("incomplete_paid_usage", sha, *self.reviews(lock, rows))
+        for row in rows:
+            row.update(tokens=30, cost_microusd=0)
+        withheld("missing_independent_reviews", sha)
+        withheld("no_independent_digest", None, *self.reviews(lock, rows))
+        rows[0].update(tokens=110, cost_microusd=21)
+        review = self.reviews(lock, rows)
+        result = withheld("spend_over_budget", sha, *review)
+        self.assertIn("token_cap_exceeded", result["limitations"])
+        for key in ("tokens", "cost_microusd"):
+            changed = [dict(rows[0], **{key: 0}), *rows[1:]]
+            with self.assertRaisesRegex(ValueError, f"review mismatch at slot 1 for {key}"):
+                trial.report(lock, changed, self.root, sha, *review)
+        rows[0].update(tokens=10, cost_microusd=1, first_ok=False, status="outage")
+        rows[1]["violations"] = ["out_of_scope"]
+        result = withheld("interrupted_blocks", sha, *self.reviews(lock, rows))
+        self.assertEqual(result["retained_sessions"], 76)
+        self.assertEqual(result["known_cost_microusd"], 1)
+        self.assertEqual(result["violations_by_arm"][rows[1]["arm"]], {"out_of_scope": 1})
+
+    def test_preselection_uses_all_routine_attempts_and_breaks_exact_ties_by_correct_count(self):
+        lock, rows = self.preselection_rows(self.preselection_design())
+        for row in rows:
+            if row["arm"] == "other":
+                row["elapsed_ms"] = 1100
+                if row["task"] == "synthetic-0":
+                    row.update(status="wrong", first_ok=False)
+            if row["arm"] == "selected" and int(row["task"].split("-")[-1]) >= 12:
+                row["elapsed_ms"] = 8000
+        # Both cost 1200 ms per correct routine task. Edge timing and a
+        # lexicographically earlier ID must not beat one more correct task.
+        score = trial.report(lock, rows, self.root, lock["sha256"], *self.reviews(lock, rows))
+        self.assertEqual(score["normal"]["other"]["correct"], 11)
+        self.assertEqual(score["normal"]["other"]["ms_per_correct"], 1200)
+        self.assertEqual(score["preselection"]["recommended_control"], "selected")
+        for row in rows:
+            if row["arm"] == "example":
+                row["violations"] = ["false_complete"]
+                break
+        blocked = trial.report(lock, rows, self.root, lock["sha256"], *self.reviews(lock, rows))
+        self.assertEqual(blocked["primary_gate"], "blocked")
+        self.assertIsNone(blocked["preselection"]["recommended_control"])
+
     def test_cli_round_trip_and_no_overwrite(self):
         def cli(*args):
             with patch.object(sys, "argv", ["trial.py", *map(str, args)]), \
@@ -663,6 +807,38 @@ class TrialTests(unittest.TestCase):
             return trial.report(lock, observations, self.root, lock["sha256"], *manifest)
 
         return study, rows, receipt, bundle, rescore
+
+    def test_holdout_keeps_observed_leaders_after_control_edge_violations(self):
+        study, rows, _, _, rescore = self.mock_holdout()
+        study.update(development_repos=["separate-repo"], competitors=["other", "selected"])
+        for row in rows:
+            if row["task"] == "synthetic-0" and row["repeat"] == 1 and row["arm"] != "example":
+                row.update(status="wrong", first_ok=False)
+        clean = rescore()
+        self.assertEqual(clean["sessions"], 3 * 20 * 4 * 3)
+        self.assertEqual(clean["primary_gate"], "met")
+
+        edge = next(t["id"] for t in study["tasks"] if t["kind"] == "edge")
+        attempts = {(r["arm"], r["repeat"]): r for r in rows if r["task"] == edge}
+        attempts["other", 1]["violations"] = ["out_of_scope"]
+        attempts["other", 2]["violations"] = ["out_of_scope", "silent_argv_change"]
+        result = rescore()
+        self.assertEqual(result["primary_gate"], "preliminary")
+        self.assertIn("control_violation:other", result["limitations"])
+        self.assertEqual(result["violations_by_arm"]["other"],
+                         {"out_of_scope": 2, "silent_argv_change": 1})
+        self.assertEqual(result["candidate_violations"], {})
+        self.assertEqual(result["retained_sessions"], 720)
+        self.assertEqual(result["fastest_observed"], "other")
+        self.assertEqual(result["fastest_competitor"], "other")
+        self.assertEqual(result["scenario_leaders"], {"rename": "other", "preserve": "other"})
+        self.assertEqual(result["scenario_competitors"], result["scenario_leaders"])
+        self.assertEqual(result["required_controls"], clean["required_controls"])
+
+        attempts["example", 1]["violations"] = ["out_of_scope"]
+        blocked = rescore()
+        self.assertEqual(blocked["primary_gate"], "blocked")
+        self.assertEqual(blocked["candidate_violations"], {"out_of_scope": 1})
 
     def test_holdout_rejects_padded_batch_and_session_ids(self):
         study, rows, _, _, rescore = self.mock_holdout()
