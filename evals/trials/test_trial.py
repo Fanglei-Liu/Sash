@@ -37,6 +37,8 @@ class TrialTests(unittest.TestCase):
                 source_sha256=lock["files"][task["source"]], arm_sha256=lock["files"][arm],
                 evidence_sha256=hashlib.sha256(row["session"].encode()).hexdigest(),
             ))
+            if lock["design"]["mode"] in ("preselection", "holdout"):
+                items[-1]["prompt_sha256"] = lock["files"][task["prompt"]]
         if change:
             change(items)
         target = self.root / "synthetic-reviews.jsonl"
@@ -252,6 +254,63 @@ class TrialTests(unittest.TestCase):
         short = self.reviews(self.lock, self.rows, lambda items: items.pop())
         with self.assertRaisesRegex(ValueError, "incomplete"):
             trial.check_reviews(self.lock, self.rows, *short)
+
+    def test_prompt_digest_matches_each_review_even_after_interruption(self):
+        spec = self.preselection_design()
+        spec["tasks"][0]["prompt"] = "prompt"
+        pre = self.preselection_rows(spec)
+        study, rows, _, _, _ = self.mock_holdout()
+        del study["regressions"]
+        study.update(development_repos=["separate-repo"], prepared="other")
+        holdout = trial.freeze(study, self.root)
+        for row in rows:
+            row["sha256"] = holdout["sha256"]
+        for lock, records in (pre, (holdout, rows)):
+            mode = lock["design"]["mode"]
+            records[-1].update(status="outage", first_ok=False)
+            review = self.reviews(lock, records)
+            self.assertEqual(trial.check_reviews(lock, records, *review), review[1])
+            for i in (0, len(records) - 1):
+                for value in (None, "0" * 64):
+                    def change(items, index=i, digest=value):
+                        if digest is None:
+                            del items[index]["prompt_sha256"]
+                        else:
+                            items[index]["prompt_sha256"] = digest
+
+                    bad = self.reviews(lock, records, change)
+                    with self.subTest(mode=mode, i=i, value=value), self.assertRaisesRegex(
+                            ValueError, f"slot {i + 1} for prompt_sha256"):
+                        trial.report(lock, records, self.root, lock["sha256"], *bad)
+
+    def test_optional_prompt_digest_in_pilot_and_synthetic_reviews(self):
+        for mode in ("pilot", "synthetic"):
+            lock = trial.freeze(dict(self.spec, mode=mode), self.root)
+            rows = [dict(row, sha256=lock["sha256"]) for row in self.rows]
+            review = self.reviews(lock, rows)
+            self.assertEqual(trial.check_reviews(lock, rows, *review), review[1])
+            bad = self.reviews(lock, rows, lambda items: items[0].update(prompt_sha256="0" * 64))
+            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "prompt_sha256"):
+                trial.check_reviews(lock, rows, *bad)
+
+    def test_review_distinguishes_zero_calls_from_unobserved_commands(self):
+        row = self.rows[0]
+        zero = dict(calls=0, first_as_intended=None, retries=0, recoveries=0)
+        for actual in ({}, {"commands": None}, {"commands": zero}):
+            row.pop("commands", None)
+            row.update(actual)
+            for observed in ({}, {"commands": None}, {"commands": zero}):
+                def change(items, fields=observed):
+                    items[0].pop("commands", None)
+                    items[0].update(fields)
+
+                review = self.reviews(self.lock, self.rows, change)
+                with self.subTest(actual=actual, observed=observed):
+                    if actual.get("commands") == observed.get("commands"):
+                        self.assertEqual(trial.check_reviews(self.lock, self.rows, *review), review[1])
+                    else:
+                        with self.assertRaisesRegex(ValueError, "slot 1 for commands"):
+                            trial.check_reviews(self.lock, self.rows, *review)
 
     def test_cache_state_and_outcome_must_agree_with_grader(self):
         row = self.rows[0]

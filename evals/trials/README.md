@@ -1444,11 +1444,18 @@ these from the results file would defeat the independent check.
 | sha256, slot, task, repeat, arm | Frozen study digest and assigned slot |
 | session, elapsed_ms, status, first_ok, used, violations | Independently reviewed session and grade, using the results schema |
 | startup_ms | Match presence and both offsets exactly, including null milestones on interrupted runs |
-| commands | Same four command fields when observed. Both records must agree on coverage |
+| commands | Match all four fields when observed. Omission and null both mean unavailable. A verified zero-call record must match exactly |
 | tokens, cost_microusd | Match any recorded usage in every mode, including zero-budget studies. Omitted and null both denote missing values |
 | observed_cache | Observed cold or warm state in that session |
 | source_sha256, checker_sha256, arm_sha256 | Actual input snapshot, checker and arm file digests, checked against the lock |
+| prompt_sha256 | Lowercase SHA-256 of the exact host input prepared for this slot. Required in preselection and holdout reviews. Checked whenever supplied |
 | evidence_sha256 | Lowercase SHA-256 of the retained per-session record, including checker findings |
+
+Hash the actual prompt bytes independently before dispatch, including for
+slots that later encounter an interruption. Keep the original encoding
+and line endings. The digest checks the input against the frozen prompt.
+Use the session trace to establish delivery. Reproduce earlier studies
+with their original scoring program and lock.
 
 Record the digest of the exact review file bytes through a separate channel
 before scoring. Keep raw evidence local. The scorer verifies the review
