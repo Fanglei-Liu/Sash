@@ -303,8 +303,8 @@ a new baseline before editing. The same rule applies to MCP `globs`.
 In file and encoding globs, `?` matches one UTF-8 byte and bracket
 classes also operate on bytes. The pattern `??.csv` selects `ab.csv`
 and skips `周末.csv`. The two Chinese characters occupy six bytes.
-Even a complete result can cover just the first file. Development
-builds can return `hint_code: byte_glob` when a pattern uses these
+Even a complete result can cover just the first file. Version 0.33.1
+can return `hint_code: byte_glob` when a pattern uses these
 operators. A more specific hint such as an ambiguous encoding takes
 priority. Check [literal names and decoders](encoding.md#multibyte-filenames)
 before approving changes. Saved queries retain their original scope.
@@ -476,7 +476,7 @@ or hook using a temporary index can see staged deletions while Sash
 reports a clean checkout. Use Git directly in that environment. Do not
 approve a write based on the default index.
 
-**Development builds** stop Git operations when `GIT_DIR`, `GIT_WORK_TREE`
+**Version 0.33.1** stops Git operations when `GIT_DIR`, `GIT_WORK_TREE`
 or `GIT_COMMON_DIR` is set. Index operations also stop on `GIT_INDEX_FILE`,
 including an empty value or one naming the default file. This applies to
 the host environment for CLI, MCP and the Windows writer. The check
