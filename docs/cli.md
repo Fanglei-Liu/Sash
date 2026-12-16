@@ -593,7 +593,7 @@ successful `observed` result with `review.files`. Each file has a
 root-relative path, encoding, OLD count and rows in line order.
 Only files with OLD appear in these rows. `files_read` counts all
 successfully scanned files. See [decoding beyond the rows](encoding.md#check-files-without-old)
-for a breakdown by encoding on the development branch.
+for a breakdown by encoding in 0.34.1 and later.
 
 ```json
 {"path":"config/app.ini","encoding":"utf-8","count":2,"rows":[[2,[3,7],"🚢=OLD OLD"]],"nearby":[[1,"[live]"]]}

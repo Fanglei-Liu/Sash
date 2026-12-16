@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.34.1 · 2026-12-17
+
+[Check files without matching lines](docs/releases/v0.34.1.md).
+
+- Report decoder counts, files without OLD and the decoded NUL check
+  in CLI and read-only MCP reviews. Under a tight reply budget, keep
+  the requested text and review rows ahead of the optional summary.
+- Validate counts against displayed files in the bundled Node.js hosts.
+  Update the paired host and CLI together.
+- Explain when an exact edit receipt already covers staged entries in
+  both Windows writer guides.
+
 ## 0.34.0 · 2026-12-17
 
 [Keep one match while changing its neighbor](docs/releases/v0.34.0.md).

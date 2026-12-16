@@ -34,7 +34,7 @@ A UTF-16 BOM or invalid UTF-8 leaves coverage incomplete.
 
 ### Check files without OLD
 
-On the development branch, a successful CLI or read-only MCP review
+Since 0.34.1, a successful CLI or read-only MCP review
 can include `text_check` when at least one selected file has no OLD
 hits. Look under `proposal` in a combined CLI reply. For example, a
 review of four files with OLD in three can include
@@ -60,8 +60,8 @@ preview into a valid plan. Inspect the rows and get approval before any write.
 
 The 0.34.0 download and saved pages lack this field. MCP and CLI
 `--page-bytes` can omit it to fit the review and requested text.
-Never infer an encoding from a missing
-summary. Stop on incomplete coverage or a truncated response.
+Never infer an encoding from a missing summary. Stop on incomplete
+coverage or a truncated response.
 
 ### Check automatic decoding during review
 
@@ -183,6 +183,11 @@ overrides so they cannot silently skip this check.
 按目录指定时，将编码选项换成 `--encoding-path src=utf-8`。
 在 `sash_find` 中用 `"encoding":["**/*.csv=utf-8"]` 或 `"encoding_paths":["src=utf-8"]`。
 两种规则都接受 UTF-8 BOM。遇到 UTF-16 BOM 或非法 UTF-8 时，核查范围不完整。
+
+从 0.34.1 起，若有文件没有命中旧词，审阅可附带 [`text_check`](#check-files-without-old)。
+`strictly_decoded` 按实际解码器统计所有入选文件，总数应为 `files_read`。
+`without_old` 是没有旧词的文件数，`nul_free` 指解码后的文本没有 U+0000。
+组合回复查看 `proposal`。容量紧张时可省略摘要，不能凭字段缺失推断编码。
 
 从 0.33.2 起，CLI 和只读 MCP 审阅成功时，若存在自动识别为 UTF-16 且未命中旧词的文件，
 会用 `auto_utf16_without_hits` 报告数量。组合回复看 `proposal` 内的同名字段。
