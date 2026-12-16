@@ -90,6 +90,9 @@ modules together. Start a fresh review for a new edit.
 On 0.33.1, automatic decoding can accept UTF-16 files outside the hit
 rows without a warning. Keep [explicit UTF-8 rules](encoding.md#require-utf-8)
 when the whole selection must be UTF-8.
+In the [0.33.2 download check](../evals/trials/README.md#windows-0332-receipt),
+the explicit rule kept the known UTF-8 hit and flagged the unread file
+on both Windows PowerShell 5.1 and PowerShell 7.
 
 On 0.33.0, check for a redirected Git context before trusting an older
 review. Its absence of a warning cannot confirm which index the host uses.
@@ -206,6 +209,9 @@ Review the [state paths](cli.md) before discarding them. No service is installed
 将新旧版本解压到不同目录，两个程序和可选的 `review/` 模块一起切换。
 新任务请用同版工具重新审阅。回退到 0.33.1 时，未命中旧词的文件即使被自动识别为 UTF-16，
 也不会收到提醒。仅接受 UTF-8 时仍须[显式指定编码](encoding.md#中文)。
+[0.33.2 下载版复查](../evals/trials/README.md#windows-0332-receipt)在 Windows PowerShell 5.1
+和 PowerShell 7 上验证了显式规则，已知的 UTF-8 命中仍会显示，无法按要求读取的文件会单独列出。
+
 回退到 0.33.0 时，先核对宿主使用的 Git 目录、
 工作树和索引。旧版可能在没有警告时检查默认索引。写入结果不明确时先检查
 文件和实际索引，不要为了获取回执重复写入。

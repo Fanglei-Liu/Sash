@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-17 · Verify the Windows 0.33.2 download
+
+The [Windows preview](../evals/trials/README.md#windows-0332-receipt)
+passed 57 fixed checks. A separate mixed-encoding test confirmed that
+automatic review counts a UTF-16 file even when it has no hit.
+With UTF-8 required, the review retained the known hit and reported
+incomplete coverage in both PowerShell versions.
+
 ## 2026-12-17 · Prepare the 0.33.2 Windows preview
 
 The [patch preview](releases/v0.33.2.md) brings together the review
