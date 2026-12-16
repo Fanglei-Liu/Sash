@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-16 · Keep startup delays visible in trial reports
+
+The [offline scorer](../evals/trials/README.md#optional-startup-observations)
+can now separate the wait for host entry, prompt delivery and the remaining
+work through grading. Reviewers check both offsets against the observation
+for every instrumented slot. The report shows which sessions lacked timing
+and keeps interrupted blocks visible in a separate summary. The original
+full-duration scoring, timeout charges and comparison rules still apply.
+
 ## 2026-12-16 · Locate invalid UTF-8 in the first search
 
 A malformed sequence after an apparent match can invalidate the entire
