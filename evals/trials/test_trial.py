@@ -243,7 +243,7 @@ class TrialTests(unittest.TestCase):
         changes = dict(slot=True, session=self.rows[1]["session"], sha256="f"*64,
                        arm_sha256="0"*64, checker_sha256="1"*64, source_sha256="2"*64,
                        elapsed_ms=1, status="ok", evidence_sha256="n/a", used=False,
-                       violations=["false_pass"], commands=None)
+                       violations=["false_pass"], commands=None, tokens=101, cost_microusd=1)
         for field, value in changes.items():
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "slot 1"):
                 manifest = self.reviews(self.lock, self.rows,
@@ -807,6 +807,36 @@ class TrialTests(unittest.TestCase):
             return trial.report(lock, observations, self.root, lock["sha256"], *manifest)
 
         return study, rows, receipt, bundle, rescore
+
+    def test_holdout_separates_an_explicit_prepared_control_from_stock(self):
+        study, _, _, _, _ = self.mock_holdout()
+        del study["regressions"]
+        study.update(development_repos=["separate-repo"], competitors=["other"])
+        # A script may be preselected. A stock product can also win preselection.
+        for winner in ("selected", "other"):
+            trial.freeze(dict(study, prepared="selected", preselected=winner), self.root)
+        for invalid in ("other", "example", "native", "absent", None):
+            with self.subTest(prepared=invalid), self.assertRaisesRegex(ValueError, "prepared"):
+                trial.freeze(dict(study, prepared=invalid), self.root)
+
+    def test_paid_holdout_needs_usage_even_when_reviews_agree_on_missing_values(self):
+        study, rows, _, _, rescore = self.mock_holdout()
+        study.update(development_repos=["separate-repo"], prepared="selected", competitors=["other"])
+        study["budget"]["max_cost_microusd"] = len(rows)
+        for row in rows:
+            row.update(tokens=20, cost_microusd=1)
+            if row["task"] == "synthetic-0" and row["repeat"] == 1 and row["arm"] != "example":
+                row.update(status="wrong", first_ok=False)
+        self.assertEqual(rescore()["primary_gate"], "met")
+        row = next(r for r in rows if r["task"] == "synthetic-59" and r["arm"] == "other")
+        for field in ("tokens", "cost_microusd"):
+            with self.subTest(field=field):
+                value = row.pop(field)
+                report = rescore()
+                self.assertEqual(report["primary_gate"], "preliminary")
+                self.assertIn("incomplete_paid_usage", report["limitations"])
+                self.assertEqual(report["retained_sessions"], len(rows))
+                row[field] = value
 
     def test_holdout_keeps_observed_leaders_after_control_edge_violations(self):
         study, rows, _, _, rescore = self.mock_holdout()
