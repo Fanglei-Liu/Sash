@@ -6,9 +6,11 @@ Build, stage, and smoke-test the Windows x86_64 release archive.
 Use both existing release executables. Cargo, Git 2.45+, Node.js 20+ and Python 3.9+ are still required.
 .PARAMETER CheckLinks
 Exercise temporary directory junctions and available symlinks on the extracted binary.
+.PARAMETER CheckRust
+Also compile and run failing Rust tests with rustc and the default linker.
 #>
 [CmdletBinding()]
-param([switch] $SkipBuild, [switch] $CheckLinks)
+param([switch] $SkipBuild, [switch] $CheckLinks, [switch] $CheckRust)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -282,8 +284,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Packaged native process smoke test failed.' }
     & python (Join-Path $PSScriptRoot 'tail-smoke.py') (Join-Path $scratch 'unpacked/sash.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Packaged long log smoke test failed.' }
-    & python -I -B (Join-Path $PSScriptRoot 'test-diagnosis.py') (Join-Path $scratch 'unpacked/sash.exe') --excerpts-only
-    if ($LASTEXITCODE -ne 0) { throw 'Packaged failure excerpt checks failed.' }
+    $diagnosisArgs = @()
+    if (-not $CheckRust) { $diagnosisArgs += '--excerpts-only' }
+    & python -I -B (Join-Path $PSScriptRoot 'test-diagnosis.py') (Join-Path $scratch 'unpacked/sash.exe') @diagnosisArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged failure diagnosis checks failed.' }
     & python -B (Join-Path $root 'evals/output_pages.py') (Join-Path $scratch 'unpacked/sash.exe') --check
     if ($LASTEXITCODE -ne 0) { throw 'Packaged saved log navigation failed.' }
 

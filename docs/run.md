@@ -251,6 +251,8 @@ capture separate commands individually when their statuses matter.
 Run `python scripts/test-diagnosis.py PATH_TO_SASH --with-pytest` with
 Rust and pytest installed to reproduce the failing fixtures. The controlled
 pytest fixture disables external plugin autoload in its own process.
+Each test appends one byte on execution. The check requires exactly one
+byte after repeated diagnoses and retrieval of the original excerpts.
 
 ### Read a failing assertion directly
 
@@ -395,6 +397,9 @@ Rust 的 `-q` 输出若保留了测试数量标题，也能提取失败名称。
 `diagnose` 只读旧记录。日志可能被截断或包含误导信息，不能仅凭摘要认定整套测试通过。
 遇到无法按 UTF-8 解码的行时，结果为 `unknown`，并标记 `invalid_utf8`。
 仍可查看完整行中的失败名称和摘要。Sash 不会跨过坏行推断失败位置。
+安装 Rust 和 pytest 后，可用 `python scripts/test-diagnosis.py PATH_TO_SASH --with-pytest`
+复现这些测试。每次执行测试都会向计数文件追加一个字节。重复诊断并取回原始摘录后，
+文件仍须只有一个字节。
 当 pytest 参数或目标错误与通过摘要同时出现时，查看 `diagnostic` 和
 `conflicting_evidence`。外层脚本的退出码可能只代表最后一条命令。
 可用 `--tail-bytes` 额外保留日志末尾，每路首尾预算合计最多 1 MiB。
