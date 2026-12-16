@@ -8,6 +8,8 @@ in the original scan. It exposes no extra paths. Both the CLI and the
 read-only MCP review withhold it on a coverage gap. The Windows
 writer test checks that a NUL in an unmatched file stops the review
 and that verification still covers that file after its text is fixed.
+The [Node host](../examples/review/README.md) cross-checks the counts
+against the displayed files. Use the matching host for paired approvals.
 
 ## 2026-12-17 · Report verified edits directly
 

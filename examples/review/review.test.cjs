@@ -839,6 +839,35 @@ test("paired host predicts joins and checks both receipt orderings exactly once"
   assert.throws(() => check(0,report));
 });
 
+test("native hosts check decoder totals against both the scope and the displayed files", () => {
+  const one = nativeSample();
+  const q = reviewQuery(query()).native;
+  const totals = {"utf-8":2,"utf-16le":1,gbk:1};
+  one.text_check = {strictly_decoded:totals,nul_free:true,without_old:1};
+  const view = q.inspect(one).view;
+  assert.deepEqual(view.text_check,one.text_check);
+  totals["utf-8"] = 3;
+  assert.equal(view.text_check.strictly_decoded["utf-8"],2);
+  assert.throws(() => q.inspect(one));
+
+  const {form,doc} = batch();
+  const pairs = reviewQuery.pairs(form);
+  const check = {strictly_decoded:{"utf-8":2},nul_free:true,without_old:1};
+  const inspect = fields => JSON.parse(pairs.inspect({...doc,...fields}).text);
+  assert.deepEqual(inspect({text_check:check}).text_check,check);
+  const wide = {...check,strictly_decoded:{"utf-8":1,"utf-16be":1}};
+  assert.equal(inspect({text_check:wide,auto_utf16_without_hits:1}).auto_utf16_without_hits,1);
+  for (const text_check of [
+    null, {}, {...check,nul_free:false}, {...check,without_old:0}, {...check,without_old:2},
+    {...check,evidence:"other"}, {...check,strictly_decoded:{"utf-8":1}},
+    {...check,strictly_decoded:{"utf-8":1,unknown:1}}, {...check,strictly_decoded:{"utf-8":2,gbk:0}},
+    {...check,strictly_decoded:{"utf-16be":2}}, {...check,strictly_decoded:{"utf-8":1.5,gbk:0.5}},
+  ]) assert.throws(() => inspect({text_check}));
+  assert.throws(() => inspect({text_check:check,auto_utf16_without_hits:1}));
+  assert.throws(() => inspect({text_check:wide,auto_utf16_without_hits:2}));
+  assert.throws(() => inspect({text_check:wide,unrecognized:true}));
+});
+
 test("paired host rejects forged source positions and inconsistent totals", () => {
   for (const mutate of [
     d => d.kind = "pair_review", d => d.complete = false, d => d.page = 1,

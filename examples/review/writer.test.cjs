@@ -592,6 +592,9 @@ fixture("native paired proposal checks original rows and remaining coordinates",
     id = review.id;
     assert.match(id, /^R[A-Za-z0-9]{24}$/);
     assert.deepEqual(rule, {keepPrefix:"# "});
+    assert.deepEqual(review.text_check, {
+      strictly_decoded:{"utf-8":2,"utf-16le":1,gbk:1},nul_free:true,without_old:1,
+    });
     assert.deepEqual(review.files, [
       {file:1,path:a,encoding:"utf-8",count:2,rows:[[1,[[2,3],[0,8]],"# NEXT 漏"]]},
       {file:2,path:b,encoding:"utf-16le",count:5,rows:[
