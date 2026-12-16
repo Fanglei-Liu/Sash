@@ -1,4 +1,4 @@
-//! A read reports the first malformed sequence in the original bytes, per codec.
+//! Report the first malformed sequence in the observed bytes, per file and codec.
 use serde_json::Value;
 use std::{
     fs,
@@ -103,4 +103,54 @@ fn zero_offset_is_distinct_from_bom_nul_and_stale_errors() {
     for i in [1, 2] {
         assert!(items[i].get("invalid_utf8_at").is_none());
     }
+}
+
+#[test]
+fn search_saves_the_original_offset_and_verification_observes_new_bytes() {
+    let (_temp, root) = workspace();
+    let file = root.join("sample.txt");
+    fs::write(&file, b"\xef\xbb\xbfOLD\r\nnext=\xe4\xb8").unwrap();
+    let args = ["find", "OLD", "--scope", "directory"];
+    let saved = json(&root, &[&args[..], &["--compact"]].concat(), 2);
+    let id = saved["id"].as_str().unwrap();
+    assert_eq!(saved["complete"], false);
+    assert_eq!(saved["files_read"], 0);
+    assert_eq!(saved["total"], 0);
+    assert_eq!(
+        saved["issues"],
+        serde_json::json!([{
+            "path": "sample.txt",
+            "reason": "invalid UTF-8; specify the file encoding",
+            "invalid_utf8_at": 13
+        }])
+    );
+    for (lang, hint) in [
+        ("en", "Invalid UTF-8 at byte offset 13"),
+        ("zh", "无效 UTF-8 序列的字节偏移为 13"),
+    ] {
+        let text = run(
+            &root,
+            &[&args[..], &["--no-store", "--lang", lang]].concat(),
+            2,
+        );
+        assert!(text.contains(hint), "{text}");
+    }
+
+    fs::write(&file, b"\xff").unwrap();
+    let page = json(&root, &["show", id], 2);
+    assert_eq!(page["issues"], saved["issues"]);
+    let now = json(&root, &["verify", id, "--expect", "absent", "--compact"], 2);
+    assert_eq!(now["verdict"], "unknown");
+    assert_eq!(now["issues"][0]["invalid_utf8_at"], 0);
+    fs::write(&file, "clean\n").unwrap();
+    let clean = json(&root, &["verify", id, "--expect", "absent"], 0);
+    assert_eq!(clean["issues"], serde_json::json!([]));
+}
+
+#[test]
+fn old_search_issues_do_not_invent_an_offset() {
+    let wire = serde_json::json!({"path":"a", "reason":"invalid UTF-8; specify the file encoding"});
+    let old: sash_agent::scope::Issue = serde_json::from_value(wire.clone()).unwrap();
+    assert_eq!(old.invalid_utf8_at, None);
+    assert_eq!(serde_json::to_value(old).unwrap(), wire);
 }

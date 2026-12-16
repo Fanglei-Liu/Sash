@@ -932,12 +932,14 @@ fn edit_summary_survives_oversized_queries_and_hits() {
 #[test]
 fn large_pages_keep_verdict_and_freshness() {
     let hit = json!({"path":"x","text":"a".repeat(1024)});
-    let mut data = json!({"hits":vec![hit;100],"stale_paths":["x","y"],"issues":[{"path":"a"},{"path":"b"}],
+    let mut data = json!({"hits":vec![hit;100],"stale_paths":["x","y"],
+        "issues":[{"path":"a","invalid_utf8_at":0},{"path":"b"}],
         "delta":{"removed":2,"remaining":1,"changes":[{"path":"x"}]},"verdict":"failed"});
     limit_response(&mut data).unwrap();
     assert_eq!(data["stale_paths"], json!(["x"]));
     assert_eq!(data["stale_count"], 2);
     assert_eq!(data["issues_truncated"], true);
+    assert_eq!(data["issues"], json!([{"path":"a","invalid_utf8_at":0}]));
     assert_eq!(data["omitted_hits"], 99);
     assert_eq!(data["delta"]["remaining"], 1);
     assert_eq!(data["verdict"], "failed");
@@ -1080,6 +1082,16 @@ fn show_evidence(diag: &Value, zh: bool) {
             row["length"],
             clean(&row["text"])
         );
+    }
+}
+
+fn show_invalid_utf8(item: &Value, zh: bool) {
+    if let Some(offset) = item["invalid_utf8_at"].as_u64() {
+        if zh {
+            println!("  无效 UTF-8 序列的字节偏移为 {offset}（从 0 开始）");
+        } else {
+            println!("  Invalid UTF-8 at byte offset {offset} (zero-based)");
+        }
     }
 }
 
@@ -1302,13 +1314,7 @@ fn human(d: &Value, zh: bool) {
             if let Some(reason) = item["issue"].as_str() {
                 println!("! {reason}");
             }
-            if let Some(offset) = item["invalid_utf8_at"].as_u64() {
-                if zh {
-                    println!("  无效 UTF-8 序列的字节偏移为 {offset}（从 0 开始）");
-                } else {
-                    println!("  Invalid UTF-8 at byte offset {offset} (zero-based)");
-                }
-            }
+            show_invalid_utf8(item, zh);
             if let Some(next) = item["next_line"].as_u64() {
                 if zh {
                     println!("  下一行 {next}");
@@ -1581,6 +1587,7 @@ fn human(d: &Value, zh: bool) {
             ""
         };
         println!("! {}  {}{detail}", clean(&i["path"]), clean(&i["reason"]));
+        show_invalid_utf8(i, zh);
     }
     if d["issues_truncated"] == true {
         println!(

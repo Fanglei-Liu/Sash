@@ -360,6 +360,12 @@ Both paths check the actual output from Git.
   legacy text. Explicit UTF-16LE and UTF-16BE also work. Use forward slashes.
   A star stays within a path component. Last matching rule wins. Binary-looking
   control characters, invalid sequences and conflicting BOMs cause gaps.
+  In builds after 0.32.0, a failed UTF-8 decode adds `invalid_utf8_at` to
+  the affected search issue. The offset starts at zero in the original
+  file, counts the BOM and points to the first byte of the invalid sequence.
+  `show` keeps the original observation. `verify` reports any decoding
+  errors it encounters during the new scan. Missing offsets are possible
+  in older results. A gap still prevents proving that a term is absent.
   A search issue with `code: "decoded_nul"`
   means the decoded text contained U+0000. Ordinary zero bytes in valid
   UTF-16 do not imply a NUL character. The existing `reason` still groups

@@ -579,6 +579,7 @@ fn scan_with(
     });
     let mut consume = |path: &str, raw: Result<&[u8], String>| {
         let codec = rules.resolve(path, Some(&mut seen));
+        let raw = raw.map_err(text::TextIssue::from);
         let result = raw.and_then(|raw| {
             let codec = codec?;
             let capacity = if remaining == 0 {
@@ -746,9 +747,10 @@ fn scan_with(
             Ok(file) => {
                 files.insert(path.to_owned(), file);
             }
-            Err(reason) => read_issues.push(Issue {
+            Err(error) => read_issues.push(Issue {
                 path: path.to_owned(),
-                reason,
+                reason: error.reason,
+                invalid_utf8_at: error.invalid_utf8_at,
             }),
         }
     };
@@ -784,26 +786,19 @@ fn scan_with(
         let mut listing =
             scope::enumerate_with(root, query.scope, &query.paths, &globs, Some(scan), access)?;
         if listing.files.is_empty() && listing.issues.is_empty() {
-            listing.issues.push(Issue {
-                path: ".".into(),
-                reason: "empty_scope".into(),
-            });
+            listing.issues.push(Issue::new(".", "empty_scope"));
         }
         if visited < listing.files.len() {
-            read_issues.push(Issue {
-                path: ".".into(),
-                reason: "scan_budget".into(),
-            });
+            read_issues.push(Issue::new(".", "scan_budget"));
         }
         listing
     };
     listing.issues.append(&mut read_issues);
     for ((prefix, _), found) in rules.paths.into_iter().zip(seen) {
         if !found {
-            listing.issues.push(Issue {
-                path: prefix,
-                reason: "encoding_path_unmatched".into(),
-            });
+            listing
+                .issues
+                .push(Issue::new(prefix, "encoding_path_unmatched"));
         }
     }
     Ok(Snapshot {

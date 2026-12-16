@@ -125,10 +125,7 @@ fn under(name: &[u8], prefix: &[u8]) -> bool {
 }
 
 fn issue(path: &str, reason: &str) -> Issue {
-    Issue {
-        path: path.into(),
-        reason: reason.into(),
-    }
+    Issue::new(path, reason)
 }
 
 fn parse_filtered_tree(

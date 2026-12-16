@@ -1,5 +1,20 @@
 # Development log
 
+## 2026-12-16 · Locate invalid UTF-8 in the first search
+
+A malformed sequence after an apparent match can invalidate the entire
+file. Search issues now carry the same zero-based byte offset as the
+reader, including a BOM. The decoder already has this position. No second
+read is needed. Saved pages keep their original observations and a new
+verification reports the bytes it examined.
+
+In a Windows replay of 14 read-only MCP search previews, three invalid
+UTF-8 inputs gained offsets of 0, 13 and 0. The remaining fields matched
+0.32.0 after ignoring IDs and timestamps. The [CLI tests](../tests/read_utf8.rs)
+cover a file that changes after search and a saved issue without an offset.
+These checks measure the evidence returned by each call. Agent time and
+request savings remain unmeasured.
+
 ## 2026-12-16 · Check costs before reporting a holdout decision
 
 The offline scorer compares usage with the independent review in every
