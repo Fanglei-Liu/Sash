@@ -8,9 +8,12 @@ Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数�
 
 在 Codex 或 Claude Code 中使用时，可先查看[项目指引](docs/agents.md)或[只读 MCP 接入方式](docs/mcp.md)。
 使用自己的编辑器时，用 `sash guide --agent edits --lang zh` 查看专项指引。
-选用 [0.31.0](docs/releases/v0.31.0.md) 的独立 Windows 编辑器时，
+选用 [0.32.0](docs/releases/v0.32.0.md) 的独立 Windows 编辑器时，
 全部替换或按一个精确行首前缀保留例外可用 `sash guide --agent rename --lang zh`。
 其他修改用 `sash guide --agent writer --lang zh`。这些命令只打印指引，配置前请先审核。
+
+把 `log.id` 改成 `log.id.v2` 时，已有的 `log.id.v2` 可能被重复加上后缀。
+[预览时加上 `--preview-keep-new`](docs/releases/v0.32.0.md#中文)，核对建议保留的行后再批准写入。
 
 ## 快速试用
 
@@ -24,7 +27,7 @@ sash doctor --json --handoff -- a '' b '{"x":"a b"}' c '中文' d 'path with spa
 查看 [`handoff`](docs/cli.md#check-the-current-shell-invocation)，了解哪些参数被丢弃或改写。
 发现异常时先核对示例，再参考 [JSON 数组传参](docs/run.md#choose-the-argument-source)。
 改名时若要连同双引号一起匹配 `"label"`，Windows PowerShell 5.1 和使用 Legacy
-模式的 PowerShell 7 可能丢掉引号。0.31.0 可在[审阅和写入时都用 `--terms-stdin`](docs/edit-host.md#中文)。
+模式的 PowerShell 7 可能丢掉引号。从 0.31.0 起可在[审阅和写入时都用 `--terms-stdin`](docs/edit-host.md#中文)。
 即使命中次数正确，也要核对实际收到的两个词和命中路径。
 
 核对代码修改时，在 Git 仓库根目录运行以下命令。PowerShell 管道若未使用 UTF-8，
@@ -78,7 +81,7 @@ sash verify $both.id --expect-all absent,present
 宿主会截断长回复时，可以选用[文件表和编号回执](docs/releases/v0.24.0.md)。
 保留完整映射，逐个还原并核对路径后再审批。
 
-使用配套的 0.31.0 模块时，Windows 上的 Node.js 宿主可[一次提交多项改名](examples/review/README.md#一次提交多项改名)，
+使用配套的 0.32.0 模块时，Windows 上的 Node.js 宿主可[一次提交多项改名](examples/review/README.md#一次提交多项改名)，
 由审批人核对原文、文件、保留行和预计剩余的每个来源词位置。
 
 有些旧词需要保留，例如其他依赖恰好用了同一版本号。可以在编辑前加
@@ -181,7 +184,7 @@ ID 不保存例外，写入时须逐项传入获批的 `--keep-line`。
 中断可能留下部分修改，不能为了取回执重复写入。
 
 **按编号审批** · 遇到带空格、方括号或中文的路径，可核对完整路径后
-[按文件编号选择](docs/edit-host.md#中文)。请使用同一份 0.31.0 压缩包里的两个程序。
+[按文件编号选择](docs/edit-host.md#中文)。请使用同一份 0.32.0 压缩包里的两个程序。
 0.21.0 下载版仍使用完整路径。
 
 开发 Agent 宿主时，可参考 [Node.js 示例](examples/review/README.md#中文)。

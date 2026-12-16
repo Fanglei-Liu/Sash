@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.32.0 · 2026-12-16
+
+The [Windows x64 preview](docs/releases/v0.32.0.md) walks through a
+rename where `log.id` and `log.id.v2` already occur in the same file.
+
 - Preview a rename without doubling a suffix already present in the
   file. [`--preview-keep-new`](docs/cli.md#keep-existing-copies-of-the-new-name)
   and the read-only MCP field `preview_keep_new` can also protect
@@ -9,7 +14,6 @@
 - Reject `--brief` and preview flags with conflicting `find` modes
   even when `--review` was omitted. Older builds could silently drop
   those options when producing a plan or search results.
-
 - Locate the first invalid UTF-8 sequence in `read` and `sash_read` with
   the optional `invalid_utf8_at` byte offset. The read stays incomplete.
 

@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-16 · Windows 0.32.0 preview
+
+The [release example](releases/v0.32.0.md) has six matches for the
+original name. Only two need a change. The Windows package check
+compares both translations with fixed test commands, exercises the
+mixed-line refusal, and checks all six positions after writing. The
+staged copy of the edited file must still contain its original bytes.
+
 ## 2026-12-16 · Keep names that already have the new suffix
 
 A prefix can protect historical lines while leaving existing versions

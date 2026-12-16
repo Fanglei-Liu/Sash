@@ -24,7 +24,7 @@ escaped paths and 2,000 lines per item. Check `complete` and each `issue`.
 An item can be partial while another succeeds. `next_line` also appears
 when a requested page was complete but more lines exist.
 
-In builds after 0.31.0, a failed UTF-8 decode adds `invalid_utf8_at`
+Starting in 0.32.0, a failed UTF-8 decode adds `invalid_utf8_at`
 to the item. It marks the start of the first invalid sequence in the
 whole file, even outside the requested lines. Count bytes from zero,
 including the BOM. For example, a byte `FF` after UTF-8 `键=` is at
@@ -782,7 +782,7 @@ An incomplete review supplies no suggestion.
 
 #### Keep existing copies of the new name
 
-In builds after 0.31.0, use `--preview-keep-new` when NEW contains OLD
+Starting in 0.32.0, use `--preview-keep-new` when NEW contains OLD
 and the task explicitly protects existing NEW. For example, changing
 `cart.open` to `cart.open.v2` a second time could produce `cart.open.v2.v2`.
 For a tracked `routes.ini` with these lines,

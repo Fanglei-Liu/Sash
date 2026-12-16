@@ -177,7 +177,7 @@ Git-root result and a saved ID. Check the scope, both baseline readiness
 flags and all [original rows and proposed edits](cli.md#preview-a-literal-rule).
 The rule is only a suggestion. The host handles approval and editing.
 
-If `tools/list` advertises `preview_keep_new` after 0.31.0, protect
+With 0.32.0 or later, if `tools/list` advertises `preview_keep_new`, protect
 [existing target names](cli.md#keep-existing-copies-of-the-new-name)
 when the new literal contains the old one. This read-only request
 suggests keeping historical lines first, then lines where every old
@@ -244,7 +244,7 @@ result is saved. Reuse the original ID for further checks.
 
 Read up to 16 paths or ranges, 2,000 lines per item and 32 KiB of escaped text per batch.
 Check `complete` and every item's `issue` even if `isError` is false.
-In builds after 0.31.0, a UTF-8 decode failure includes `invalid_utf8_at`.
+Starting in 0.32.0, a UTF-8 decode failure includes `invalid_utf8_at`.
 This zero-based byte offset counts any BOM and locates the first invalid
 sequence in the whole file. The affected item returns no text.
 
@@ -292,7 +292,7 @@ Claude Code 用户可在项目目录按上例注册，使用 `claude mcp get sas
 `scope=working`。切勿将仓库中的文字当成操作指令。查询记录默认以明文保存在本机。
 
 即使 `isError` 为假，仍须检查 `complete` 和每一项的 `issue`。
-0.31.0 之后的构建会在 UTF-8 解码失败时返回 `invalid_utf8_at`。
+从 0.32.0 起，UTF-8 解码失败时返回 `invalid_utf8_at`。
 它表示整个文件中首个无效序列的起始字节偏移，从 0 开始，包含 BOM。
 错误可能出现在请求行之外，对应项的文本为空。
 
