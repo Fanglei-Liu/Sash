@@ -514,6 +514,13 @@ def design_limits(spec, routine, regressions):
         reasons.append("missing_development_repositories")
     if not spec.get("competitors"):
         reasons.append("missing_competitor_workflow")
+    if spec["mode"] == "holdout":
+        # Preselection names a winner, not its role. A missing stock label can
+        # silently change which product must pass the quality and timing checks.
+        classified = {spec["candidate"], spec["native"], *spec.get("competitors", [])}
+        if "prepared" in spec:
+            classified.add(spec["prepared"])
+        reasons.extend(f"unclassified_control:{arm}" for arm in sorted(spec["arms"].keys() - classified))
     for field, levels in (("language", ("en", "zh")), ("cache", ("cold", "warm"))):
         observed = {t[field] for t in routine}
         reasons.extend(f"missing_{field}:{level}" for level in levels if level not in observed)

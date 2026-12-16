@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-16 · Check the role of every holdout control
+
+The [trial preflight](../evals/trials/README.md#freeze-before-collecting-observations)
+and final report flag any control missing its role. In a five-arm fixture,
+leaving the fastest stock product off the competitor list could hide an
+inconclusive quality comparison. The result now stays preliminary, with
+all observations and comparisons retained.
+
 ## 2026-12-16 · Match each command return to its request
 
 The [serial history check](../evals/trials/README.md#check-the-input-history-between-commands)

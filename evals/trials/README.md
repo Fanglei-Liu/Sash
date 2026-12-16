@@ -57,6 +57,19 @@ checks. A mismatched candidate digest rejects scheduling. Empty lists
 only mean the static checks found no gap. The final report rechecks
 coverage after interrupted blocks have been removed.
 
+Check for `unclassified_control:<arm>` in a holdout. Omitting even one stock
+product from `competitors` can silently change which product faces the
+required checks. Every arm beyond the candidate and native host must
+appear in `competitors` or be identified as the single `prepared` script.
+The same rule applies to the preselected winner. An unclassified control
+keeps the assessment preliminary. Its results remain in the report.
+
+For a new study, resolve missing labels against the original registration
+and freeze before collecting any observations. For historical results,
+retain the original program and lock for reproduction. Never change a
+label after seeing results to obtain a pass. The checker cannot verify
+whether the declared roles match the registered artifacts.
+
 ### Design JSON
 
 See [the synthetic fixture](synthetic.py) for the exact object shape. Input
@@ -69,7 +82,7 @@ paths must be files under the design directory. Keep the lock beside it.
 | conditions | File documenting hardware, tool and host versions, configuration, permissions, cache preparation, concurrency, prompts, invalid-run rules and the budget rationale |
 | arms | Map of arm IDs to distinct files. Use the candidate executable and pinned control recipes or bundles with component hashes |
 | candidate, native, preselected | Three different arm IDs. In preselection replace preselected with prepared |
-| prepared | Required for preselection. On a holdout this optional field identifies the fixed script, which can be preselected and must stay outside competitors |
+| prepared | Required for preselection. In a holdout, name the fixed script whenever it is present. Omit this field if all controls besides the native host are stock products |
 | minimum_correct | Preselection only. Freeze separate minimum correct counts for normal and edge tasks |
 | competitors | Distinct stock competitor arm IDs. Include preselected only if it is an eligible product. Exclude the candidate, native arm and prepared script. Required for a definitive decision |
 | budget | Positive integer timeout_ms and max_tokens per session, plus max_cost_microusd for the whole study. One USD is 1,000,000 microdollars |
