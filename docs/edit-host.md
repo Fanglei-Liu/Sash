@@ -8,7 +8,7 @@ that needs judgment, concurrent workspaces, secrets or larger batches.
 Sash itself supplies a read-only plan and the final check. MCP has no
 write tool.
 
-On Windows the [0.33.2 ZIP](install.md) includes a separate
+On Windows the [0.34.0 ZIP](install.md) includes a separate
 [`sash-edit.exe`](#short-windows-receipt) alongside the Python script.
 You can run the native program without Python or Node.js. Choose one
 editor before approval. Neither editor is a fallback after a write.
@@ -17,7 +17,7 @@ With Node.js 20+, a trusted host can use
 [`proposePairs`](../examples/review/README.md#propose-simultaneous-renames)
 to present two to eight literal rules together for independent approval.
 Keep all five modules in `review` with both Windows executables from the
-same 0.33.2 ZIP, or use matching sources and builds.
+same 0.34.0 ZIP, or use matching sources and builds.
 
 ## Before using the host
 
@@ -274,7 +274,7 @@ the normal failure report still applies. Never repeat an uncertain write.
 
 ### Apply simultaneous renames on Windows
 
-Use both Windows executables from the [0.33.2 ZIP](install.md) or
+Use both Windows executables from the [0.34.0 ZIP](install.md) or
 [build them together](#windows-writer-from-source). Check that
 `sash-edit.exe --help` lists `--pair`. The 0.22.0 Windows writer and
 Node.js session accept one pair per edit. The Python editor still
@@ -357,7 +357,7 @@ The same file numbers apply to the command and any numbered receipt.
 #### Return file numbers in the receipt
 
 For long paths, keep the complete `numbered_pair_review` or
-`numbered_pair_table` and its file mapping. With the [0.33.2 ZIP](install.md),
+`numbered_pair_table` and its file mapping. With the [0.34.0 ZIP](install.md),
 check that **the writer's** help lists `--numbered`. The 0.23.0 download
 supports numbered approval but still returns paths. Choose the response
 format **before** approving a write. Never repeat an edit for a shorter reply.
@@ -415,7 +415,7 @@ the host predicts all remaining positions and checks them against the receipt.
 
 ### Keep an entire file
 
-In a source build after 0.33.2, check for `--keep-file` in
+In 0.34.0, check for `--keep-file` in
 `sash-edit.exe --help`. Use it only with the matching Windows CLI and
 named write paths. A protected file stays in the search, pre-write
 checks and verified receipt. Its OLD positions remain visible.
@@ -448,7 +448,7 @@ workflow continues to use `--keep-row`.
 
 ### Keep one original match
 
-With matching source builds after 0.33.2, check both programs for
+In 0.34.0, check the plan and writer help for
 `--keep-hit`. Suppose `config/active.ini` starts with `live=topic topic.v2`
 and `config/legacy.ini` contains `replay=topic`. The task calls for
 upgrading only the first value in the active file. Review the original
@@ -618,7 +618,7 @@ Use a compatible editor in that case.
 **先确认宿主的 Git 环境。** 0.33.0 会忽略宿主指定的临时索引，即使核验通过，
 也可能检查了另一份暂存区。若宿主设置了 `GIT_INDEX_FILE`、`GIT_DIR`、
 `GIT_WORK_TREE` 或 `GIT_COMMON_DIR`，请保留所需设置，用 Git 核对实际状态，
-不要据此批准写入。[0.33.2](cli.md#check-the-git-context)遇到这些设置会拒绝相关操作。
+不要据此批准写入。[0.34.0](cli.md#check-the-git-context)遇到这些设置会拒绝相关操作。
 空文件从 `git add -N` 变成正式暂存时，索引条目的模式、对象和阶段可能都不变。
 需要区分时，对照修改前后 `sash changes` 的 `.A` 和 `A.`。
 
@@ -638,7 +638,7 @@ Use a compatible editor in that case.
 核验结果编号在顶层 `id`。使用 `--read-written` 时核对 `readback.id`。失败报告不变。
 该选项也支持显式 `--old` 和 `--new`，不能与 `--replace`、`--pair` 或编号模式混用。
 
-**整份保留兼容文件。** 0.33.2 之后的源码构建支持[按路径预览](cli.md#keep-a-compatibility-file-in-scope)。
+**整份保留兼容文件。** 0.34.0 支持[按路径预览](cli.md#keep-a-compatibility-file-in-scope)。
 确认配套程序的帮助分别列出 `--preview-keep-file` 和 `--keep-file`。配置目录仍按原范围审阅，
 逐一核对完整命中、保留行、实际替换数和写入路径。若只看命中行即可判断，
 可省略预览，写入审批仍须明确哪些文件整份保留。要求基线三项均已就绪。
@@ -648,7 +648,7 @@ Use a compatible editor in that case.
 被保留文件仍须通过核验，旧词位置应在 `remaining` 中，写后正文仅含实际改动文件。
 编号审批继续使用 `--keep-row`。失败或回执不完整时先查现场和暂存，勿自动重写。
 
-**保留同一行的部分命中。** 0.33.2 之后的配套源码构建支持[按原始位置保留](#keep-one-original-match)。
+**保留同一行的部分命中。** 0.34.0 支持[按原始位置保留](#keep-one-original-match)。
 例如把 `live=topic topic.v2` 中第一个值升级，第二个值保持原样。用普通 `--review` 核对整个范围，
 整行预览遇到这类混合行仍会停下。除常规检查外，按命中保留要求 `baseline.keep_hit_on_verify=true`。
 同时保留文件或整行还需要 `keep_on_verify=true`。按原文指定 `--keep-hit config/active.ini:1:12`，
@@ -706,7 +706,7 @@ Use a compatible editor in that case.
 逐项核对完整路径、编号、编码、次数、原文和位置。若有 `nearby` 列，也要检查上下文。
 输出仍可能被截断。看不全时停止，不能据此批准写入。0.23.0 下载版不含此选项。
 
-**按编号返回回执。** 使用 0.33.2 的 Windows 程序，先确认写入器帮助列出
+**按编号返回回执。** 使用 0.34.0 的 Windows 程序，先确认写入器帮助列出
 `--numbered`，并保留完整审阅和路径映射。0.23.0 下载版只支持编号审批。
 若要缩短回复，在审批前选择[编号回执命令](#return-file-numbers-in-the-receipt)，
 用 `--receipt --numbered` 搭配 `--pair` 与 `--write-files`，只执行一次写入。
@@ -718,9 +718,9 @@ Use a compatible editor in that case.
 
 可信的 Node.js 20+ 宿主也可用
 [`proposePairs`](../examples/review/README.md#propose-simultaneous-renames)
-一次提交 2 到 8 组规则，再单独审批。请保留同一份 0.33.2 压缩包中 `review` 目录下的全部五个模块及配套程序。
+一次提交 2 到 8 组规则，再单独审批。请保留同一份 0.34.0 压缩包中 `review` 目录下的全部五个模块及配套程序。
 
-Windows 用户可用[同一份已核验的 0.33.2 压缩包](install.md)里的两个程序，
+Windows 用户可用[同一份已核验的 0.34.0 压缩包](install.md)里的两个程序，
 也可[从同一份源码构建](#windows-writer-from-source)。直接运行原生程序无需 Python 和 Node.js。
 把程序和私有状态放在项目之外。先用 `sash.exe` 搜索并完成
 下述审阅。单独批准 `sash-edit.exe` 的完整命令。分项指定词对、范围和次数时须加 `--receipt`。
