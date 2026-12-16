@@ -19,6 +19,61 @@ function sample(guide, prefix) {
   return commands[0].split(" ").slice(1);
 }
 
+function writerExceptions({cwd,run,sash},lang) {
+  const guide = run(sash,["guide","--agent","writer","--lang",lang]);
+  assert.ok(guide.includes("--encoding-path config=utf-8"));
+  const find = sample(guide,"sash.exe find");
+  const encoding = find.indexOf("--encoding-path");
+  assert.ok(encoding > 0);
+  assert.equal(find[encoding+1],"config/legacy=gbk");
+  find[encoding+1] = "config=utf-8";
+
+  const a = "config/a.cfg", b = "config/legacy/b.cfg";
+  const file = name => path.join(cwd,name);
+  fs.mkdirSync(file("config/legacy"),{recursive:true});
+  fs.writeFileSync(file(a),"staged");
+  run("git",["-c","core.autocrlf=false","add","--",a]);
+  const index = fs.readFileSync(file(".git/index"));
+  const original = "OLD OLD\r\n# OLD\n";
+  fs.writeFileSync(file(a),original);
+  // Even a file with no OLD hits must meet the explicit UTF-8 requirement.
+  fs.writeFileSync(file(b),Buffer.from("\ufeffother","utf16le"));
+  const refused = JSON.parse(run(sash,find,2));
+  assert.equal(refused.complete,false);
+  assert.equal(refused.verdict,"unknown");
+  assert.equal(refused.baseline.exact_ready,false);
+  assert.equal(refused.issues[0].path,b);
+  assert.equal(refused.issues[0].reason,"encoding conflicts with BOM");
+  assert.equal(fs.readFileSync(file(a),"utf8"),original);
+  assert.deepEqual(fs.readFileSync(file(".git/index")),index);
+
+  const keep = "# OLD\r\n";
+  fs.writeFileSync(file(b),keep);
+  const review = JSON.parse(run(sash,find));
+  assert.equal(review.kind,"brief_review");
+  assert.equal(review.boundary,"git_root");
+  assert.ok(review.complete && review.baseline.exact_ready && review.baseline.index_ready && review.baseline.keep_on_verify);
+  assert.deepEqual(review.issues,[]);
+  assert.deepEqual(review.query.encoding_paths,["config=utf-8"]);
+  assert.deepEqual(review.counts,[4,0]);
+  assert.deepEqual(review.review.files.map(f => [f.path,f.rows]),[
+    [a,[[1,[1,5],"OLD OLD"],[2,[3],"# OLD"]]],[b,[[1,[3],"# OLD"]]],
+  ]);
+  // Two occurrences on one edited line. The second file is kept in full.
+  const args = [review.id,"--replace","OLD","NEW","working","2",
+    "--keep-line",a+":2","--keep-line",b+":1","--write",a];
+  const receipt = JSON.parse(run(nativeEditor,args));
+  assert.equal(receipt.baseline_id,review.id);
+  assert.equal(receipt.verdict,"passed");
+  assert.equal(receipt.index_entries,"passed");
+  assert.equal(receipt.edits,2);
+  assert.deepEqual(receipt.changed,[a]);
+  assert.deepEqual(receipt.remaining,[{path:a,positions:[[2,3]]},{path:b,positions:[[1,3]]}]);
+  assert.equal(fs.readFileSync(file(a),"utf8"),"NEW NEW\r\n# OLD\n");
+  assert.equal(fs.readFileSync(file(b),"utf8"),keep);
+  assert.deepEqual(fs.readFileSync(file(".git/index")),index);
+}
+
 function renameGuide({cwd,run,sash},lang) {
   const a = "src/a.ini", b = "src/b.ini";
   const guide = run(sash,["guide","--agent","rename","--lang",lang]);
@@ -1392,6 +1447,7 @@ async function check() {
   for (const short of [false,true]) withCheckout(ctx => singleReceiptBudget(ctx,short));
   console.log("PASS complete quoted readback fits the short receipt under the same 16 KiB limit");
   for (const lang of ["en","zh"]) {
+    withCheckout(ctx => writerExceptions(ctx,lang));
     withCheckout(ctx => renameGuide(ctx,lang));
     withCheckout(ctx => guidePages(ctx,lang));
     withCheckout(({cwd,run,sash}) => {
@@ -1437,6 +1493,7 @@ async function check() {
     });
   }
   console.log("PASS bilingual rename guide checks kept-only files, exact prefixes and staged entries");
+  console.log("PASS bilingual writer guide requires UTF-8 and counts only replacements across kept lines");
   console.log("PASS bilingual writer guide pages and refusal after first-page drift");
   console.log("PASS bilingual writer guide and short verified receipt");
 

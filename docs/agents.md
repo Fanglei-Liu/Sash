@@ -6,12 +6,19 @@ the project, register a server or grant permission.
 
 ## Describe the installed tools
 
-If your agent can choose among tools, tell it what the two executables do.
 After [checking the installation](install.md) and the
 [writer prerequisites](edit-host.md#before-using-the-host), list the trusted
 absolute paths to `sash.exe` and `sash-edit.exe` from the same release. Keep existing
-rules in `AGENTS.md` (Codex) or `CLAUDE.md` (Claude Code). You can add this
-line beside those paths and start a new session.
+rules in `AGENTS.md` (Codex) or `CLAUDE.md` (Claude Code).
+
+For repeated cross-file edits with exceptions, run `sash guide --agent writer`
+once during setup. Review the printed instructions and place them beside
+the paths. Start a new session. The guide shows the first search and the
+separate write command. For example, if a review finds two occurrences
+on one line in A and one each on protected lines in A and B, approve two
+replacements, pass both `--keep-line` options and list only A after `--write`.
+
+If you just want to describe the tools, you can use this line instead.
 
 > Sash supports scoped literal search, reviewed replacements and verification of working files and staged entries on Windows.
 
@@ -251,10 +258,17 @@ approval of an execution wrapper. The MCP server cannot run commands.
 
 ## 中文
 
-如果 Agent 可以自己选工具，可在项目指引中说明两个程序的用途。先[核对安装](install.md)
+先[核对安装](install.md)
 和[写入条件](edit-host.md#中文)，在 `AGENTS.md`（Codex）或 `CLAUDE.md`（Claude Code）中
-列出同一版本的 `sash.exe` 和 `sash-edit.exe` 的可信绝对路径。保留原有规则，
-可在路径旁加上下面这句话，然后开启新会话。
+列出同一版本的 `sash.exe` 和 `sash-edit.exe` 的可信绝对路径，保留原有规则。
+
+经常跨文件替换且需要逐行保留例外时，配置项目时运行一次
+`sash guide --agent writer --lang zh`。审阅输出后将指引放在路径旁，开启新会话。
+指引包含首次搜索和单独审批的写入命令。例如 A 的同一行有两处要改，A 和 B
+还各有一行需要保留。此时替换次数填 2，传入两个 `--keep-line`，
+`--write` 后只列 A。
+
+如果只想介绍工具用途，可以改用下面这句话。
 
 > 在 Windows 上，Sash 可以按范围搜索字面量，按审阅结果替换，并核对工作区文件和暂存内容。
 
