@@ -7,8 +7,9 @@ Sash gives coding agents a native CLI and four read-only MCP tools. Keep
 quoted arguments intact, inspect a failed command without rerunning it,
 and tell a clean rename from a search that skipped files.
 
-For Codex or Claude Code, start with the [project instructions](docs/agents.md)
-or the [read-only MCP setup](docs/mcp.md).
+If your agent can choose among installed tools, add an optional
+[one-line description](docs/agents.md#describe-the-installed-tools) to
+your project instructions. For read-only access, see [MCP setup](docs/mcp.md).
 For edits with your own editor, run `sash guide --agent edits`.
 With the optional Windows writer in [0.33.0](docs/releases/v0.33.0.md),
 use `sash guide --agent rename` to replace a literal everywhere or keep

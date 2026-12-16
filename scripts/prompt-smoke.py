@@ -59,9 +59,17 @@ def main(exe):
                        "sash-edit.exe ID --replace", "index_entries"),
         }
         prior = "Preserve this sample project rule."
+        docs = Path(__file__).resolve().parents[1] / "docs"
+        english, chinese = (docs / "agents.md").read_text(encoding="utf-8").split("\n## 中文\n")
+        for lang, section in (("en", english), ("zh-CN", chinese)):
+            note, = [line[2:] for line in section.splitlines()
+                     if line.startswith("> ") and "Sash" in line]
+            instructions.write_bytes(f"{prior}\n\n{note}\n".encode())
+            check_prompt(codex, env, root, note, "Review a possible rename.", prior)
+            print(f"PASS Codex input, tool description/{lang} after existing rule")
         for mode, markers in snippets.items():
             for lang in ("en", "zh-CN"):
-                snippet = Path(__file__).resolve().parents[1] / "docs" / f"{mode}.{lang}.md"
+                snippet = docs / f"{mode}.{lang}.md"
                 flags = ["--lang", "zh"] if lang == "zh-CN" else []
                 raw = subprocess.check_output(
                     [exe, "guide", "--agent", mode, *flags],

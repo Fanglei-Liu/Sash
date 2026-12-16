@@ -4,6 +4,25 @@ Choose one guide for the task and the tools the agent has. These commands
 print short Markdown snippets. They do not change
 the project, register a server or grant permission.
 
+## Describe the installed tools
+
+If your agent can choose among tools, tell it what the two executables do.
+After [checking the installation](install.md) and the
+[writer prerequisites](edit-host.md#before-using-the-host), list the trusted
+absolute paths to `sash.exe` and `sash-edit.exe` from the same release. Keep existing
+rules in `AGENTS.md` (Codex) or `CLAUDE.md` (Claude Code). You can add this
+line beside those paths and start a new session.
+
+> Sash supports scoped literal search, reviewed replacements and verification of working files and staged entries on Windows.
+
+The description grants no write access. Review the selected files and matches,
+then get separate approval for the full write command. Verify the selected
+file bytes and staged entries across the Git root. If the outcome is
+unclear, inspect both before doing anything else. Never repeat the write.
+For a [read-only MCP setup](mcp.md), skip this line and use the `mcp` guide.
+
+## Choose the first command
+
 If the host captures stdout, let it [read JSON directly](cli.md#reading-an-observation).
 PowerShell assignment or `| ConvertFrom-Json` can fail when a restricted
 host denies access to a .NET pipe. For a read, keep the arguments and
@@ -229,8 +248,19 @@ approval of an execution wrapper. The MCP server cannot run commands.
 
 ## 中文
 
+如果 Agent 可以自己选工具，可在项目指引中说明两个程序的用途。先[核对安装](install.md)
+和[写入条件](edit-host.md#中文)，在 `AGENTS.md`（Codex）或 `CLAUDE.md`（Claude Code）中
+列出同一版本的 `sash.exe` 和 `sash-edit.exe` 的可信绝对路径。保留原有规则，
+可在路径旁加上下面这句话，然后开启新会话。
+
+> 在 Windows 上，Sash 可以按范围搜索字面量，按审阅结果替换，并核对工作区文件和暂存内容。
+
+用途说明不授予写入权限。先审阅选中的文件和命中位置，再单独批准完整写入命令。
+写后核对所选文件的字节和整个 Git 仓库的暂存条目。结果不明时先检查两者，切勿重写。
+只接入[只读 MCP](mcp.md) 时跳过这句话，使用 `mcp` 指引。
+
 根据任务选择一份指引。已配好可信的命令行时，一般操作用 `cli`，跨文件字面替换
-从 0.13.0 起可用 `edits`。只接入四个只读工具时用 `mcp`。
+从 0.13.0 起可用 `edits`。
 
 宿主能接收标准输出时，让它[直接读取 JSON](cli.md#reading-an-observation)。
 受限环境可能拒绝访问 .NET 管道，导致 PowerShell 变量赋值或 `| ConvertFrom-Json` 失败。
@@ -375,8 +405,8 @@ python -B scripts/codex-smoke.py target/release/sash.exe
 ```
 
 The first check uses `codex debug prompt-input` with a disposable home
-and project. It checks each generated snippet appears once before the
-synthetic user request. The second exercises the MCP tools through Codex
-RPC. Both were tested with Codex CLI 0.177.4. Neither sends a model request.
-Only the Codex prompt was checked. A client rendering an instruction does
-not establish that a model will use it, save time or need fewer retries.
+and project. It checks that each generated snippet and each one-line
+description appears once before the synthetic user request. The description
+check ran with Codex CLI 0.178.0-alpha.5. The second exercises the MCP tools
+through Codex RPC. Neither sends a model request. Seeing the instruction
+in the prompt alone cannot establish tool choice, time saved or fewer retries.
