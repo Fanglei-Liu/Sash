@@ -331,7 +331,7 @@ impl Sash {
     }
 
     #[tool(
-        description = "Read up to 16 workspace-relative paths or ranges=[{path,start,lines}]. Use if_unchanged with a search id to require its sha256 and inherit encoding. Check each issue.",
+        description = "Read up to 16 workspace-relative paths or ranges=[{path,start,lines}]. if_unchanged uses a search id to check sha256 and inherit encoding. Check complete and each issue. invalid_utf8_at marks the first bad sequence (zero-based byte offset, BOM included).",
         annotations(
             read_only_hint = true,
             destructive_hint = false,

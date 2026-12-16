@@ -96,7 +96,7 @@ class Client:
             "sash_show": ("original", "stale_paths", "sash_read"),
             "sash_verify": ("expect_all", "exact_replacement", "keep_lines", "same_index",
                             "receipt", "unknown"),
-            "sash_read": ("16", "relative", "sha256"),
+            "sash_read": ("16", "relative", "sha256", "complete", "issue", "invalid_utf8_at"),
         }
         for tool in tools:
             name = tool["name"]
@@ -556,6 +556,39 @@ def original_page(data, page):
            before=[lines[page - 1]], after=[lines[page + 1]])
 
 
+def strict_utf8_reads(exe, base, env):
+    root = base / "strict-utf8"
+    root.mkdir()
+    samples = {
+        "literal.txt": "键=\ufffd\n".encode(),
+        "bad.txt": "键=".encode() + b"\xff\n",
+        "cut.txt": codecs.BOM_UTF8 + b"\xe2\x82",
+        "later.txt": b"good\r\n\xe2(\xa1\n",
+        "first.txt": b"\x80",
+        "embedded-nul.txt": b"a\0b\n",
+    }
+    for name, raw in samples.items():
+        (root / name).write_bytes(raw)
+    with session(exe, root, env) as client:
+        batch = client.call("sash_read", paths=list(samples), start=1, lines=1, encoding="utf-8")
+    fields("mixed UTF-8 read", batch, complete=False)
+    items = batch["items"]
+    check([item["path"] for item in items] == list(samples), "mixed read changed item order")
+    for item in items:
+        name = item["path"]
+        fields(name, item, sha256=hashlib.sha256(samples[name]).hexdigest())
+    literal, bad, cut, later, first, nul = items
+    fields("literal U+FFFD", literal, text="键=\ufffd\n", encoding="utf-8", issue=None)
+    fields("decoded NUL", nul, text="", encoding=None)
+    check("NUL U+0000" in nul["issue"], "missing decoded NUL issue")
+    for item in (literal, nul):
+        check("invalid_utf8_at" not in item, f"spurious UTF-8 offset for {item['path']}")
+    # Even a valid first line is withheld when a later sequence cannot decode.
+    for item, offset in [(bad, 4), (cut, 3), (later, 6), (first, 0)]:
+        fields(item["path"], item, text="", encoding=None, invalid_utf8_at=offset,
+               issue="invalid UTF-8; specify the file encoding")
+
+
 def read_pages(client, outside):
     digest = hashlib.sha256(ORIGINAL).hexdigest()
     for start, end, next_line in [(1, 2, 3), (3, 4, None)]:
@@ -794,6 +827,7 @@ def exercise(exe, base):
     env.update(SASH_STATE_DIR=str(base / "state"), GIT_CONFIG_GLOBAL=os.devnull,
                GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
     boundaries(exe, base, env)
+    strict_utf8_reads(exe, base, env)
     review_and_receipt(exe, base, env)
     simultaneous_edits(exe, base, env)
     oversized_receipt(exe, base, env)

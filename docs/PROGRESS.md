@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-16 · Locate a failed UTF-8 read
+
+A literal U+FFFD in valid text can look just like a character inserted
+while decoding damaged input. Sash preserves the literal character and
+refuses malformed UTF-8. [Read results](cli.md#read-different-ranges-together)
+now give the original byte offset of the first invalid sequence using
+the same decoder pass. This also covers errors beyond a requested line.
+The CLI and [MCP checks](../scripts/mcp-smoke.py) cover truncated input,
+a byte order mark and failures at byte zero.
+
 ## 2026-12-16 · Check that reading a failure never runs the test again
 
 The [diagnosis check](../scripts/test-diagnosis.py) counts executions

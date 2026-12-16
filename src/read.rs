@@ -37,6 +37,9 @@ pub struct Item {
     pub end: usize,
     pub next_line: Option<usize>,
     pub issue: Option<String>,
+    /// Start of the first invalid UTF-8 sequence in the original file, including any BOM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invalid_utf8_at: Option<usize>,
 }
 
 /// Charge JSON string contents without allocating an escaped copy. Metadata
@@ -309,7 +312,7 @@ fn observe(
             if enc.len() > 16 {
                 return Err("unsupported encoding".into());
             }
-            text::decode_text(&[], enc)?;
+            text::decode_text(&[], enc).map_err(|issue| issue.reason)?;
         }
         // Use the same relative spelling as search for membership, encoding
         // and deduplication. Preserve the requested spelling in the reply.
@@ -402,7 +405,8 @@ fn observe(
                 }
                 Err(err) => {
                     for i in group {
-                        items[i].issue = Some(err.clone());
+                        items[i].issue = Some(err.reason.clone());
+                        items[i].invalid_utf8_at = err.invalid_utf8_at;
                     }
                 }
             }
