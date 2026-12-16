@@ -1,5 +1,17 @@
 # Development log
 
+## 2026-12-16 · Windows 0.31.0 preview
+
+The [release example](releases/v0.31.0.md) uses a JSON key and a
+similar string in another file. Both can give the same match count.
+The package check uses the extracted programs to confirm the exact
+key, file and column before an edit. It also checks that three
+invalid requests leave each test checkout untouched.
+
+本版[双语示例](releases/v0.31.0.md#中文)中，丢失引号后可能命中另一份文件，
+次数仍然相同。打包时用解压出的程序核对键名、文件与列号，再检查写入结果。
+三种无效请求都必须停下并保留原文件和暂存内容。
+
 ## 2026-12-16 · Keep quotes in a literal edit
 
 Two terms can lose their quotes in Windows PowerShell 5.1 or Legacy

@@ -77,6 +77,8 @@ function Test-SashArchive {
     $modules = Join-Path $unpacked 'review'
     & node (Join-Path $PSScriptRoot 'writer-smoke.cjs') $example.Executable $writer $modules
     if ($LASTEXITCODE -ne 0) { throw 'Packaged native writer or review modules failed.' }
+    & python -I -B -S -X utf8 (Join-Path $PSScriptRoot 'quoted-edit-smoke.py') $example.Executable $writer
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged PowerShell quoted edit checks failed.' }
     $doctor = Invoke-SashExample @example -Arguments @('doctor', '--json') | ConvertFrom-Json
     if (-not $doctor.ok -or $doctor.os -cne 'windows' -or $doctor.arch -cne 'x86_64') {
         throw 'Expected a working Windows x86_64 executable.'

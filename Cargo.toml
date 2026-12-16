@@ -1,6 +1,6 @@
 [package]
 name = "sash-agent"
-version = "0.30.0"
+version = "0.31.0"
 edition = "2021"
 rust-version = "1.100"
 description = "Native commands, working-tree searches and verification for coding agents"

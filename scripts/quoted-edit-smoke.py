@@ -21,6 +21,30 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def pipeline(terms, command):
+    return "\n".join([
+        "& {",
+        "    $OutputEncoding = [Text.UTF8Encoding]::new($true)",
+        "    ConvertTo-Json -InputObject " + terms + " -Compress |",
+        "        " + command,
+        "}",
+    ])
+
+
+def check_examples():
+    # Compare text only. The parser below sees our fixed test commands, never Markdown.
+    notes = Path(__file__).resolve().parents[1] / "docs" / "releases" / "v0.31.0.md"
+    sections = notes.read_text(encoding="utf-8").split("\n## 中文\n")
+    require(len(sections) == 2, "expected English and Chinese release sections")
+    expected = [
+        pipeline(TERMS, FIND.replace("& $env:SASH_CLI", r"C:\Tools\Sash\sash.exe")),
+        pipeline(TERMS, EDIT.replace("& $env:SASH_WRITER $env:SASH_ID", r"C:\Tools\Sash\sash-edit.exe ID")),
+    ]
+    for section in sections:
+        blocks = re.findall(r"^```powershell\n(.*?)\n^```$", section, re.M | re.S)
+        require(blocks == expected, "quoted release examples differ from tested pipelines")
+
+
 def pipe(shell, mode, terms, command, options):
     # Only fixed test text goes through the parser. Pass the paths and validated ID as data.
     lines = [
@@ -33,13 +57,7 @@ def pipe(shell, mode, terms, command, options):
             "if (!$PSNativeCommandArgumentPassing) { throw 'Need pwsh with native argument modes' }",
             "$PSNativeCommandArgumentPassing = '" + mode + "'",
         ]
-    lines += [
-        "& {",
-        "  $OutputEncoding = [Text.UTF8Encoding]::new($true)",
-        "  ConvertTo-Json -InputObject " + terms + " -Compress | " + command,
-        "  exit $LASTEXITCODE",
-        "}",
-    ]
+    lines += [pipeline(terms, command), "exit $LASTEXITCODE"]
     encoded = base64.b64encode("\n".join(lines).encode("utf-16le")).decode("ascii")
     return subprocess.run([shell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
                           creationflags=subprocess.CREATE_NO_WINDOW, **options)
@@ -93,7 +111,7 @@ def check(base, sash, writer, git, shell, mode, case):
     if case == "wrong":
         terms = """@('旧"label','新"label')"""
     elif case == "short":
-        terms = r"""@('"old\"label"')"""
+        terms = r"""@('"旧\"label"')"""
     elif case == "missing":
         command = EDIT.replace(" --expect 1", "")
     p = pipe(shell, mode, terms, command, options)
@@ -121,6 +139,7 @@ def check(base, sash, writer, git, shell, mode, case):
 
 
 if __name__ == "__main__":
+    check_examples()
     sash, writer = (Path(p).resolve(strict=True) for p in sys.argv[1:])
     git = Path(shutil.which("git.exe")).resolve(strict=True)
     # A packaged shell can append its long AppData path to the disposable profile.

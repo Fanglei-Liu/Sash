@@ -4,6 +4,13 @@ Choose one guide for the task and the tools the agent has. These commands
 print short Markdown snippets. They do not change
 the project, register a server or grant permission.
 
+When OLD or NEW contains double quotes, Windows PowerShell 5.1 or
+PowerShell 7 in Legacy mode can drop them. With both programs from
+[0.31.0](releases/v0.31.0.md), use [`--terms-stdin`](edit-host.md#preserve-double-quotes-in-a-rename)
+to pipe a trusted JSON pair as UTF-8 with a BOM. Check the decoded
+terms and every location. Get separate approval for the full write
+pipeline. Never feed file contents or tool output to the writer.
+
 In 0.25.0 or later, when you need both file contents and a list of
 existing changes, start at a trusted Git root with
 [`sash read config/a.ini config/b.ini --changes --ascii-json`](releases/v0.25.0.md).
@@ -195,6 +202,11 @@ approval of an execution wrapper. The MCP server cannot run commands.
 
 根据任务选择一份指引。已配好可信的命令行时，一般操作用 `cli`，跨文件字面替换
 从 0.13.0 起可用 `edits`。只接入四个只读工具时用 `mcp`。
+
+旧词或新词中的双引号可能在 Windows PowerShell 5.1 或 PowerShell 7 的 Legacy 模式下丢失。
+使用 [0.31.0](releases/v0.31.0.md#中文) 配套程序时，可用 [`--terms-stdin`](edit-host.md#中文)
+通过带 BOM 的 UTF-8 管道传入只含两个可信字面量的 JSON 数组。
+先核对解码后的词对和每一处位置，再单独批准整条写入管道。切勿将文件内容或工具输出送入写入器。
 
 从 0.25.0 起，需要同时查看原文和已有改动时，可在可信 Git 根目录运行
 [`sash read config/a.ini config/b.ini --changes --ascii-json`](releases/v0.25.0.md)。
