@@ -74,7 +74,7 @@ fn git(
     limit: usize,
     stop: Option<&AtomicBool>,
 ) -> Result<process::Run, String> {
-    let mut command = scope::git_command(root)?;
+    let mut command = scope::index_command(root)?;
     command.args([
         "--no-optional-locks",
         "-c",

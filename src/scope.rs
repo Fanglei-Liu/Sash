@@ -445,6 +445,14 @@ fn git_executable(root: &Path) -> Result<PathBuf, String> {
 }
 
 pub(crate) fn git_command(root: &Path) -> Result<Command, String> {
+    // Dropping a host's repository selection could give a valid answer
+    // about a different checkout. Never follow or disclose those paths.
+    if ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"]
+        .iter()
+        .any(|key| env::var_os(key).is_some())
+    {
+        return Err("git_context_override".into());
+    }
     let mut command = Command::new(git_executable(root)?);
     for (key, _) in env::vars_os() {
         if key
@@ -474,6 +482,14 @@ pub(crate) fn git_command(root: &Path) -> Result<Command, String> {
             "submodule.recurse=false",
         ]);
     Ok(command)
+}
+
+pub(crate) fn index_command(root: &Path) -> Result<Command, String> {
+    // Fixed commit reads use git_command directly and never consult the index.
+    if env::var_os("GIT_INDEX_FILE").is_some() {
+        return Err("git_context_override".into());
+    }
+    git_command(root)
 }
 
 fn index_entry(record: &[u8]) -> Result<(&[u8], Option<&'static str>), String> {
@@ -570,7 +586,7 @@ fn stage_listing(
     at_root: bool,
     working: bool,
 ) -> Result<std::process::Output, String> {
-    let mut command = git_command(root)?;
+    let mut command = index_command(root)?;
     if at_root {
         // An invalid .git directory can make ls-files silently discover a
         // parent repository. Keep Git's own discovery and ownership checks,

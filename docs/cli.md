@@ -459,6 +459,30 @@ read-only MCP process started with that environment. It does not change
 shell commands, programs passed to `run`, or `doctor`'s PATH inventory.
 Never take an executable path from repository content or a tool reply.
 
+### Check the Git context
+
+**For 0.33.0**, use the checkout's default repository, working tree and index.
+Sash drops inherited `GIT_*` variables for internal Git calls. An editor
+or hook using a temporary index can see staged deletions while Sash
+reports a clean checkout. Use Git directly in that environment. Do not
+approve a write based on the default index.
+
+**Development builds** stop Git operations when `GIT_DIR`, `GIT_WORK_TREE`
+or `GIT_COMMON_DIR` is set. Index operations also stop on `GIT_INDEX_FILE`,
+including an empty value or one naming the default file. This applies to
+the host environment for CLI, MCP and the Windows writer. The check
+does not follow or print the supplied paths.
+
+- Look for `git_context_override` on a new tracked or working search
+  and in `changes`. An index-only check can report `unknown` with
+  `index_unverified`. The writer can stop with `plan_refused` before writing.
+- Confirm the intended context with the host. For a normal checkout,
+  start a fresh review in its default environment. Keep custom settings
+  in place for tasks that require them and use Git to inspect that state.
+- Direct file reads and directory searches need no index. A fixed-commit
+  search still works with only an index override. Directory scope can
+  include ignored files and cannot establish a staging claim.
+
 ## Inspect the exact bytes of an existing Git commit
 
 ```powershell
@@ -1236,7 +1260,10 @@ printed by `git ls-files --stage` at the root, including entries outside
 the search filters. Sash hashes the records from the existing listings.
 It never stores the extra paths or reads their working files for this
 check. Index timestamps, refresh metadata and flags such as assume-unchanged
-are outside this comparison. A stage change later undone between observations
+and intent-to-add are outside this comparison. For example, staging an
+empty file after `git add -N` can leave the same mode, object ID and stage.
+Inspect `sash changes` before and after if the distinction between
+`.A` and `A.` matters. A stage change later undone between observations
 can escape detection. This does not check the branch or HEAD.
 
 Inspect `index_entries.verdict` and `replacement.verdict` separately.

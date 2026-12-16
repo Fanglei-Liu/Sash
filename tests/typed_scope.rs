@@ -186,6 +186,26 @@ fn fixed_commit_uses_only_committed_paths_for_encoding() {
     let base = search("legacy=gbk", 0);
     assert_eq!(base["boundary"], "fixed_commit");
     assert_eq!(base["total"], 1);
+    let fixed = Command::new(env!("CARGO_BIN_EXE_sash"))
+        .current_dir(&root)
+        .env("GIT_INDEX_FILE", "unused-index")
+        .args([
+            "find",
+            "漏",
+            "--commit",
+            &commit,
+            "--encoding-path",
+            "legacy=gbk",
+            "--no-store",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(fixed.status.success(), "{fixed:?}");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&fixed.stdout).unwrap()["total"],
+        1
+    );
     let checked = call(&root, &["verify", id(&base), "--expect", "present"], 0);
     assert_eq!(checked["confirmed"], 1);
     let gap = search("current=gbk", 2);

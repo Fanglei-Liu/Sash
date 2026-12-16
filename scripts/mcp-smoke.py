@@ -910,6 +910,14 @@ def exercise(exe, base):
     root, other = base / "示例 workspace", base / "other"
     repository(root, env, ORIGINAL)
     repository(other, env, b"unrelated\n")
+    with session(exe, root, dict(env, GIT_INDEX_FILE="other-private-index")) as client:
+        reply = client.request("tools/call", {"name": "sash_find", "arguments": {"query": "OLD"}})
+        fields("alternate Git index", reply, isError=True)
+        fields("refuse redirected inventory", reply["structuredContent"], error="git_context_override")
+        check("GIT_INDEX_FILE" in reply["structuredContent"]["hint"], "missing override guidance")
+        check("other-private-index" not in json.dumps(reply), "exposed the host's index location")
+        direct = client.call("sash_find", query="OLD", scope="directory", paths=[FILE])
+        check(direct["complete"] and direct["total"] > 0, "directory scope needs no Git index")
     outside = base / "outside.txt"
     outside.write_bytes(b"outside marker")
     source = root / FILE

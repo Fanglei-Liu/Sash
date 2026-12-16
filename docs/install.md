@@ -25,11 +25,15 @@ This changes PATH in the current shell only. For a non-UTF-8 pipe into
 It leaves the shell configuration alone. Check `Get-Command sash` if an alias wins.
 Git scopes use [Git on PATH or an explicit executable](cli.md#select-a-git-executable). Directory scans need no Git installation.
 Fixed-commit searches require Git 2.45 or newer.
+Check the [host's Git context](cli.md#check-the-git-context) before using
+Git scopes. The 0.33.0 package ignores a redirected index or checkout.
 
 上述 PATH 只在当前会话生效。若 PowerShell 管道按非 UTF-8 编码读回 JSON，
 可直接用 `sash read '文档.txt' --ascii-json | ConvertFrom-Json`，无需修改终端配置。
 这只保护 JSON 回传，传给子进程的参数仍需单独核对。Git 范围默认使用 PATH 中的 Git，也可[指定程序](cli.md#select-a-git-executable)。
 固定提交搜索需要 Git 2.45 或更高版本。
+使用 Git 范围前请[确认宿主环境](cli.md#check-the-git-context)。0.33.0 会忽略
+通过环境变量指定的临时索引或其他工作区。
 
 Extract into a trusted directory outside any projects. Both versions
 should read `0.33.0`. Use absolute paths including the file extension.

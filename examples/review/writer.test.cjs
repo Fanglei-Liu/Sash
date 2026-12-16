@@ -38,6 +38,20 @@ function fixture(title, body) {
   }));
 }
 
+fixture("stop before writing if the host switches to an alternate Git index", ctx => {
+  const {host, file, write, stage, refuse, read} = ctx;
+  write("config.ini", "OLD");
+  stage();
+  const {id} = JSON.parse(host.run(host.sash, ["find", "OLD", "--also", "NEW", "--review"]));
+  host.env.GIT_INDEX_FILE = file(".git/other-index");
+  host.run("git", ["read-tree", "--empty"]);
+  assert.equal(host.run("git", ["ls-files", "--stage"]), "");
+  const before = read(".git/other-index");
+  refuse([id, "--replace", "OLD", "NEW", "tracked", "1", "--write", "config.ini"],
+    ["config.ini"], "plan", "plan_refused");
+  assert.deepEqual(read(".git/other-index"), before);
+});
+
 fixture("bind file numbers to the original OLD rows across pages and fully kept files", ctx => {
   const {host, read, write, stage, edit, refuse} = ctx;
   const names = ["0", "1", "a [费用] & 配送.ini", "b + legacy.ini"];

@@ -8,6 +8,50 @@ use std::{
 
 const REVIEW: &[&str] = &["find", "OLD", "--also", "NEW", "--review"];
 
+#[test]
+fn redirected_git_state_cannot_supply_a_review_or_clean_inventory() {
+    let (_dir, root) = repo(b"OLD");
+    let baseline = call(&root, REVIEW, 0);
+    let id = baseline["id"].as_str().unwrap();
+    let check = |key: &str, args: &[&str], code: i32| {
+        let out = Command::new(env!("CARGO_BIN_EXE_sash"))
+            .current_dir(&root)
+            .env("SASH_STATE_DIR", root.parent().unwrap().join("state"))
+            .env(key, "private-git-override")
+            .args(args)
+            .arg("--ascii-json")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{key} {args:?} {out:?}");
+        for bytes in [&out.stdout, &out.stderr] {
+            assert!(!String::from_utf8_lossy(bytes).contains("private-git-override"));
+        }
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    for key in [
+        "GIT_INDEX_FILE",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_COMMON_DIR",
+    ] {
+        for args in [
+            REVIEW,
+            &["find", "OLD", "--scope", "working"],
+            &["changes"],
+            &["verify", id, "--expect-all", "present,absent"],
+        ] {
+            let refused = check(key, args, 3);
+            assert_eq!(refused["error"], "git_context_override");
+            assert!(refused["hint"].as_str().unwrap().contains(key));
+        }
+        let index = check(key, &["verify", id, "--same-index"], 2);
+        assert_eq!(index["verdict"], "unknown");
+        assert_eq!(index["index_entries"]["reason"], "index_unverified");
+        let local = check(key, &["find", "OLD", "--scope", "directory"], 0);
+        assert_eq!(local["total"], 1);
+    }
+}
+
 fn repo(bytes: &[u8]) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap().join("project");

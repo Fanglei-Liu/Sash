@@ -21,6 +21,9 @@ same 0.33.0 ZIP, or use matching sources and builds.
 
 ## Before using the host
 
+- Check the [Git context](cli.md#check-the-git-context) in the host.
+  If it redirects the repository, working tree or index, use Git to
+  review that state. The 0.33.0 writer can pass against the default index.
 - Use a private, quiet Git working copy. Have a recoverable copy of
   **all current bytes**, including unstaged edits and new files. Stop
   background formatters. Keep the normal sandbox and approval process.
@@ -537,6 +540,13 @@ Python's strict codecs can reject GBK byte spellings accepted by Sash.
 Use a compatible editor in that case.
 
 ## 中文
+
+**先确认宿主的 Git 环境。** 0.33.0 会忽略宿主指定的临时索引，即使核验通过，
+也可能检查了另一份暂存区。若宿主设置了 `GIT_INDEX_FILE`、`GIT_DIR`、
+`GIT_WORK_TREE` 或 `GIT_COMMON_DIR`，请保留所需设置，用 Git 核对实际状态，
+不要据此批准写入。[开发版](cli.md#check-the-git-context)遇到这些设置会拒绝相关操作。
+空文件从 `git add -N` 变成正式暂存时，索引条目的模式、对象和阶段可能都不变。
+需要区分时，对照修改前后 `sash changes` 的 `.A` 和 `A.`。
 
 **双引号必须原样保留时**，请使用 [0.31.0 或更新版](releases/v0.31.0.md#中文) 配套程序，确认两者都支持
 [`--terms-stdin`](#preserve-double-quotes-in-a-rename)。0.30.0 下载版和 Python 写入器不支持。

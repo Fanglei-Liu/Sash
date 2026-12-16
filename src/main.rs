@@ -655,6 +655,12 @@ fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
         } else {
             "Use relative patterns with forward slashes, e.g. -g 'src/*.rs'. Negated globs are unsupported."
         })
+    } else if reason == "git_context_override" {
+        Some(if zh {
+            "请核对宿主的 GIT_INDEX_FILE、GIT_DIR、GIT_WORK_TREE 和 GIT_COMMON_DIR。Sash 仅支持默认工作区及其索引。需要自定义设置时请用 Git 核对。"
+        } else {
+            "Check the host's GIT_INDEX_FILE, GIT_DIR, GIT_WORK_TREE and GIT_COMMON_DIR. Sash requires the checkout's default Git context. Use Git directly for custom settings."
+        })
     } else if reason == "invalid_git_executable" {
         Some(if zh {
             "请在宿主中将 SASH_GIT_EXE 设为工作区外可信 Git 程序的绝对路径，或取消该变量以恢复 PATH 查找。"
