@@ -80,6 +80,16 @@ never expands its root. Ask for a separately authorized root if the task
 needs a larger scope. A failed Git listing keeps its error. Directory
 search can include ignored files and requires explicit selection.
 
+For a zero from `sash_find`, check `complete` and `issues` first. An
+unreadable file can give `verdict=observed`, `total=0` and
+`capture_complete=true` together. All observed hits fit, but the file
+is still unchecked. Stop if the search is incomplete.
+
+Hit columns count Unicode code points from 1, excluding the BOM. In
+`🐈=OLD`, OLD starts at column 3. An editor counting UTF-16 code units
+would call it column 4. For original bytes use the zero-based range
+from `byte_start` up to but excluding `byte_end` when present.
+
 For [file globs](cli.md#file-globs) in 0.7.0 or later, use
 `{"query":"OLD","paths":["src"],"globs":["*.rs","*.toml"]}`.
 This matches either extension beneath the literal directory. Worktree
@@ -324,6 +334,13 @@ MCP 的审阅和回执仍使用路径。
 0.22.0 的多项改名须在查询时指定例外。
 从 0.11.0 起可加 `"hit_pattern":0` 只保留旧词位置，仍统计两个词。核对 `complete` 判断查询范围，
 用 `hit_capture_complete` 查看已观察的旧词位置是否全部留存，另看 `has_more` 和 `display_limited`。
+
+`sash_find` 返回零命中时先看 `complete` 和 `issues`。文件解码失败时也可能同时出现
+`verdict=observed`、`total=0` 和 `capture_complete=true`。已观察到的命中都能保存，
+但文件仍未查清。搜索不完整时停下。列号从 1 开始，按 Unicode 码点计算，不计 BOM。
+`🐈=OLD` 中的 OLD 在第 3 列，按 UTF-16 码元计数的编辑器会显示第 4 列。
+有原始字节范围时，从 0 开始计数，含 `byte_start`，不含 `byte_end`。
+
 Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.md)。
 该范围可能包含被 Git 忽略的文件。从 0.7.0 起会返回 `boundary`。
 `git_subdirectory` 只覆盖接入的子目录。若需复查全仓，请在已获授权的仓库根目录
