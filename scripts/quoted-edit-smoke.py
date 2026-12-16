@@ -31,18 +31,24 @@ def pipeline(terms, command):
     ])
 
 
+def writer_command(brief):
+    return EDIT.replace(" --write ", " --brief --write ") if brief else EDIT
+
+
 def check_examples():
     # Compare text only. The parser below sees our fixed test commands, never Markdown.
-    notes = Path(__file__).resolve().parents[1] / "docs" / "releases" / "v0.31.0.md"
-    sections = notes.read_text(encoding="utf-8").split("\n## 中文\n")
-    require(len(sections) == 2, "expected English and Chinese release sections")
-    expected = [
-        pipeline(TERMS, FIND.replace("& $env:SASH_CLI", r"C:\Tools\Sash\sash.exe")),
-        pipeline(TERMS, EDIT.replace("& $env:SASH_WRITER $env:SASH_ID", r"C:\Tools\Sash\sash-edit.exe ID")),
-    ]
-    for section in sections:
-        blocks = re.findall(r"^```powershell\n(.*?)\n^```$", section, re.M | re.S)
-        require(blocks == expected, "quoted release examples differ from tested pipelines")
+    folder = Path(__file__).resolve().parents[1] / "docs" / "releases"
+    for version, brief in (("0.31.0", False), ("0.33.0", True)):
+        sections = (folder / f"v{version}.md").read_text(encoding="utf-8").split("\n## 中文\n")
+        require(len(sections) == 2, "expected English and Chinese release sections")
+        expected = [
+            pipeline(TERMS, FIND.replace("& $env:SASH_CLI", r"C:\Tools\Sash\sash.exe")),
+            pipeline(TERMS, writer_command(brief).replace(
+                "& $env:SASH_WRITER $env:SASH_ID", r"C:\Tools\Sash\sash-edit.exe ID")),
+        ]
+        for section in sections:
+            blocks = re.findall(r"^```powershell\n(.*?)\n^```$", section, re.M | re.S)
+            require(blocks == expected, f"{version} examples differ from tested pipelines")
 
 
 def pipe(shell, mode, terms, command, options):
@@ -108,7 +114,7 @@ def check(base, sash, writer, git, shell, mode, case, *, brief=False):
 
     # Exactly one writer invocation per disposable checkout, including refusals.
     terms = TERMS
-    command = EDIT.replace(" --write ", " --brief --write ") if brief else EDIT
+    command = writer_command(brief)
     if case == "wrong":
         terms = """@('旧"label','新"label')"""
         # The wrong pair has the same tracked counts, in a different file.

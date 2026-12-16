@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-16 · Prepare the 0.33.0 Windows preview
+
+The [release example](releases/v0.33.0.md) keeps a literal JSON key intact
+from search through write approval. Both language versions use the commands
+checked by the [PowerShell test](../scripts/quoted-edit-smoke.py).
+The older example still checks the default full response. The
+[rollback guide](install.md#upgrade-rollback-and-removal--升级回退与清理)
+explains which flag to omit when switching back to 0.32.0.
+
 ## 2026-12-16 · Keep quoted rename receipts short
 
 When the Windows handoff sample loses its JSON spelling, `doctor`

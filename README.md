@@ -10,7 +10,7 @@ and tell a clean rename from a search that skipped files.
 For Codex or Claude Code, start with the [project instructions](docs/agents.md)
 or the [read-only MCP setup](docs/mcp.md).
 For edits with your own editor, run `sash guide --agent edits`.
-With the optional Windows writer in [0.32.0](docs/releases/v0.32.0.md),
+With the optional Windows writer in [0.33.0](docs/releases/v0.33.0.md),
 use `sash guide --agent rename` to replace a literal everywhere or keep
 lines with one exact prefix. For other edits, use `sash guide --agent writer`.
 These commands only print instructions. Review them before setup.
@@ -37,6 +37,9 @@ Renaming a key like `"label"`? Windows PowerShell 5.1 and PowerShell 7
 in Legacy mode can drop the quotes. With 0.31.0 or later, use
 [`--terms-stdin` for both review and write](docs/edit-host.md#preserve-double-quotes-in-a-rename).
 Check the actual strings and paths even when the count looks right.
+In 0.33.0, choose [`--receipt --brief`](docs/releases/v0.33.0.md) before approval
+for a shorter success report. Failure details stay intact. Inspect the
+files and staging if the outcome is unclear. Never replay an uncertain write.
 
 Search from the Git root. This example assumes GBK for `legacy.ini`.
 Let the agent read [JSON directly](docs/cli.md#reading-an-observation)
@@ -91,7 +94,7 @@ If repeated paths would make the command too long,
 If your host clips long replies, [review a file table and request a numbered receipt](docs/releases/v0.24.0.md).
 Keep the entire mapping and check every path before approving the edit.
 
-With the matching 0.32.0 modules, a Node.js host can also
+With the matching 0.33.0 modules, a Node.js host can also
 [present all pairs for one approval](examples/review/README.md#propose-simultaneous-renames).
 The reviewer sees the original lines and every predicted remaining match.
 
@@ -222,7 +225,7 @@ repeat a write to recover a reply.
 **Numbered approvals** · For paths with spaces, brackets or non-ASCII characters,
 [select by file number](docs/edit-host.md#approve-numbered-files-on-windows)
 after checking the complete mapping. Use both executables from the
-same 0.32.0 archive. The 0.21.0 download uses literal paths.
+same 0.33.0 archive. The 0.21.0 download uses literal paths.
 
 Building an agent host? The [Node.js example](examples/review/README.md)
 can gather saved pages for one review, lets a caller select files by
