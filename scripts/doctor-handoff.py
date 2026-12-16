@@ -31,6 +31,9 @@ def validate(p, expected):
     require(data["ok"] is ok and data["handoff"] == dict(expected, ok=ok))
     require(data["parent_shell"] is None and data["native_probe"]["exit_code"] == 23)
     require(ok or "--args-file" in data["hint"])
+    quoted_hint = sys.platform == "win32" and not expected["json"]
+    for option in ("--terms-stdin", "--args-stdin"):
+        require((option in data["hint"]) == quoted_hint)
 
 
 def run(exe, work):
@@ -49,6 +52,9 @@ def run(exe, work):
     validate(call([*request, "--", *EXPECTED]), outcome(EXPECTED))
     split = ["a", "b", "split", "redacted_test", *EXPECTED[4:]]
     validate(call([*request, "--", *split]), outcome(split))
+    validate(call([*request, "--lang", "zh", "--", *split]), outcome(split))
+    missing_empty = [EXPECTED[0], *EXPECTED[2:]]
+    validate(call([*request, "--", *missing_empty]), outcome(missing_empty))
     for invalid in ([], ["redacted_test"], ["--", "redacted_test"], ["--", *EXPECTED, "d"]):
         error = call([*request, *invalid])
         require(error.returncode == 3 and json.loads(error.stdout)["error"] == "invalid_handoff_sample")

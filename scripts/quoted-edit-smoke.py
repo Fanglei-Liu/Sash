@@ -63,7 +63,7 @@ def pipe(shell, mode, terms, command, options):
                           creationflags=subprocess.CREATE_NO_WINDOW, **options)
 
 
-def check(base, sash, writer, git, shell, mode, case):
+def check(base, sash, writer, git, shell, mode, case, *, brief=False):
     work = base / "sample checkout"
     work.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("GIT_", "SASH_"))}
@@ -107,20 +107,26 @@ def check(base, sash, writer, git, shell, mode, case):
     env["SASH_ID"] = review["id"]
 
     # Exactly one writer invocation per disposable checkout, including refusals.
-    terms, command = TERMS, EDIT
+    terms = TERMS
+    command = EDIT.replace(" --write ", " --brief --write ") if brief else EDIT
     if case == "wrong":
         terms = """@('旧"label','新"label')"""
+        # The wrong pair has the same tracked counts, in a different file.
+        require([sum(before[path].count(term.encode()) for path in ("keys.json", "notes.txt"))
+                 for term in ('旧"label', '新"label')] == review["counts"], "wrong-pair counts differ")
     elif case == "short":
         terms = r"""@('"旧\"label"')"""
     elif case == "missing":
-        command = EDIT.replace(" --expect 1", "")
+        command = command.replace(" --expect 1", "")
     p = pipe(shell, mode, terms, command, options)
     if case != "approved":
         require(snapshot() == before, f"{case} changed the checkout")
         if case == "wrong":
             report = json.loads(p.stdout)
             require(p.returncode == 1 and report["verdict"] == "stopped" and
-                    report["reason"] == "rule_mismatch" and report["written"] == [], report)
+                    report["reason"] == "rule_mismatch" and report["written"] == [] and
+                    report["phase"] == "plan" and report["baseline_id"] == review["id"] and
+                    report["partial_path"] is None and "kind" not in report, report)
         else:
             marker = b"--expect" if case == "missing" else b"expected_two_literal_terms"
             require(p.returncode == 2 and not p.stdout and marker in p.stderr, f"{case}: {p}")
@@ -129,6 +135,13 @@ def check(base, sash, writer, git, shell, mode, case):
             "unexpected file or index changes")
     require(p.returncode == 0 and not p.stderr, f"write failed: {p}")
     report = json.loads(p.stdout.decode("ascii"))
+    if brief:
+        require(re.fullmatch(r"R[A-Za-z0-9]{24}", report["id"]) and report["id"] != review["id"] and
+                report == dict(schema_version=1, kind="edit_receipt", verdict="passed",
+                               baseline_id=review["id"], id=report["id"], scope="tracked",
+                               checked_files=2, edits=1, counts=[0, 2], index_entries="passed",
+                               changed=["keys.json"], remaining=[]), report)
+        return
     check = report["verification"]
     require(report["verdict"] == check["verdict"] == "passed" and report["written"] == ["keys.json"] and
             report["baseline_id"] == check["baseline_id"] == review["id"] and
@@ -148,7 +161,8 @@ if __name__ == "__main__":
                        ("pwsh.exe", "Legacy"), ("pwsh.exe", "Standard")):
         shell = shutil.which(name)
         require(shell, f"missing {name}")
-        for case in ("wrong", "short", "missing", "approved"):
+        for case, brief in (("wrong", False), ("short", False), ("missing", False), ("approved", False),
+                            ("wrong", True), ("approved", True)):
             with tempfile.TemporaryDirectory(prefix="sash-quoted-", dir=scratch if scratch.is_dir() else None) as folder:
-                check(Path(folder).resolve(), sash, writer, git, shell, mode, case)
-        print("PASS", name, mode or "default", "quoted review, three refusals and verified edit")
+                check(Path(folder).resolve(), sash, writer, git, shell, mode, case, brief=brief)
+        print("PASS", name, mode or "default", "quoted review, four refusals, full and brief verified edits")

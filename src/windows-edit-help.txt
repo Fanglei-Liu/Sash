@@ -38,6 +38,13 @@ One rule
   exact bytes across the selected scope and staged entries across the repository.
   On failure inspect the checkout. Never retry a write.
 
+  Double quotes in either term can be lost even when counts match.
+  Pipe a trusted UTF-8 BOM JSON pair into each command. On find use
+  --terms-stdin in place of OLD --also NEW. For the tracked writer use
+  --terms-stdin --scope tracked --expect COUNT --receipt --brief
+  in place of --replace OLD NEW tracked COUNT.
+  Check decoded terms and rows. Approve the entire write pipeline separately.
+
 Two to eight rules at once in tracked files (original A B becomes B C)
   sash.exe find --pair A B --pair B C --path src/a.ini --path src/b.ini --review --brief --read-paths --changes --ascii-json
   Check both results and the review. Get separate approval of ordered rules, ID, count and files.

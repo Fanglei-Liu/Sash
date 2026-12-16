@@ -52,6 +52,72 @@ fn piped_terms_need_the_rest_of_the_approval_on_the_command_line() {
 }
 
 #[test]
+fn a_short_reply_does_not_authorize_a_different_edit() {
+    let flags = ["--brief", "--read-written", "--keep-line", "b:3"];
+    let request = [&REQUEST[..11], &flags, &REQUEST[11..]].concat();
+    let short = parse(&request).unwrap();
+    let original = parse(REQUEST).unwrap();
+    assert!(short.brief && short.read_written);
+    assert_eq!(short.keep_line, ["b:3"]);
+    assert_eq!(short.terms, original.terms);
+    assert_eq!(short.write, original.write);
+    assert_eq!(
+        (short.scope, short.expect),
+        (original.scope, original.expect)
+    );
+    let piped = [&REQUEST[..2], &["--terms-stdin"], &request[6..]].concat();
+    assert!(Cli::try_parse_from(&piped).unwrap().brief);
+    for args in [&request, &piped] {
+        for missing in [
+            &["--scope", "tracked"][..],
+            &["--expect", "2"],
+            &["--receipt"],
+            &["--write", "a", "b"],
+        ] {
+            let partial = args.iter().copied().filter(|x| !missing.contains(x));
+            // Check the parser first for stdin requests to avoid a blocking read.
+            if args == &piped {
+                assert!(Cli::try_parse_from(partial).is_err(), "{missing:?}");
+            } else {
+                assert!(parse(&partial.collect::<Vec<_>>()).is_err(), "{missing:?}");
+            }
+        }
+        assert!(Cli::try_parse_from([args.as_slice(), &["--brief"]].concat()).is_err());
+    }
+    for args in [
+        &["--replace", "A", "B", "tracked", "2", "--write", "a"][..],
+        &[
+            "--pair",
+            "A",
+            "B",
+            "--pair",
+            "C",
+            "D",
+            "--scope",
+            "tracked",
+            "--expect",
+            "2",
+            "--receipt",
+            "--write",
+            "a",
+        ],
+        &[
+            "--terms-stdin",
+            "--scope",
+            "tracked",
+            "--expect",
+            "2",
+            "--receipt",
+            "--write-files",
+            "1",
+        ],
+    ] {
+        let mixed = [&REQUEST[..2], &["--brief"], args].concat();
+        assert!(Cli::try_parse_from(&mixed).is_err(), "{args:?}");
+    }
+}
+
+#[test]
 fn require_one_explicit_selection() {
     Cli::command().debug_assert();
     let mut args = parse(REQUEST).unwrap();

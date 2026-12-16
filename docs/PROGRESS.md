@@ -1,5 +1,24 @@
 # Development log
 
+## 2026-12-16 · Keep quoted rename receipts short
+
+When the Windows handoff sample loses its JSON spelling, `doctor`
+now points to [typed input for quoted terms](edit-host.md#preserve-double-quotes-in-a-rename).
+After reviewing a single rule, callers using `--terms-stdin` or explicit
+`--old` and `--new` can opt into `--receipt --brief` for the same
+`edit_receipt` as `--replace`. The default full report is unchanged.
+All approval fields, verification checks and failure details still apply.
+
+In disposable Windows checkouts using fixed local client responses,
+one quoted key change returned 261 bytes with the option and 903 without.
+Keeping one line and reading the verified file returned 612 and 1,347
+bytes respectively. These are ASCII JSON sizes before the final newline.
+The wrong terms produced an unchanged refusal before any write.
+In a [separate readback test](../scripts/writer-smoke.cjs), a 15,450-byte
+file fit the same 16 KiB output limit with the short receipt. The full
+report needed a guarded read to return the text.
+The exercise did not measure model choice or task time.
+
 ## 2026-12-16 · Read command output directly in a restricted Windows host
 
 The [first search](../README.md) now returns JSON directly to the agent.

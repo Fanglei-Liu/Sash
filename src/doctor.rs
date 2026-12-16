@@ -155,6 +155,10 @@ pub fn report(format: Option<CliJson>, zh: bool, sample: Option<&[OsString]>) ->
         (false, false, _) => "Inspect the failed native_probe before using Sash to run commands.",
         (true, _, true) => "只有本次固定示例通过，其他程序的参数解析方式可能不同。",
         (false, _, true) => "Only this fixed sample passed. Other programs may parse arguments differently.",
+        (true, _, false) if cfg!(windows) && handoff.as_ref().is_some_and(|h| !h.json) =>
+            "请核对示例写法。JSON 参数已变化。含双引号的改名可用 find --terms-stdin 传入可信的带 BOM 的 UTF-8 JSON 词对。核对实际词对和位置。写入须另行批准。运行程序前核准整个命令与 --args-stdin 输入或 --args-file 文件。",
+        (false, _, false) if cfg!(windows) && handoff.as_ref().is_some_and(|h| !h.json) =>
+            "Check the sample spelling. The JSON argument changed. For quoted renames pipe a trusted UTF-8 BOM JSON pair to find --terms-stdin. Check both terms and locations. Approve writes separately. For sash run, review the command and --args-stdin input or --args-file contents.",
         (true, _, false) => "请核对固定示例的写法。复杂参数可用经审查的 UTF-8 JSON 数组文件和 sash run --args-file。执行前确认整个命令和文件内容。",
         (false, _, false) => "Check the sample spelling. For fragile values use sash run --args-file with a trusted UTF-8 JSON array. Review the entire command and file before execution.",
     };
