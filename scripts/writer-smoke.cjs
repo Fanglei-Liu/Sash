@@ -904,6 +904,21 @@ function keepNewExample({cwd,run,sash}) {
   run("git",["-c","core.autocrlf=false","add","--",a,b]);
   const find = ["find","log.id","--also","log.id.v2","--scope","tracked","--suffix",".ini",
     "--review","--brief","--preview-keep-new","--preview-keep-prefix","# keep ","--ascii-json"];
+  const write = ["--replace","log.id","log.id.v2","tracked","2",
+    "--keep-line",a+":2","--keep-line",a+":3","--keep-line",b+":1","--write",a];
+  // Compare both translations as text. Only the fixed argument lists above run.
+  const {notes,blocks} = releaseExamples("0.32.0");
+  const commands = [
+    "C:\\Tools\\Sash\\sash.exe "+find.map(s => s==="# keep " ? "'# keep '" : s).join(" ")+"\n",
+    "C:\\Tools\\Sash\\sash-edit.exe ID "+write.join(" ")+"\n",
+  ];
+  assert.deepEqual(blocks,[...commands,...commands]);
+  const sections = notes.split("\n## 中文\n");
+  assert.equal(sections.length,2);
+  for (const section of sections) {
+    for (const command of commands) assert.ok(section.includes(command));
+  }
+
   const tail = "\r\nkey=log.id.v2\r\n# keep log.id log.id.v2\r\n";
   fs.writeFileSync(file(a),"key=log.id.v2 log.id"+tail);
   const mixed = snapshot();
@@ -919,7 +934,9 @@ function keepNewExample({cwd,run,sash}) {
   const review = JSON.parse(run(sash,find));
   assert.equal(review.kind,"brief_review");
   assert.match(review.id,/^R[A-Za-z0-9]{24}$/);
-  assert.equal(review.query.scope,"tracked");
+  assert.equal(review.boundary,"git_root");
+  assert.equal(review.files_read,2);
+  assert.deepEqual(review.query,{query:"log.id",also:["log.id.v2"],scope:"tracked",globs:["*.ini"]});
   assert.ok(review.complete && review.baseline.exact_ready && review.baseline.index_ready && review.baseline.keep_on_verify);
   assert.deepEqual(review.issues,[]);
   assert.deepEqual(review.counts,[6,3]);
@@ -931,8 +948,7 @@ function keepNewExample({cwd,run,sash}) {
   assert.deepEqual(snapshot(),before);
 
   // Supply the approvals independently. OLD occurs inside every resulting NEW.
-  const receipt = JSON.parse(run(nativeEditor,[review.id,"--replace","log.id","log.id.v2","tracked","2",
-    "--keep-line",a+":2","--keep-line",a+":3","--keep-line",b+":1","--write",a]));
+  const receipt = JSON.parse(run(nativeEditor,[review.id,...write]));
   assert.match(receipt.id,/^R[A-Za-z0-9]{24}$/);
   assert.notEqual(receipt.id,review.id);
   assert.deepEqual(receipt,{
@@ -1289,6 +1305,7 @@ async function check() {
   console.log("PASS Windows help preserves both matches on one line and staged entries");
   withCheckout(suffixHelpExample);
   withCheckout(keepNewExample);
+  console.log("PASS 0.32 bilingual release keeps existing names and refuses unprotected mixed lines");
   console.log("PASS Windows help suffix review, unavailable preview and kept-only file");
   console.log("PASS 0.26 release review, approved edit and two protected positions");
   withCheckout(releaseReadback);

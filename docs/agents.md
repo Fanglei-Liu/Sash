@@ -4,6 +4,12 @@ Choose one guide for the task and the tools the agent has. These commands
 print short Markdown snippets. They do not change
 the project, register a server or grant permission.
 
+If the new name contains the old one, check whether existing copies
+must stay unchanged. In [0.32.0](releases/v0.32.0.md), add
+`--preview-keep-new` to a single-pair `find OLD --also NEW --review`
+for that task. Inspect the suggested lines before approving the write.
+Stop on `preview.unavailable`. A mixed line can require a finer edit.
+
 When OLD or NEW contains double quotes, Windows PowerShell 5.1 or
 PowerShell 7 in Legacy mode can drop them. With both programs from
 [0.31.0](releases/v0.31.0.md), use [`--terms-stdin`](edit-host.md#preserve-double-quotes-in-a-rename)
@@ -202,6 +208,11 @@ approval of an execution wrapper. The MCP server cannot run commands.
 
 根据任务选择一份指引。已配好可信的命令行时，一般操作用 `cli`，跨文件字面替换
 从 0.13.0 起可用 `edits`。只接入四个只读工具时用 `mcp`。
+
+新名称包含旧名称时，先确认是否需要保留已有新名称。需要时可用
+[0.32.0](releases/v0.32.0.md#中文)，为单组 `find OLD --also NEW --review`
+加上 `--preview-keep-new`，逐行核对例外后再批准写入。遇到
+`preview.unavailable` 时停下，同一行可能需要更细的编辑。
 
 旧词或新词中的双引号可能在 Windows PowerShell 5.1 或 PowerShell 7 的 Legacy 模式下丢失。
 使用 [0.31.0](releases/v0.31.0.md#中文) 配套程序时，可用 [`--terms-stdin`](edit-host.md#中文)
