@@ -570,7 +570,13 @@ IDs with this option. Omit it to keep the usual shared hit list.
 
 Since 0.17.0, `--review` lets an agent inspect the entire
 OLD selection in one read-only CLI invocation. Use two different
-single-line literals from the Git root. For example, a section name
+single-line literals from the Git root. For one replacement, keep
+`OLD --also NEW` together even with `--brief` or `--read-matches`.
+If you only have a search term, use `sash find OLD --ascii-json`
+with the same scope, path and encoding filters. Omit `--review` and
+its related options. A single-term search cannot verify the exact replacement.
+
+For a replacement review, a section name
 above a setting can help identify which line should stay unchanged.
 
 ```powershell

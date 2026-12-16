@@ -91,6 +91,86 @@ fn ascii_json_applies_to_errors_and_preserves_doctor_redaction() {
 }
 
 #[test]
+fn a_review_with_one_literal_explains_both_paths_without_saving_a_search() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("work");
+    fs::create_dir(&root).unwrap();
+    let base = [
+        "find",
+        "private_column",
+        "--scope",
+        "working",
+        "--path",
+        "reports",
+        "--suffix",
+        ".sql",
+        "--review",
+        "--brief",
+        "--ascii-json",
+    ];
+    let mut args = base.to_vec();
+    let en = check(&root, &args, 3);
+    args.extend(["--lang=zh", "--read-matches", "--page-bytes", "512"]);
+    let zh = check(&root, &args, 3);
+    for error in [&en, &zh] {
+        assert_eq!(
+            error["error"],
+            "replacement_requires_two_distinct_working_tree_literals"
+        );
+        assert_eq!(error["schema_version"], 1);
+        let hint = error["hint"].as_str().unwrap();
+        assert!(hint.contains("sash find OLD --also NEW --review"));
+        assert!(hint.contains("sash find OLD --ascii-json"));
+        assert!(error.get("id").is_none() && error.get("read").is_none());
+        assert!(!error.to_string().contains("private_column"));
+    }
+    assert!(en["hint"].as_str().unwrap().contains("search only"));
+    assert!(zh["hint"].as_str().unwrap().contains("仅搜索"));
+    assert!(!temp.path().join("state").exists());
+}
+
+#[test]
+fn a_missing_target_hint_is_specific_to_a_literal_review() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("work");
+    fs::create_dir(&root).unwrap();
+    for flags in [
+        &["--review", "--also", "OLD"][..],
+        &["--review", "--also", "A", "--also", "B"],
+        &["--review", "--regex"],
+        &[
+            "--review",
+            "--commit",
+            "0123456789012345678901234567890123456789",
+        ],
+        &["--review", "--scope", "directory"],
+        &["--review", "--keep-line", "file.txt:2"],
+        &["--review", "--hit-pattern", "1"],
+        &["--plan"],
+    ] {
+        let mut args = vec!["find", "OLD", "--ascii-json"];
+        args.extend_from_slice(flags);
+        let error = check(&root, &args, 3);
+        assert!(error.get("hint").is_none(), "{error}");
+    }
+    let invalid = check(
+        &root,
+        &[
+            "find",
+            "OLD",
+            "--review",
+            "--suffix",
+            "*.sql",
+            "--ascii-json",
+        ],
+        3,
+    );
+    assert_eq!(invalid["error"], "invalid_suffix");
+    assert!(invalid["hint"].as_str().unwrap().contains("--suffix"));
+    assert!(!temp.path().join("state").exists());
+}
+
+#[test]
 fn a_cat_typo_suggests_a_bounded_read_without_reading_the_file() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

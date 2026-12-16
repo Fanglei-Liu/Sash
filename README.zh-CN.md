@@ -128,6 +128,8 @@ INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encodi
 剩余旧词的位置，包括新名称中的旧词。请核对范围、字节和暂存条目的检查结果。
 缺少回执时请先查看已有证据，切勿为补全输出重复写入。
 
+仅搜索时用 `sash find OLD --ascii-json` 加所需筛选条件。
+审阅替换时即使只看旧词所在行，也要同时传入新旧词。
 命中跨多页或多行内容相同时，可用
 `sash find OLD --also NEW --review --context 1 --ascii-json`。
 [原生审阅](docs/cli.md#review-all-old-lines-together)按文件和行汇总旧词的所有列号，
