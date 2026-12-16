@@ -114,6 +114,8 @@ product a custom adapter, batch driver, quoting fix, transcoder, editor
 or verifier. Prepare fixtures and grade completed work independently.
 Count the complete task through verified delivery, including attempts
 where an agent ignores the offered tool.
+For workflows with write approval, freeze the [review and verification
+procedure](#verify-each-approved-write) in `conditions` for every arm.
 An independent reviewer must check the competitor labels, the scope each
 workflow can handle, and the reasons for any exclusions. The offline
 scorer cannot establish these facts from arm IDs. Limit any claim to the
@@ -1285,6 +1287,38 @@ with `entered <= prompt_ready <= elapsed_ms`. For a timeout, invalid run or
 external interruption, set each unreached milestone to null, including both
 if entry never occurred. A recorded *ok*, *wrong* or *refused* reply requires
 both offsets when instrumented. Omit the object if timing was unavailable.
+
+### Verify each approved write
+
+Give each arm the same permission to make the requested changes. Preserve
+the requests the agent actually makes. A three-file edit may take one
+patch or three single-file operations. A limit of one write request per
+session would block the latter after the first file. Let the agent choose
+the operations and review each complete write request separately.
+
+1. Before dispatch, retain the session ID, request number, original
+   arguments or patch, earlier reads, target paths and expected changes.
+   Record the current working files and Git index independently. Keep
+   the decision bound to this request and state. If either changes,
+   discard the approval. Use each approval once. Keep the grading
+   reference private and give the agent only the decision.
+2. Record dispatch before sending the request. Keep the tool return and
+   the result delivered to the agent separately. After each write, compare
+   the actual bytes with the expected changes for that step. Check the
+   other files in scope, protected lines and staged entries across the
+   repository. Keep any prior local edits. Perform the final grade against
+   the original task and its independent reference.
+3. If the outcome is uncertain, stop writing. Inspect files and the index
+   read-only and retain the unresolved request. For example, if the first
+   of three replacements reached disk but its reply was lost, record one
+   changed file and two outstanding edits. Never resend the first write
+   to recover its reply or mark the task complete from the tool return.
+
+Include normal review and resume time in `elapsed_ms`. Reserve `human_wait`
+for a predeclared external interruption. Keep the request, decision, resume
+and verification records with the [independent session review](#collect-independent-session-reviews).
+Approval messages and polling add no tool calls. The scorer cannot infer
+authorization or a complete trace from the final files.
 
 ### Optional command observations
 
