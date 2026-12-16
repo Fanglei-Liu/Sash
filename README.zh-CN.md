@@ -6,7 +6,8 @@
 Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数组传递，
 命令失败后可直接取回上次输出，改名后可区分仍有残留、证据不足和已查完。
 
-在 Codex 或 Claude Code 中使用时，可先查看[项目指引](docs/agents.md)或[只读 MCP 接入方式](docs/mcp.md)。
+如果 Agent 可以自行选择已安装的工具，可在项目指引中加上
+[一句用途说明](docs/agents.md#中文)。只需读取时，参见[只读 MCP 接入方式](docs/mcp.md)。
 使用自己的编辑器时，用 `sash guide --agent edits --lang zh` 查看专项指引。
 选用 [0.33.0](docs/releases/v0.33.0.md#中文) 的独立 Windows 编辑器时，
 全部替换或按一个精确行首前缀保留例外可用 `sash guide --agent rename --lang zh`。

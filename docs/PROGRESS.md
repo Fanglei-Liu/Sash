@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-16 · Describe Sash in project instructions
+
+The [agent guide](agents.md#describe-the-installed-tools) includes an optional
+one-line description in English and Chinese for projects with both Windows
+executables. The local Codex check verifies that each description follows
+the existing project rule and precedes the task. Tool choice and write
+approval remain separate decisions.
+
 ## 2026-12-16 · Check the role of every holdout control
 
 The [trial preflight](../evals/trials/README.md#freeze-before-collecting-observations)
