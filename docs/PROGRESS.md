@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-17 · Prepare the 0.34.1 Windows preview
+
+The [two-file example](releases/v0.34.1.md) shows why the file count
+can exceed the number of matching files. In local checks with Windows
+PowerShell 5.1 and PowerShell 7, changing the other file after review
+stopped the write even with the same file size and modification time.
+The [upgrade notes](install.md#upgrade-rollback-and-removal--升级回退与清理)
+cover older Node.js hosts.
+
 ## 2026-12-17 · Account for files without matching lines
 
 A review can check four files and show rows for only three. The

@@ -177,6 +177,9 @@ at search for simultaneous edits.
 In 0.20.0 or later, restart the server after upgrading. Check that
 `tools/list` advertises `review` on
 `sash_find` and `receipt` on `sash_verify`. Both tools remain read-only.
+Since 0.34.1, when some files have no source hits, check the optional
+[`text_check`](encoding.md#check-files-without-old) for decoder counts
+across all selected files. The server can omit it to fit complete rows.
 Since 0.33.2, check [`auto_utf16_without_hits`](encoding.md#check-automatic-decoding-during-review)
 for automatically decoded UTF-16 files without OLD rows.
 For UTF-8-only tasks apply explicit rules to the entire selection.
@@ -351,6 +354,8 @@ Claude Code 用户可在项目目录按上例注册，使用 `claude mcp get sas
 0.33.1 返回 `git_context_override` 时，请核对服务进程的 [Git 环境](cli.md#check-the-git-context)。
 遇到 `byte_glob` 时，使用 `paths` 和 `encoding_paths` 核对中文文件名与编码。
 
+从 0.34.1 起，若有未命中旧词的文件，可查看 [`text_check`](encoding.md#中文)
+中的全范围解码统计。容量紧张时服务器会优先保留完整的命中行。
 从 0.33.2 起，审阅中的 [`auto_utf16_without_hits`](encoding.md#中文)
 表示自动识别为 UTF-16 且没有命中旧词的文件数。若要求全为 UTF-8，
 请从首次查询就用 `encoding_paths` 或 `encoding` 明确覆盖整个选区。
