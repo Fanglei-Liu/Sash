@@ -241,6 +241,54 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.34.0 receipt
+
+The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.34.0)
+passed [57 fixed checks](../results/windows-0.34.0-regressions/reviewed.json).
+GitHub verified the provenance of all three assets against the
+[release workflow](../../.github/workflows/release.yml), hosted runners,
+tag `v0.34.0` and commit `ef3bfffca4506a8e6069f25cca2913d80970cd7c`.
+Neither executable has a Windows Authenticode signature.
+
+| File | SHA-256 |
+| --- | --- |
+| DEPENDENCIES.json | `f71bedd1d786eb4b86cb5cd0ef548351bc4808185f0c6cfce5e503ea3d35e32c` |
+| ZIP | `1a43f05277b29b31d3251e785e11af68d736c42c5296292d286a57ac06f75622` |
+| SHA256SUMS | `fc21dbb80caedf0455b57f0895728b1dc1553127e59b1ad15d5eafa2852faba8` |
+| sash.exe | `7b01ed1429a4ad8c4c8c69aaf354caac1922fe78908b07499bc1c1fc2bb9393f` |
+| sash-edit.exe | `6f2d00907aafb98237dd52a79c14120aded3dfa2c7ad4d928ca895fa87aa5391` |
+
+The [local receipt](../results/windows-0.34.0-regressions/receipt.json) covers
+[54 checks](../results/windows-0.34.0-regressions/checks.json).
+The [Windows build](https://github.com/Fanglei-Liu/Sash/actions/runs/49907838620/job/153812456861)
+added [junction and symlink results](../results/windows-0.34.0-regressions/links.json).
+In the [host test](../results/windows-0.34.0-regressions/host.json), Codex clipped
+the reply but kept the ID and exit codes. Both reads at byte offset 960
+returned `RANGE_3400`. The child process ran once.
+
+Set `$exe` to the verified CLI. Merge the three inputs into a fresh
+directory and compare the output with the published
+[observations](../results/windows-0.34.0-regressions/observations.json)
+and `reviewed.json`. The merger only hashes the executable.
+
+~~~powershell
+$dir = 'evals/results/windows-0.34.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+**Additional checks.** On Windows PowerShell 5.1 and PowerShell 7,
+the [English and Chinese walkthroughs](../../docs/releases/v0.34.0.md)
+each changed one value. The protected match moved from column 12 to 15
+and the protected file stayed intact. Changing that file or staging
+an unrelated change after review stopped all eight attempted edits.
+We also tested a redirected index and a rollback to 0.33.2 in fresh
+checkouts. The old writer rejected each new flag before writing.
+
+The download passed 28 [writer checks](../../scripts/writer-smoke.cjs),
+24 [quoted edit cases](../../scripts/quoted-edit-smoke.py) and six
+[read-only MCP suites](../../scripts/mcp-smoke.py). These results cover
+known cases. Agent task speed requires a separate comparison.
+
 ### Windows 0.33.2 receipt
 
 The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.33.2)

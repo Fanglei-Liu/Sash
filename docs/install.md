@@ -93,6 +93,8 @@ The 0.33.2 writer lacks `--keep-file` and `--keep-hit`. A file choice can
 be expanded into its approved original lines. A single match on a mixed
 line cannot be represented by a line exception. Finish that check with
 the original version. Never drop exceptions when switching tools.
+The [0.34.0 rollback check](../evals/trials/README.md#windows-0340-receipt)
+confirmed that 0.33.2 rejects both new options before writing.
 On 0.33.1, automatic decoding can accept UTF-16 files outside the hit
 rows without a warning. Keep [explicit UTF-8 rules](encoding.md#require-utf-8)
 when the whole selection must be UTF-8.
@@ -217,6 +219,8 @@ Review the [state paths](cli.md) before discarding them. No service is installed
 每次复查都需提供临时选择。0.33.2 写入器不支持 `--keep-file` 或 `--keep-hit`。
 整份文件可按已批准的原始命中行逐行保留。混合行中的单处例外无法用整行表示，
 应使用原版本完成复查。回退时切勿省略例外。
+[0.34.0 回退测试](../evals/trials/README.md#windows-0340-receipt)确认，
+0.33.2 会在写入前拒绝这两个新参数。
 回退到 0.33.1 时，未命中旧词的文件即使被自动识别为 UTF-16，
 也不会收到提醒。仅接受 UTF-8 时仍须[显式指定编码](encoding.md#中文)。
 [0.33.2 下载版复查](../evals/trials/README.md#windows-0332-receipt)在 Windows PowerShell 5.1
