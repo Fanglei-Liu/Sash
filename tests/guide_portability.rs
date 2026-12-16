@@ -83,6 +83,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                 for term in [
                     "sash.exe find",
                     "--review --brief --ascii-json",
+                    "--encoding-path config=utf-8",
                     "--read-paths",
                     "--read-matches",
                     "--changes",

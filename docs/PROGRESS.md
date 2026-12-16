@@ -1,5 +1,20 @@
 # Development log
 
+## 2026-12-17 · Review a replacement and choose exceptions
+
+The [Windows writer guide](agents.md#describe-the-installed-tools) explains
+how to count replacements, keep multiple lines and omit fully protected
+files from the write list. A bilingual regression checks a staged file
+with two edits on one line and two protected lines across two files.
+It also checks that explicit UTF-8 rules reject an unmatched UTF-16 file.
+
+The CLI now explains how to recover from a missing replacement target.
+Successful CLI and read-only MCP reviews can flag automatically decoded
+[UTF-16 files without source hits](encoding.md#check-automatic-decoding-during-review).
+Automatic decoding still accepts a UTF-16 BOM. Require UTF-8 explicitly
+when the task calls for it. End-to-end performance against other tools
+remains unverified.
+
 ## 2026-12-16 · Verify the Windows 0.33.1 download
 
 The [download checks](../evals/trials/README.md#windows-0331-receipt)
