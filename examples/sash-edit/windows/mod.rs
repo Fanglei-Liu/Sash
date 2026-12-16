@@ -25,7 +25,7 @@ use std::{
         "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-line <PATH:LINE>]... --receipt [--read-written] --write <PATH>...\n",
         "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-row <FILE:LINE>]... --receipt [--numbered] --write-files <FILE>...\n",
         "       sash-edit <ID> (--old <OLD> --new <NEW> | --terms-stdin) --scope <SCOPE> --expect <COUNT> ",
-        "[--keep-line <PATH:LINE>]... --receipt [--read-written] --write <PATH>..."
+        "[--keep-line <PATH:LINE>]... --receipt [--brief] [--read-written] --write <PATH>..."
     ),
     about = "Write and verify an explicitly approved literal edit in a quiet, backed-up Git root. A failure may leave partial changes. Never retry a write automatically."
 )]
@@ -54,9 +54,13 @@ struct Cli {
     /// Additional PATH:LINE from this review (repeatable)
     #[arg(long, value_name = "PATH:LINE")]
     keep_line: Vec<String>,
-    /// Require the full verification receipt with separate approval flags
+    /// Require verification with separate approval flags. Return the full report by default
     #[arg(long)]
     receipt: bool,
+    /// Return the short edit_receipt on success with --terms-stdin or --old and --new
+    #[arg(long, requires_all = ["receipt", "write"],
+        conflicts_with_all = ["pair", "replace", "write_files", "keep_row", "numbered"])]
+    brief: bool,
     /// With --pair and --write-files, report all verified positions by original file number
     #[arg(long, requires_all = ["pair", "receipt", "write_files"], conflicts_with = "write")]
     numbered: bool,
@@ -120,7 +124,7 @@ impl Cli {
                 if self.terms_stdin && self.pair.is_empty() =>
             {
                 let terms = sash_agent::run::piped_terms().map_err(|message| usage(&message))?;
-                (terms.into(), scope, expect, false)
+                (terms.into(), scope, expect, self.brief)
             }
             ([], None, None, Some(scope), Some(expect), true)
                 if (4..=16).contains(&self.pair.len()) && self.pair.len().is_multiple_of(2) =>
@@ -128,7 +132,7 @@ impl Cli {
                 (self.pair, scope, expect, false)
             }
             ([], Some(old), Some(new), Some(scope), Some(expect), true) if self.pair.is_empty() => {
-                (vec![old, new], scope, expect, false)
+                (vec![old, new], scope, expect, self.brief)
             }
             ([old, new, scope, count], None, None, None, None, false) if self.pair.is_empty() => {
                 let invalid = || usage("expected --replace OLD NEW <tracked|working> <1..65536>");
@@ -160,7 +164,7 @@ impl Cli {
             if !self.keep_row.is_empty() || self.write.is_empty() {
                 return Err(usage("supply --write paths or --write-files numbers"));
             }
-        } else if (!brief && terms.len() == 2)
+        } else if (self.replace.is_empty() && terms.len() == 2)
             || !self.write.is_empty()
             || !self.keep_line.is_empty()
         {

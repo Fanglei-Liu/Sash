@@ -690,6 +690,43 @@ function readWritten({cwd,run,sash}) {
   assert.deepEqual(bytes(".git/index"),index);
 }
 
+// Same approved edit on fresh checkouts. Only the space for readback changes.
+function singleReceiptBudget({cwd,run,sash},short) {
+  const name = "keys.txt", file = path.join(cwd,name);
+  const index = () => fs.readFileSync(path.join(cwd,".git/index"));
+  const text = word => '"'+word+'"\n'+("x".repeat(155)+"\n").repeat(99);
+  fs.writeFileSync(file,text("OLD"));
+  run("git",["-c","core.autocrlf=false","add","--",name]);
+  const before = index();
+  const review = JSON.parse(run(sash,["find",'"OLD"',"--also",'"NEW"',"--review","--brief"]));
+  assert.deepEqual(review.query,{query:'"OLD"',also:['"NEW"'],scope:"tracked"});
+  assert.deepEqual(review.review.files[0].rows,[[1,[1],'"OLD"']]);
+  assert.ok(review.complete && review.baseline.exact_ready && review.baseline.index_ready);
+  const wire = run(nativeEditor,[review.id,"--old",'"OLD"',"--new",'"NEW"',"--scope","tracked",
+    "--expect","1","--receipt",...(short ? ["--brief"] : []),"--read-written","--write",name]);
+  const doc = JSON.parse(wire);
+  assert.equal(doc.verdict,"passed");
+  assert.equal(doc.baseline_id,review.id);
+  assert.equal(fs.readFileSync(file,"utf8"),text("NEW"));
+  assert.deepEqual(index(),before);
+  if (short) {
+    assert.ok(Buffer.byteLength(wire.trimEnd())<=16*1024);
+    assert.equal(doc.kind,"edit_receipt");
+    assert.equal(doc.index_entries,"passed");
+    assert.deepEqual(doc.changed,[name]);
+    assert.deepEqual(doc.remaining,[]);
+    assert.deepEqual(doc.readback,{id:doc.id,complete:true,items:[{path:name,encoding:"utf-8",
+      text:text("NEW"),sha256:createHash("sha256").update(text("NEW")).digest("hex")}]});
+  } else {
+    const v = doc.verification;
+    assert.equal(v.index_entries.verdict,"passed");
+    assert.deepEqual(v.receipt,{changed:[name],remaining:[]});
+    assert.deepEqual(doc.readback,{id:v.id,complete:false,reason:"output_limit"});
+    const read = JSON.parse(run(sash,["read",name,"--if-unchanged",v.id,"--ascii-json"]));
+    assert.equal(read.items[0].text,text("NEW"));
+  }
+}
+
 function numberedReceipt({cwd,run,sash}) {
   const names = ["a.ini","b.ini","c.ini"];
   const file = name => path.join(cwd,name);
@@ -1326,6 +1363,8 @@ async function check() {
   console.log("PASS native paired swap with protected rows, mixed encodings and approval drift");
   withCheckout(readWritten);
   console.log("PASS verified written text, protected files, refusal and ASCII report limit");
+  for (const short of [false,true]) withCheckout(ctx => singleReceiptBudget(ctx,short));
+  console.log("PASS complete quoted readback fits the short receipt under the same 16 KiB limit");
   for (const lang of ["en","zh"]) {
     withCheckout(ctx => renameGuide(ctx,lang));
     withCheckout(ctx => guidePages(ctx,lang));

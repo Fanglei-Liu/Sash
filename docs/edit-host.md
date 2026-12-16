@@ -248,6 +248,27 @@ characters even if a search accepted them. The pipe does not protect
 other arguments such as a preview prefix. The Python writer and
 0.30.0 release lack this option.
 
+**Short reply for a single approved pair.** Check for `--brief` in
+`sash-edit.exe --help` before choosing a command. The 0.32.0 download
+uses the full report with `--terms-stdin`. On a build with the option,
+you can add `--brief` after `--receipt` in the write command above.
+Choose the reply format before seeking approval. Run the write once.
+Use the same trusted BOM input and all the same approval fields.
+If your host captures stdout, read the JSON there. PowerShell output
+capture into a variable or another pipeline can fail even when the
+input pipeline works.
+
+On success, check the [short Windows receipt](#short-windows-receipt).
+Require both `verdict` and `index_entries` to be `passed`. Check
+`baseline_id`, `scope`, `checked_files`, `edits`, `counts`, `changed`
+and `remaining`. Use top-level `id` for the verified state, including
+when checking `readback.id` with `--read-written`. If verification fails,
+the normal failure report still applies. Never repeat an uncertain write.
+
+`--brief` also works with explicit `--old` and `--new` and the same
+`--scope`, `--expect`, `--receipt` and `--write` fields. Do not add it to
+`--replace`, `--pair` or a numbered selection.
+
 ### Apply simultaneous renames on Windows
 
 Use both Windows executables from the [0.32.0 ZIP](install.md) or
@@ -496,6 +517,15 @@ Use a compatible editor in that case.
 仅核对次数可能错改同名文本。整条写入管道和两个字面量须单独获准。不要将项目或工具输出送入写入器。
 范围、次数、保留行和具名文件仍在命令行单独给出。完整核对回执中的改动、残留和暂存结果。
 其他参数仍需正确引用。失败先查文件和暂存，勿自动重写。
+
+**只缩短成功回执。** 下载版 0.32.0 的 `--terms-stdin` 仍返回完整报告。如果配套写入器的
+`--help` 列出 `--brief`，可在批准前决定是否在上例的 `--receipt` 后加 `--brief`。
+保留原有带 BOM 的输入管道和全部审批字段。让宿主直接接收 JSON，
+避免在受限环境中对输出再做 PowerShell 变量赋值或管道处理。
+成功后核对 `edit_receipt` 的 `baseline_id`、`scope`、`checked_files`、`edits`、
+`counts`、`changed` 和 `remaining`，要求 `verdict` 和 `index_entries` 均为 `passed`。
+核验结果编号在顶层 `id`。使用 `--read-written` 时核对 `readback.id`。失败报告不变。
+该选项也支持显式 `--old` 和 `--new`，不能与 `--replace`、`--pair` 或编号模式混用。
 
 **在写入回执中取得核验时的原文。** 只需核对替换与暂存内容时，检查完整成功回执即可。
 还需要修改后原文时，使用 [0.27.0 或更新版](releases/v0.27.0.md)，确认写入器支持

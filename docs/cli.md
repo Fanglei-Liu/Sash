@@ -211,6 +211,10 @@ can still be true if an earlier value was split or dropped.
 - Exit 0 means this sample and the native Sash child probe passed.
 - Exit 2 means a mismatch or a failed native probe. Check `native_probe`
   separately, then review [argument sources](run.md#choose-the-argument-source).
+  On Windows, if the native probe passed and `handoff.json` is false,
+  check the sample spelling. Even a correct match count can hide lost quotes.
+  For a literal rename, [send both terms together](edit-host.md#preserve-double-quotes-in-a-rename)
+  and check the decoded terms and each original row before approving any write.
 - Exit 3 with `invalid_handoff_sample` means the markers or command
   structure were invalid. Copy the example from `sash doctor --help`.
 
