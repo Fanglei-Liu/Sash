@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-16 · Match each command return to its request
+
+The [serial history check](../evals/trials/README.md#check-the-input-history-between-commands)
+compares the complete tool request with the next input and checks the
+result against client events. It stops on missing requests, additional
+calls and changes to an earlier receipt. The check is optional and leaves
+the trial scoring rules and release binaries unchanged.
+
 ## 2026-12-16 · Check command starts and completions
 
 An [offline trial helper](../evals/trials/README.md#check-a-serial-command-trace)

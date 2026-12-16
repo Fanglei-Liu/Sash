@@ -13,6 +13,7 @@ separate executable test. It runs generated fixtures and never contacts a model.
 python -B test_trial.py -v
 python -B test_merge_receipt.py -v
 python -B test_command_trace.py -v
+python -B test_command_history.py -v
 python -B synthetic.py
 ~~~
 
@@ -1341,6 +1342,42 @@ from **both** sources, establish that a child has stopped or certify costs.
 For other profiles, including parallel calls, keep the original records
 and define an appropriate review before collection. Never drop a session
 or substitute zero commands to make the evidence fit this profile.
+
+### Check the input history between commands
+
+A terminal result alone can survive deletion of the request that produced
+it. For the full-history variant of the serial profile, use
+[SerialHistory](command_history.py) to run the event check above and also
+check the complete input array on each round. This optional helper takes
+decoded JSON from a trusted host. Reject duplicate keys during decoding,
+verify the initial prompt and allowed tools, and retain private originals.
+All `lines` arguments are complete snapshots of the event stream so far.
+
+1. After the two start events create `SerialHistory(thread_id, lines, items)`.
+   Supply the initial request's entire input array. It may begin with one
+   developer tool declaration item followed by developer and user messages.
+2. Check the complete upstream response, including agreement of the streamed
+   items with its final output. Record intent before dispatch. Under the
+   event reader lock, call `history.dispatch(lines, output, display)` with
+   that **whole output array** and the command display derived from the
+   authorized request. Only a single completed `functions.exec` call fits.
+   Any new event since the previous check stops delivery.
+3. After the command ends, before requesting another generation, call
+   `history.receive(lines, items)` under the same lock. The input must
+   preserve previous items and append the dispatched request and its one
+   matching return. This profile expects two input text parts, the script
+   completion header and one terminal JSON result. The returned `Command`
+   has already been checked against both command events.
+4. After EOF use `history.finish(lines, answer)` with the independently
+   retained answer. Reconcile the returned usage separately. A failure
+   closes the instance. Keep pending operations for investigation.
+
+The check preserves decoded field values, including earlier result metadata.
+It does not validate tool permissions, interpret scripts, establish the
+truth of timing data or replace a durable journal. A shortened history,
+a reasoning item, an intermediate message, a running session or a batch
+of tool calls requires separate review. Keep these observations out of
+this profile without removing them from the study.
 
 ### Collect independent session reviews
 
