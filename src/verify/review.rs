@@ -18,6 +18,14 @@ pub struct PreviewOptions {
     /// With --review, suggest retaining OLD on lines starting with this exact text
     #[arg(long, requires = "review", value_name = "TEXT")]
     pub preview_keep_prefix: Option<String>,
+    /// With --review, suggest keeping all OLD in one exact root-relative file. Repeat per file
+    #[arg(
+        long = "preview-keep-file",
+        requires = "review",
+        conflicts_with = "preview_all",
+        value_name = "PATH"
+    )]
+    pub preview_keep_files: Vec<String>,
     /// With --review, protect lines where every OLD is inside existing NEW. Refuse mixed lines
     #[arg(long, requires = "review", conflicts_with = "preview_all")]
     pub preview_keep_new: bool,
@@ -30,11 +38,17 @@ fn visible(v: &str) -> bool {
 
 impl PreviewOptions {
     pub fn requested(&self) -> bool {
-        self.preview_all || self.preview_keep_prefix.is_some() || self.preview_keep_new
+        self.preview_all || self.has_exceptions()
     }
 
-    fn validate(&self) -> Result<(), &'static str> {
-        if self.preview_all && (self.preview_keep_prefix.is_some() || self.preview_keep_new) {
+    fn has_exceptions(&self) -> bool {
+        self.preview_keep_prefix.is_some()
+            || self.preview_keep_new
+            || !self.preview_keep_files.is_empty()
+    }
+
+    fn validate(&self) -> Result<BTreeSet<&str>, &'static str> {
+        if self.preview_all && self.has_exceptions() {
             return Err("conflicting_preview_rules");
         }
         if let Some(prefix) = &self.preview_keep_prefix {
@@ -42,10 +56,22 @@ impl PreviewOptions {
                 return Err("invalid_preview_prefix");
             }
         }
-        Ok(())
+        if self.preview_keep_files.len() > 128 {
+            return Err("too_many_preview_files");
+        }
+        let mut files = BTreeSet::new();
+        for path in &self.preview_keep_files {
+            if path.len() > 4096 || !super::valid_edit_path(path) {
+                return Err("invalid_preview_file");
+            }
+            if !files.insert(path.as_str()) {
+                return Err("duplicate_preview_file");
+            }
+        }
+        Ok(files)
     }
 
-    fn attach(&self, s: &Snapshot, data: &mut Value) {
+    fn attach(&self, s: &Snapshot, files: &BTreeSet<&str>, data: &mut Value) {
         let prefix = self.preview_keep_prefix.as_deref();
         let mut rule = json!({});
         if self.preview_all {
@@ -54,10 +80,13 @@ impl PreviewOptions {
         if let Some(p) = prefix {
             rule["keep_prefix"] = json!(p);
         }
+        if !files.is_empty() {
+            rule["keep_files"] = json!(self.preview_keep_files);
+        }
         if self.preview_keep_new {
             rule["keep_new"] = json!(true);
         }
-        data["preview"] = match suggestion(s, prefix, self.preview_keep_new) {
+        data["preview"] = match suggestion(s, prefix, self.preview_keep_new, files) {
             Ok((expect, write, keep)) => {
                 json!({"rule":rule,"expect":expect,"write":write,"keep_lines":keep})
             }
@@ -101,6 +130,7 @@ fn suggestion<'a>(
     s: &'a Snapshot,
     prefix: Option<&str>,
     keep_new: bool,
+    files: &BTreeSet<&str>,
 ) -> Result<(usize, Vec<&'a str>, Vec<String>), &'static str> {
     // A readable query can still produce an unusable edit, for example
     // a control character in NEW or a literal parsed as a writer option.
@@ -111,7 +141,14 @@ fn suggestion<'a>(
         return Err("unsupported_preview_literal");
     }
     let mut keep = Vec::new();
-    if prefix.is_some() || keep_new {
+    if prefix.is_some() || keep_new || !files.is_empty() {
+        // Never expand the user's scope or resolve a file against the live tree.
+        // A directory, case mismatch or selected file without OLD is not a match.
+        for &path in files {
+            if s.files.get(path).is_none_or(|file| file.counts[0] == 0) {
+                return Err("keep_file_not_found");
+            }
+        }
         let (old, new) = (&s.query.query, &s.query.also[0]);
         if keep_new && !new.contains(old.as_str()) {
             return Err("new_does_not_contain_old");
@@ -126,8 +163,9 @@ fn suggestion<'a>(
             if !seen.insert((&e.path, e.hit.line)) {
                 continue;
             }
-            let protected = prefix.is_some_and(|p| e.hit.text.starts_with(p));
-            found_prefix |= protected;
+            let by_prefix = prefix.is_some_and(|p| e.hit.text.starts_with(p));
+            found_prefix |= by_prefix;
+            let protected = by_prefix || files.contains(e.path.as_str());
             if protected || (keep_new && existing_line(&e.hit.text, old, new)?) {
                 if keep.len() == 128 {
                     return Err("too_many_exceptions");
@@ -158,10 +196,7 @@ fn suggestion<'a>(
         if file.counts[0] == 0 {
             continue;
         }
-        if !visible(path)
-            || path.starts_with('-')
-            || path.contains(['\\', ':', '*', '?', '"', '<', '>', '|'])
-        {
+        if !super::valid_edit_path(path) {
             return Err("unsupported_preview_path");
         }
         if selection.changed_count(path).unwrap_or(file.counts[0]) > 0 {
@@ -279,7 +314,7 @@ fn review(
     preview: PreviewOptions,
     numbered: bool,
 ) -> Result<Value, String> {
-    preview.validate()?;
+    let protected_files = preview.validate()?;
     let pairs = query.simultaneous;
     if pairs && preview.requested() {
         return Err("paired_review_requires_external_selection".into());
@@ -355,7 +390,7 @@ fn review(
     }
     data["review"] = json!({"files": files});
     if preview.requested() {
-        preview.attach(&s, &mut data);
+        preview.attach(&s, &protected_files, &mut data);
     }
     Ok(data)
 }

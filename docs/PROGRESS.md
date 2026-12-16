@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-17 · Keep compatibility files in a migration
+
+Two configurations can have the same keys and values. Protecting a
+key by prefix in both files can produce the right edit count with the
+wrong targets. The [CLI](cli.md#keep-a-compatibility-file-in-scope) and
+read-only MCP server can now preview exceptions by exact file path.
+
+The [Windows writer](edit-host.md#keep-an-entire-file) accepts a separate
+file exception even without a preview. The named file stays in the
+verification scope. A change to an unrelated line in it stops the write.
+The regression suite checks staged content, repeated hits, overlapping
+rules and the combined limit of 128 protected lines. A line with both
+editable and protected occurrences still needs a more specific edit.
+
 ## 2026-12-17 · Choose when to request file text
 
 The Windows writer guide starts with matching rows and a verified

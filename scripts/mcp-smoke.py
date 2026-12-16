@@ -17,7 +17,7 @@ PROTOCOLS = ("2025-11-25", "2025-06-18")
 TOOLS = {
     "sash_find": {"query", "also", "simultaneous", "hit_pattern", "keep_lines", "regex", "scope", "paths",
                   "globs", "suffixes", "encoding", "encoding_paths", "context", "limit", "compact",
-                  "review", "preview_all", "preview_keep_prefix", "preview_keep_new"},
+                  "review", "preview_all", "preview_keep_prefix", "preview_keep_new", "preview_keep_files"},
     "sash_show": {"id", "page"},
     "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "same_index",
                     "keep_lines", "compact", "receipt"},
@@ -110,6 +110,11 @@ class Client:
                 fields(option, schema["properties"][option], type="boolean", default=False)
             if name == "sash_find":
                 props = schema["properties"]
+                files = props["preview_keep_files"]
+                fields("preview_keep_files", files, type="array", minItems=1, maxItems=128)
+                fields("preview file", files["items"], type="string")
+                check("preview_keep_files" not in schema.get("required", []) and "default" not in files,
+                      "preview_keep_files must be optional without an implicit selection")
                 check(all(term in props["preview_keep_new"]["description"]
                           for term in ("OLD", "NEW", "preview_keep_prefix", "preview_all")),
                       "missing existing target preview guidance")
@@ -811,6 +816,41 @@ def keep_existing_targets(exe, base, env):
         check(source.read_bytes() == edited and index.read_bytes() == staged, "verification changed files")
 
 
+def keep_whole_files(exe, base, env):
+    root = base / "keep-files"
+    repository(root, env, ORIGINAL)
+    active, legacy = "active.txt", "untracked.txt"
+    (root / active).write_bytes(ORIGINAL)
+    index = root / ".git/index"
+    staged = index.read_bytes()
+    query = dict(query="OLD", also=["NEW"], scope="working", encoding_paths=[legacy + "=gbk"])
+    keep = [legacy, FILE]
+    with session(exe, root, env) as client:
+        for invalid in (dict(preview_keep_files=keep), dict(review=True, preview_keep_files=[FILE, FILE]),
+                        dict(review=True, preview_keep_files=[FILE, "../other"]),
+                        dict(review=True, preview_keep_files=keep, preview_all=True),
+                        dict(review=True, preview_keep_files=[], preview_keep_prefix="第二"),
+                        dict(review=True, preview_keep_files=None, preview_keep_prefix="第二")):
+            client.request("tools/call", {"name": "sash_find", "arguments": {**query, **invalid}}, reject=True)
+        missing = client.call("sash_find", **query, review=True, preview_keep_files=[FILE, "absent"])
+        fields("unmatched file", missing, complete=True, verdict="unknown",
+               preview=dict(rule={"keep_files": [FILE, "absent"]}, unavailable="keep_file_not_found"))
+        result = client.call("sash_find", **query, review=True, preview_keep_files=keep)
+        lines = [f"{legacy}:1", f"{FILE}:2", f"{FILE}:3"]
+        fields("whole files", result, complete=True, verdict="observed", counts=[5, 0],
+               review=missing["review"], preview=dict(rule={"keep_files": keep}, keep_lines=lines,
+                                                      expect=2, write=[active]))
+        check((root / active).read_bytes() == ORIGINAL, "preview changed active file")
+        (root / active).write_bytes(UPDATED)
+        verify = dict(id=result["id"], receipt=True)
+        fields("no implicit exceptions", client.call("sash_verify", **verify), verdict="failed")
+        checked = client.call("sash_verify", **verify, keep_lines=lines)
+        fields("explicit file exceptions", checked, verdict="passed", counts=[3, 2])
+        fields("exact targets", checked["receipt"], changed=[active])
+        check((root / FILE).read_bytes() == ORIGINAL and (root / legacy).read_bytes() == LEGACY
+              and index.read_bytes() == staged, "protected files or staging changed")
+
+
 def simultaneous_edits(exe, base, env):
     root = base / "pairs"
     original = codecs.BOM_UTF8 + b"A B\r\nA B\r\n"
@@ -822,6 +862,7 @@ def simultaneous_edits(exe, base, env):
     with session(exe, root, env) as client:
         for extra in (dict(regex=True), dict(hit_pattern=0), dict(also=["B", "B"]),
                       dict(review=True, preview_keep_new=True, keep_lines=[]),
+                      dict(review=True, preview_keep_files=[FILE], keep_lines=[]),
                       dict(review=True, preview_all=True), dict(also=["B", "A", "C"])):
             client.request("tools/call", {"name": "sash_find", "arguments": {
                 **query, **extra,
@@ -924,6 +965,7 @@ def exercise(exe, base):
     search_positions(exe, base, env)
     review_and_receipt(exe, base, env)
     keep_existing_targets(exe, base, env)
+    keep_whole_files(exe, base, env)
     simultaneous_edits(exe, base, env)
     oversized_receipt(exe, base, env)
     root, other = base / "示例 workspace", base / "other"

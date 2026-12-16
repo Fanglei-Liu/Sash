@@ -854,6 +854,34 @@ remain visible with exit 2, `verdict=unknown` and `preview.unavailable`.
 Stop and inspect the reason. Never substitute an all-files approval.
 An incomplete review supplies no suggestion.
 
+#### Keep a compatibility file in scope
+
+Two files can share the same keys and values. A prefix such as `primary=`
+would protect that key in **both** files. When a task protects one
+specific file, check for `--preview-keep-file` in `sash find --help`.
+This option is available in the source build after 0.33.2.
+
+```powershell
+sash find api.v1 --also api.v2 --path config --suffix .ini --review --brief --preview-keep-file config/compat.ini --ascii-json
+```
+
+If both `app.ini` and `compat.ini` contain `primary=api.v1` on line 1
+and `backup=api.v1` on line 2, check for this exact suggestion.
+
+```json
+{"preview":{"rule":{"keep_files":["config/compat.ini"]},"expect":2,"write":["config/app.ini"],"keep_lines":["config/compat.ini:1","config/compat.ini:2"]}}
+```
+
+Repeat the flag for each distinct file. Use exact, case-sensitive Git
+paths from the root, with forward slashes. Each path must have an OLD
+hit in the selection. Directories and wildcard expansion are unsupported.
+You can combine this with a prefix and protection for existing NEW. Each
+protected line counts once toward the 128-line limit. Keep the full
+scope and check the actual rows, write paths and count before
+[approving the Windows writer](edit-host.md#keep-an-entire-file).
+The saved ID does not carry this suggestion. When using `plan` or
+`verify` separately, repeat each approved `--keep-line PATH:LINE`.
+
 #### Keep existing copies of the new name
 
 Starting in 0.32.0, use `--preview-keep-new` when NEW contains OLD
@@ -880,7 +908,7 @@ one change and keeps lines 2 and 3.
 {"preview":{"rule":{"keep_new":true,"keep_prefix":"history="},"expect":1,"write":["routes.ini"],"keep_lines":["routes.ini:2","routes.ini:3"]}}
 ```
 
-A prefix rule protects the entire line first. On other lines with NEW,
+File and prefix rules protect entire lines first. On other lines with NEW,
 every OLD match must fall entirely inside a single NEW match. Both searches
 are literal, case-sensitive and independently non-overlapping. A line
 like `both=cart.open,cart.open.v2` needs a finer edit. Sash returns

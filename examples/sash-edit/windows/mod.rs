@@ -20,12 +20,12 @@ use std::{
     version,
     after_help = include_str!("../../../src/windows-edit-help.txt"),
     override_usage = concat!(
-        "sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-line <PATH:LINE>]... [--read-written] --write <PATH>...\n",
+        "sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-file <PATH>]... [--keep-line <PATH:LINE>]... [--read-written] --write <PATH>...\n",
         "       sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-row <FILE:LINE>]... --write-files <FILE>...\n",
-        "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-line <PATH:LINE>]... --receipt [--read-written] --write <PATH>...\n",
+        "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-file <PATH>]... [--keep-line <PATH:LINE>]... --receipt [--read-written] --write <PATH>...\n",
         "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-row <FILE:LINE>]... --receipt [--numbered] --write-files <FILE>...\n",
         "       sash-edit <ID> (--old <OLD> --new <NEW> | --terms-stdin) --scope <SCOPE> --expect <COUNT> ",
-        "[--keep-line <PATH:LINE>]... --receipt [--brief] [--read-written] --write <PATH>..."
+        "[--keep-file <PATH>]... [--keep-line <PATH:LINE>]... --receipt [--brief] [--read-written] --write <PATH>..."
     ),
     about = "Write and verify an explicitly approved literal edit in a quiet, backed-up Git root. A failure may leave partial changes. Never retry a write automatically."
 )]
@@ -54,6 +54,14 @@ struct Cli {
     /// Additional PATH:LINE from this review (repeatable)
     #[arg(long, value_name = "PATH:LINE")]
     keep_line: Vec<String>,
+    /// Keep every source hit in this exact file from a complete review. Repeat per file
+    #[arg(
+        long,
+        requires = "write",
+        conflicts_with = "write_files",
+        value_name = "PATH"
+    )]
+    keep_file: Vec<String>,
     /// Require verification with separate approval flags. Return the full report by default
     #[arg(long)]
     receipt: bool,
@@ -97,6 +105,7 @@ struct Args {
     scope: String,
     expect: usize,
     keep_line: Vec<String>,
+    keep_file: Vec<String>,
     brief: bool,
     numbered: bool,
     read_written: bool,
@@ -167,6 +176,7 @@ impl Cli {
         } else if (self.replace.is_empty() && terms.len() == 2)
             || !self.write.is_empty()
             || !self.keep_line.is_empty()
+            || !self.keep_file.is_empty()
         {
             return Err(usage(
                 "use --write-files only with --replace or --pair and numbered rows",
@@ -181,6 +191,7 @@ impl Cli {
             numbered: self.numbered,
             read_written: self.read_written,
             keep_line: self.keep_line,
+            keep_file: self.keep_file,
             write: self.write,
             keep_row: self.keep_row,
             write_files: self.write_files,
@@ -197,32 +208,6 @@ fn visible(value: &str) -> bool {
         matches!(c,'\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
 }
 
-fn valid_name(name: &str) -> bool {
-    visible(name)
-        && !name.chars().any(|c| "\\:*?\"<>|".contains(c))
-        && name.split('/').all(|part| {
-            let stem = part
-                .split('.')
-                .next()
-                .unwrap_or_default()
-                .trim_end()
-                .to_ascii_uppercase();
-            !part.is_empty()
-                && !part.ends_with([' ', '.'])
-                && !part.eq_ignore_ascii_case(".git")
-                && !matches!(
-                    stem.as_str(),
-                    "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
-                )
-                && !["COM", "LPT"].iter().any(|p| {
-                    matches!(
-                        stem.strip_prefix(p),
-                        Some("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
-                    )
-                })
-        })
-}
-
 fn validate(args: &Args) -> Result<(), &'static str> {
     let mut sources = BTreeSet::new();
     if !valid_id(&args.id)
@@ -236,13 +221,19 @@ fn validate(args: &Args) -> Result<(), &'static str> {
         || args.keep_line.iter().any(|v| !visible(v))
         || !(1..=65_536).contains(&args.expect)
         || !(1..=64).contains(&args.write.len())
-        || args.keep_line.len() > 128
+        || args.keep_line.len().saturating_add(args.keep_file.len()) > 128
+        || args.keep_file.iter().collect::<BTreeSet<_>>().len() != args.keep_file.len()
         || args.write.iter().collect::<BTreeSet<_>>().len() != args.write.len()
     {
         return Err("invalid_selection");
     }
+    for path in &args.keep_file {
+        if !verify::valid_edit_path(path) || path.len() > 4096 || args.write.contains(path) {
+            return Err("invalid_keep_file");
+        }
+    }
     for path in &args.write {
-        if !valid_name(path)
+        if !verify::valid_edit_path(path)
             || (args.scope == "working"
                 && path
                     .rsplit('/')
@@ -287,8 +278,17 @@ fn plan(root: &Path, args: &mut Args, report: &mut Value) -> Result<Batch, &'sta
             _ => return Err("invalid_scope"),
         };
         let pairs = if args.write_files.is_empty() {
-            verify::paired_plan(root, &args.id, &args.terms, scope, &args.keep_line)
-                .map_err(|_| "paired_plan_refused")?
+            let (plan, lines) = verify::paired_plan_with_files(
+                root,
+                &args.id,
+                &args.terms,
+                scope,
+                &args.keep_line,
+                &args.keep_file,
+            )
+            .map_err(|_| "paired_plan_refused")?;
+            args.keep_line = lines;
+            plan
         } else {
             let selection = verify::numbered_paired_plan(
                 root,
@@ -315,7 +315,11 @@ fn plan(root: &Path, args: &mut Args, report: &mut Value) -> Result<Batch, &'sta
         return Ok(Batch::Paired(pairs));
     }
     let doc = if args.write_files.is_empty() {
-        verify::writer_plan(root, &args.id, &args.keep_line).map_err(|_| "plan_refused")?
+        let (plan, lines) =
+            verify::writer_plan_with_files(root, &args.id, &args.keep_line, &args.keep_file)
+                .map_err(|_| "plan_refused")?;
+        args.keep_line = lines;
+        plan
     } else {
         let selection = verify::numbered_plan(root, &args.id, &args.write_files, &args.keep_row)
             .map_err(|_| "numbered_selection_refused")?;
@@ -464,7 +468,11 @@ fn run(
 ) -> Result<Option<Value>, &'static str> {
     if args.write_files.is_empty() {
         validate(args)?;
-    } else if !valid_id(&args.id) || !args.write.is_empty() || !args.keep_line.is_empty() {
+    } else if !valid_id(&args.id)
+        || !args.write.is_empty()
+        || !args.keep_line.is_empty()
+        || !args.keep_file.is_empty()
+    {
         return Err("invalid_selection");
     }
     // Validate literal names before replaying a plan or expanding any numbers.

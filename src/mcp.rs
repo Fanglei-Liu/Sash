@@ -69,6 +69,18 @@ fn page_size() -> usize {
     10
 }
 
+// An omitted rule is optional. An explicit empty list must never silently
+// remove a requested exception while another preview rule is active.
+fn preview_files<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let files = Vec::<String>::deserialize(d)?;
+    if files.is_empty() {
+        return Err(serde::de::Error::custom(
+            "expected one or more preview_keep_files",
+        ));
+    }
+    Ok(files)
+}
+
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Find {
@@ -123,7 +135,15 @@ struct Find {
     preview_all: bool,
     /// With review, suggest keeping OLD on lines starting with this exact text instead of preview_all.
     preview_keep_prefix: Option<String>,
-    /// With review and one pair, suggest keeping lines where every OLD is inside existing NEW. Mixed lines stop the preview unless covered by preview_keep_prefix. Omit preview_all.
+    /// With review and one pair, suggest keeping all OLD in each exact root-relative file. Use distinct paths with OLD hits. Omit preview_all.
+    #[serde(
+        default,
+        deserialize_with = "preview_files",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    #[schemars(length(min = 1, max = 128))]
+    preview_keep_files: Vec<String>,
+    /// With review and one pair, suggest keeping lines where every OLD is inside existing NEW. Mixed lines stop the preview unless covered by preview_keep_prefix or preview_keep_files. Omit preview_all.
     #[serde(default)]
     preview_keep_new: bool,
 }
@@ -289,6 +309,7 @@ impl Sash {
             preview: sash_agent::verify::PreviewOptions {
                 preview_all: args.preview_all,
                 preview_keep_prefix: args.preview_keep_prefix,
+                preview_keep_files: args.preview_keep_files,
                 preview_keep_new: args.preview_keep_new,
             },
         })

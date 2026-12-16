@@ -154,6 +154,52 @@ fn require_one_explicit_selection() {
 }
 
 #[test]
+fn whole_file_exceptions_require_exact_disjoint_paths_and_a_named_write() {
+    let named = |flags: &[&str]| parse(&[&REQUEST[..11], flags, &REQUEST[11..]].concat());
+    let args = named(&[
+        "--keep-file",
+        "1",
+        "--keep-file",
+        "legacy/旧 [1].ini",
+        "--keep-line",
+        "a:2",
+    ])
+    .unwrap();
+    validate(&args).unwrap();
+    assert_eq!(args.keep_file, ["1", "legacy/旧 [1].ini"]);
+    assert_eq!(args.keep_line, ["a:2"]);
+    assert_eq!(args.write, ["a", "b"]);
+    for path in [
+        "a",
+        "b",
+        "../c",
+        "./c",
+        "*.ini",
+        "a\\b",
+        "a:1",
+        "aux.ini",
+        "c.",
+        ".git/config",
+        "x\u{202e}y",
+    ] {
+        assert_eq!(
+            validate(&named(&["--keep-file", path]).unwrap()),
+            Err("invalid_keep_file"),
+            "{path}"
+        );
+    }
+    assert!(validate(&named(&["--keep-file", "c", "--keep-file", "c"]).unwrap()).is_err());
+    let change = ["--replace", "A", "B", "tracked", "2", "--keep-file", "a"];
+    for flags in [
+        &["--write-files", "1"][..],
+        &["--keep-row", "1:1", "--write-files", "2"],
+        &[],
+    ] {
+        assert!(parse(&[&REQUEST[..2], &change, flags].concat()).is_err());
+    }
+}
+
+#[test]
 fn numbered_files_are_explicit_and_disjoint_from_literal_paths() {
     let fields: &[&str] = &["--replace", "A", "B", "tracked", "2"];
     let numbered = |args: &[&str]| parse(&[&REQUEST[..2], fields, args].concat());

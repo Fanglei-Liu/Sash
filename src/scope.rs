@@ -76,8 +76,7 @@ fn io_reason(error: io::Error) -> String {
     }
 }
 
-#[cfg(windows)]
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     // Reject alternate data streams, device aliases and Win32 spelling aliases.
     if name.contains(':') || name.ends_with([' ', '.']) {
         return false;

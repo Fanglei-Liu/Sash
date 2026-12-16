@@ -413,6 +413,39 @@ By default only protected OLD positions may remain. For an explicit
 [single pass](../examples/review/README.md#replace-each-original-match-once),
 the host predicts all remaining positions and checks them against the receipt.
 
+### Keep an entire file
+
+In a source build after 0.33.2, check for `--keep-file` in
+`sash-edit.exe --help`. Use it only with the matching Windows CLI and
+named write paths. A protected file stays in the search, pre-write
+checks and verified receipt. Its OLD positions remain visible.
+
+For the [two identical configurations](cli.md#keep-a-compatibility-file-in-scope),
+review all four hits. The preview is optional. If the rows are enough
+to decide, omit `--preview-keep-file` from the review and keep
+`--keep-file` in the approval. Require a complete review with no issues, a Git
+root and all three baseline flags (`exact_ready`, `index_ready`,
+`keep_on_verify`). Under the [usual precautions](#two-calls-from-the-git-root),
+separately approve the full command with the review ID in place of `ID`.
+
+```powershell
+C:\Tools\Sash\sash-edit.exe ID --replace api.v1 api.v2 tracked 2 --keep-file config/compat.ini --write config/app.ini
+```
+
+Check the [short receipt](#short-windows-receipt). Expect only
+`config/app.ini` in `changed` and the two original positions in
+`config/compat.ini` in `remaining`. The protected file contributes no
+`--read-written` text. If the result is missing or incomplete, inspect
+the checkout and index. Never repeat the write automatically.
+
+Repeat `--keep-file` for distinct exact paths with source hits. Each
+path must be omitted from `--write` and from `--keep-line`. Use
+`--keep-line` for partial exceptions in other files. The combined limit
+is 128 protected source lines, counting multiple hits on a line once.
+For simultaneous pairs the writer keeps every original source in each
+named file. That mode still requires external selection. The numbered
+workflow continues to use `--keep-row`.
+
 ### Read the verified files with the Windows receipt
 
 When a task only asks you to check the replacement and staged entries,
@@ -563,6 +596,16 @@ Use a compatible editor in that case.
 `counts`、`changed` 和 `remaining`，要求 `verdict` 和 `index_entries` 均为 `passed`。
 核验结果编号在顶层 `id`。使用 `--read-written` 时核对 `readback.id`。失败报告不变。
 该选项也支持显式 `--old` 和 `--new`，不能与 `--replace`、`--pair` 或编号模式混用。
+
+**整份保留兼容文件。** 0.33.2 之后的源码构建支持[按路径预览](cli.md#keep-a-compatibility-file-in-scope)。
+确认配套程序的帮助分别列出 `--preview-keep-file` 和 `--keep-file`。配置目录仍按原范围审阅，
+逐一核对完整命中、保留行、实际替换数和写入路径。若只看命中行即可判断，
+可省略预览，写入审批仍须明确哪些文件整份保留。要求基线三项均已就绪。
+单独批准[写入命令](#keep-an-entire-file)，每份保留文件在 `--write` 前指定一次
+`--keep-file config/compat.ini`，用区分大小写的完整 Git 相对路径。该文件须有旧词命中，
+不能同时列入写入或逐行例外。其他文件仍可用 `--keep-line`，总计最多保留 128 行。
+被保留文件仍须通过核验，旧词位置应在 `remaining` 中，写后正文仅含实际改动文件。
+编号审批继续使用 `--keep-row`。失败或回执不完整时先查现场和暂存，勿自动重写。
 
 **在写入回执中取得核验时的原文。** 只需核对替换与暂存内容时，检查完整成功回执即可。
 还需要修改后原文时，使用 [0.27.0 或更新版](releases/v0.27.0.md)，确认写入器支持
