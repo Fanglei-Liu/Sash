@@ -1,6 +1,18 @@
 //! A read reports the first malformed sequence in the original bytes, per codec.
 use serde_json::Value;
-use std::{fs, path::Path, process::Command};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+fn workspace() -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::tempdir().unwrap();
+    // Resolve the temporary directory before deriving the private state path.
+    let root = temp.path().canonicalize().unwrap().join("work");
+    fs::create_dir(&root).unwrap();
+    (temp, root)
+}
 
 fn run(root: &Path, args: &[&str], code: i32) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_sash"))
@@ -23,9 +35,7 @@ fn json(root: &Path, args: &[&str], code: i32) -> Value {
 
 #[test]
 fn range_checks_the_whole_file_and_keeps_codecs_independent() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("work");
-    fs::create_dir(&root).unwrap();
+    let (_temp, root) = workspace();
     fs::write(root.join("a"), b"ok\r\n\xd6\xd0").unwrap(); // GBK 中
     let args = [
         "read",
@@ -53,9 +63,7 @@ fn range_checks_the_whole_file_and_keeps_codecs_independent() {
 
 #[test]
 fn truncated_sequence_counts_bom_multibyte_text_and_crlf() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("work");
-    fs::create_dir(&root).unwrap();
+    let (_temp, root) = workspace();
     let mut raw = "\u{feff}中\r\n".as_bytes().to_vec();
     raw.extend([0xe2, 0x82]);
     fs::write(root.join("a"), raw).unwrap();
@@ -73,12 +81,12 @@ fn truncated_sequence_counts_bom_multibyte_text_and_crlf() {
 
 #[test]
 fn zero_offset_is_distinct_from_bom_nul_and_stale_errors() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("work");
-    fs::create_dir(&root).unwrap();
+    let (_temp, root) = workspace();
     fs::write(root.join("a.txt"), "OLD").unwrap();
     let found = json(&root, &["find", "OLD", "--scope", "directory"], 0);
-    let id = found["id"].as_str().unwrap();
+    let id = found["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no saved search: {found}"));
     fs::write(root.join("a.txt"), [0xff]).unwrap();
     let stale = json(&root, &["read", "a.txt", "--if-unchanged", id], 2);
     assert_eq!(stale["items"][0]["issue"], "changed_since_search");
