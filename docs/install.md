@@ -90,6 +90,9 @@ the **writer** and keep `--receipt`. The search still accepts `--brief`.
 Check `verification.id`, the verified paths and the staged-entry verdict.
 A search issue may lack its UTF-8 byte offset. Inspect the affected file
 before continuing. Never repeat a write during rollback.
+In [three separate test checkouts](../evals/trials/README.md#windows-0330-receipt),
+0.32.0 rejected the new writer flag. Its full report and the 0.33.0 short
+receipt covered identical edits after fresh reviews.
 
 On 0.31.0, omit [`--preview-keep-new`](releases/v0.32.0.md). Start a
 fresh `find OLD --also NEW --review` with the original scope. Inspect
@@ -191,6 +194,8 @@ Review the [state paths](cli.md) before discarding them. No service is installed
 仅在写入命令中去掉 `--brief`，保留 `--receipt`。搜索仍可使用 `--brief`。
 核对 `verification.id`、路径和暂存结果。搜索遇到非法 UTF-8 时可能没有字节偏移，
 先检查原文件。不能为切换版本而重写。
+[三份独立副本](../evals/trials/README.md#windows-0330-receipt)中，旧版拒绝了新写入参数。
+在各自重新审阅的副本上，旧版完整报告和新版短回执对应的修改结果逐字节一致。
 
 回退到 0.31.0 时，去掉 [`--preview-keep-new`](releases/v0.32.0.md#中文)，
 按原范围重新运行 `find OLD --also NEW --review`，逐行检查已有的新词与其他命中。
