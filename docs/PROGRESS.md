@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-16 · Separate control selection from the holdout
+
+The [offline planner](../evals/trials/README.md#select-a-control-on-development-tasks)
+can schedule one session per development task and arm before a control
+is chosen. A four-arm selection uses 80 sessions. The same four arms
+on a 60-task holdout still require 720. The scorer lists safety events
+for every arm, including those in interrupted blocks. A control violation
+prevents a definitive holdout decision while preserving the original
+speed comparisons. These checks use synthetic results.
+
 ## 2026-12-16 · Distinguish setup and teardown in long pytest logs
 
 In five Windows pytest fixtures, a build step printed over 8 KiB both
