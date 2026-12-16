@@ -20,7 +20,7 @@ TOOLS = {
                   "review", "preview_all", "preview_keep_prefix", "preview_keep_new", "preview_keep_files"},
     "sash_show": {"id", "page"},
     "sash_verify": {"id", "expect", "expect_all", "pattern", "exact_replacement", "same_index",
-                    "keep_lines", "compact", "receipt"},
+                    "keep_lines", "keep_hits", "compact", "receipt"},
     "sash_read": {"paths", "start", "lines", "encoding", "ranges", "if_unchanged"},
 }
 FILE = "设置 [v2].txt"
@@ -94,7 +94,7 @@ class Client:
         terms = {
             "sash_find": ("also", "tracked", "working", "directory", "sash_verify", "review"),
             "sash_show": ("original", "stale_paths", "sash_read"),
-            "sash_verify": ("expect_all", "exact_replacement", "keep_lines", "same_index",
+            "sash_verify": ("expect_all", "exact_replacement", "keep_lines", "keep_hits", "same_index",
                             "receipt", "unknown"),
             "sash_read": ("16", "relative", "sha256", "complete", "issue", "invalid_utf8_at"),
         }
@@ -108,6 +108,13 @@ class Client:
             check(set(schema["properties"]) == TOOLS[name], f"{name}: unexpected inputs")
             for option in TOOLS[name] & {"review", "preview_all", "preview_keep_new", "receipt", "simultaneous"}:
                 fields(option, schema["properties"][option], type="boolean", default=False)
+            if name == "sash_verify":
+                hits = schema["properties"]["keep_hits"]
+                fields("keep_hits", hits, type="array", maxItems=128, default=[])
+                fields("keep_hit", hits["items"], type="string")
+                check(all(word in hits["description"] for word in
+                          ("baseline.keep_hit_on_verify", "path:line:column", "Unicode scalar")),
+                      "missing original hit selection guidance")
             if name == "sash_find":
                 props = schema["properties"]
                 files = props["preview_keep_files"]
@@ -794,6 +801,7 @@ def keep_existing_targets(exe, base, env):
         reason = "mixed_old_and_new_line"
         fields("mixed row", mixed, verdict="unknown", complete=True, reason=reason, counts=[5, 3],
                preview={"rule": {"keep_new": True}, "unavailable": reason})
+        check("keep_hits" in mixed.get("hint", ""), "mixed lines require a separate review")
         selected = client.call("sash_find", **query, preview_keep_prefix="# ")
         keep = [f"{FILE}:1", f"{FILE}:2"]
         fields("combined preview", selected, verdict="observed", complete=True, review=mixed["review"],
@@ -813,7 +821,69 @@ def keep_existing_targets(exe, base, env):
         fields("index unchanged", checked["index_entries"], verdict="passed")
         fields("all original literals", checked["receipt"], changed=[FILE],
                remaining=[dict(path=FILE, positions=[[1, 1], [1, 9], [2, 3], [2, 11], [3, 3]])])
+        combined = client.call("sash_verify", **options, keep_lines=keep[:1],
+                               keep_hits=[f"{FILE}:2:3", f"{FILE}:2:11"])
+        fields("lines and individual hits", combined, verdict="passed", keep_line_count=1,
+               keep_hit_count=2, receipt=checked["receipt"])
+        fields("combined selection", combined["edit_summary"], protected_occurrences=4)
+        client.request("tools/call", {"name": "sash_verify", "arguments": {
+            **options, "keep_lines": keep, "keep_hits": [f"{FILE}:2:3"],
+        }}, reject=True)
         check(source.read_bytes() == edited and index.read_bytes() == staged, "verification changed files")
+
+
+def keep_original_hit(exe, base, env):
+    root = base / "keep-hit"
+    text = "🙂 OLD OLD_NEW"
+    original = codecs.BOM_UTF16_LE + (text + "\r\n").encode("utf-16le")
+    repository(root, env, original)
+    source, index = root / FILE, root / ".git/index"
+    staged = index.read_bytes()
+    search = dict(query="OLD", also=["OLD_NEW"], review=True, limit=1)
+    keep = [f"{FILE}:1:7"]
+    with session(exe, root, env) as client:
+        client.request("tools/call", {"name": "sash_find", "arguments": {
+            **search, "keep_hits": keep,
+        }}, reject=True)
+        before = client.call("sash_find", **search)
+        fields("same-line hits", before["review"]["files"][0], rows=[[1, [3, 7], text]])
+        fields("hit selection", before["baseline"], keep_hit_on_verify=True)
+        check(not before["baseline"].get("keep_on_verify"), "only one original line")
+        original_id = before["id"]
+        options = dict(id=original_id, keep_hits=keep)
+        for invalid in ({}, dict(same_index=True), dict(receipt=True, expect="present"),
+                        dict(receipt=True, keep_hits=keep * 2),
+                        dict(exact_replacement=True, keep_hits=[f"{FILE}:1:8"])):
+            client.request("tools/call", {"name": "sash_verify", "arguments": {
+                **options, **invalid,
+            }}, reject=True)
+        check(source.read_bytes() == original and index.read_bytes() == staged, "review wrote files")
+
+        # The external edit moves the second OLD from scalar column 7 to 11.
+        edited = codecs.BOM_UTF16_LE + "🙂 OLD_NEW OLD_NEW\r\n".encode("utf-16le")
+        source.write_bytes(edited)
+        exact = client.call("sash_verify", **options, exact_replacement=True)
+        fields("preserved original hit", exact, verdict="passed", keep_hit_count=1)
+        fields("one substitution", exact["replacement"], keep_hit_source="verify",
+               planned_replacements=1, verified_replacements=1)
+        result = client.call("sash_verify", **options, receipt=True)
+        fields("hit receipt", result, verdict="passed", compact=True, keep_hit_count=1, counts=[2, 2])
+        fields("current positions", result["receipt"], changed=[FILE],
+               remaining=[dict(path=FILE, positions=[[1, 3], [1, 11]])])
+        for key, column in [(original_id, 7), (result["id"], 11)]:
+            page = client.call("sash_show", id=key, page=2)
+            fields("saved column", page["hits"][0], line=1, column=column)
+            check("keep_hits" not in page["query"] and "keep_hit_count" not in page,
+                  "verification-time hits persisted in a saved query")
+        fields("no implicit choice", client.call("sash_verify", id=original_id, receipt=True),
+               verdict="failed")
+        wrong = client.call("sash_verify", id=original_id, receipt=True, keep_hits=[f"{FILE}:1:3"])
+        fields("wrong hit at same counts", wrong, verdict="failed", counts=[2, 2])
+        check("receipt" not in wrong, "receipt returned for wrong original hit")
+        client.request("tools/call", {"name": "sash_verify", "arguments": {
+            "id": original_id, "receipt": True, "keep_hits": [f"{FILE}:1:11"],
+        }}, reject=True)
+        check(source.read_bytes() == edited and index.read_bytes() == staged, "verification wrote files")
 
 
 def keep_whole_files(exe, base, env):
@@ -965,6 +1035,7 @@ def exercise(exe, base):
     search_positions(exe, base, env)
     review_and_receipt(exe, base, env)
     keep_existing_targets(exe, base, env)
+    keep_original_hit(exe, base, env)
     keep_whole_files(exe, base, env)
     simultaneous_edits(exe, base, env)
     oversized_receipt(exe, base, env)
@@ -1164,7 +1235,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="sash-mcp-") as folder:
         exercise(exe, Path(folder).resolve())
     print("PASS CLI and MCP boundaries, four read-only tools, workspace isolation, paging and verification")
-    print("PASS MCP review, protected lines, staged drift and bounded receipts")
+    print("PASS MCP review, protected lines and hits, staged drift and bounded receipts")
     print("PASS MCP simultaneous literal pairs, historical pages and final source positions")
     print("PASS MCP paired source reviews, receipt and oversized refusal")
     print("PASS MCP paired line choices without repeating the search")

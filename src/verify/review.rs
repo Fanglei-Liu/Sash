@@ -93,6 +93,12 @@ impl PreviewOptions {
             Err(reason) => {
                 data["verdict"] = json!("unknown");
                 data["reason"] = json!(reason);
+                if reason == "mixed_old_and_new_line"
+                    && data["baseline"]["keep_hit_on_verify"] == true
+                    && data["hint"].is_null()
+                {
+                    data["hint"] = json!("Stop. Review again without preview flags. If the task identifies the exact OLD matches to keep, use original PATH:LINE:COLUMN positions (--keep-hit or keep_hits).");
+                }
                 json!({"rule":rule,"unavailable":reason})
             }
         };
@@ -101,7 +107,7 @@ impl PreviewOptions {
 
 // Match both terms independently, just as the literal scanner does. Compare
 // byte ranges in the same decoded line, never raw-file offsets or columns.
-// The editor can exempt whole lines only. A partial overlap is ambiguous too.
+// This preview exempts whole lines only. A partial overlap is ambiguous too.
 fn existing_line(line: &str, old: &str, new: &str) -> Result<bool, &'static str> {
     let mut targets = line.match_indices(new).peekable();
     if targets.peek().is_none() {

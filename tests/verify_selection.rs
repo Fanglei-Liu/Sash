@@ -1,4 +1,4 @@
-//! A keep list chosen after find applies to the original lines for one check only.
+//! A keep list chosen after find applies to original lines and hits for one check only.
 use serde_json::{json, Value};
 use std::{
     env, fs,
@@ -52,6 +52,252 @@ fn git(root: &Path, args: &[&str]) {
         .output()
         .unwrap();
     assert!(output.status.success(), "{args:?}: {output:?}");
+}
+
+#[test]
+fn one_line_review_anchors_an_exception_before_columns_shift() {
+    let (_temp, root) = workspace();
+    let file = root.join("app");
+    fs::write(&file, "🙂 topic topic.v2\r\n").unwrap();
+    git(&root, &["init", "-q", "--template="]);
+    git(&root, &["add", "--", "app"]);
+    let review = call(
+        &root,
+        &["find", "topic", "--also", "topic.v2", "--review", "--brief"],
+        0,
+    );
+    let id = review["id"].as_str().unwrap();
+    assert_eq!(
+        review["review"]["files"][0]["rows"],
+        json!([[1, [3, 9], "🙂 topic topic.v2"]])
+    );
+    assert_eq!(review["baseline"]["keep_hit_on_verify"], true);
+    assert_ne!(review["baseline"]["keep_on_verify"], true);
+    let plan = call(&root, &["plan", id, "--keep-hit", "app:1:9"], 0);
+    assert_eq!(plan["files"][0]["ranges"], json!([[5, 10]]));
+    assert_eq!(plan["verify_keep_hits"], json!(["app:1:9"]));
+    assert_eq!(plan["verify_keep_lines"], json!([]));
+    assert_eq!(plan["protected_occurrences"], 1);
+    assert_eq!(plan["planned_replacements"], 1);
+    let check = |code| {
+        call(
+            &root,
+            &["verify", id, "--receipt", "--keep-hit", "app:1:9"],
+            code,
+        )
+    };
+    fs::write(&file, "🙂 topic.v2 topic.v2\r\n").unwrap();
+    let ok = check(0);
+    assert_eq!(ok["keep_hit_count"], 1);
+    assert_eq!(ok["replacement"]["keep_hit_source"], "verify");
+    assert_eq!(
+        ok["receipt"]["remaining"],
+        json!([{"path":"app","positions":[[1,3],[1,12]]}])
+    );
+    for saved in [id, ok["id"].as_str().unwrap()] {
+        let page = call(&root, &["show", saved], 0);
+        assert!(page.get("keep_hit_count").is_none());
+        assert!(page["query"].get("keep_hits").is_none());
+    }
+    assert_eq!(
+        call(&root, &["verify", id, "--receipt"], 1)["verdict"],
+        "failed"
+    );
+    fs::write(&file, "🙂 topic topic.v2.v2\r\n").unwrap();
+    assert_eq!(
+        check(1)["replacement"]["mismatches"][0]["reason"],
+        "unexpected_bytes"
+    );
+}
+
+#[test]
+fn keep_hit_requires_an_original_match_and_a_nonempty_plan() {
+    let (_temp, root) = workspace();
+    fs::write(root.join("app"), "aaa\naa\n").unwrap();
+    git(&root, &["init", "-q", "--template="]);
+    git(&root, &["add", "--", "app"]);
+    let find = ["find", "aa", "--also", "xyz"];
+    for flags in [["--review", "--numbered"], ["--hit-pattern", "0"]] {
+        let complete = call(&root, &[&find[..], &flags].concat(), 0);
+        assert_eq!(complete["baseline"]["keep_hit_on_verify"], true);
+        let id = complete["id"].as_str().unwrap();
+        assert_eq!(
+            call(&root, &["plan", id, "--keep-hit", "app:1:1"], 0)["planned_replacements"],
+            1
+        );
+    }
+    let bare = call(&root, &find, 0);
+    let bare_id = bare["id"].as_str().unwrap();
+    assert_eq!(
+        call(&root, &["plan", bare_id, "--keep-hit", "app:1:1"], 3)["error"],
+        "keep_hit_on_verify_unavailable"
+    );
+    let review = call(&root, &[&find[..], &["--review"]].concat(), 0);
+    let id = review["id"].as_str().unwrap();
+    let refuse = |args: &[&str], reason: &str| {
+        assert_eq!(
+            call(&root, &[&["plan", id][..], args].concat(), 3)["error"],
+            reason
+        );
+    };
+    for bad in [
+        "app:1",
+        "app:1:01",
+        "app:0:1",
+        "app:1:+1",
+        "../app:1:1",
+        "app:1:1:1",
+        "app:1:18446744073709551616",
+    ] {
+        refuse(&["--keep-hit", bad], "invalid_keep_hit");
+    }
+    for missing in ["app:1:2", "other:1:1", "app:3:1"] {
+        refuse(&["--keep-hit", missing], "keep_hit_without_match");
+    }
+    refuse(
+        &["--keep-hit", "app:1:1", "--keep-hit", "app:1:1"],
+        "duplicate_keep_hit",
+    );
+    refuse(
+        &["--keep-hit", "app:1:1", "--keep-line", "app:1"],
+        "overlapping_keep_hit",
+    );
+    refuse(
+        &["--keep-hit", "app:1:1", "--keep-line", "app:2"],
+        "no_planned_replacements",
+    );
+    refuse(&["--keep-line", "app:1:1"], "invalid_keep_line");
+
+    // Changing a saved column must not move a hit to an overlapping substring.
+    let record = root
+        .parent()
+        .unwrap()
+        .join("state/results-v1")
+        .join(format!("{id}.json"));
+    let mut state: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    let column = &mut state["value"]["focused"]["hits"][0]["column"];
+    assert_eq!(*column, 1);
+    *column = json!(2);
+    fs::write(record, serde_json::to_vec(&state).unwrap()).unwrap();
+    assert_ne!(
+        call(&root, &["plan", id, "--keep-hit", "app:1:2"], 2)["complete"],
+        true
+    );
+    fs::write(root.join("app"), "aaa\nxyz\n").unwrap();
+    assert_eq!(
+        call(
+            &root,
+            &["verify", id, "--exact-replacement", "--keep-hit", "app:1:2"],
+            1
+        )["verdict"],
+        "failed"
+    );
+}
+
+#[test]
+fn a_saved_column_must_agree_with_the_original_decoder_and_hit_order() {
+    let (_temp, root) = workspace();
+    let file = root.join("app");
+    fs::write(&file, "🙂AA").unwrap();
+    git(&root, &["init", "-q", "--template="]);
+    git(&root, &["add", "--", "app"]);
+    let review = call(&root, &["find", "A", "--also", "AA", "--review"], 0);
+    let id = review["id"].as_str().unwrap();
+    let record = root
+        .parent()
+        .unwrap()
+        .join("state/results-v1")
+        .join(format!("{id}.json"));
+    let saved: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    let mut swapped = saved.clone();
+    let hits = &mut swapped["value"]["focused"]["hits"];
+    hits[0]["column"] = json!(3);
+    hits[1]["column"] = json!(2);
+    fs::write(&record, serde_json::to_vec(&swapped).unwrap()).unwrap();
+    // Even the unprotected position must agree on replay.
+    assert_eq!(
+        call(&root, &["plan", id, "--keep-hit", "app:1:3"], 2)["reason"],
+        "incompatible_result"
+    );
+    fs::write(&file, "🙂AAA").unwrap();
+    let check = |code| {
+        call(
+            &root,
+            &["verify", id, "--receipt", "--keep-hit", "app:1:3"],
+            code,
+        )
+    };
+    assert_eq!(check(1)["verdict"], "failed");
+    // Same original bytes but a different decoder can move the first A to column 3.
+    let mut changed = saved.clone();
+    let snapshot = &mut changed["value"]["focused"];
+    snapshot["files"]["app"]["gbk_old_roundtrips"] = json!(true);
+    for i in 0..2 {
+        snapshot["hits"][i]["encoding"] = json!("gbk");
+        snapshot["hits"][i]["column"] = json!(i + 3);
+    }
+    fs::write(&record, serde_json::to_vec(&changed).unwrap()).unwrap();
+    assert_eq!(check(1)["verdict"], "failed");
+    fs::write(&record, serde_json::to_vec(&saved).unwrap()).unwrap();
+    assert_eq!(check(0)["verdict"], "passed");
+}
+
+#[test]
+fn gbk_hit_exception_preserves_unrelated_byte_spellings() {
+    let (_temp, root) = workspace();
+    let file = root.join("app");
+    fs::write(&file, b"\xa2\xe3\xd6\xd0 \xd6\xd0\r\n").unwrap();
+    git(&root, &["init", "-q", "--template="]);
+    git(&root, &["add", "--", "app"]);
+    let find = |term| {
+        call(
+            &root,
+            &[
+                "find",
+                term,
+                "--also",
+                "中国",
+                "--encoding",
+                "app=gbk",
+                "--review",
+            ],
+            0,
+        )
+    };
+    let review = find("中");
+    assert_eq!(review["baseline"]["keep_hit_on_verify"], true);
+    let id = review["id"].as_str().unwrap();
+    assert_eq!(
+        call(&root, &["plan", id, "--keep-hit", "app:1:4"], 0)["files"][0]["ranges"],
+        json!([[2, 4]])
+    );
+    let check = |code| {
+        call(
+            &root,
+            &["verify", id, "--receipt", "--keep-hit", "app:1:4"],
+            code,
+        )
+    };
+    fs::write(&file, b"\xa2\xe3\xd6\xd0\xb9\xfa \xd6\xd0\r\n").unwrap();
+    let good = check(0);
+    fs::write(&file, b"\x80\xd6\xd0\xb9\xfa \xd6\xd0\r\n").unwrap();
+    assert_eq!(check(1)["counts"], good["counts"]);
+    fs::write(&file, b"\x80 \xa2\xe3").unwrap();
+    let ambiguous = find("€");
+    assert_ne!(ambiguous["baseline"]["keep_hit_on_verify"], true);
+    assert_eq!(
+        call(
+            &root,
+            &[
+                "plan",
+                ambiguous["id"].as_str().unwrap(),
+                "--keep-hit",
+                "app:1:3"
+            ],
+            3
+        )["error"],
+        "keep_hit_on_verify_unavailable"
+    );
 }
 
 #[test]

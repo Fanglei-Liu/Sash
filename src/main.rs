@@ -210,6 +210,9 @@ enum Action {
         /// Protect all OLD matches on this line. Repeat these options on verify
         #[arg(long = "keep-line", value_name = "PATH:LINE")]
         keep_lines: Vec<String>,
+        /// Protect one OLD from a single-pair review. Use the original one-based line and Unicode scalar column. Repeat on verify
+        #[arg(long = "keep-hit", value_name = "PATH:LINE:COLUMN")]
+        keep_hits: Vec<String>,
     },
     /// Recheck a saved search or compare its staged entries
     Verify {
@@ -236,6 +239,10 @@ enum Action {
         /// original root-relative line (one-based) for this check only. Repeat for more lines
         #[arg(long = "keep-line", value_name = "PATH:LINE")]
         keep_lines: Vec<String>,
+        /// With --exact-replacement or --receipt and baseline.keep_hit_on_verify, preserve one OLD
+        /// for this check only. Use the original one-based line and Unicode scalar column. Repeat per hit
+        #[arg(long = "keep-hit", value_name = "PATH:LINE:COLUMN")]
+        keep_hits: Vec<String>,
         /// Emit compact JSON without repeating matches on a complete, saved pass
         #[arg(long)]
         compact: bool,
@@ -314,7 +321,11 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             }
         }
         Action::Show { id, page } => verify::show(root, &id, page, true),
-        Action::Plan { id, keep_lines } => verify::replacement_plan(root, &id, &keep_lines),
+        Action::Plan {
+            id,
+            keep_lines,
+            keep_hits,
+        } => verify::replacement_plan_with_hits(root, &id, &keep_lines, &keep_hits),
         Action::Verify {
             id,
             expect,
@@ -323,12 +334,13 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             same_index,
             receipt,
             keep_lines,
+            keep_hits,
             pattern,
             no_store,
             ..
         } => {
             if receipt {
-                return verify::edit_receipt(root, &id, &keep_lines);
+                return verify::edit_receipt_with_hits(root, &id, &keep_lines, &keep_hits);
             }
             // An explicit presence condition must never be silently dropped.
             if same_index && (expect.is_some() || !expect_all.is_empty() || pattern.is_some()) {
@@ -337,8 +349,19 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
             if !keep_lines.is_empty() && !exact_replacement {
                 return Err("keep_line_requires_exact_replacement".into());
             }
+            if !keep_hits.is_empty() && !exact_replacement {
+                return Err("keep_hit_requires_exact_replacement".into());
+            }
             if exact_replacement {
-                verify::exact_with_lines(root, &id, no_store, true, same_index, &keep_lines)
+                verify::exact_with_hits(
+                    root,
+                    &id,
+                    no_store,
+                    true,
+                    same_index,
+                    &keep_lines,
+                    &keep_hits,
+                )
             } else if same_index {
                 verify::index_only(root, &id, true)
             } else if expect_all.is_empty() {
@@ -633,11 +656,29 @@ fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
         } else {
             "Use verify ID --exact-replacement --keep-line PATH:LINE only when the original search reports baseline.keep_on_verify=true."
         })
+    } else if reason == "keep_hit_requires_exact_replacement" {
+        Some(if zh {
+            "复查时将 --keep-hit 与 --exact-replacement 或 --receipt 一起使用。行号和列号取自原始审阅结果。"
+        } else {
+            "Use verify ID --keep-hit PATH:LINE:COLUMN with --exact-replacement or --receipt. Use the original review coordinates."
+        })
+    } else if reason == "keep_hit_on_verify_unavailable" {
+        Some(if zh {
+            "仅当编辑前单组字面量的 --review 结果中 baseline.keep_hit_on_verify 为 true 时，才可按原位置保留命中。"
+        } else {
+            "Use --keep-hit only when a single-pair --review before editing reports baseline.keep_hit_on_verify=true."
+        })
+    } else if matches!(reason, "invalid_keep_hit" | "keep_hit_without_match") {
+        Some(if zh {
+            "请从原始审阅结果中复制旧词的位置，格式为 路径:行号:列号。行号从 1 开始，列号按 Unicode 标量值从 1 计数。"
+        } else {
+            "Copy PATH:LINE:COLUMN from an OLD match in the original review. Lines and Unicode scalar columns start at 1."
+        })
     } else if reason == "keep_lines_already_saved" {
         Some(if zh {
-            "原查询已指定保留行。复查原方案时请沿用该 ID 并省略 --keep-line。"
+            "原查询已指定保留行。复查原方案时请沿用该 ID 并省略 --keep-line 和 --keep-hit。"
         } else {
-            "The original search already specified lines to keep. Reuse its ID without --keep-line to check that plan."
+            "The original search already specified lines to keep. Reuse its ID without --keep-line or --keep-hit to check that plan."
         })
     } else if reason == "keep_on_verify_unavailable" {
         Some(if zh {
@@ -773,11 +814,12 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<(Value, String), String
             exact_replacement,
             same_index,
             keep_lines,
+            keep_hits,
             pattern,
             receipt,
             ..
         } => {
-            if !keep_lines.is_empty() && !exact_replacement && !receipt {
+            if (!keep_lines.is_empty() || !keep_hits.is_empty()) && !exact_replacement && !receipt {
                 return Err("conflicting_expectations".into());
             }
             if (same_index || exact_replacement || receipt)
@@ -786,9 +828,17 @@ fn mcp_query(root: &Path, action: mcp::Action) -> Result<(Value, String), String
                 return Err("conflicting_expectations".into());
             }
             if receipt {
-                verify::workspace_receipt(root, &id, &keep_lines)?
+                verify::workspace_receipt_with_hits(root, &id, &keep_lines, &keep_hits)?
             } else if exact_replacement {
-                verify::exact_with_lines(root, &id, false, false, same_index, &keep_lines)?
+                verify::exact_with_hits(
+                    root,
+                    &id,
+                    false,
+                    false,
+                    same_index,
+                    &keep_lines,
+                    &keep_hits,
+                )?
             } else if same_index {
                 verify::index_only(root, &id, false)?
             } else if let Some(all) = expect_all {
@@ -1180,6 +1230,13 @@ fn human(d: &Value, zh: bool) {
                 file["ranges"].as_array().map_or(0, Vec::len)
             );
         }
+        if d["verify_keep_hits"].is_array() {
+            if zh {
+                println!("复查时沿用原始 ID，重复指定全部 --keep-hit 及本次使用的 --keep-line。");
+            } else {
+                println!("Reuse the original ID on verify. Repeat all --keep-hit and any --keep-line options from this plan.");
+            }
+        }
         return;
     }
     if let Some(changes) = d["changes"].as_array() {
@@ -1448,16 +1505,50 @@ fn human(d: &Value, zh: bool) {
         } else {
             println!("Requested preservation on {lines} lines. Counts include all matches.");
         }
-        if d["replacement"]["keep_line_source"] == "verify" {
-            let original = clean(&d["baseline_id"]);
-            if zh {
-                println!("所选行仅用于本次复查。再次核对时请沿用原始 ID {original} 并重新指定 --keep-line。");
+    }
+    if let Some(hits) = d["keep_hit_count"].as_u64() {
+        if zh {
+            println!("请求按原始位置保留 {hits} 处旧词，搜索仍统计所有命中");
+        } else {
+            println!("Requested preservation of {hits} original hits. Counts include all matches.");
+        }
+    }
+    let lines_selected = d["replacement"]["keep_line_source"] == "verify";
+    if d["replacement"]["keep_hit_source"] == "verify" {
+        let original = clean(&d["baseline_id"]);
+        if zh {
+            let lines = if lines_selected {
+                " 和 --keep-line"
             } else {
-                println!("Lines selected for this check only. Reuse the original ID {original} and repeat --keep-line to recheck.");
-            }
+                ""
+            };
+            println!("所选位置仅用于本次复查。再次核对时请沿用原始 ID {original} 并重新指定 --keep-hit{lines}。");
+        } else {
+            let lines = if lines_selected {
+                " and --keep-line"
+            } else {
+                ""
+            };
+            println!("Selection applies to this check only. Reuse the original ID {original} and repeat --keep-hit{lines} to recheck.");
+        }
+    } else if lines_selected {
+        let original = clean(&d["baseline_id"]);
+        if zh {
+            println!(
+                "所选行仅用于本次复查。再次核对时请沿用原始 ID {original} 并重新指定 --keep-line。"
+            );
+        } else {
+            println!("Lines selected for this check only. Reuse the original ID {original} and repeat --keep-line to recheck.");
         }
     }
     if let Some(base) = d.get("baseline") {
+        if base["keep_hit_on_verify"] == true {
+            if zh {
+                println!("如需单独保留一处旧词，复查时可用 --exact-replacement --keep-hit 路径:原行号:原列号。");
+            } else {
+                println!("To keep one OLD, verify with --exact-replacement --keep-hit PATH:LINE:COLUMN from the original rows.");
+            }
+        }
         if base["keep_on_verify"] == true {
             if zh {
                 println!("如需保留原行上的全部旧词，复查时可用 --exact-replacement --keep-line 路径:行号。");

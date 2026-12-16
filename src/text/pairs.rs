@@ -19,7 +19,7 @@ impl From<&'static str> for PairError {
     }
 }
 
-/// Like project(), the caller must discard all emitted spans on any error.
+/// Like project_with_hits(), the caller must discard all emitted spans on any error.
 pub(crate) fn project_pairs(
     source: &Decoded<'_>,
     terms: &[String],
@@ -39,10 +39,7 @@ pub(crate) fn project_pairs(
     }
     let text = source.text.as_ref();
     let mut pending: Vec<_> = counts.iter().step_by(2).copied().collect();
-    let kept = keep_lines
-        .map(|lines| kept_ranges(text, lines))
-        .transpose()?
-        .unwrap_or_default();
+    let kept = kept_ranges(text, keep_lines, None)?;
     // Each protected row must have some OLD. Intersections there are harmless,
     // and a target occurring only on protected rows need not be encodable.
     for row in &kept {

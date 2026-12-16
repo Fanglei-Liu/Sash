@@ -12,11 +12,12 @@ use crate::{
 };
 pub use paired::{numbered_paired_plan, paired_plan, paired_plan_with_files, PairedPlan};
 pub use plan::{
-    find_plan, numbered_plan, replacement_plan, writer_plan, writer_plan_with_files, NumberedPlan,
+    find_plan, numbered_plan, replacement_plan, replacement_plan_with_hits, writer_plan,
+    writer_plan_with_files, writer_plan_with_hits, NumberedPlan,
 };
 pub use review::{find_review, numbered_review, review_with_preview, PreviewOptions};
 pub use selection::valid_edit_path;
-use selection::Selection;
+use selection::{Exceptions, Selection};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -112,7 +113,9 @@ fn check_selected(
                 (
                     bytes.is_empty() || bytes.starts_with(&[0xef, 0xbb, 0xbf]),
                     selection.zip(old).is_some_and(|(plan, prior)| {
-                        plan.confirmed(prior, path, &bytes, &file.sha256)
+                        plan.confirmed(prior, path, &bytes, &file.sha256, || {
+                            search::codec_for(rules.as_ref()?, path).ok()
+                        })
                     }),
                     expected.and_then(|target| {
                         let codec = search::codec_for(rules.as_ref()?, path).ok()?;
@@ -901,6 +904,9 @@ fn replacement_baseline(s: &Snapshot, saved: bool) -> Value {
     if gap.is_none() && selection::eligible(s) {
         data["keep_on_verify"] = json!(true);
     }
+    if gap.is_none() && selection::eligible_hits(s) {
+        data["keep_hit_on_verify"] = json!(true);
+    }
     if s.query.simultaneous || !s.query.keep_lines.is_empty() {
         data["planned_replacements"] = json!(planned
             .ok()
@@ -1155,23 +1161,52 @@ pub fn exact_with_lines(
     same_index: bool,
     keep_lines: &[String],
 ) -> Result<Value, String> {
+    exact_with_hits(root, id, no_store, history, same_index, keep_lines, &[])
+}
+
+pub fn exact_with_hits(
+    root: &Path,
+    id: &str,
+    no_store: bool,
+    history: bool,
+    same_index: bool,
+    lines: &[String],
+    hits: &[String],
+) -> Result<Value, String> {
     let check = if same_index {
         EditCheck::BytesAndIndex
     } else {
         EditCheck::Bytes
     };
-    check_edit(root, id, no_store, history, check, keep_lines, None)
+    check_edit(
+        root,
+        id,
+        no_store,
+        history,
+        check,
+        Exceptions { lines, hits },
+        None,
+    )
 }
 
 /// Require both checks and an addressable, exhaustive list of OLD locations.
 pub fn edit_receipt(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
+    edit_receipt_with_hits(root, id, keep_lines, &[])
+}
+
+pub fn edit_receipt_with_hits(
+    root: &Path,
+    id: &str,
+    lines: &[String],
+    hits: &[String],
+) -> Result<Value, String> {
     check_edit(
         root,
         id,
         false,
         true,
         EditCheck::Receipt(scope::Access::Shared),
-        keep_lines,
+        Exceptions { lines, hits },
         None,
     )
 }
@@ -1190,26 +1225,45 @@ pub fn writer_receipt_with_read(
     keep_lines: &[String],
     written: Option<crate::read::Written>,
 ) -> Result<Value, String> {
+    writer_receipt_with_hits(root, id, keep_lines, &[], written)
+}
+
+pub fn writer_receipt_with_hits(
+    root: &Path,
+    id: &str,
+    lines: &[String],
+    hits: &[String],
+    written: Option<crate::read::Written>,
+) -> Result<Value, String> {
     check_edit(
         root,
         id,
         false,
         true,
         EditCheck::Receipt(scope::Access::Writer),
-        keep_lines,
+        Exceptions { lines, hits },
         written,
     )
 }
 
 /// MCP must reject CLI-only history IDs before interpreting their queries.
 pub fn workspace_receipt(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
+    workspace_receipt_with_hits(root, id, keep_lines, &[])
+}
+
+pub fn workspace_receipt_with_hits(
+    root: &Path,
+    id: &str,
+    lines: &[String],
+    hits: &[String],
+) -> Result<Value, String> {
     check_edit(
         root,
         id,
         false,
         false,
         EditCheck::Receipt(scope::Access::Shared),
-        keep_lines,
+        Exceptions { lines, hits },
         None,
     )
 }
@@ -1227,7 +1281,7 @@ fn check_edit(
     no_store: bool,
     history: bool,
     check: EditCheck,
-    keep_lines: &[String],
+    exceptions: Exceptions<'_>,
     mut written: Option<crate::read::Written>,
 ) -> Result<Value, String> {
     let old = baseline(root, id, history)?;
@@ -1239,7 +1293,8 @@ fn check_edit(
         return Err("incompatible_result".into());
     }
     let original_occurrences = originals(&old.counts);
-    let selection = Selection::new(&old, keep_lines)?;
+    let selection = Selection::select(&old, exceptions)?;
+    let keep_lines = exceptions.lines;
     let mut extra = search::ReceiptGroups::new();
     let access = match check {
         EditCheck::Receipt(access) => access,
@@ -1270,7 +1325,10 @@ fn check_edit(
     for issue in &old.issues {
         unavailable.push((&issue.path, "baseline_gap"));
     }
-    let planned = planned_count(&old).map(|n| n - selection.protected);
+    let planned = planned_count(&old).and_then(|n| {
+        n.checked_sub(selection.protected)
+            .ok_or((".", "incompatible_result"))
+    });
     if original_occurrences == 0 {
         unavailable.push((".", "no_original_matches"));
     } else if let Err((path, reason)) = planned {
@@ -1356,7 +1414,11 @@ fn check_edit(
         "mismatch_count":mismatches.len(), "mismatches":examples(&mismatches),
         "unavailable_count":unavailable.len(), "unavailable":examples(&unavailable),
     });
-    if old.query.simultaneous || !old.query.keep_lines.is_empty() || !keep_lines.is_empty() {
+    if old.query.simultaneous
+        || !old.query.keep_lines.is_empty()
+        || !keep_lines.is_empty()
+        || !exceptions.hits.is_empty()
+    {
         data["replacement"]["planned_replacements"] = json!(planned
             .ok()
             .filter(|_| !old.query.simultaneous || unavailable.is_empty()));
@@ -1364,6 +1426,10 @@ fn check_edit(
     if !keep_lines.is_empty() {
         data["keep_line_count"] = json!(keep_lines.len());
         data["replacement"]["keep_line_source"] = json!("verify");
+    }
+    if !exceptions.hits.is_empty() {
+        data["keep_hit_count"] = json!(exceptions.hits.len());
+        data["replacement"]["keep_hit_source"] = json!("verify");
     }
     if verdict == "passed" {
         data["edit_summary"] =

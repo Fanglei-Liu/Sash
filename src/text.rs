@@ -349,6 +349,10 @@ pub(crate) struct Decoded<'a> {
 }
 
 impl Decoded<'_> {
+    pub(crate) fn encoding(&self) -> &'static str {
+        self.codec.name()
+    }
+
     pub(crate) fn as_str(&self) -> &str {
         &self.text
     }
@@ -450,6 +454,7 @@ fn replacement_sha256(
 
 /// Keep every OLD on each specified one-based physical line. The search still
 /// counts every occurrence. Return only the number projected to change.
+#[cfg(test)]
 pub(crate) fn selective_sha256(
     source: &Decoded<'_>,
     old: &str,
@@ -477,10 +482,8 @@ pub(crate) struct PairError {
     pub conflict: Option<[usize; 4]>,
 }
 
-/// Derive explicit byte ranges and the expected digest in the same pass.
-/// This is independent of both the display page and the retained hit budget.
-/// Copy unchanged bytes, including the BOM and noncanonical GBK spellings.
-pub(crate) fn project(
+#[cfg(test)]
+fn project(
     source: &Decoded<'_>,
     old: &str,
     new: &str,
@@ -488,14 +491,32 @@ pub(crate) fn project(
     keep_lines: Option<&BTreeSet<usize>>,
     emit: impl FnMut([usize; 2]) -> Result<(), &'static str>,
 ) -> Result<Projection, &'static str> {
+    project_with_hits(source, old, new, expected_count, keep_lines, None, emit)
+}
+
+/// Derive explicit byte ranges and the expected digest in the same pass.
+/// Copy unchanged bytes, including the BOM and noncanonical GBK spellings.
+/// Positions refer to the original decoded text, even when an earlier
+/// replacement changes the width of the line or contains OLD itself.
+pub(crate) fn project_with_hits(
+    source: &Decoded<'_>,
+    old: &str,
+    new: &str,
+    expected_count: usize,
+    keep_lines: Option<&BTreeSet<usize>>,
+    keep_hits: Option<&BTreeSet<(usize, usize)>>,
+    emit: impl FnMut([usize; 2]) -> Result<(), &'static str>,
+) -> Result<Projection, &'static str> {
     validate_replacement(source, old, new)?;
     let text = &source.text;
-    let Some(keep_lines) = keep_lines else {
+    if keep_lines.is_none() && keep_hits.is_none() {
         return hash_matches(source, new, expected_count, text.match_indices(old), emit);
-    };
-    // Walk to each requested line once, recording only its decoded byte
-    // interval. This also bounds expansion by the number of actual edits.
-    let ranges = kept_ranges(text, keep_lines)?;
+    }
+    let ranges = kept_ranges(
+        text,
+        keep_lines,
+        keep_hits.map(|positions| KeptPositions { old, positions }),
+    )?;
     let mut planned = expected_count;
     for range in &ranges {
         let kept = text[range.clone()].matches(old).count();
@@ -525,25 +546,63 @@ pub(crate) fn project(
     hash_matches(source, new, planned, changes, emit)
 }
 
+struct KeptPositions<'a> {
+    old: &'a str,
+    positions: &'a BTreeSet<(usize, usize)>,
+}
+
 fn kept_ranges(
     text: &str,
-    keep_lines: &BTreeSet<usize>,
+    keep_lines: Option<&BTreeSet<usize>>,
+    keep_hits: Option<KeptPositions<'_>>,
 ) -> Result<Vec<std::ops::Range<usize>>, &'static str> {
     let mut ranges = Vec::new();
-    let mut pending = keep_lines.iter().copied().peekable();
+    let mut lines = keep_lines.into_iter().flatten().copied().peekable();
+    let mut hits = keep_hits
+        .as_ref()
+        .into_iter()
+        .flat_map(|k| k.positions)
+        .copied()
+        .peekable();
     let mut start = 0;
     for (i, physical) in text.split_inclusive('\n').enumerate() {
-        if pending.peek().is_none() {
+        if lines.peek().is_none() && hits.peek().is_none() {
             break;
         }
+        let line = i + 1;
         let end = start + physical.len();
-        if pending.next_if_eq(&(i + 1)).is_some() {
+        let on_line = |&(row, _): &(usize, usize)| row == line;
+        if lines.next_if_eq(&line).is_some() {
+            if hits.peek().is_some_and(on_line) {
+                return Err("overlapping_keep_hit");
+            }
             ranges.push(start..end);
+        } else if hits.peek().is_some_and(on_line) {
+            // OLD cannot cross lines. Match from the beginning of this line
+            // so an overlapping substring cannot masquerade as a source hit.
+            let (mut previous, mut column) = (0, 1);
+            let old = keep_hits.as_ref().ok_or("keep_hit_without_match")?.old;
+            for (at, _) in physical.match_indices(old) {
+                column += physical[previous..at].chars().count();
+                previous = at;
+                if hits.next_if_eq(&(line, column)).is_some() {
+                    ranges.push(start + at..start + at + old.len());
+                    if !hits.peek().is_some_and(on_line) {
+                        break;
+                    }
+                }
+            }
+            if hits.peek().is_some_and(on_line) {
+                return Err("keep_hit_without_match");
+            }
         }
         start = end;
     }
-    if pending.next().is_some() {
+    if lines.next().is_some() {
         return Err("keep_line_without_match");
+    }
+    if hits.next().is_some() {
+        return Err("keep_hit_without_match");
     }
     Ok(ranges)
 }
@@ -840,6 +899,79 @@ mod tests {
             assert_eq!(result.bytes, utf16(expected, true).len());
             assert_eq!(result.changed, changed);
         }
+    }
+
+    #[test]
+    fn protected_hits_use_original_scalar_columns_and_emit_only_changed_bytes() {
+        let original = "\u{feff}🙂aaaaaa\r\ne\u{301}aa😀aa\naaaa";
+        let expected = "\u{feff}🙂aa🚲aaaa\r\ne\u{301}aa😀aa🚲\naaaa";
+        let lines = BTreeSet::from([3]);
+        let hits = BTreeSet::from([(1, 4), (1, 6), (2, 3)]);
+        let check = |raw: &[u8], after: &[u8], offsets: [[usize; 2]; 2]| {
+            let source = decoded(raw, "auto").unwrap();
+            let mut ranges = Vec::new();
+            let result =
+                project_with_hits(&source, "aa", "aa🚲", 7, Some(&lines), Some(&hits), |r| {
+                    ranges.push(r);
+                    Ok(())
+                })
+                .unwrap();
+            assert_eq!(ranges, offsets);
+            assert_eq!(result.changed, 2);
+            assert_eq!(result.bytes, after.len());
+            assert_eq!(result.digest, crate::search::hash(after));
+        };
+        check(original.as_bytes(), expected.as_bytes(), [[7, 9], [24, 26]]);
+        for le in [true, false] {
+            check(
+                &utf16(original, le),
+                &utf16(expected, le),
+                [[6, 10], [34, 38]],
+            );
+        }
+    }
+
+    #[test]
+    fn protected_hits_require_a_distinct_nonoverlapping_match() {
+        let source = decoded(b"aaaaa\nx", "auto").unwrap();
+        let check = |lines: Option<&BTreeSet<usize>>, position| {
+            let hits = BTreeSet::from([position]);
+            project_with_hits(&source, "aa", "b", 2, lines, Some(&hits), |_| {
+                panic!("invalid selection emitted an edit")
+            })
+            .unwrap_err()
+        };
+        for position in [(0, 1), (1, 0), (1, 2), (1, 4), (1, 5), (2, 1), (3, 1)] {
+            assert_eq!(check(None, position), "keep_hit_without_match");
+        }
+        assert_eq!(
+            check(Some(&BTreeSet::from([1])), (1, 3)),
+            "overlapping_keep_hit"
+        );
+    }
+
+    #[test]
+    fn protected_gbk_hits_ignore_trail_bytes_and_preserve_aliases() {
+        let raw = b"\xa2\xe3\x80\x81AAA\r\n";
+        let source = decoded(raw, "gbk").unwrap();
+        let mut hits = BTreeSet::from([(1, 4)]);
+        let result = project_with_hits(&source, "A", "中", 2, None, Some(&hits), |range| {
+            assert_eq!(range, [6, 7]);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(result.changed, 1);
+        assert_eq!(
+            result.digest,
+            crate::search::hash(b"\xa2\xe3\x80\x81AA\xd6\xd0\r\n")
+        );
+        hits.insert((1, 5));
+        let unchanged = project_with_hits(&source, "A", "🙂", 2, None, Some(&hits), |_| {
+            panic!("fully protected file emitted an edit")
+        })
+        .unwrap();
+        assert_eq!(unchanged.changed, 0);
+        assert_eq!(unchanged.digest, crate::search::hash(raw));
     }
 
     #[test]

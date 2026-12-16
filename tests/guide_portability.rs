@@ -104,6 +104,12 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "sash-edit.exe ID --replace",
                     "--keep-line",
                     "--keep-file PATH",
+                    "baseline.keep_hit_on_verify",
+                    if lang == "zh" {
+                        "--keep-hit 路径:原行:原列"
+                    } else {
+                        "--keep-hit PATH:LINE:COLUMN"
+                    },
                     "--write",
                     "edit_receipt",
                     "baseline_id",

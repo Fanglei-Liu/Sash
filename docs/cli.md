@@ -620,9 +620,9 @@ any data is missing. Narrow the query only if the task permits it.
 
 Use `tracked` or `working`. This mode excludes regular expressions,
 fixed commits, `--compact`, `--plan`, `--no-store`, `--hit-pattern 1`
-and preselected `--keep-line` arguments. Choose exceptions after
-review when `baseline.keep_on_verify` permits them. If an exception
-is required but this flag is absent, repeat the same `find` without
+and preselected `--keep-line` arguments. Choose [individual hits](#keep-one-match-on-a-mixed-line)
+or whole lines after review. If a whole line must stay unchanged
+and `baseline.keep_on_verify` is absent, repeat the same `find` without
 `--review` and include each `--keep-line PATH:LINE`. For example, two
 different GBK byte sequences can both display as **€**. A new search
 can preserve the exact bytes of the protected line. Check the new
@@ -921,6 +921,42 @@ The preview only suggests whole lines. Pass each approved `--keep-line`
 again to the writer or verifier. An old name can still occur inside
 the new name after a correct edit. Check the exact receipt and locations.
 
+### Keep one match on a mixed line
+
+In a source build after 0.33.2, check for `--keep-hit` in `sash plan --help`.
+Suppose `config/active.ini` contains just `live=topic topic.v2` and only
+the first `topic` should change. The whole-line preview `--preview-keep-new`
+still stops at `mixed_old_and_new_line`. Review the original rows without a
+preview and choose the exception before approving edits.
+
+```powershell
+sash find topic --also topic.v2 --path config/active.ini --review --ascii-json
+# Check the saved ID, baseline and original columns [6,12]. Use that ID below.
+sash plan ID --keep-hit config/active.ini:1:12 --ascii-json
+# After an authorized editor changes only the first match, check the same ID.
+sash verify ID --receipt --keep-hit config/active.ini:1:12 --ascii-json
+```
+
+Require `baseline.keep_hit_on_verify=true` on a complete Git-root review
+of one literal pair. All OLD matches must be retained and unclipped.
+Two matches on one line suffice. A saved `--hit-pattern 0` search with the same evidence
+or a numbered review also works. Always use the exact root-relative path,
+including for numbered results. Use `PATH:LINE:COLUMN` from the original
+OLD match. Lines and Unicode scalar columns start at 1. Byte offsets and
+screen widths can differ.
+
+Repeat each choice on `plan` and every `verify --receipt` or
+`verify --exact-replacement`. The selections apply once. The plan lists
+`verify_keep_hits` when supplied. Check `keep_hit_count` and
+`replacement.keep_hit_source="verify"` on the recheck. The resulting
+`live=topic.v2 topic.v2` has OLD at `[[1,6],[1,15]]` in `receipt.remaining`.
+The original column 12 still identifies the exception on any recheck.
+
+`find` does not accept `--keep-hit`. Exclude simultaneous pairs and
+previously saved line choices. Use at most 128 distinct entries across
+hits and lines, including lines expanded from whole files. No selected
+hit may fall on a protected line. At least one OLD must change.
+
 ### Verify an exact replacement
 
 In 0.7.0 or later, start with two distinct literals in OLD, NEW order.
@@ -1171,7 +1207,7 @@ when the file bytes pass. Keep the original ID for any further rechecks.
 
 After an approved edit, run this **read-only** check from the Git root.
 Use the original search ID and repeat any verification-time
-`--keep-line` choices. Starting with a [native review](#review-all-old-lines-together)
+`--keep-line` and `--keep-hit` choices. Starting with a [native review](#review-all-old-lines-together)
 reserves the hit budget for OLD.
 
 ```powershell
@@ -1367,7 +1403,7 @@ and `reason`. Unchanged entries pass (exit 0), changed entries fail
 Older records may lack a digest. A subdirectory, directory scan or fixed
 commit cannot establish a repository-wide baseline. Invalid IDs or
 conflicting conditions give exit 3. Omit `--expect`, `--expect-all`,
-`--pattern` and `--keep-line` on a standalone staging check.
+`--pattern`, `--keep-line` and `--keep-hit` on a standalone staging check.
 
 See the [design](adr/0004-index-only.md) and [measurements](../evals/README.md#checking-staging-after-a-stop).
 
@@ -1436,6 +1472,9 @@ retained hits. Plan replies themselves omit excerpts.
   on the [exact check](#preserve-specific-lines) for that same ID. An
   empty array requires no extra options. A later selection leaves the
   saved query unchanged.
+- To [keep one match on a mixed line](#keep-one-match-on-a-mixed-line),
+  repeat every entry in `verify_keep_hits` as `--keep-hit PATH:LINE:COLUMN`
+  alongside any approved lines.
 
 ### Host checks
 
@@ -1449,7 +1488,7 @@ Require a complete, parseable reply, exit 0, `kind=replacement_plan`,
 The CLI rereads the scoped files and lists the inventory again. This is
 an observation before editing. It grants no permission and locks no files.
 
-1. Review the original query, scope, OLD and NEW, counts, line exceptions
+1. Review the original query, scope, OLD and NEW, counts, line and hit exceptions
    and target set. Validate paths against an independent allowlist. Reject
    aliases, links and duplicate targets. Use a trusted editor with change
    detection and recovery. Editing ignore rules can change membership of

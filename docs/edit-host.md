@@ -446,6 +446,47 @@ For simultaneous pairs the writer keeps every original source in each
 named file. That mode still requires external selection. The numbered
 workflow continues to use `--keep-row`.
 
+### Keep one original match
+
+With matching source builds after 0.33.2, check both programs for
+`--keep-hit`. Suppose `config/active.ini` starts with `live=topic topic.v2`
+and `config/legacy.ini` contains `replay=topic`. The task calls for
+upgrading only the first value in the active file. Review the original
+scope from the Git root under the [usual precautions](#two-calls-from-the-git-root).
+Use a plain review. The whole-line `--preview-keep-new` rule still stops
+on this mixed line.
+
+```powershell
+C:\Tools\Sash\sash.exe find topic --also topic.v2 --path config --scope tracked --review --brief --ascii-json
+```
+
+Require a complete successful review, no issues and `baseline.exact_ready`,
+`index_ready`, `keep_on_verify` and `keep_hit_on_verify` all true here.
+Check the two paths, the original text and all three matches. Only
+`active.ini` should change. Protect its second match at original line 1,
+column 12 and all of `legacy.ini`. Separately approve the full command
+with that review ID.
+
+```powershell
+C:\Tools\Sash\sash-edit.exe ID --replace topic topic.v2 tracked 1 --keep-hit config/active.ini:1:12 --keep-file config/legacy.ini --write config/active.ini
+```
+
+Require the [short receipt](#short-windows-receipt) to pass for the same
+ID, index and one edit. The result is `live=topic.v2 topic.v2`. Each new
+value contains the search term, so check `remaining` at columns 6 and 15
+in the active file and 8 in the legacy file. On failure inspect the files
+and index before taking further action.
+
+Use one `--keep-hit PATH:LINE:COLUMN` per original OLD match. Both numbers
+start at 1. Count Unicode scalar values for columns, including tabs as one.
+Always take these positions from the original rows. The writer accepts
+this flag with a single literal pair and explicit write paths only.
+For hit exceptions alone, `keep_hit_on_verify` suffices alongside the
+usual exact and index checks, even when every match is on one line.
+A file expands to distinct matching lines. The limit is 128 lines and
+individual hits combined, with no duplicates or overlap. At least one
+replacement must remain.
+
 ### Read the verified files with the Windows receipt
 
 When a task only asks you to check the replacement and staged entries,
@@ -606,6 +647,15 @@ Use a compatible editor in that case.
 不能同时列入写入或逐行例外。其他文件仍可用 `--keep-line`，总计最多保留 128 行。
 被保留文件仍须通过核验，旧词位置应在 `remaining` 中，写后正文仅含实际改动文件。
 编号审批继续使用 `--keep-row`。失败或回执不完整时先查现场和暂存，勿自动重写。
+
+**保留同一行的部分命中。** 0.33.2 之后的配套源码构建支持[按原始位置保留](#keep-one-original-match)。
+例如把 `live=topic topic.v2` 中第一个值升级，第二个值保持原样。用普通 `--review` 核对整个范围，
+整行预览遇到这类混合行仍会停下。除常规检查外，按命中保留要求 `baseline.keep_hit_on_verify=true`。
+同时保留文件或整行还需要 `keep_on_verify=true`。按原文指定 `--keep-hit config/active.ini:1:12`，
+行列从 1 开始，列按 Unicode 标量值计算。只限单组字面量和明确的 `--write` 路径。
+展开保留文件后的行数加单独命中数最多 128，不能重复或重叠。审批中只计实际替换，至少一次。
+例中的 `remaining` 仍有两处 `topic`，在第 6、15 列。另一个兼容文件的第 8 列也须保留。
+核对完整回执与暂存检查，失败先查现场，勿自动重写。
 
 **在写入回执中取得核验时的原文。** 只需核对替换与暂存内容时，检查完整成功回执即可。
 还需要修改后原文时，使用 [0.27.0 或更新版](releases/v0.27.0.md)，确认写入器支持
