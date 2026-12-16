@@ -103,6 +103,96 @@ for (const mode of ["rows", "context", "drift"]) {
   });
 }
 
+fixture("keep exact files and individual lines without shrinking verification", ctx => {
+  const {host, write, stage, read, edit, refuse} = ctx;
+  const a = "app.ini", b = "compat [旧].ini", c = "example.ini", d = "empty.ini";
+  const names = [a, b, c, d];
+  const old = "id=OLD OLD\r\n# OLD\n";
+  const wide = Buffer.from("\ufeff" + old, "utf16le");
+  write(a, "staged");
+  write(b, wide);
+  write(d, "unchanged");
+  stage();
+  write(a, old);
+  write(c, "OLD");
+  const index = read(".git/index");
+  const review = JSON.parse(host.run(host.sash, ["find","OLD","--also","NEW","--scope","working",
+    "--review","--brief","--preview-keep-file",b,"--preview-keep-file",c,
+    "--preview-keep-prefix","# ","--ascii-json"]));
+  assert.ok(review.complete && review.baseline.keep_on_verify);
+  assert.deepEqual(review.preview, {
+    rule:{keep_files:[b,c],keep_prefix:"# "}, expect:2, write:[a],
+    keep_lines:[a+":2",b+":1",b+":2",c+":1"],
+  });
+  const base = [review.id,"--replace","OLD","NEW","working","2"];
+  const files = ["--keep-file",c,"--keep-file",b];
+  const exceptions = [...files,"--keep-line",a+":2"];
+  const args = [...base,...exceptions,"--read-written","--write",a];
+  for (const extra of [d, "Compat [旧].ini", "absent.ini"]) {
+    refuse([...base,...exceptions,"--keep-file",extra,"--write",a], names,"plan","plan_refused");
+  }
+  refuse([...base,...exceptions,"--keep-line",b+":1","--write",a], names,"plan","plan_refused");
+  // Dropping one file from the explicit approval must never inherit it from the preview.
+  refuse([...base,"--keep-file",b,"--keep-line",a+":2","--write",a], names,"plan","targets_mismatch");
+  write(b, Buffer.from("\ufeff" + old + "# later", "utf16le"));
+  refuse(args, names, "plan", "plan_refused");
+  write(b, wide);
+  const receipt = edit(args);
+  assert.equal(receipt.verdict, "passed");
+  assert.equal(receipt.index_entries, "passed");
+  assert.equal(receipt.checked_files, 4);
+  assert.equal(receipt.edits, 2);
+  assert.deepEqual(receipt.changed, [a]);
+  assert.deepEqual(receipt.remaining, [
+    {path:a,positions:[[2,3]]}, {path:b,positions:[[1,4],[1,8],[2,3]]}, {path:c,positions:[[1,1]]},
+  ]);
+  assert.deepEqual(receipt.readback.items.map(i => i.path), [a]);
+  assert.deepEqual(names.map(read), [Buffer.from("id=NEW NEW\r\n# OLD\n"), wide,
+    Buffer.from("OLD"), Buffer.from("unchanged")]);
+  assert.deepEqual(read(".git/index"), index);
+});
+
+fixture("protect both original rules on one line during a simultaneous edit", ctx => {
+  const {host, write, stage, read, edit} = ctx;
+  const pairs = ["--pair","A","B","--pair","B","C"];
+  write("live","A B\n");
+  write("old","B A A\n");
+  stage();
+  const index = read(".git/index");
+  const review = JSON.parse(host.run(host.sash, ["find",...pairs,"--review","--brief","--ascii-json"]));
+  const doc = edit([review.id,...pairs,"--scope","tracked","--expect","2",
+    "--keep-file","old","--receipt","--write","live"]);
+  assert.equal(doc.verdict, "passed");
+  assert.deepEqual(doc.verification.receipt, {changed:["live"],remaining:[
+    {path:"live",pattern:2,positions:[[1,1]]},
+    {path:"old",pattern:0,positions:[[1,3],[1,5]]},
+    {path:"old",pattern:2,positions:[[1,1]]},
+  ]});
+  assert.equal(read("live").toString(),"B C\n");
+  assert.equal(read("old").toString(),"B A A\n");
+  assert.deepEqual(read(".git/index"), index);
+});
+
+fixture("apply the same 128-line limit after file expansion", ctx => {
+  const {host, write, stage, read, edit, refuse} = ctx;
+  write("live","OLD");
+  write("legacy","OLD OLD\n".repeat(129));
+  stage();
+  const index = read(".git/index");
+  const approve = () => {
+    const review = JSON.parse(host.run(host.sash, ["find","OLD","--also","NEW","--review","--brief","--ascii-json"]));
+    assert.ok(review.complete && review.baseline.keep_on_verify);
+    return [review.id,"--replace","OLD","NEW","tracked","1","--keep-file","legacy","--write","live"];
+  };
+  refuse(approve(), ["live","legacy"], "plan","plan_refused");
+  write("legacy","OLD OLD\n".repeat(128));
+  const result = edit(approve());
+  assert.deepEqual(result.changed, ["live"]);
+  assert.equal(result.remaining[0].positions.length, 256);
+  assert.equal(read("legacy").toString(),"OLD OLD\n".repeat(128));
+  assert.deepEqual(read(".git/index"),index);
+});
+
 fixture("stop before writing if the host switches to an alternate Git index", ctx => {
   const {host, file, write, stage, refuse, read} = ctx;
   write("config.ini", "OLD");

@@ -33,6 +33,9 @@ One rule
   sash-edit.exe ID --replace OLD NEW tracked COUNT --write src/a.ini src/b.ini
   To keep whole lines require baseline.keep_on_verify. Before --write add
   --keep-line src/a.ini:2 for line 2. Repeat per line. COUNT excludes all OLD matches on those lines.
+  Keeping a whole file? Check its rows. Optionally preview with --preview-keep-file src/old.ini.
+  In the separate approval use --keep-file src/old.ini once for that exact file.
+  Omit it from --write and --keep-line. Up to 128 protected lines total.
   Require exit 0, full edit_receipt, matching baseline_id, verdict and index_entries
   both passed. Check changed and remaining. The receipt verifies
   exact bytes across the selected scope and staged entries across the repository.

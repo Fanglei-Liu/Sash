@@ -39,8 +39,23 @@ pub fn paired_plan(
     scope: scope::Scope,
     keep: &[String],
 ) -> Result<PairedPlan, String> {
+    paired_plan_with_files(root, id, terms, scope, keep, &[]).map(|(plan, _)| plan)
+}
+
+/// Resolve whole-file exceptions against the same original paired review.
+/// Use the expanded lines in the post-write check for all source patterns.
+pub fn paired_plan_with_files(
+    root: &Path,
+    id: &str,
+    terms: &[String],
+    scope: scope::Scope,
+    keep: &[String],
+    keep_files: &[String],
+) -> Result<(PairedPlan, Vec<String>), String> {
     let old = baseline(root, id, true)?;
-    replay(root, old, terms, scope, keep)
+    let lines = super::selection::expand_files(&old, keep, keep_files)?;
+    let plan = replay(root, old, terms, scope, &lines)?;
+    Ok((plan, lines))
 }
 
 /// Resolve numbers and replay the same saved snapshot. The caller must

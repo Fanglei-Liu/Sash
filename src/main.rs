@@ -62,9 +62,10 @@ struct Cli {
 
 // An option conflicting with a required flag can waive that requirement
 // in clap. Reject incompatible modes directly even if --review is absent.
-const REVIEW_FORMATS: [&str; 4] = [
+const REVIEW_FORMATS: [&str; 5] = [
     "brief",
     "preview_all",
+    "preview_keep_files",
     "preview_keep_prefix",
     "preview_keep_new",
 ];
@@ -189,7 +190,7 @@ enum Action {
         #[arg(long, requires_all = ["review", "numbered"], conflicts_with_all = numbered_conflicts())]
         file_table: bool,
         #[command(flatten)]
-        preview: verify::PreviewOptions,
+        preview: Box<verify::PreviewOptions>,
         /// Emit compact JSON with match lines. Use show for full saved coordinates
         #[arg(long, conflicts_with_all = REVIEW_FORMATS)]
         compact: bool,
@@ -301,7 +302,7 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
                 return verify::numbered_review(root, query);
             }
             if review {
-                return verify::review_with_preview(root, query, preview);
+                return verify::review_with_preview(root, query, *preview);
             }
             if plan && (no_store || compact) {
                 return Err("plan_requires_storage_and_full_output".into());

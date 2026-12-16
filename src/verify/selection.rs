@@ -4,6 +4,58 @@ use super::{expected_digest, originals, scope, search, Snapshot};
 use crate::text::{self, Hit};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Git spelling shared by the Windows writer and its read-only preview on any OS.
+/// This is a syntax check only. Never use it as permission to open a path.
+pub fn valid_edit_path(name: &str) -> bool {
+    !name.starts_with('-')
+        && !name.chars().any(|c| c.is_control()
+            || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+            || "\\:*?\"<>|".contains(c))
+        && name.split('/').all(|part| {
+            !part.is_empty() && !part.eq_ignore_ascii_case(".git") && scope::valid_name(part)
+        })
+}
+
+/// Resolve explicit whole-file exceptions from complete original source rows.
+/// Replay checks every selected row against fresh hits before any write.
+pub(super) fn expand_files(
+    old: &Snapshot,
+    lines: &[String],
+    files: &[String],
+) -> Result<Vec<String>, &'static str> {
+    if files.is_empty() {
+        return Ok(lines.to_vec());
+    }
+    if lines.len().saturating_add(files.len()) > 128 || !super::review::can_number(old) {
+        return Err("keep_files_unavailable");
+    }
+    let mut selected = BTreeMap::new();
+    for file in files {
+        if file.len() > 4096
+            || !valid_edit_path(file)
+            || selected.insert(file.as_str(), BTreeSet::new()).is_some()
+        {
+            return Err("invalid_keep_file");
+        }
+    }
+    let mut result = lines.to_vec();
+    for entry in &old.hits {
+        if let Some(rows) = selected.get_mut(entry.path.as_str()) {
+            if rows.insert(entry.hit.line) {
+                if result.len() == 128 {
+                    return Err("too_many_keep_lines");
+                }
+                result.push(format!("{}:{}", entry.path, entry.hit.line));
+            }
+        }
+    }
+    if selected.values().any(BTreeSet::is_empty) {
+        return Err("keep_file_without_match");
+    }
+    // Selection::new also rejects any explicit line repeated by the expansion.
+    Ok(result)
+}
+
 pub(super) fn eligible(old: &Snapshot) -> bool {
     if !old.query.keep_lines.is_empty() || !old.issues.is_empty() {
         return false;

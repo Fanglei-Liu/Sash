@@ -909,6 +909,8 @@ function helpCommands({run,sash}) {
       assert.match(help,/--scope working on find use working in the writer/);
       assert.match(help,/--preview-keep-prefix '# keep'/);
       assert.ok(help.includes("--preview-keep-new"));
+      assert.ok(help.includes("--preview-keep-file src/old.ini"));
+      assert.ok(help.includes("--keep-file src/old.ini"));
       assert.ok(help.includes("baseline.index_recheck.verdict"));
       assert.match(help,/preview\.expect, preview\.write and preview\.keep_lines/);
       assert.match(help,/preview\.unavailable/);

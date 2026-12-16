@@ -194,6 +194,19 @@ Git-root result and a saved ID. Check the scope, both baseline readiness
 flags and all [original rows and proposed edits](cli.md#preview-a-literal-rule).
 The rule is only a suggestion. The host handles approval and editing.
 
+When `tools/list` advertises `preview_keep_files`, keep specific
+[compatibility files](cli.md#keep-a-compatibility-file-in-scope)
+in the review even if their keys are identical to those in live files.
+
+```json
+{"query":"api.v1","also":["api.v2"],"paths":["config"],"suffixes":[".ini"],"review":true,"preview_keep_files":["config/compat.ini"]}
+```
+
+Supply distinct exact root-relative paths with OLD hits. Omit this field
+when there are no file exceptions. Check `preview.rule.keep_files` and
+every expanded entry in `preview.keep_lines`. The host still has to
+authorize any edits separately and send the approved lines to `sash_verify`.
+
 With 0.32.0 or later, if `tools/list` advertises `preview_keep_new`, protect
 [existing target names](cli.md#keep-existing-copies-of-the-new-name)
 when the new literal contains the old one. This read-only request
@@ -204,7 +217,7 @@ match is already inside the new name.
 {"query":"cart.open","also":["cart.open.v2"],"paths":["routes.ini"],"review":true,"preview_keep_new":true,"preview_keep_prefix":"history="}
 ```
 
-A mixed line outside the prefix stops the suggestion. Check
+A mixed line outside the protected files and prefix stops the suggestion. Check
 `preview.unavailable` before using any count. Repeat the approved
 `keep_lines` when verifying. Do not combine this rule with `preview_all`
 or simultaneous pairs.
@@ -391,8 +404,14 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 行首从第 1 列开始，区分大小写和空格。先核对范围、完整性、原文、次数和例外。
 建议不会保存为选择，也不授予写权限。前缀未命中时停下核对，不能自动改成全替换。
 
+若 `tools/list` 列有 `preview_keep_files`，可用
+`"preview_keep_files":["config/compat.ini"]` 预览整份保留。
+每个路径须唯一，按 Git 根目录下的精确拼写匹配，且在范围内命中旧词。
+没有整份例外时省略该字段。逐项核对 `preview.rule.keep_files` 和展开的
+`preview.keep_lines`。文件和行首规则合计最多保留 128 行，重叠时只算一次。
+
 新词包含旧词且要求保留已有新词时，先确认 `tools/list` 支持
-`preview_keep_new`，再按上例设为真。行首规则优先保留整行。其余含新词的行，
+`preview_keep_new`，再按上例设为真。文件和行首规则优先保留整行。其余含新词的行，
 每个旧词命中都须完整落在某一个新词命中内。同一行另有独立旧词或只重叠一部分时，
 `preview.unavailable` 会给出 `mixed_old_and_new_line`，请停止并核对原文。
 预览不更改已保存的查询，复查仍须显式传入已确认的保留行。

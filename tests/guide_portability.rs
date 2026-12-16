@@ -103,6 +103,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "baseline.keep_on_verify",
                     "sash-edit.exe ID --replace",
                     "--keep-line",
+                    "--keep-file PATH",
                     "--write",
                     "edit_receipt",
                     "baseline_id",

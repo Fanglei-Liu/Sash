@@ -10,9 +10,12 @@ use crate::{
     search::{self, Query, Snapshot, MAX_FILE},
     store, text,
 };
-pub use paired::{numbered_paired_plan, paired_plan, PairedPlan};
-pub use plan::{find_plan, numbered_plan, replacement_plan, writer_plan, NumberedPlan};
+pub use paired::{numbered_paired_plan, paired_plan, paired_plan_with_files, PairedPlan};
+pub use plan::{
+    find_plan, numbered_plan, replacement_plan, writer_plan, writer_plan_with_files, NumberedPlan,
+};
 pub use review::{find_review, numbered_review, review_with_preview, PreviewOptions};
+pub use selection::valid_edit_path;
 use selection::Selection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

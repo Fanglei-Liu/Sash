@@ -38,8 +38,21 @@ pub fn replacement_plan(root: &Path, id: &str, keep_lines: &[String]) -> Result<
 /// Replay for the separate writer in a quiet checkout. The CLI uses
 /// replacement_plan so that read-only plans do not hold directories.
 pub fn writer_plan(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
+    writer_plan_with_files(root, id, keep_lines, &[]).map(|(plan, _)| plan)
+}
+
+/// Plan and expand file exceptions against the same saved review. The writer
+/// must use the returned list of lines again for its independent receipt.
+pub fn writer_plan_with_files(
+    root: &Path,
+    id: &str,
+    keep_lines: &[String],
+    keep_files: &[String],
+) -> Result<(Value, Vec<String>), String> {
     let old = baseline(root, id, true)?;
-    replay(root, id, &old, keep_lines, false, scope::Access::Writer)
+    let lines = super::selection::expand_files(&old, keep_lines, keep_files)?;
+    let plan = replay(root, id, &old, &lines, false, scope::Access::Writer)?;
+    Ok((plan, lines))
 }
 
 /// Explicit path selection and the independent plan to check against it.

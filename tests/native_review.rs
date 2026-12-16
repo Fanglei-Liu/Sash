@@ -633,6 +633,238 @@ fn preview_counts_occurrences_without_changing_the_saved_query() {
 }
 
 #[test]
+fn file_preview_preserves_matching_rows_and_requires_explicit_selection_on_replay() {
+    let config = b"endpoint=OLD\nbackup=OLD OLD\n";
+    let (_dir, root) = repo(config);
+    let file = "compat/a [v2].ini";
+    let legacy = "compat/history.ini";
+    fs::create_dir(root.join("compat")).unwrap();
+    fs::write(root.join(file), config).unwrap();
+    fs::write(root.join("compat/a v.ini"), config).unwrap();
+    fs::write(root.join(legacy), b"\xc2\xa9=OLD\r\n").unwrap();
+    let args = [
+        REVIEW,
+        &[
+            "--scope",
+            "working",
+            "--brief",
+            "--limit",
+            "1",
+            "--encoding-path",
+            "compat/history.ini=gbk",
+        ],
+    ]
+    .concat();
+    let plain = call(&root, &args, 0);
+    let selected = call(
+        &root,
+        &[
+            &args[..],
+            &["--preview-keep-file", legacy, "--preview-keep-file", file],
+        ]
+        .concat(),
+        0,
+    );
+    for key in ["query", "counts", "baseline", "review"] {
+        assert_eq!(selected[key], plain[key]);
+    }
+    assert_eq!(selected["counts"], json!([10, 0]));
+    assert_eq!(selected["review"]["files"][3]["encoding"], "gbk");
+    assert_eq!(
+        selected["preview"],
+        json!({
+            "rule":{"keep_files":[legacy, file]}, "expect":6, "write":["a.ini","compat/a v.ini"],
+            "keep_lines":["compat/a [v2].ini:1","compat/a [v2].ini:2","compat/history.ini:1"]
+        })
+    );
+    // Neither the review ID nor the stored query carries permission or exceptions.
+    let id = selected["id"].as_str().unwrap();
+    let page = call(&root, &["show", id, "--json"], 0);
+    assert!(page.get("preview").is_none());
+    assert!(page["query"].get("keep_lines").is_none());
+    let plan = call(&root, &["plan", id, "--json"], 0);
+    assert_eq!(plan["planned_replacements"], 10);
+    let mut approved = vec!["plan", id, "--json"];
+    for line in selected["preview"]["keep_lines"].as_array().unwrap() {
+        approved.extend(["--keep-line", line.as_str().unwrap()]);
+    }
+    assert_eq!(call(&root, &approved, 0)["planned_replacements"], 6);
+    assert_eq!(fs::read(root.join(file)).unwrap(), config);
+}
+
+#[test]
+fn file_prefix_and_existing_target_rules_share_one_line_limit() {
+    let (_dir, root) = repo(b"OLD OLD_NEW\n");
+    fs::write(root.join("b.ini"), "OLD_NEW\n# OLD\nOLD\n").unwrap();
+    let args = [
+        "find",
+        "OLD",
+        "--also",
+        "OLD_NEW",
+        "--scope",
+        "working",
+        "--review",
+        "--preview-keep-new",
+        "--preview-keep-prefix",
+        "# ",
+        "--preview-keep-file",
+        "a.ini",
+    ];
+    let d = call(&root, &args, 0);
+    assert_eq!(
+        d["preview"],
+        json!({
+            "rule":{"keep_new":true,"keep_prefix":"# ","keep_files":["a.ini"]},
+            "expect":1,"write":["b.ini"],"keep_lines":["a.ini:1","b.ini:1","b.ini:2"]
+        })
+    );
+    // Only the selected file may override the mixed OLD/NEW check.
+    fs::write(root.join("b.ini"), "# OLD\nOLD OLD_NEW\nOLD").unwrap();
+    assert_eq!(
+        response(&root, &args, 2)["preview"]["unavailable"],
+        "mixed_old_and_new_line"
+    );
+    fs::write(root.join("b.ini"), "OLD_NEW\nOLD\n").unwrap();
+    assert_eq!(
+        response(&root, &args, 2)["preview"]["unavailable"],
+        "prefix_not_found"
+    );
+    // File and prefix overlap. Multiple hits on one line consume one exception.
+    let lines = "# OLD OLD\n".repeat(127);
+    fs::write(root.join("a.ini"), &lines).unwrap();
+    let selected = call(&root, &args, 0);
+    assert_eq!(
+        selected["preview"]["keep_lines"].as_array().unwrap().len(),
+        128
+    );
+    assert_eq!(selected["preview"]["expect"], 1);
+    fs::write(root.join("a.ini"), lines + "OLD\n").unwrap();
+    let over = response(&root, &args, 2);
+    assert_eq!(over["preview"]["unavailable"], "too_many_exceptions");
+    assert!(over["preview"].get("keep_lines").is_none());
+}
+
+#[test]
+fn every_preview_file_must_match_old_in_scope_without_expanding_the_search() {
+    let (_dir, root) = repo(b"OLD\n");
+    fs::create_dir(root.join("compat")).unwrap();
+    fs::write(root.join("compat/no.ini"), "NEW\n").unwrap();
+    fs::write(root.join("compat/keep.ini"), "OLD\n").unwrap();
+    fs::write(root.join("outside.txt"), "OLD private_marker").unwrap();
+    let base = [
+        REVIEW,
+        &[
+            "--scope",
+            "working",
+            "--suffix",
+            ".ini",
+            "--preview-keep-file",
+            "compat/keep.ini",
+        ],
+    ]
+    .concat();
+    for missing in [
+        "compat",
+        "compat/no.ini",
+        "compat/KEEP.ini",
+        "outside.txt",
+        "missing.ini",
+    ] {
+        let d = response(
+            &root,
+            &[&base[..], &["--preview-keep-file", missing]].concat(),
+            2,
+        );
+        assert_eq!(d["verdict"], "unknown");
+        assert_eq!(d["counts"], json!([2, 1]));
+        assert_eq!(d["review"]["files"].as_array().unwrap().len(), 2);
+        assert!(!d.to_string().contains("private_marker"));
+        assert_eq!(
+            d["preview"],
+            json!({
+                "rule":{"keep_files":["compat/keep.ini",missing]}, "unavailable":"keep_file_not_found"
+            })
+        );
+    }
+    let none = response(
+        &root,
+        &[&base[..], &["--preview-keep-file", "a.ini"]].concat(),
+        2,
+    );
+    assert_eq!(none["preview"]["unavailable"], "no_edits");
+    fs::write(root.join("compat/keep.ini"), [0xff]).unwrap();
+    let gap = call(&root, &base, 2);
+    assert_eq!(gap["complete"], false);
+    assert_eq!(gap["issues"][0]["path"], "compat/keep.ini");
+}
+
+#[test]
+#[cfg(unix)]
+fn a_windows_device_alias_cannot_be_suggested_as_a_write_target() {
+    let (_dir, root) = repo(b"OLD\n");
+    fs::write(root.join("Aux.ini"), "OLD\n").unwrap();
+    let options = ["--scope", "working", "--preview-keep-file", "a.ini"];
+    let result = response(&root, &[REVIEW, &options].concat(), 2);
+    assert_eq!(result["preview"]["unavailable"], "unsupported_preview_path");
+    assert!(result["preview"].get("write").is_none());
+}
+
+#[test]
+fn invalid_preview_files_and_conflicts_are_rejected_before_search() {
+    let (_dir, root) = repo(b"OLD");
+    for invalid in [
+        "",
+        "../a.ini",
+        "./a.ini",
+        "a//b",
+        "a/",
+        r"a\b",
+        "/a.ini",
+        ".git/config",
+        "a:stream",
+        "*.ini",
+        "x?",
+        "x\u{202e}a",
+        "a.",
+        "a ",
+        "AUX.ini",
+        &"x".repeat(4097),
+    ] {
+        let d = call(
+            &root,
+            &[REVIEW, &["--preview-keep-file", invalid]].concat(),
+            3,
+        );
+        assert_eq!(d["error"], "invalid_preview_file", "{invalid:?}");
+    }
+    let files: Vec<_> = (0..129).map(|i| format!("file{i}")).collect();
+    let mut args = REVIEW.to_vec();
+    for file in &files {
+        args.extend(["--preview-keep-file", file]);
+    }
+    assert_eq!(call(&root, &args, 3)["error"], "too_many_preview_files");
+    let keep = &["--preview-keep-file", "a.ini"][..];
+    assert_eq!(
+        call(&root, &[REVIEW, keep, keep].concat(), 3)["error"],
+        "duplicate_preview_file"
+    );
+    call(&root, &[REVIEW, keep, &["--numbered"]].concat(), 3);
+    call(
+        &root,
+        &[REVIEW, keep, &["--numbered", "--file-table"]].concat(),
+        3,
+    );
+    let pair = &[
+        "find", "--pair", "OLD", "NEW", "--pair", "A", "B", "--review",
+    ][..];
+    assert_eq!(
+        call(&root, &[pair, keep].concat(), 3)["error"],
+        "paired_review_requires_external_selection"
+    );
+    assert!(!root.parent().unwrap().join("state").exists());
+}
+
+#[test]
 fn preview_keeps_versioned_lines_and_explicit_prefixes_without_saving_a_selection() {
     let source = "🚢通道 通道\r\n历史 通道 通道.v2\r\n通道.v2\r\n通道\r\n";
     let (_dir, root) = repo(source.as_bytes());
@@ -790,6 +1022,7 @@ fn incompatible_modes_never_silently_drop_a_review_option() {
     for flags in [
         &["--preview-all"][..],
         &["--preview-keep-prefix", "#"],
+        &["--preview-keep-file", "a.ini"],
         &["--preview-keep-new"],
         &["--brief"],
     ] {
@@ -813,12 +1046,17 @@ fn preview_requires_compatible_rules_and_a_review() {
     for flags in [
         &["--preview-all"][..],
         &["--preview-keep-prefix", "#"],
+        &["--preview-keep-file", "a.ini"],
         &["--preview-keep-new"],
     ] {
         call(&root, &[&REVIEW[..4], flags, &["--ascii-json"]].concat(), 3);
         call(&root, &[REVIEW, flags, flags].concat(), 3);
     }
-    for keep in [&["--preview-keep-prefix", "#"][..], &["--preview-keep-new"]] {
+    for keep in [
+        &["--preview-keep-prefix", "#"][..],
+        &["--preview-keep-new"],
+        &["--preview-keep-file", "a.ini"],
+    ] {
         call(&root, &[REVIEW, &["--preview-all"], keep].concat(), 3);
     }
     for prefix in ["", "a\nb", "#\u{7}", "a\u{202e}b", "\u{2068}"] {
