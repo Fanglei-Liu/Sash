@@ -91,6 +91,9 @@ whole-line exception with `--keep-line` and get new approval for the count,
 paths and command. Stop if only part of a line should change. Always
 use `--review` with preview flags. A successful exit on 0.31.0 can
 hide an ignored flag. A failed UTF-8 read lacks the byte offset.
+In the [rollback check](../evals/trials/README.md#windows-0320-receipt)
+the old prefix alone would have suggested four edits. Only two were
+authorized. Both versions made those two edits and preserved staging.
 
 On 0.30.0, neither program accepts [`--terms-stdin`](releases/v0.31.0.md).
 For quoted terms, use 0.31.0 or later, or use a trusted host that preserves
@@ -182,6 +185,8 @@ Review the [state paths](cli.md) before discarding them. No service is installed
 每个整行例外都用 `--keep-line` 指定，重新审批次数、路径和完整命令。
 遇到只应改一部分命中的行时停下。预览参数需要同用 `--review`，
 0.31.0 可能忽略参数仍返回成功。该版本的 UTF-8 读取失败结果没有字节偏移。
+[回退检查](../evals/trials/README.md#windows-0320-receipt)中，
+只用原有前缀会建议改四处。两版都按批准的两处写入，保留了原始暂存内容。
 
 回退到 0.30.0 时，两个程序都不接受 [`--terms-stdin`](releases/v0.31.0.md#中文)。
 遇到带引号的词，请用 0.31.0 或更新版本，也可使用能原样传参的可信宿主。

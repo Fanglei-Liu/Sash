@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-16 · Verify the Windows 0.32.0 download
+
+The [downloaded CLI](../evals/trials/README.md#windows-0320-receipt)
+passed 57 regression checks. In the versioned rename, the second match
+moves three columns after the first edit. Both PowerShell versions
+preserved the space after `# keep`, so `# keeper` remained eligible
+for editing. On rollback, manually reviewing each exception on 0.31.0
+produced the same final bytes and preserved the staged entry.
+
 ## 2026-12-16 · Windows 0.32.0 preview
 
 The [release example](releases/v0.32.0.md) has six matches for the
