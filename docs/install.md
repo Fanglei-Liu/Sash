@@ -92,6 +92,10 @@ On 0.33.0, check for a redirected Git context before trusting an older
 review. Its absence of a warning cannot confirm which index the host uses.
 For a write with an uncertain outcome, inspect the files and the intended
 index directly. Never repeat the write to recover a reply.
+In the [download check](../evals/trials/README.md#windows-0331-receipt),
+0.33.1 stopped when the host redirected the index after review.
+With the default index, fresh edits passed on 0.33.1, 0.33.0 and
+0.33.1 in separate checkouts.
 
 On 0.32.0, the [quoted edit](releases/v0.33.0.md) uses the full report.
 For a new task, start a new review with that version. Omit `--brief` on
@@ -200,6 +204,9 @@ Review the [state paths](cli.md) before discarding them. No service is installed
 新任务请用同版工具重新审阅。回退到 0.33.0 时，先核对宿主使用的 Git 目录、
 工作树和索引。旧版可能在没有警告时检查默认索引。写入结果不明确时先检查
 文件和实际索引，不要为了获取回执重复写入。
+[下载版实测](../evals/trials/README.md#windows-0331-receipt)中，审阅后改用临时
+索引时，0.33.1 在写入前停止。使用默认索引时，依次用 0.33.1、0.33.0、0.33.1
+在三个独立工作区重新审阅和修改，三次均通过。
 
 回退到 0.32.0 时，新任务用该版本重新审阅。含双引号的改名使用[完整回执](releases/v0.33.0.md#中文)，
 仅在写入命令中去掉 `--brief`，保留 `--receipt`。搜索仍可使用 `--brief`。

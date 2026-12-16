@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-16 · Verify the Windows 0.33.1 download
+
+The [download checks](../evals/trials/README.md#windows-0331-receipt)
+cover 57 fixed cases. In a separate test, switching to a temporary
+index after review stopped the writer before it changed the file.
+Both indexes stayed intact. With the default index, three fresh
+reviews and edits passed across an upgrade, rollback and return
+to 0.33.1.
+
 ## 2026-12-16 · Prepare the 0.33.1 Windows preview
 
 The [patch release](releases/v0.33.1.md) covers redirected Git indexes
