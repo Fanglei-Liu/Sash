@@ -283,8 +283,13 @@ def exercise(exe, folder):
     selected = sash("find", "旧名称", "--also", "名称", "--hit-pattern", "0",
                     "--scope", "working", "--encoding", "b.txt=gbk", "--limit", "1")
     key = selected["id"]
+    # Only the focused query retains complete source rows. Check the
+    # advertised capability independently, including on older downloads.
+    focused = ready.copy()
+    if b"--keep-hit" in run(exe, ["verify", "--help"]).split():
+        focused["keep_hit_on_verify"] = True
     require(selected["counts"] == [2, 2052] and selected["files_read"] == 3
-            and selected["baseline"] == ready
+            and selected["baseline"] == focused
             and selected["hit_pattern"] == 0 and selected["retained"] == 2
             and selected["hit_capture_complete"] and not selected["capture_complete"]
             and selected["has_more"] and selected["hits"][0]["path"] == "b.txt",
@@ -295,6 +300,18 @@ def exercise(exe, folder):
     require(page["hits"][0]["text"] == "旧名称" and page["stale_paths"] == ["c.txt"]
             and not page["has_more"], "selected untracked page")
     verify = ("verify", key, "--exact-replacement", "--same-index")
+    if focused.get("keep_hit_on_verify"):
+        first.write_bytes("旧名称\r\n".encode("gbk"))
+        kept = sash(*verify, "--keep-hit", "b.txt:1:1")
+        require(kept["counts"] == [1, 2052] and kept["keep_hit_count"] == 1
+                and kept["replacement"]["keep_hit_source"] == "verify"
+                and kept["replacement"]["verified_replacements"] == 1
+                and kept["replacement"]["checked_files"] == 3
+                and kept["index_entries"]["verdict"] == "passed", "selected GBK hit")
+        wrong = sash(*verify, "--keep-hit", "c.txt:1:1", code=1)
+        require(wrong["counts"] == kept["counts"]
+                and wrong["replacement"]["verdict"] == "failed", "wrong hit at equal counts")
+        first.write_bytes("名称\r\n".encode("gbk"))
     good = sash(*verify)
     other.write_bytes(many + b"\n")
     changed = sash(*verify, code=1)
