@@ -12,6 +12,8 @@ planner checks fresh matches against the saved rows. Verification
 reconstructs the original bytes, checks the decoder and coordinates,
 then reapplies the selection. The receipt reports final positions.
 The read-only CLI and MCP checks accept the same temporary exceptions.
+Both built-in Windows writer guides include the original-position
+syntax and its eligibility flag within the existing 1,400-byte limit.
 Regressions cover shifting columns, altered records, UTF-16, GBK,
 staged content, protected files and unrelated changes in scope.
 
