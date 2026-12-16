@@ -445,7 +445,7 @@ content or load the resulting historical IDs.
 
 ## Track the old and new names together
 
-In source builds, `find --terms-stdin` reads one UTF-8 JSON array of
+Starting in [0.31.0](releases/v0.31.0.md), `find --terms-stdin` reads one UTF-8 JSON array of
 two distinct, nonempty literal strings in place of `OLD --also NEW`.
 Keep each within 4096 UTF-8 bytes and omit control characters. Use
 one input source only. Regexes, simultaneous rules, `--pair` and

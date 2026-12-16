@@ -55,6 +55,8 @@ def main(exe):
         snippets = {
             "edits": ("--exact-replacement --same-index",),
             "writer": ("sash-edit.exe ID --replace", "edit_receipt", "baseline_id", "index_entries"),
+            "rename": ("--preview-all", "--preview-keep-prefix '# keep '", "baseline.keep_on_verify",
+                       "sash-edit.exe ID --replace", "index_entries"),
         }
         prior = "Preserve this sample project rule."
         for mode, markers in snippets.items():
