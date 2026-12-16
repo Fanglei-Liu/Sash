@@ -575,6 +575,9 @@ single-line literals from the Git root. For one replacement, keep
 If you only have a search term, use `sash find OLD --ascii-json`
 with the same scope, path and encoding filters. Omit `--review` and
 its related options. A single-term search cannot verify the exact replacement.
+Since 0.33.2 the CLI includes this advice when the second literal is
+missing. A successful review can also report
+[`auto_utf16_without_hits`](encoding.md#check-automatic-decoding-during-review).
 
 For a replacement review, a section name
 above a setting can help identify which line should stay unchanged.

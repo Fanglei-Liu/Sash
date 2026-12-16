@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-17 · Prepare the 0.33.2 Windows preview
+
+The [patch preview](releases/v0.33.2.md) brings together the review
+diagnostics and the revised writer guide. The installation notes cover
+switching both executables together and keeping UTF-8 rules on rollback.
+The next check is to compare the published archive with its build record
+and repeat the examples in both PowerShell versions.
+
 ## 2026-12-17 · Review a replacement and choose exceptions
 
 The [Windows writer guide](agents.md#describe-the-installed-tools) explains

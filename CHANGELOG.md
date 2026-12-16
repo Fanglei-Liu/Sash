@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.33.2 · 2026-12-17
+
+[Review encodings beyond the matching lines](docs/releases/v0.33.2.md).
+
+- Report automatically decoded UTF-16 files without source matches in
+  CLI and read-only MCP reviews. Use explicit rules to require UTF-8.
+- Explain how to recover from a missing replacement target without
+  losing the original filters.
+- Clarify which files to approve and which replacements to count in
+  both languages of the Windows writer guide.
+
 ## 0.33.1 · 2026-12-16
 
 [Check the Git index selected by the host](docs/releases/v0.33.1.md)

@@ -34,11 +34,11 @@ A UTF-16 BOM or invalid UTF-8 leaves coverage incomplete.
 
 ### Check automatic decoding during review
 
-On main, a successful `find --review` or MCP `sash_find` review reports
+Since 0.33.2, a successful `find --review` or MCP `sash_find` review reports
 `auto_utf16_without_hits` when at least one file was automatically
 decoded as UTF-16 and had no OLD matches. In a combined CLI reply look
 under `proposal`. This count adds no paths and excludes files with
-explicit encoding rules and files already shown in the review rows.
+a fixed decoder and files already shown in the review rows.
 An existing scope warning takes priority over the `auto_utf16` hint.
 
 For example, one CSV contains OLD in UTF-8 and a second CSV uses UTF-16
@@ -153,7 +153,7 @@ overrides so they cannot silently skip this check.
 在 `sash_find` 中用 `"encoding":["**/*.csv=utf-8"]` 或 `"encoding_paths":["src=utf-8"]`。
 两种规则都接受 UTF-8 BOM。遇到 UTF-16 BOM 或非法 UTF-8 时，核查范围不完整。
 
-主干的 CLI 和只读 MCP 审阅成功时，若存在自动识别为 UTF-16 且未命中旧词的文件，
+从 0.33.2 起，CLI 和只读 MCP 审阅成功时，若存在自动识别为 UTF-16 且未命中旧词的文件，
 会用 `auto_utf16_without_hits` 报告数量。组合回复看 `proposal` 内的同名字段。
 已列出命中行或显式指定 UTF-16 的文件不计入。已有范围提示时优先保留原提示。
 0.33.1 下载版尚无此字段。不能根据字段缺失或命中行的编码推断全部文件都符合 UTF-8。
