@@ -993,7 +993,29 @@ function keepNewExample({cwd,run,sash}) {
     scope:"tracked",checked_files:2,edits:2,counts:[6,5],index_entries:"passed",changed:[a],
     remaining:[{path:a,positions:[[1,5],[1,15],[2,5],[3,8],[3,15]]},{path:b,positions:[[1,6]]}],
   });
-  assert.deepEqual(snapshot(),[Buffer.from("key=log.id.v2 log.id.v2"+tail),before[1],before[2]]);
+  const edited = [Buffer.from("key=log.id.v2 log.id.v2"+tail),before[1],before[2]];
+  assert.deepEqual(snapshot(),edited);
+
+  // A host that missed the final reply still has the review and approved exceptions.
+  const verify = ["verify",review.id,"--receipt","--keep-line",a+":2",
+    "--keep-line",a+":3","--keep-line",b+":1","--ascii-json"];
+  const checked = JSON.parse(run(sash,verify));
+  assert.equal(checked.verdict,"passed");
+  assert.equal(checked.replacement.verdict,"passed");
+  assert.equal(checked.index_entries.verdict,"passed");
+  assert.deepEqual(checked.counts,receipt.counts);
+  assert.deepEqual(checked.receipt,{changed:receipt.changed,remaining:receipt.remaining});
+  assert.deepEqual(snapshot(),edited);
+
+  // A change outside the written file leaves every match and count intact.
+  fs.appendFileSync(file(b),"unrelated\n");
+  const drift = snapshot();
+  const failed = JSON.parse(run(sash,verify,1));
+  assert.equal(failed.verdict,"failed");
+  assert.equal(failed.replacement.verdict,"failed");
+  assert.deepEqual(failed.counts,receipt.counts);
+  assert.ok(!("receipt" in failed));
+  assert.deepEqual(snapshot(),drift);
 }
 
 // Match the release instructions against the checked arguments. The notes

@@ -497,8 +497,20 @@ any `sash` or `verification` details. Each file is rewritten **in place**.
 current file partially changed. Later verification may fail even after
 every write. There is no rollback, multi-file transaction or automatic
 retry. A missing, clipped or invalid reply gives no assurance that files
-are unchanged. Inspect all authorized paths and recover from your copy
-before deciding what to do next.
+are unchanged. Wait for the writer to stop. Never repeat the write for
+a missing reply.
+
+For a single replacement rule with a complete review, recheck the quiet
+Git root using the same private state and **original review ID**. Run
+`sash verify ID --receipt --ascii-json`. If you chose protected lines
+after review, repeat every approved `--keep-line PATH:LINE` on that
+command. Keep any exceptions already saved in the review as they are.
+Require exit zero, a passed verdict, passed `replacement` and
+`index_entries` verdicts and the expected counts, `receipt.changed` and
+`receipt.remaining`. This checks the current files and staged entries.
+It cannot establish whether the host received the earlier reply. If
+anything is uncertain, inspect all authorized paths and the index and
+recover from your copy as needed.
 
 Each batch is limited to 64 files, 8 MiB per source or result, 64 MiB of
 projected data, the [plan limits](cli.md#plan-literal-edits) and OS
@@ -655,7 +667,15 @@ Windows 用户可用[同一份已核验的 0.33.0 压缩包](install.md)里的�
    `verification.edit_summary` 及截断标记。原始字节与暂存条目的复查
    通过后，旧词仍可能出现在新词里。失败时先看 `phase`、`reason`、
    `partial_path` 和 `written`。脚本原地写入，可能部分完成。没有自动
-   回滚或重试。输出中断时，核查所有授权文件并按需从备份恢复。
+   回滚或重试。输出中断时，等写入器停止。切勿为找回输出再次写入。
+
+单条替换规则已有完整审阅时，保持仓库静止，在同一 Git 根目录使用原私有状态和
+**最初审阅的 ID**，只读复查 `sash verify ID --receipt --ascii-json`。
+若审阅后才选保留行，须给这条命令加上批准过的每一项 `--keep-line PATH:LINE`。
+审阅时已保存的例外原样沿用。确认退出码为 0，总判决、`replacement` 和
+`index_entries` 的判决都通过，计数、`receipt.changed` 和 `receipt.remaining`
+均符合预期。复查能确认当前文件与暂存条目，无法证明宿主收到过先前的回复。
+有任何不确定时，核查全部授权文件和暂存区，按需从备份恢复。
 
 如需在同一轮取全改动路径和剩余位置，在批准的命令中将 `--receipt` 放在
 `--write` 前。脚本会先检查程序是否支持，成功时查看

@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-16 · Check an incomplete search and a missing edit reply
+
+The [MCP checks](mcp.md) cover Unicode columns, byte offsets and a zero
+with an unreadable file. The [writer check](edit-host.md#failures-and-limits)
+uses the original review and approved lines to verify the result again.
+Changing a protected file afterwards fails verification even when all
+match counts stay the same.
+
 ## 2026-12-16 · Verify the 0.33.0 Windows download
 
 The [download receipt](../evals/trials/README.md#windows-0330-receipt)

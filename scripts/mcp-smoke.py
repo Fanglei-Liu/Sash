@@ -600,6 +600,33 @@ def strict_utf8_reads(exe, base, env):
         fields(item["path"], gaps[item["path"]], invalid_utf8_at=offset, reason=item["issue"])
 
 
+def search_positions(exe, base, env):
+    root = base / "positions"
+    root.mkdir()
+    # Count code points, including the joiner, independently of original bytes.
+    samples = [
+        ("utf8.txt", codecs.BOM_UTF8, "utf-8", "🐈=OLD", 3),
+        ("wide.txt", codecs.BOM_UTF16_LE, "utf-16-le", "👩‍💻=OLD", 5),
+    ]
+    for name, bom, codec, line, _ in samples:
+        (root / name).write_bytes(bom + ("title\r\n" + line + "\r\n").encode(codec))
+    (root / "bad.txt").write_bytes(b"key=\xffOLD\n")
+    with session(exe, root, env) as client:
+        for name, bom, codec, line, column in samples:
+            found = client.call("sash_find", query="OLD", scope="directory", paths=[name])
+            fields(name, found, verdict="observed", complete=True, files_read=1, total=1)
+            hit, = found["hits"]
+            start = len(bom + ("title\r\n" + line[:column-1]).encode(codec))
+            fields(name, hit, path=name, text=line, line=2, column=column,
+                   byte_start=start, byte_end=start + len("OLD".encode(codec)))
+
+        # All zero observed hits fit, even though the only file was unreadable.
+        gap = client.call("sash_find", query="OLD", scope="directory", paths=["bad.txt"])
+        fields("incomplete zero", gap, verdict="observed", complete=False, capture_complete=True,
+               files_read=0, total=0, hits=[], issue_count=1)
+        fields("undecodable source", gap["issues"][0], path="bad.txt", invalid_utf8_at=4)
+
+
 def read_pages(client, outside):
     digest = hashlib.sha256(ORIGINAL).hexdigest()
     for start, end, next_line in [(1, 2, 3), (3, 4, None)]:
@@ -875,6 +902,7 @@ def exercise(exe, base):
                GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0")
     boundaries(exe, base, env)
     strict_utf8_reads(exe, base, env)
+    search_positions(exe, base, env)
     review_and_receipt(exe, base, env)
     keep_existing_targets(exe, base, env)
     simultaneous_edits(exe, base, env)
