@@ -147,10 +147,7 @@ impl Inventory {
         if self.issues.len() >= MAX_ISSUES {
             return;
         }
-        let issue = scope::Issue {
-            path: path.into(),
-            reason: reason.into(),
-        };
+        let issue = scope::Issue::new(path, reason);
         let size = serde_json::to_vec(&issue).unwrap().len() + 1;
         if self.issue_bytes + size <= 12 * 1024 {
             self.issue_bytes += size;

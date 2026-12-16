@@ -141,6 +141,7 @@ impl Pattern {
     ) -> Result<Matches, String> {
         self.scan_with_source(raw, encoding, context, max_hits)
             .map(|(matches, _)| matches)
+            .map_err(|issue| issue.reason)
     }
 
     /// A saved literal edit can project the expected bytes from this same
@@ -151,11 +152,11 @@ impl Pattern {
         encoding: &str,
         context: usize,
         max_hits: usize,
-    ) -> Result<(Matches, Decoded<'a>), String> {
+    ) -> Result<(Matches, Decoded<'a>), TextIssue> {
         if raw.len() > MAX_FILE_BYTES || context > 5 {
             return Err("search input out of bounds".into());
         }
-        let source = decoded(raw, encoding)?;
+        let source = decode_source(raw, encoding)?;
         if let [Term::Literal(needle)] = &self.terms[..] {
             let matches = literal(&source, needle, context, max_hits);
             return Ok((matches, source));
@@ -203,7 +204,7 @@ impl Pattern {
                             let Some(m) = found.next() else { break };
                             // Assertions such as \b may only be empty in context.
                             if m.is_empty() {
-                                return Err(format!("zero-width regex at index {index}"));
+                                return Err(format!("zero-width regex at index {index}").into());
                             }
                             counts[index] += 1;
                             if keep {
@@ -274,13 +275,13 @@ impl Encoding {
         Ok((explicit.or(bom).unwrap_or(Self::Utf8), skip))
     }
 
-    fn decode(self, raw: &[u8], skip: usize) -> Result<Cow<'_, str>, DecodeIssue> {
+    fn decode(self, raw: &[u8], skip: usize) -> Result<Cow<'_, str>, TextIssue> {
         let body = &raw[skip..];
         let codec = match self {
             Self::Utf8 => {
                 return std::str::from_utf8(body)
                     .map(Cow::Borrowed)
-                    .map_err(|error| DecodeIssue {
+                    .map_err(|error| TextIssue {
                         reason: "invalid UTF-8; specify the file encoding".into(),
                         invalid_utf8_at: Some(skip + error.valid_up_to()),
                     });
@@ -291,7 +292,7 @@ impl Encoding {
         };
         let decoded = codec
             .decode_without_bom_handling_and_without_replacement(body)
-            .ok_or_else(|| DecodeIssue::plain(format!("invalid {} byte sequence", self.name())))?;
+            .ok_or_else(|| TextIssue::from(format!("invalid {} byte sequence", self.name())))?;
         if self == Self::Gbk {
             // encoding_rs shares GBK's decoder with GB18030. A GB18030 four-byte
             // character cannot be counted as a GBK pair. Verify the whole file
@@ -301,15 +302,11 @@ impl Encoding {
                 remaining = match remaining {
                     [0..=0x80, rest @ ..] => rest,
                     [0x81..=0xfe, 0x40..=0x7e | 0x80..=0xfe, rest @ ..] => rest,
-                    _ => {
-                        return Err(DecodeIssue::plain(
-                            "invalid GBK sequence or unsupported GB18030",
-                        ))
-                    }
+                    _ => return Err("invalid GBK sequence or unsupported GB18030".into()),
                 };
             }
             if !remaining.is_empty() {
-                return Err(DecodeIssue::plain("ambiguous GBK byte offsets"));
+                return Err("ambiguous GBK byte offsets".into());
             }
         }
         Ok(decoded)
@@ -387,22 +384,28 @@ pub(crate) const NUL_REASON: &str =
     "binary data or ambiguous encoding (NUL U+0000 control byte in decoded text)";
 
 #[derive(Debug)]
-pub(crate) struct DecodeIssue {
+pub(crate) struct TextIssue {
     pub reason: String,
     pub invalid_utf8_at: Option<usize>,
 }
 
-impl DecodeIssue {
-    fn plain(reason: impl Into<String>) -> Self {
+impl From<String> for TextIssue {
+    fn from(reason: String) -> Self {
         Self {
-            reason: reason.into(),
+            reason,
             invalid_utf8_at: None,
         }
     }
 }
 
-fn decode_source<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, DecodeIssue> {
-    let (codec, skip) = Encoding::detect(raw, encoding).map_err(DecodeIssue::plain)?;
+impl From<&str> for TextIssue {
+    fn from(reason: &str) -> Self {
+        Self::from(reason.to_owned())
+    }
+}
+
+fn decode_source<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, TextIssue> {
+    let (codec, skip) = Encoding::detect(raw, encoding)?;
     let text = codec.decode(raw, skip)?;
     if text
         .bytes()
@@ -411,9 +414,9 @@ fn decode_source<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, Decod
         // Check only rejected text. A NUL can follow another control, and raw
         // UTF-16 often contains zero bytes even without a decoded U+0000.
         if text.contains('\0') {
-            return Err(DecodeIssue::plain(NUL_REASON));
+            return Err(NUL_REASON.into());
         }
-        return Err(DecodeIssue::plain(CONTROL_REASON));
+        return Err(CONTROL_REASON.into());
     }
     Ok(Decoded {
         raw,
@@ -430,7 +433,7 @@ pub(crate) fn decoded<'a>(raw: &'a [u8], encoding: &str) -> Result<Decoded<'a>, 
 pub(crate) fn decode_text<'a>(
     raw: &'a [u8],
     encoding: &str,
-) -> Result<(&'static str, Cow<'a, str>), DecodeIssue> {
+) -> Result<(&'static str, Cow<'a, str>), TextIssue> {
     let source = decode_source(raw, encoding)?;
     Ok((source.codec.name(), source.text))
 }

@@ -58,10 +58,7 @@ fn check_selected(
     let mut gaps: BTreeSet<_> = s.issues.iter().map(|i| i.path.clone()).collect();
     let mut report = |path: &str, reason: &str| {
         if gaps.insert(path.into()) {
-            s.issues.push(Issue {
-                path: path.into(),
-                reason: reason.into(),
-            });
+            s.issues.push(Issue::new(path, reason));
         }
     };
     // A missing UTF-16 BOM can leave perfectly valid UTF-8 for different
@@ -212,13 +209,8 @@ fn check_selected(
         s.index_sha256 = None;
         // Keep this visible even when "." already has another gap or the
         // page of per-file issues is full. Counts remain observable only.
-        s.issues.insert(
-            0,
-            Issue {
-                path: ".".into(),
-                reason: "scope_boundary_changed".into(),
-            },
-        );
+        s.issues
+            .insert(0, Issue::new(".", "scope_boundary_changed"));
         last.clear();
     }
     if s.unmatched_encoding() {
@@ -308,20 +300,14 @@ fn budget_gap_in_baseline_cannot_be_erased_by_a_smaller_worktree() {
         limit: 10,
     };
     let mut old = search::scan(&root, query.clone()).unwrap();
-    old.issues.push(Issue {
-        path: ".".into(),
-        reason: "scan_budget".into(),
-    });
+    old.issues.push(Issue::new(".", "scan_budget"));
     let mut now = search::scan(&root, query).unwrap();
     assert_eq!(check_current(&root, &mut now, &old).counts, [0]);
     assert_eq!(now.issues[0].reason, "baseline_membership_unknown");
 
     // Simulate a previously unlistable directory now occupied by file a.
     old.files.clear();
-    old.issues = vec![Issue {
-        path: "a".into(),
-        reason: "permission_denied".into(),
-    }];
+    old.issues = vec![Issue::new("a", "permission_denied")];
     let mut replacement = search::scan(&root, old.query.clone()).unwrap();
     check_current(&root, &mut replacement, &old);
     assert_eq!(replacement.issues[0].reason, "baseline_membership_unknown");
@@ -967,13 +953,7 @@ pub fn show(root: &Path, id: &str, page: usize, history: bool) -> Result<Value, 
     let mut s = load(root, id, history)?;
     let incompatible = s.query.check_saved_encoding().err();
     if let Some(reason) = incompatible {
-        s.issues.insert(
-            0,
-            Issue {
-                path: ".".into(),
-                reason: reason.into(),
-            },
-        );
+        s.issues.insert(0, Issue::new(".", reason));
     }
     let verdict = if incompatible.is_some() {
         "unknown"

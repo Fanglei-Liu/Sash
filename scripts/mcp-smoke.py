@@ -574,6 +574,13 @@ def strict_utf8_reads(exe, base, env):
         (root / name).write_bytes(raw)
     with session(exe, root, env) as client:
         batch = client.call("sash_read", paths=list(samples), start=1, lines=1, encoding="utf-8")
+        search = client.call("sash_find", query="键", scope="directory")
+        page = client.call("sash_show", id=search["id"], page=1)
+    fields("partial UTF-8 search", search, complete=False, files_read=1, total=1)
+    check(page["issues"] == search["issues"], "saved search lost decoding evidence")
+    gaps = {issue["path"]: issue for issue in search["issues"]}
+    check(set(gaps) == set(samples) - {"literal.txt"}, "wrong search gaps")
+    check("invalid_utf8_at" not in gaps["embedded-nul.txt"], "NUL is not a UTF-8 error")
     fields("mixed UTF-8 read", batch, complete=False)
     items = batch["items"]
     check([item["path"] for item in items] == list(samples), "mixed read changed item order")
@@ -590,6 +597,7 @@ def strict_utf8_reads(exe, base, env):
     for item, offset in [(bad, 4), (cut, 3), (later, 6), (first, 0)]:
         fields(item["path"], item, text="", encoding=None, invalid_utf8_at=offset,
                issue="invalid UTF-8; specify the file encoding")
+        fields(item["path"], gaps[item["path"]], invalid_utf8_at=offset, reason=item["issue"])
 
 
 def read_pages(client, outside):

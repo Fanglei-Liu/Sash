@@ -91,13 +91,7 @@ fn only_writer_holds_parents_after_24_small_reads_and_releases_at_budget_stop() 
             }
         });
         assert_eq!(listing.files.len(), 255);
-        assert_eq!(
-            listing.issues,
-            [Issue {
-                path: "last/item255".into(),
-                reason: "not_found".into(),
-            }]
-        );
+        assert_eq!(listing.issues, [Issue::new("last/item255", "not_found")]);
     }
 }
 
@@ -158,14 +152,8 @@ fn wrong_case_and_directory_remain_listing_errors_during_writer_scan() {
     assert_eq!(
         listing.issues,
         [
-            Issue {
-                path: "first/item064".into(),
-                reason: reason.into(),
-            },
-            Issue {
-                path: "first/item065".into(),
-                reason: "not_regular_file".into(),
-            },
+            Issue::new("first/item064", reason),
+            Issue::new("first/item065", "not_regular_file"),
         ]
     );
 }

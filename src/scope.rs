@@ -47,14 +47,24 @@ pub struct Listing {
 pub struct Issue {
     pub path: String,
     pub reason: String,
+    /// First invalid UTF-8 sequence in the observed bytes, including any BOM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invalid_utf8_at: Option<usize>,
+}
+
+impl Issue {
+    pub fn new(path: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            reason: reason.into(),
+            invalid_utf8_at: None,
+        }
+    }
 }
 
 impl Listing {
     fn issue(&mut self, path: &str, reason: &str) {
-        self.issues.push(Issue {
-            path: path.to_owned(),
-            reason: reason.to_owned(),
-        });
+        self.issues.push(Issue::new(path, reason));
     }
 }
 
@@ -994,13 +1004,7 @@ mod tests {
 
         let tracked = enumerate(&root, Scope::Tracked, &[]).unwrap();
         assert_eq!(tracked.files, [".gitignore", ".hidden/name [1]"]);
-        assert_eq!(
-            tracked.issues,
-            [Issue {
-                path: "deleted".into(),
-                reason: "not_found".into()
-            }]
-        );
+        assert_eq!(tracked.issues, [Issue::new("deleted", "not_found")]);
         assert_eq!(read_file(&root, ".hidden/name [1]", 3).unwrap(), b"new");
         let working = enumerate(&root, Scope::Working, &[]).unwrap();
         assert_eq!(
