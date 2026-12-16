@@ -178,7 +178,7 @@ test("reject missing scope, untrusted launches, cancelled and incomplete reads",
       const detail = JSON.parse(error.detail);
       assert.deepEqual(detail, {
         reason:"review_incomplete_search", issue_count:1, issues_truncated:false,
-        issues:[{path:"gap.txt",reason:"invalid UTF-8; specify the file encoding"}],
+        issues:[{path:"gap.txt",reason:"invalid UTF-8; specify the file encoding",invalid_utf8_at:0}],
       });
       return true;
     });
