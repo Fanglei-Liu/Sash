@@ -241,6 +241,53 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.33.2 receipt
+
+The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.33.2)
+passed [57 fixed checks](../results/windows-0.33.2-regressions/reviewed.json).
+All three GitHub attestations matched the [release workflow](../../.github/workflows/release.yml),
+tag `v0.33.2` and commit `f84c0ad6ef1a2a62534c2b620b62002c2db464d1` on hosted runners.
+Neither executable has a Windows Authenticode signature.
+
+| File | SHA-256 |
+| --- | --- |
+| DEPENDENCIES.json | `1cd761d3db86af0f7b46620853ad370d26aef440a92e18071e98033b0fc03a1d` |
+| ZIP | `7f47fe5bafe3325e031e1883c394a97c11918e94f3190ddefc6c57fef6953415` |
+| SHA256SUMS | `d2314e637745306cd8693ec443fa31448808d41bbee970d2954dc8ffba041ffd` |
+| sash.exe | `a22dc885e5db6a7b0844bf0724588aff4c1aa5796ec5d4837715d2dce95a4a9e` |
+| sash-edit.exe | `4dd3f00524a9da10bf21fed95cdb9e69ed9e597b44297c943ee09ab6a1a7c47f` |
+
+The [local receipt](../results/windows-0.33.2-regressions/receipt.json) covers
+[54 checks](../results/windows-0.33.2-regressions/checks.json).
+The [Windows build](https://github.com/Fanglei-Liu/Sash/actions/runs/49871604486/job/153683001655)
+added [junction and symlink checks](../results/windows-0.33.2-regressions/links.json).
+When [Codex clipped a reply](../results/windows-0.33.2-regressions/host.json),
+the ID and both exit codes remained visible. Two reads at offset 960
+returned `RANGE_3302` without repeating the child process.
+
+To reproduce the merge, set `$exe` to the verified CLI and use a fresh output
+directory. Compare both reports with the published
+[observations](../results/windows-0.33.2-regressions/observations.json) and
+`reviewed.json`. The merger only hashes the executable.
+
+~~~powershell
+$dir = 'evals/results/windows-0.33.2-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+**Additional checks for this patch.** With one UTF-8 hit and one UTF-16
+file without a hit, automatic review reported `auto_utf16_without_hits=1`.
+The [strict UTF-8 example](../../docs/releases/v0.33.2.md) kept the hit and
+returned `unknown` with exit 2. Both languages and both UTF-16 byte orders
+gave this result on Windows PowerShell 5.1 and PowerShell 7.
+Redirecting the Git index after review stopped the writer before any change.
+Fresh edits passed on 0.33.2, 0.33.1 and 0.33.2 in separate checkouts.
+
+The download also passed 28 [writer checks](../../scripts/writer-smoke.cjs),
+24 [quoted edit cases](../../scripts/quoted-edit-smoke.py) and six
+[read-only MCP suites](../../scripts/mcp-smoke.py). These checks cover known
+cases and do not measure Agent task speed.
+
 ### Windows 0.33.1 receipt
 
 The [Windows x64 download](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.33.1)
