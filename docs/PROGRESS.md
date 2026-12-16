@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-16 · Check non-ASCII names in file and encoding globs
+
+The [encoding example](encoding.md#multibyte-filenames) shows how a
+complete CSV scan can miss a reference when a decoder rule uses
+`??.csv`. CLI and read-only MCP results can now explain byte matching
+without changing the selected files, counts or saved verification.
+
 ## 2026-12-16 · Stop when the host redirects Git
 
 In a local Windows checkout with an alternate empty index, Git listed

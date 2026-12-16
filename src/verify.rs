@@ -606,6 +606,18 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
             data["hint"] = json!("This glob selects an exact dotfile name. For a suffix, keep the same directory and add * before the name, e.g. **/.env selects only .env while **/*.env also selects app.env.");
         }
     }
+    // A complete scan can still omit a multibyte filename, or read it
+    // with a fallback decoder. Keep the original selection on rechecks.
+    if data.get("hint").is_none()
+        && s.query
+            .globs
+            .iter()
+            .chain(&s.query.encoding)
+            .any(|pattern| pattern.contains(['?', '[']))
+    {
+        data["hint_code"] = json!("byte_glob");
+        data["hint"] = json!("In file and encoding globs, ? and bracket classes match UTF-8 bytes. Check non-ASCII names with --path and --encoding-path (MCP paths and encoding_paths) before editing.");
+    }
     Ok(data)
 }
 

@@ -84,6 +84,25 @@ and `read --if-unchanged` reject this ID. A standalone staging check
 can still compare index entries. If an edit already ran, inspect the
 original and current bytes before deciding what to do. Do not replay it.
 
+## Multibyte filenames
+
+The file selection and the decoding rule can fail to match independently.
+For example, `-g '*.csv'` can include `周末.csv` while
+`--encoding '??.csv=gbk'` skips that name. Each question mark matches
+one UTF-8 byte. The file can fall back to UTF-8 and still decode cleanly.
+The bytes `C2 A9` then appear as © and a search for 漏 returns zero.
+
+For one known GBK file, start a new search with both literal paths.
+Check every intended file before editing.
+
+```powershell
+sash find 漏 --path 周末.csv --encoding-path 周末.csv=gbk --ascii-json
+```
+
+In MCP use `paths` and `encoding_paths`. For multiple files, repeat the
+literal paths or select the intended directory and suffix. Avoid broadening
+a write just to make a pattern match.
+
 ## Why a file can be unverified
 
 The bytes `C2 A9` encode 漏 in GBK and © in UTF-8. Neither interpretation
@@ -104,6 +123,13 @@ Older readers reject newly saved queries with bare wildcard encoding
 overrides so they cannot silently skip this check.
 
 ## 中文
+
+文件筛选和编码规则中的 `?` 匹配一个 UTF-8 字节，方括号字符组也按字节匹配。
+例如 `??.csv` 会选中 `ab.csv`，但“周末”占六个字节，所以会漏掉 `周末.csv`。
+即使 `-g '*.csv'` 选中了文件，`--encoding '??.csv=gbk'` 也可能没有选中它。
+开发版的 `byte_glob` 提示不改变范围。已知文件编码时，按[上例](#multibyte-filenames)
+用 `--path` 和 `--encoding-path` 重新查询，核对全部目标后再审批。
+只读 MCP 使用 `paths` 和 `encoding_paths`。
 
 默认模式遇到 UTF-16 BOM 会按 UTF-16 解码。如果要求所选 CSV 全部使用 UTF-8，
 请用 `sash find OLD --path src --suffix .csv --encoding '**/*.csv=utf-8' --ascii-json`。

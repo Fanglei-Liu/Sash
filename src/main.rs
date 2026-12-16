@@ -1340,6 +1340,8 @@ fn human(d: &Value, zh: bool) {
                 "所选文件没有匹配某条编码路径。请核对大小写、路径及文件筛选条件后重新查询。"
             } else if zh && d["hint_code"] == "encoding_scope_ambiguous" {
                 "编码规则从根目录匹配。递归使用 **/*.ini=gbk。仅根目录使用 GBK 时，依次指定 **/*.ini=auto 和 *.ini=gbk。按实际后缀和编码重新查询。"
+            } else if zh && d["hint_code"] == "byte_glob" {
+                "文件和编码模式中的 ? 与方括号字符组按 UTF-8 字节匹配。修改前请用 --path 和 --encoding-path 核对中文等多字节文件名。"
             } else if zh && d["hint_code"] == "literal_dotfile" {
                 "当前模式按完整文件名筛选。要匹配后缀，请保留目录范围并在文件名前加 *。例如 **/.env 只选 .env，**/*.env 也选 app.env。"
             } else if zh {
