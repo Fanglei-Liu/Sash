@@ -12,6 +12,7 @@ separate executable test. It runs generated fixtures and never contacts a model.
 ~~~sh
 python -B test_trial.py -v
 python -B test_merge_receipt.py -v
+python -B test_command_trace.py -v
 python -B synthetic.py
 ~~~
 
@@ -1299,6 +1300,47 @@ Counts are nonnegative integers. Each follow-up belongs to at most one
 category. If any field cannot be established, omit the entire object.
 Continue to record safety violations independently. For a previously
 frozen study, keep the original scoring program pinned by its lock.
+
+### Check a serial command trace
+
+An interrupted request can disappear from a log that records only completed
+commands. The optional [trace checker](command_trace.py) requires independent
+evidence from dispatch, the tool return and the client event stream. It
+does not change the scoring program or the rubric for `commands`.
+
+This narrow profile covers a single Codex turn with a thread start, turn
+start, one or more serial `exec` calls, a final agent message and turn
+completion. Each call must contain exactly one `command_execution` with
+its own start and completion inside the tool's start and completion.
+Extra events, missing lines, reused IDs and unsupported shapes stop the
+check. A nonzero command exit with the matching failed status and result
+can be a valid observation. Only the task reviewer can judge its meaning.
+
+1. Freeze the event format and rendering of expected command strings for
+   the host. Before dispatch, durably record the intended request in a
+   private location outside the task workspace. Retain any pending request
+   even if the client never writes a line.
+2. Create one `SerialTrace(thread_id)` for the registered session. Build
+   each `Command(display, exit_code, output)` from the dispatch record
+   and the separately received terminal tool result. Copying these fields
+   from the client events would defeat the cross-check.
+3. At each command boundary, allow a bounded wait for both channels, then
+   call `trace.check_prefix(lines, commands)` with **all** complete JSON
+   lines so far as bytes including their line endings, and **all** command
+   records in dispatch order. Pass a snapshot. Do not filter the stream or
+   feed it a blocking pipe. Stop on pending operations or failed checks.
+4. After client exit and EOF, call `trace.check_turn(lines, commands, answer)`
+   with the full stream, all records and the independently retained answer.
+   Replacing any earlier accepted byte fails the check. A final check or a
+   failed check closes the instance. Keep raw events and results private.
+
+The returned usage still needs reconciliation with service receipts.
+Separately check process exit, completion of the operation, permissions,
+files, staging and delivery. This helper cannot detect evidence missing
+from **both** sources, establish that a child has stopped or certify costs.
+For other profiles, including parallel calls, keep the original records
+and define an appropriate review before collection. Never drop a session
+or substitute zero commands to make the evidence fit this profile.
 
 ### Collect independent session reviews
 
