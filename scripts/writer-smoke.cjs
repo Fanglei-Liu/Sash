@@ -816,6 +816,8 @@ function helpCommands({run,sash}) {
       assert.match(help,/secrets and kept lines/);
       assert.match(help,/--scope working on find use working in the writer/);
       assert.match(help,/--preview-keep-prefix '# keep'/);
+      assert.ok(help.includes("--preview-keep-new"));
+      assert.ok(help.includes("baseline.index_recheck.verdict"));
       assert.match(help,/preview\.expect, preview\.write and preview\.keep_lines/);
       assert.match(help,/preview\.unavailable/);
       assert.match(help,/verification\.index_entries\.verdict/);
@@ -866,6 +868,79 @@ function helpFolders({cwd,run,sash},args) {
   assert.deepEqual(check([]),[[1,[3],"©=OLD"]]);
   assert.deepEqual(check(["--encoding-path","src/legacy=gbk"]),[[1,[3],"漏=OLD"]]);
   assert.deepEqual(check(["--encoding","**/*.ini=utf-8"]),[[1,[3],"©=OLD"]]);
+
+  // An index match during a stopped review neither clears the gap nor predicts later staging.
+  fs.writeFileSync(file(c),"OLD\0\n");
+  run("git",["-c","core.autocrlf=false","add","--",c]);
+  const atStop = snapshot();
+  const stopped = JSON.parse(run(sash,args,2));
+  assert.equal(stopped.verdict,"unknown");
+  assert.equal(stopped.complete,false);
+  assert.equal(stopped.hit_capture_complete,true);
+  assert.equal(stopped.issues_truncated,false);
+  assert.equal(stopped.baseline.exact_ready,false);
+  assert.deepEqual(stopped.baseline.index_recheck,{verdict:"passed",reason:null});
+  assert.deepEqual(stopped.issues.map(i => [i.path,i.code]),[[c,"decoded_nul"]]);
+  assert.deepEqual(stopped.hits.map(h => [h.path,h.line,h.column]),[[a,1,3],[b,1,1]]);
+  assert.equal(stopped.preview,undefined);
+  assert.deepEqual(snapshot(),atStop);
+  fs.writeFileSync(file("outside.ini"),"different staged text");
+  run("git",["-c","core.autocrlf=false","add","--","outside.ini"]);
+  fs.writeFileSync(file("outside.ini"),"OLD");
+  const afterStage = snapshot();
+  const later = JSON.parse(run(sash,["verify",stopped.id,"--same-index","--ascii-json"],1));
+  assert.equal(later.baseline_id,stopped.id);
+  assert.equal(later.worktree_checked,false);
+  assert.deepEqual(later.index_entries,{verdict:"failed",reason:"staged_entries_changed"});
+  assert.deepEqual(snapshot(),afterStage);
+}
+
+function keepNewExample({cwd,run,sash}) {
+  const a = "catalog.ini", b = "stable.ini";
+  const file = name => path.join(cwd,name);
+  const snapshot = () => [a,b,".git/index"].map(p => fs.readFileSync(file(p)));
+  fs.writeFileSync(file(a),"staged copy");
+  fs.writeFileSync(file(b),"name=log.id.v2\n");
+  run("git",["-c","core.autocrlf=false","add","--",a,b]);
+  const find = ["find","log.id","--also","log.id.v2","--scope","tracked","--suffix",".ini",
+    "--review","--brief","--preview-keep-new","--preview-keep-prefix","# keep ","--ascii-json"];
+  const tail = "\r\nkey=log.id.v2\r\n# keep log.id log.id.v2\r\n";
+  fs.writeFileSync(file(a),"key=log.id.v2 log.id"+tail);
+  const mixed = snapshot();
+  const rule = {keep_new:true,keep_prefix:"# keep "};
+  const refused = JSON.parse(run(sash,find,2));
+  assert.equal(refused.verdict,"unknown");
+  assert.deepEqual(refused.preview,{rule,unavailable:"mixed_old_and_new_line"});
+  assert.deepEqual(snapshot(),mixed);
+
+  // Only the explicit prefix can protect a mixed line. Keep the other existing targets too.
+  fs.writeFileSync(file(a),"key=log.id log.id"+tail);
+  const before = snapshot();
+  const review = JSON.parse(run(sash,find));
+  assert.equal(review.kind,"brief_review");
+  assert.match(review.id,/^R[A-Za-z0-9]{24}$/);
+  assert.equal(review.query.scope,"tracked");
+  assert.ok(review.complete && review.baseline.exact_ready && review.baseline.index_ready && review.baseline.keep_on_verify);
+  assert.deepEqual(review.issues,[]);
+  assert.deepEqual(review.counts,[6,3]);
+  assert.deepEqual(review.review.files.map(f => [f.path,f.rows]),[
+    [a,[[1,[5,12],"key=log.id log.id"],[2,[5],"key=log.id.v2"],[3,[8,15],"# keep log.id log.id.v2"]]],
+    [b,[[1,[6],"name=log.id.v2"]]],
+  ]);
+  assert.deepEqual(review.preview,{rule,expect:2,write:[a],keep_lines:[a+":2",a+":3",b+":1"]});
+  assert.deepEqual(snapshot(),before);
+
+  // Supply the approvals independently. OLD occurs inside every resulting NEW.
+  const receipt = JSON.parse(run(nativeEditor,[review.id,"--replace","log.id","log.id.v2","tracked","2",
+    "--keep-line",a+":2","--keep-line",a+":3","--keep-line",b+":1","--write",a]));
+  assert.match(receipt.id,/^R[A-Za-z0-9]{24}$/);
+  assert.notEqual(receipt.id,review.id);
+  assert.deepEqual(receipt,{
+    schema_version:1,kind:"edit_receipt",verdict:"passed",baseline_id:review.id,id:receipt.id,
+    scope:"tracked",checked_files:2,edits:2,counts:[6,5],index_entries:"passed",changed:[a],
+    remaining:[{path:a,positions:[[1,5],[1,15],[2,5],[3,8],[3,15]]},{path:b,positions:[[1,6]]}],
+  });
+  assert.deepEqual(snapshot(),[Buffer.from("key=log.id.v2 log.id.v2"+tail),before[1],before[2]]);
 }
 
 // Match the release instructions against the checked arguments. The notes
@@ -1213,6 +1288,7 @@ async function check() {
   withCheckout(ctx => helpExample(ctx,help,true));
   console.log("PASS Windows help preserves both matches on one line and staged entries");
   withCheckout(suffixHelpExample);
+  withCheckout(keepNewExample);
   console.log("PASS Windows help suffix review, unavailable preview and kept-only file");
   console.log("PASS 0.26 release review, approved edit and two protected positions");
   withCheckout(releaseReadback);

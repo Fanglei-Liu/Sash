@@ -773,6 +773,7 @@ fn paired_search_is_explicit_and_cannot_mix_single_pair_modes() {
         &["--hit-pattern", "0"],
         &["--review", "--preview-all"],
         &["--review", "--preview-keep-prefix", "x"],
+        &["--review", "--preview-keep-new"],
         &["--review", "--numbered", "--keep-line", "app.ini:1"],
         &["--review", "--numbered", "--brief"],
         &["--plan"],

@@ -18,6 +18,9 @@ pub struct PreviewOptions {
     /// With --review, suggest retaining OLD on lines starting with this exact text
     #[arg(long, requires = "review", value_name = "TEXT")]
     pub preview_keep_prefix: Option<String>,
+    /// With --review, protect lines where every OLD is inside existing NEW. Refuse mixed lines
+    #[arg(long, requires = "review", conflicts_with = "preview_all")]
+    pub preview_keep_new: bool,
 }
 
 fn visible(v: &str) -> bool {
@@ -27,14 +30,14 @@ fn visible(v: &str) -> bool {
 
 impl PreviewOptions {
     pub fn requested(&self) -> bool {
-        self.preview_all || self.preview_keep_prefix.is_some()
+        self.preview_all || self.preview_keep_prefix.is_some() || self.preview_keep_new
     }
 
     fn validate(&self) -> Result<(), &'static str> {
+        if self.preview_all && (self.preview_keep_prefix.is_some() || self.preview_keep_new) {
+            return Err("conflicting_preview_rules");
+        }
         if let Some(prefix) = &self.preview_keep_prefix {
-            if self.preview_all {
-                return Err("conflicting_preview_rules");
-            }
             if prefix.len() > 4096 || !visible(prefix) {
                 return Err("invalid_preview_prefix");
             }
@@ -44,11 +47,17 @@ impl PreviewOptions {
 
     fn attach(&self, s: &Snapshot, data: &mut Value) {
         let prefix = self.preview_keep_prefix.as_deref();
-        let rule = match prefix {
-            Some(p) => json!({"keep_prefix":p}),
-            None => json!({"all":true}),
-        };
-        data["preview"] = match suggestion(s, prefix) {
+        let mut rule = json!({});
+        if self.preview_all {
+            rule["all"] = json!(true);
+        }
+        if let Some(p) = prefix {
+            rule["keep_prefix"] = json!(p);
+        }
+        if self.preview_keep_new {
+            rule["keep_new"] = json!(true);
+        }
+        data["preview"] = match suggestion(s, prefix, self.preview_keep_new) {
             Ok((expect, write, keep)) => {
                 json!({"rule":rule,"expect":expect,"write":write,"keep_lines":keep})
             }
@@ -61,11 +70,37 @@ impl PreviewOptions {
     }
 }
 
+// Match both terms independently, just as the literal scanner does. Compare
+// byte ranges in the same decoded line, never raw-file offsets or columns.
+// The editor can exempt whole lines only. A partial overlap is ambiguous too.
+fn existing_line(line: &str, old: &str, new: &str) -> Result<bool, &'static str> {
+    let mut targets = line.match_indices(new).peekable();
+    if targets.peek().is_none() {
+        return Ok(false);
+    }
+    for (at, _) in line.match_indices(old) {
+        while targets
+            .peek()
+            .is_some_and(|(start, _)| start + new.len() <= at)
+        {
+            targets.next();
+        }
+        if !targets
+            .peek()
+            .is_some_and(|&(start, _)| start <= at && at + old.len() <= start + new.len())
+        {
+            return Err("mixed_old_and_new_line");
+        }
+    }
+    Ok(true)
+}
+
 // Only count complete, uncut OLD lines. The same line may contain many hits.
 // Reuse the real verify-time selection rules, including the GBK round-trip guard.
 fn suggestion<'a>(
     s: &'a Snapshot,
     prefix: Option<&str>,
+    keep_new: bool,
 ) -> Result<(usize, Vec<&'a str>, Vec<String>), &'static str> {
     // A readable query can still produce an unusable edit, for example
     // a control character in NEW or a literal parsed as a writer option.
@@ -76,20 +111,33 @@ fn suggestion<'a>(
         return Err("unsupported_preview_literal");
     }
     let mut keep = Vec::new();
-    if let Some(prefix) = prefix {
+    if prefix.is_some() || keep_new {
+        let (old, new) = (&s.query.query, &s.query.also[0]);
+        if keep_new && !new.contains(old.as_str()) {
+            return Err("new_does_not_contain_old");
+        }
+        if keep_new && s.counts[1] == 0 {
+            return Err("new_not_found");
+        }
         let mut seen = BTreeSet::new();
         let mut editable = false;
+        let mut found_prefix = false;
         for e in &s.hits {
-            if !e.hit.text.starts_with(prefix) {
-                editable = true;
-            } else if seen.insert((&e.path, e.hit.line)) {
+            if !seen.insert((&e.path, e.hit.line)) {
+                continue;
+            }
+            let protected = prefix.is_some_and(|p| e.hit.text.starts_with(p));
+            found_prefix |= protected;
+            if protected || (keep_new && existing_line(&e.hit.text, old, new)?) {
                 if keep.len() == 128 {
                     return Err("too_many_exceptions");
                 }
                 keep.push(format!("{}:{}", e.path, e.hit.line));
+            } else {
+                editable = true;
             }
         }
-        if keep.is_empty() {
+        if prefix.is_some() && !found_prefix {
             return Err("prefix_not_found");
         }
         if !editable {

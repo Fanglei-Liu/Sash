@@ -123,6 +123,9 @@ struct Find {
     preview_all: bool,
     /// With review, suggest keeping OLD on lines starting with this exact text instead of preview_all.
     preview_keep_prefix: Option<String>,
+    /// With review and one pair, suggest keeping lines where every OLD is inside existing NEW. Mixed lines stop the preview unless covered by preview_keep_prefix. Omit preview_all.
+    #[serde(default)]
+    preview_keep_new: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -286,6 +289,7 @@ impl Sash {
             preview: sash_agent::verify::PreviewOptions {
                 preview_all: args.preview_all,
                 preview_keep_prefix: args.preview_keep_prefix,
+                preview_keep_new: args.preview_keep_new,
             },
         })
         .await
