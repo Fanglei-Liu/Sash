@@ -90,6 +90,9 @@ both literals as arguments. Start a fresh `find OLD --also NEW --review`
 with the intended scope. Check both strings and all locations, then
 obtain new approval for the exact writer command. Stop if the host
 changes either string.
+In the [rollback check](../evals/trials/README.md#windows-0310-receipt)
+the count alone could match the wrong file. The quoted key had to be
+at line 2, column 4 of `keys.json`.
 
 On 0.29.0, use `sash.exe guide --agent writer` in place of
 `guide --agent rename`. Review any project instructions copied from
@@ -171,6 +174,8 @@ Review the [state paths](cli.md) before discarding them. No service is installed
 用 `find OLD --also NEW --review` 指定原定范围重新审阅，
 核对两个词和每一处位置，再单独批准新的完整写入命令。
 传参有变化时停止。
+[回退检查](../evals/trials/README.md#windows-0310-receipt)中，命中次数相同也可能找错文件。
+带引号的旧键必须位于 `keys.json` 第 2 行第 4 列。
 
 回退到 0.29.0 时，用
 `sash.exe guide --agent writer --lang zh` 代替 `guide --agent rename`，
