@@ -194,6 +194,47 @@ fn a_cat_typo_suggests_a_bounded_read_without_reading_the_file() {
 }
 
 #[test]
+fn review_read_flags_explain_a_misplaced_filename_without_opening_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("work");
+    fs::create_dir(&root).unwrap();
+    let file = "生产 config.yaml";
+    fs::write(root.join(file), "OLD private_column").unwrap();
+    let base = [
+        "find", "OLD", "--also", "NEW", "--review", "--brief", "--path", ".",
+    ];
+    for flag in ["--read-paths", "--read-matches"] {
+        for language in ["en", "zh"] {
+            let mut args = vec!["--ascii-json", "--lang", language];
+            args.extend(base);
+            args.extend([flag, file]);
+            let err = check(&root, &args, 3);
+            let hint = err["hint"].as_str().unwrap_or_default();
+            for term in ["--path FILE", "--read-paths", "--read-matches"] {
+                assert!(hint.contains(term), "{err}");
+            }
+            assert_eq!(hint.contains("目录"), language == "zh");
+            assert!(!hint.contains(file));
+            assert!(!err.to_string().contains("private_column"));
+            assert!(err.get("id").is_none() && err.get("read").is_none());
+        }
+    }
+    for extra in [
+        &["--read-paths", "--unknown"][..],
+        &["--read-paths", "--changes", file],
+        &["--read-paths", "--read-matches"],
+        &["--read-paths", "--", file],
+        &["--unknown", "--read-paths", file],
+    ] {
+        let mut args = vec!["--ascii-json"];
+        args.extend(base);
+        args.extend_from_slice(extra);
+        assert!(check(&root, &args, 3).get("hint").is_none());
+    }
+    assert!(!temp.path().join("state").exists());
+}
+
+#[test]
 fn additional_review_checks_require_a_saved_review_and_explicit_read_paths() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("work");

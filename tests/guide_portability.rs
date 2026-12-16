@@ -84,7 +84,12 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "sash.exe find",
                     "--review --brief --ascii-json",
                     "--encoding-path config=utf-8",
-                    "--read-paths",
+                    "--path FILE --read-paths",
+                    if lang == "zh" {
+                        "需上下文"
+                    } else {
+                        "Default to rows"
+                    },
                     "--read-matches",
                     "--changes",
                     "review_checks",

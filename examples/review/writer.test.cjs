@@ -38,6 +38,71 @@ function fixture(title, body) {
   }));
 }
 
+for (const mode of ["rows", "context", "drift"]) {
+  fixture("verify a file and a directory with optional text / " + mode, ctx => {
+    const {host, file, read, write, stage, edit, refuse} = ctx;
+    const a = "config/a.cfg", b = "local copy.cfg", other = "config/other.cfg";
+    fs.mkdirSync(file("config"));
+    write(a, "staged only");
+    write(other, "unchanged");
+    write("outside.cfg", "OLD");
+    stage();
+    const index = read(".git/index");
+    const lines = word => [word + "\r\n# private note\r\n", word + "\n"];
+    const [first, second] = lines("OLD");
+    write(a, first);
+    write(b, second);
+    const context = mode === "context";
+    const raw = host.run(host.sash, ["find", "OLD", "--also", "NEW", "--scope", "working",
+      "--path", "config", "--path", b, "--review", "--brief",
+      ...(context ? ["--read-matches"] : []), "--ascii-json"]);
+    const result = JSON.parse(raw);
+    assert.equal(result.complete, true);
+    const review = context ? result.proposal : result;
+    assert.equal(review.kind, "brief_review");
+    assert.ok(review.complete && review.baseline.exact_ready && review.baseline.index_ready);
+    assert.deepEqual(review.issues, []);
+    assert.deepEqual(review.review.files.map(f => [f.path, f.rows]),
+      [a, b].map(name => [name, [[1, [1], "OLD"]]]));
+    if (context) {
+      assert.equal(result.read.baseline_id, review.id);
+      assert.equal(result.read.complete, true);
+      assert.deepEqual(result.read.items.map(i => [i.path, i.text, i.next_line, i.issue]),
+        [[a, first, null, null], [b, second, null, null]]);
+    } else {
+      assert.equal(result.read, undefined);
+      assert.doesNotMatch(raw, /private note/);
+    }
+    const args = [review.id, "--replace", "OLD", "NEW", "working", "2",
+      ...(context ? ["--read-written"] : []), "--write", a, b];
+    if (mode === "drift") {
+      write(other, "concurrent edit");
+      refuse(args, [a, b, other, "outside.cfg"], "plan", "plan_refused");
+      return;
+    }
+    const receipt = edit(args);
+    assert.equal(receipt.baseline_id, review.id);
+    assert.equal(receipt.checked_files, 3);
+    assert.equal(receipt.verdict, "passed");
+    assert.equal(receipt.index_entries, "passed");
+    assert.deepEqual(receipt.changed, [a, b]);
+    assert.deepEqual(receipt.remaining, []);
+    assert.deepEqual([a, b].map(name => read(name).toString()), lines("NEW"));
+    assert.deepEqual(read(".git/index"), index);
+    assert.equal(read(other).toString(), "unchanged");
+    assert.equal(read("outside.cfg").toString(), "OLD");
+    if (context) {
+      assert.equal(receipt.readback.id, receipt.id);
+      assert.equal(receipt.readback.complete, true);
+      assert.deepEqual(receipt.readback.items.map(i => [i.path, i.text]),
+        [a, b].map(name => [name, read(name).toString()]));
+    } else {
+      assert.equal(receipt.readback, undefined);
+      assert.doesNotMatch(JSON.stringify(receipt), /private note/);
+    }
+  });
+}
+
 fixture("stop before writing if the host switches to an alternate Git index", ctx => {
   const {host, file, write, stage, refuse, read} = ctx;
   write("config.ini", "OLD");

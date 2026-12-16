@@ -707,6 +707,15 @@ Use either extra flag or both. The same flags work with
 [simultaneous pairs](#review-the-original-names-in-a-batch) and numbered
 reviews. Without either flag the usual review format is unchanged.
 
+Start with the matching rows when they give enough context to decide
+which occurrences to replace. To see surrounding lines, choose the
+option that preserves your review scope. Both read flags take no value.
+For a list of files, repeat `--path FILE` and add `--read-paths` once.
+If the selection includes directories, keep those paths and use
+[`--read-matches`](#read-files-discovered-by-a-review) for files with hits.
+For a single file within a larger review, keep the full selection and
+use `sash read --if-unchanged ID FILE --ascii-json` with the review ID.
+
 - `--read-paths` requests the first 100 lines by default from each of 1 to 16
   explicit file paths, in argument order. It never expands a directory into a
   list of files to read. A path must be a file in the saved search.
