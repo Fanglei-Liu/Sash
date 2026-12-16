@@ -1729,6 +1729,42 @@ fn human(d: &Value, zh: bool) {
     }
 }
 
+fn parse_hint(
+    command: Option<&str>,
+    args: &[std::ffi::OsString],
+    error: &clap::Error,
+    zh: bool,
+) -> Option<&'static str> {
+    use clap::error::{ContextKind, ContextValue, ErrorKind};
+    match (command, error.kind()) {
+        (Some("cat"), ErrorKind::InvalidSubcommand) => Some(if zh {
+            "用 sash read FILE... --ascii-json 读取解码文本，每份文件默认 100 行。请检查 issue 和 next_line。"
+        } else {
+            "Use sash read FILE... --ascii-json for decoded text (100 lines per file by default). Check issue and next_line."
+        }),
+        (Some("find"), ErrorKind::UnknownArgument) => {
+            // Match the token clap rejected. A different typo can occur in the same review.
+            let ContextValue::String(extra) = error.get(ContextKind::InvalidArg)? else {
+                return None;
+            };
+            if extra.starts_with('-')
+                || !args.windows(2).any(|pair| {
+                    (pair[0] == "--read-paths" || pair[0] == "--read-matches")
+                        && pair[1].to_str() == Some(extra.as_str())
+                })
+            {
+                return None;
+            }
+            Some(if zh {
+                "读取开关不接文件名。仅审阅指定文件时，每个文件用 --path FILE，再加 --read-paths。范围含目录时保留原范围，用 --read-matches 读取命中文件。"
+            } else {
+                "Read flags take no filename. For files only, use --path FILE per file and add --read-paths. For directories, keep the scope and use --read-matches to read files with hits."
+            })
+        }
+        _ => None,
+    }
+}
+
 fn main() -> ExitCode {
     let cli = match Cli::try_parse() {
         Ok(c) => c,
@@ -1787,23 +1823,17 @@ fn main() -> ExitCode {
             {
                 return doctor::invalid_sample(format, zh);
             }
-            let guessed_cat =
-                command == Some("cat") && e.kind() == clap::error::ErrorKind::InvalidSubcommand;
-            let read_hint = if zh {
-                "用 sash read FILE... --ascii-json 读取解码文本，每份文件默认 100 行。请检查 issue 和 next_line。"
-            } else {
-                "Use sash read FILE... --ascii-json for decoded text (100 lines per file by default). Check issue and next_line."
-            };
+            let hint = parse_hint(command, &args, &e, zh);
             if let Some(format) = format {
                 let mut data = json!({"schema_version":1,"error":e.to_string()});
-                if guessed_cat {
-                    data["hint"] = json!(read_hint);
+                if let Some(hint) = hint {
+                    data["hint"] = json!(hint);
                 }
                 format.print(data, 3);
             } else {
                 let _ = e.print();
-                if guessed_cat {
-                    eprintln!("{read_hint}");
+                if let Some(hint) = hint {
+                    eprintln!("{hint}");
                 }
             }
             return ExitCode::from(3);

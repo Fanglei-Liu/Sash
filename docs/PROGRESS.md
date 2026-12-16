@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-17 · Choose when to request file text
+
+The Windows writer guide starts with matching rows and a verified
+receipt. When a decision depends on surrounding text, the
+[review options](cli.md#read-named-files-with-a-review) let the caller
+keep the full search scope. A misplaced filename after a read flag now
+gets a hint in English or Chinese. The command still stops before search.
+
+A Windows regression checks a directory and a named file together,
+with and without text. Both paths check the same staged entries and
+selected files. Changing an unmatched file inside the selection after
+review stops the writer before it edits either target.
+
 ## 2026-12-17 · Verify the Windows 0.33.2 download
 
 The [Windows preview](../evals/trials/README.md#windows-0332-receipt)
