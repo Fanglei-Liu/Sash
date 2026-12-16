@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-17 · Verify the Windows 0.34.0 download
+
+The [published binaries](../evals/trials/README.md#windows-0340-receipt)
+passed 57 fixed checks. In separate PowerShell tests, both language
+examples preserved the intended match as its column shifted. The writer
+stopped before editing when the protected file or Git index changed.
+
 ## 2026-12-17 · Prepare the 0.34.0 Windows preview
 
 The [bilingual walkthrough](releases/v0.34.0.md) combines a protected
