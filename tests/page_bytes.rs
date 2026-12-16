@@ -195,7 +195,7 @@ fn bounded_review_keeps_all_matches_and_guards_later_pages() {
 #[test]
 fn optional_decoder_counts_never_displace_review_text_or_preview_errors() {
     let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("work");
+    let root = temp.path().canonicalize().unwrap().join("work");
     fs::create_dir(&root).unwrap();
     fs::write(root.join("a"), "OLD.v2\n").unwrap();
     fs::write(root.join("b"), "other\n").unwrap();
