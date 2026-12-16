@@ -30,20 +30,18 @@ sash doctor --json --handoff -- a '' b '{"x":"a b"}' c '中文' d 'path with spa
 模式的 PowerShell 7 可能丢掉引号。从 0.31.0 起可在[审阅和写入时都用 `--terms-stdin`](docs/edit-host.md#中文)。
 即使命中次数正确，也要核对实际收到的两个词和命中路径。
 
-核对代码修改时，在 Git 仓库根目录运行以下命令。PowerShell 管道若未使用 UTF-8，
-可在支持的版本中将 `--json` 换为 [`--ascii-json`](docs/cli.md#reading-an-observation)，
-避免中文路径和原文在读回时被改写。
+在 Git 根目录搜索。下面的例子假设 `legacy.ini` 采用 GBK。让 Agent 直接接收
+[JSON 输出](docs/cli.md#reading-an-observation)，这样在 PowerShell 无法创建输出管道时也能读取结果。
 
 ```powershell
-$result = sash find OLD_FLAG --encoding 'legacy.ini=gbk' --context 1 --json | ConvertFrom-Json
-$result.hits
-$result.issues
+sash find OLD_FLAG --encoding 'legacy.ini=gbk' --context 1 --ascii-json
 ```
 
-用习惯的编辑器完成修改，然后按原条件复查。
+检查 `hits`、`issues` 和 `complete`，记下返回的 `id`。用习惯的编辑器修改后，
+把下方的 `ID` 换成刚才的值，按原范围复查。
 
 ```powershell
-sash verify $result.id --expect absent
+sash verify ID --expect absent
 ```
 
 | 复查结果 | 结论 | 退出码 |
@@ -60,14 +58,13 @@ sash verify $result.id --expect absent
 编辑后在同一次复查中按顺序验证两个条件。即使有文件未读，只要确认旧名称仍存在，复查就会失败。
 
 ```powershell
-$both = sash find OLD_FLAG --also NEW_FLAG --json | ConvertFrom-Json
-$both.counts
-# Edit the files here.
-sash verify $both.id --expect-all absent,present
+sash find OLD_FLAG --also NEW_FLAG --ascii-json
+# Check counts, save this id and edit the files. Replace ID below.
+sash verify ID --expect-all absent,present
 ```
 
 如果要求**只替换指定字面量**，从 0.7.0 起还可用
-[`sash verify $both.id --exact-replacement`](docs/cli.md#verify-an-exact-replacement)。
+[`sash verify ID --exact-replacement`](docs/cli.md#verify-an-exact-replacement)。
 即使原本就有新名称，误删了含旧名称的整行也能被发现。复查不会修改项目文件。
 
 **多项改名** · 从 0.22.0 起，可用[一次查询同时核验多项改名](docs/cli.md#verify-several-renames-together)。

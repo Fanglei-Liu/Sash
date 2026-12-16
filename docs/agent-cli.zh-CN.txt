@@ -1,11 +1,11 @@
-`sash guide --agent writer`。完整通过且审批 ID 相符的 edit_receipt 已验字节和暂存。仅查后续变化才重验。
+`sash guide --agent writer`。审批 ID 匹配且 edit_receipt 完整通过，已验字节及暂存。仅重验后续变化。
 
-- `@(Get-Command NAME.exe -CommandType Application)[0].Source`。
+- `@(Get-Command NAME.exe -CommandType Application)[0].Source`。直接读 JSON。
 - 默认 tracked，新文件 `--scope working`，仓库外 `--scope directory`。`--path src -g '*.env'`、`--encoding '**/*.ini=gbk'`。分页 `--compact --hit-pattern 0`。
 - Git 根 `sash find OLD --also NEW --review --brief --context 1`。改前查 brief_review id,query,counts,各行,baseline.exact_ready,baseline.index_ready，选保留行。
-- 外部编辑用原 ID `sash verify ID --receipt`，含 --exact-replacement --same-index。仅 baseline.keep_on_verify 时加 `--keep-line PATH:LINE`。查 cli_exit,verdict,receipt.remaining,edit_summary,complete,issues,boundary。git_subdirectory 局部。unknown 停。另验 `--expect-all absent,present`。
+- 外部编辑用原 ID `sash verify ID --receipt`，含 --exact-replacement --same-index。仅 baseline.keep_on_verify 时加 `--keep-line PATH:LINE`。查 cli_exit,verdict,receipt.remaining,edit_summary,complete,issues,boundary。git_subdirectory 局部。unknown 停。`--expect-all absent,present`。
 - ≤16 `sash read --range a:2-5 --range b:7:gbk --ascii-json`。`--if-unchanged ID` 省编码。可信 Git 根 `--changes`。
-- PS5.1/Legacy/未知且无实时 stdin。空值、内嵌引号或带空格且 `\` 结尾走管道。核准管道、绝对路径 $exe、string[] $items。
+- PS5.1/Legacy/未知，无实时 stdin。空值、内嵌引号或含空格且 `\` 结尾走管道。核准管道、绝对路径 $exe、string[] $items。
 
 ```powershell
 & {

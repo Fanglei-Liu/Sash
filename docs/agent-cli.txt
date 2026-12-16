@@ -1,9 +1,9 @@
-Windows `sash guide --agent writer`. A full passing edit_receipt for the approved ID checks bytes and staging. Recheck only for a later state.
+`sash guide --agent writer`. A full passing edit_receipt for the approved ID covers bytes and staging. Recheck later changes.
 
-- `@(Get-Command NAME.exe -CommandType Application)[0].Source`.
+- `@(Get-Command NAME.exe -CommandType Application)[0].Source`. Read JSON without piping.
 - Tracked. New files `--scope working`. Non-Git `--scope directory`. `--path src -g '*.env'`, `--encoding '**/*.ini=gbk'`. Pages `--compact --hit-pattern 0`.
-- Git root `sash find OLD --also NEW --review --brief --context 1`. Check brief_review id, query, counts, all rows, baseline.exact_ready, baseline.index_ready. Pick exceptions first.
-- Other editors, reuse ID. `sash verify ID --receipt` (--exact-replacement --same-index). Add `--keep-line PATH:LINE` only if baseline.keep_on_verify. Check cli_exit, verdicts, receipt.remaining, edit_summary, complete, issues, boundary. git_subdirectory partial. Stop on unknown. Presence `--expect-all absent,present`.
+- Git root `sash find OLD --also NEW --review --brief --context 1`. Check brief_review id,query,counts,all rows,baseline.exact_ready,baseline.index_ready. Pick exceptions first.
+- Other editors, use original ID. `sash verify ID --receipt` (--exact-replacement --same-index). Add `--keep-line PATH:LINE` only if baseline.keep_on_verify. Check cli_exit,verdicts,receipt.remaining,edit_summary,complete,issues,boundary. git_subdirectory partial. Stop on unknown. `--expect-all absent,present`.
 - `sash read --range a:2-5 --range b:7:gbk --ascii-json` (≤16). `--if-unchanged ID` omit codecs. Trusted Git root `--changes`.
 - PS 5.1/Legacy/unsure, no live stdin. Pipe empty args, inner quotes or spaced paths ending in `\`. Check approval, absolute $exe, string[] $items.
 

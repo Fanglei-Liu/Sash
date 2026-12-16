@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-16 · Read command output directly in a restricted Windows host
+
+The [first search](../README.md) now returns JSON directly to the agent.
+PowerShell can fail to open a .NET pipe when it captures a native command
+in a variable or sends it to a cmdlet. The [CLI guide](cli.md#reading-an-observation)
+shows how to read the result without an output pipeline.
+The change leaves input handling and write approvals in place.
+
 ## 2026-12-16 · Keep startup delays visible in trial reports
 
 The [offline scorer](../evals/trials/README.md#optional-startup-observations)
