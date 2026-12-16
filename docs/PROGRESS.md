@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-16 · Check costs before reporting a holdout decision
+
+The offline scorer compares usage with the independent review in every
+mode. With a positive cost ceiling, missing token or cost totals keep
+the result preliminary, even on an edge task. A holdout that identifies
+the prepared script cannot also list that script as a stock product.
+The regression fixtures use invented results and incur no API charges.
+
 ## 2026-12-16 · Separate control selection from the holdout
 
 The [offline planner](../evals/trials/README.md#select-a-control-on-development-tasks)

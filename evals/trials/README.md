@@ -67,6 +67,7 @@ paths must be files under the design directory. Keep the lock beside it.
 | conditions | File documenting hardware, tool and host versions, configuration, permissions, cache preparation, concurrency, prompts, invalid-run rules and the budget rationale |
 | arms | Map of arm IDs to distinct files. Use the candidate executable and pinned control recipes or bundles with component hashes |
 | candidate, native, preselected | Three different arm IDs. In preselection replace preselected with prepared |
+| prepared | Required for preselection. On a holdout this optional field identifies the fixed script, which can be preselected and must stay outside competitors |
 | minimum_correct | Preselection only. Freeze separate minimum correct counts for normal and edge tasks |
 | competitors | Distinct stock competitor arm IDs. Include preselected only if it is an eligible product. Exclude the candidate, native arm and prepared script. Required for a definitive decision |
 | budget | Positive integer timeout_ms and max_tokens per session, plus max_cost_microusd for the whole study. One USD is 1,000,000 microdollars |
@@ -1248,7 +1249,7 @@ these from the results file would defeat the independent check.
 | sha256, slot, task, repeat, arm | Frozen study digest and assigned slot |
 | session, elapsed_ms, status, first_ok, used, violations | Independently reviewed session and grade, using the results schema |
 | commands | Same four command fields when observed. Both records must agree on coverage |
-| tokens, cost_microusd | Match the recorded usage for preselection and all positive budgets. Omitted and null both denote missing values |
+| tokens, cost_microusd | Match any recorded usage in every mode, including zero-budget studies. Omitted and null both denote missing values |
 | observed_cache | Observed cold or warm state in that session |
 | source_sha256, checker_sha256, arm_sha256 | Actual input snapshot, checker and arm file digests, checked against the lock |
 | evidence_sha256 | Lowercase SHA-256 of the retained per-session record, including checker findings |
@@ -1353,8 +1354,12 @@ blocks, remain visible in `violations_by_arm`. On a holdout these add
 `control_violation:ARM` to the limitations and prevent certification.
 Keep the raw overall and scenario leaders visible. Never remove a fast
 control after observing a violation to award a pass against a slower one.
-Missing evidence, insufficient coverage, other tracks or known
-budget overruns leave it preliminary. Only a qualifying holdout can produce
+Missing evidence, insufficient coverage, other tracks or known budget
+overruns leave the assessment preliminary. With a positive cost ceiling,
+every session needs both usage totals, including edge and interrupted
+sessions. Missing either total adds `incomplete_paid_usage` even when
+the independent review also lacks that value. The scorer keeps the
+observations and reports the known spend. Only a qualifying holdout can produce
 *met* or *not_met*. This is a primary performance gate. Release readiness
 also requires independent review of correctness, control coverage and the
 other workflows. Freeze fresh batches for any follow-up study.

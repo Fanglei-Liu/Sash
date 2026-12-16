@@ -152,6 +152,11 @@ def freeze(spec, root):
             and len(set(competitors)) == len(competitors)
             and set(competitors) <= arms.keys() - {spec["candidate"], spec["native"]},
             "invalid competitors")
+    if spec["mode"] == "holdout" and "prepared" in spec:
+        prepared = spec["prepared"]
+        require(label(prepared) and prepared in arms and prepared not in competitors
+                and prepared not in (spec["candidate"], spec["native"]),
+                "prepared must name a separate non-stock control")
     known, development, excluded = development_inputs(spec)
     require(isinstance(spec["tasks"], list) and spec["tasks"], "empty task list")
     if selecting:
@@ -534,10 +539,9 @@ def check_reviews(lock, rows, path, published):
                     f"review mismatch at slot {slot} for {key}")
         evidence = review.get("evidence_sha256")
         require(sha256_hex(evidence), f"invalid evidence digest at slot {slot}")
-        if lock["design"]["mode"] == "preselection" or lock["design"]["budget"]["max_cost_microusd"]:
-            for key in ("tokens", "cost_microusd"):
-                require(canonical(review.get(key)) == canonical(row.get(key)),
-                        f"review mismatch at slot {slot} for {key}")
+        for key in ("tokens", "cost_microusd"):
+            require(canonical(review.get(key)) == canonical(row.get(key)),
+                    f"review mismatch at slot {slot} for {key}")
     return sha
 
 
@@ -626,9 +630,9 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
         candidate_violations=dict(violations), violations_by_arm=violations_by_arm,
     )
     reasons = design_limits(spec, [r["info"] for r in primary], regressions)
+    if budget["max_cost_microusd"] and (missing_costs or common["missing_tokens"]):
+        limits.append("incomplete_paid_usage")
     if spec["mode"] == "preselection":
-        if budget["max_cost_microusd"] and (missing_costs or common["missing_tokens"]):
-            limits.append("incomplete_paid_usage")
         if violations or regressions == "failed":
             limits.append("safety_or_regression_failure")
         selection = preselection(spec, normal, edge, violations_by_arm, limits)
