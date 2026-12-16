@@ -1,5 +1,6 @@
 //! A plan describes candidate bytes only. It neither mutates the checkout
 //! nor reserves it against a concurrent change after the final observation.
+use super::selection::Exceptions;
 use super::{
     baseline, check_selected, compare_index, expected_digest, planned_count, save_snapshot, scope,
     search, Query, Selection, Snapshot,
@@ -31,8 +32,24 @@ struct Changes {
 /// Reconstruct the exact edits from fresh file contents. A complete search
 /// may have only a fraction of the occurrences in its display cache.
 pub fn replacement_plan(root: &Path, id: &str, keep_lines: &[String]) -> Result<Value, String> {
+    replacement_plan_with_hits(root, id, keep_lines, &[])
+}
+
+pub fn replacement_plan_with_hits(
+    root: &Path,
+    id: &str,
+    lines: &[String],
+    hits: &[String],
+) -> Result<Value, String> {
     let old = baseline(root, id, true)?;
-    replay(root, id, &old, keep_lines, false, scope::Access::Shared)
+    replay(
+        root,
+        id,
+        &old,
+        Exceptions { lines, hits },
+        false,
+        scope::Access::Shared,
+    )
 }
 
 /// Replay for the separate writer in a quiet checkout. The CLI uses
@@ -49,9 +66,30 @@ pub fn writer_plan_with_files(
     keep_lines: &[String],
     keep_files: &[String],
 ) -> Result<(Value, Vec<String>), String> {
+    writer_plan_with_hits(root, id, keep_lines, keep_files, &[])
+}
+
+/// The receipt uses the expanded lines and the same original columns.
+pub fn writer_plan_with_hits(
+    root: &Path,
+    id: &str,
+    keep_lines: &[String],
+    keep_files: &[String],
+    hits: &[String],
+) -> Result<(Value, Vec<String>), String> {
     let old = baseline(root, id, true)?;
     let lines = super::selection::expand_files(&old, keep_lines, keep_files)?;
-    let plan = replay(root, id, &old, &lines, false, scope::Access::Writer)?;
+    let plan = replay(
+        root,
+        id,
+        &old,
+        Exceptions {
+            lines: &lines,
+            hits,
+        },
+        false,
+        scope::Access::Writer,
+    )?;
     Ok((plan, lines))
 }
 
@@ -76,7 +114,17 @@ pub fn numbered_plan(
     let record: super::review::Numbered<Snapshot> = crate::store::load(root, id)?;
     let old = record.checked()?;
     let (write, keep_lines) = resolve_numbers(&old, files, keep)?;
-    let plan = replay(root, id, &old, &keep_lines, true, scope::Access::Writer)?;
+    let plan = replay(
+        root,
+        id,
+        &old,
+        Exceptions {
+            lines: &keep_lines,
+            hits: &[],
+        },
+        true,
+        scope::Access::Writer,
+    )?;
     Ok(NumberedPlan {
         write,
         keep_lines,
@@ -121,7 +169,7 @@ fn replay(
     root: &Path,
     id: &str,
     old: &Snapshot,
-    keep_lines: &[String],
+    exceptions: Exceptions<'_>,
     numbered: bool,
     access: scope::Access,
 ) -> Result<Value, String> {
@@ -137,15 +185,15 @@ fn replay(
     if let Some(issue) = old.issues.first() {
         return Ok(refused(Some(id), "unknown", &issue.path, "baseline_gap"));
     }
-    let selection = Selection::new(old, keep_lines)?;
+    let selection = Selection::select(old, exceptions)?;
     let mut query = old.query.clone();
-    query.keep_lines.extend_from_slice(keep_lines);
+    query.keep_lines.extend_from_slice(exceptions.lines);
     generate(
         root,
         query,
         Some((id, old)),
         selection,
-        keep_lines,
+        exceptions,
         numbered,
         access,
     )
@@ -162,7 +210,7 @@ pub fn find_plan(root: &Path, query: Query) -> Result<Value, String> {
         query,
         None,
         Selection::default(),
-        &[],
+        Exceptions::default(),
         false,
         scope::Access::Shared,
     )
@@ -173,7 +221,7 @@ fn generate(
     query: Query,
     prior: Option<(&str, &Snapshot)>,
     selection: Selection<'_>,
-    keep_lines: &[String],
+    exceptions: Exceptions<'_>,
     numbered: bool,
     access: scope::Access,
 ) -> Result<Value, String> {
@@ -185,12 +233,13 @@ fn generate(
     let failed = |path: &str, reason: &str| Ok(refused(id, "failed", path, reason));
     let mut edits = BTreeMap::<String, Changes>::new();
     let mut remaining = MAX_EDITS;
-    let check_hits = numbered || !keep_lines.is_empty();
+    let check_hits = numbered || !exceptions.lines.is_empty() || !exceptions.hits.is_empty();
     let mut now = search::scan_projected(
         root,
         query,
         prior.is_none() || check_hits,
         access,
+        &selection.kept_hits,
         &mut |path, encoding, range| {
             remaining = remaining.checked_sub(1).ok_or("plan_budget")?;
             if let Some(changes) = edits.get_mut(path) {
@@ -261,6 +310,13 @@ fn generate(
         };
         let count = file.planned.unwrap_or(file.counts[0]);
         let selected = selection.changed_count(path);
+        if selected.is_some()
+            && old.query.hit_pattern == Some(0)
+            && before.gbk_old_roundtrips
+            && !file.gbk_old_roundtrips
+        {
+            return unknown(path, "incompatible_projection");
+        }
         if selected.unwrap_or(before.planned.unwrap_or(before.counts[0])) != count
             || edits.get(path).map_or(0, |e| e.ranges.len()) != count
             || (selected.is_none() && original_projection != after)
@@ -312,14 +368,18 @@ fn generate(
             }
         },
     };
-    Ok(json!({
+    let mut plan = json!({
         "schema_version":1,"kind":"replacement_plan","baseline_id":baseline_id,
         "supports_receipt":true,
         "complete":true,"verdict":"observed","boundary":now.boundary,"scope":now.query.scope,
         "started_ms":now.started_ms,"ended_ms":now.ended_ms,
         "index_entries":{"verdict":"passed"},"old":old.query.query,"new":new,
         "counts":now.counts,"planned_replacements":planned,
-        "protected_occurrences":old.counts[0]-planned,"verify_keep_lines":keep_lines,
+        "protected_occurrences":old.counts[0]-planned,"verify_keep_lines":exceptions.lines,
         "files_checked":now.files.len(),"files":files
-    }))
+    });
+    if !exceptions.hits.is_empty() {
+        plan["verify_keep_hits"] = json!(exceptions.hits);
+    }
+    Ok(plan)
 }

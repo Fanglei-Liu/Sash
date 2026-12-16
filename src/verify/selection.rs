@@ -1,4 +1,4 @@
-//! Optional line exceptions chosen from a saved, complete list of OLD hits.
+//! Optional exceptions chosen from a saved, complete list of OLD hits.
 //! The selection belongs to this assertion only, never to the saved query.
 use super::{expected_digest, originals, scope, search, Snapshot};
 use crate::text::{self, Hit};
@@ -57,6 +57,21 @@ pub(super) fn expand_files(
 }
 
 pub(super) fn eligible(old: &Snapshot) -> bool {
+    eligible_sources(old, true)
+}
+
+pub(super) fn eligible_hits(old: &Snapshot) -> bool {
+    !old.query.simultaneous
+        && old.hits.len() > 1
+        && super::review::can_number(old)
+        && old
+            .hits
+            .iter()
+            .any(|e| e.path.len() <= 4096 && valid_edit_path(&e.path))
+        && eligible_sources(old, false)
+}
+
+fn eligible_sources(old: &Snapshot, require_multiple_lines: bool) -> bool {
     if !old.query.keep_lines.is_empty() || !old.issues.is_empty() {
         return false;
     }
@@ -92,12 +107,42 @@ pub(super) fn eligible(old: &Snapshot) -> bool {
         };
         *n += 1;
     }
-    multiple_lines && counts.iter().step_by(2).eq(old.counts.iter().step_by(2))
+    (!require_multiple_lines || multiple_lines)
+        && counts.iter().step_by(2).eq(old.counts.iter().step_by(2))
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Exceptions<'a> {
+    pub lines: &'a [String],
+    pub hits: &'a [String],
+}
+
+fn hit_positions(specs: &[String]) -> Result<search::KeptHits, &'static str> {
+    let mut kept = search::KeptHits::new();
+    let positive = |s: &str| {
+        if s.starts_with('0') || !s.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("invalid_keep_hit");
+        }
+        s.parse::<usize>().map_err(|_| "invalid_keep_hit")
+    };
+    for spec in specs {
+        let (row, column) = spec.rsplit_once(':').ok_or("invalid_keep_hit")?;
+        let (path, line) = row.rsplit_once(':').ok_or("invalid_keep_hit")?;
+        if path.len() > 4096 || !valid_edit_path(path) {
+            return Err("invalid_keep_hit");
+        }
+        let position = (positive(line)?, positive(column)?);
+        if !kept.entry(path.to_owned()).or_default().insert(position) {
+            return Err("duplicate_keep_hit");
+        }
+    }
+    Ok(kept)
 }
 
 struct FilePlan<'a> {
     encoding: &'a str,
     lines: BTreeSet<usize>,
+    positions: BTreeSet<(usize, usize)>,
     hits: Vec<&'a Hit>,
     protected: usize,
 }
@@ -106,33 +151,66 @@ struct FilePlan<'a> {
 pub(super) struct Selection<'a> {
     files: BTreeMap<String, FilePlan<'a>>,
     terms: Vec<String>,
+    pub kept_hits: search::KeptHits,
     pub protected: usize,
 }
 
 impl<'a> Selection<'a> {
     pub fn new(old: &'a Snapshot, lines: &[String]) -> Result<Self, &'static str> {
+        Self::select(old, Exceptions { lines, hits: &[] })
+    }
+
+    pub fn select(
+        old: &'a Snapshot,
+        Exceptions { lines, hits }: Exceptions<'_>,
+    ) -> Result<Self, &'static str> {
         let mut result = Self::default();
-        if lines.is_empty() {
+        if lines.is_empty() && hits.is_empty() {
             return Ok(result);
         }
         if !old.query.keep_lines.is_empty() {
             return Err("keep_lines_already_saved");
         }
-        if !eligible(old) || old.files.values().any(|f| expected_digest(f).is_err()) {
+        if !hits.is_empty() {
+            if lines.len().saturating_add(hits.len()) > 128 {
+                return Err("too_many_keep_exceptions");
+            }
+            if !eligible_hits(old) {
+                return Err("keep_hit_on_verify_unavailable");
+            }
+            result.kept_hits = hit_positions(hits)?;
+        }
+        if !lines.is_empty()
+            && (!eligible(old) || old.files.values().any(|f| expected_digest(f).is_err()))
+        {
             return Err("keep_on_verify_unavailable");
         }
         let mut query = old.query.clone();
         query.keep_lines = lines.to_vec();
         result.terms = query.terms();
-        for (path, lines) in query.kept()? {
-            let file = old.files.get(path).ok_or("keep_line_file_unavailable")?;
+        let mut selected = query.kept()?;
+        for path in result.kept_hits.keys() {
+            selected.entry(path).or_default();
+        }
+        for (path, lines) in selected {
+            let positions = result.kept_hits.get(path).cloned().unwrap_or_default();
+            if positions.iter().any(|(line, _)| lines.contains(line)) {
+                return Err("overlapping_keep_hit");
+            }
+            let file = old.files.get(path).ok_or(if positions.is_empty() {
+                "keep_line_file_unavailable"
+            } else {
+                "keep_hit_without_match"
+            })?;
             let mut plan = FilePlan {
                 encoding: "",
                 lines,
+                positions,
                 hits: Vec::new(),
                 protected: 0,
             };
             let mut missing = plan.lines.clone();
+            let mut missing_hits = plan.positions.clone();
             let mut counts = vec![0; file.counts.len()];
             for e in old
                 .hits
@@ -147,13 +225,17 @@ impl<'a> Selection<'a> {
                 plan.encoding = &e.encoding;
                 counts[e.hit.pattern] += 1;
                 plan.hits.push(&e.hit);
-                if plan.lines.contains(&e.hit.line) {
+                if plan.keeps(&e.hit) {
                     missing.remove(&e.hit.line);
+                    missing_hits.remove(&(e.hit.line, e.hit.column));
                     plan.protected += 1;
                 }
             }
             if !missing.is_empty() {
                 return Err("keep_line_without_match");
+            }
+            if !missing_hits.is_empty() {
+                return Err("keep_hit_without_match");
             }
             if !counts.iter().step_by(2).eq(file.counts.iter().step_by(2)) {
                 return Err("incompatible_result");
@@ -172,7 +254,14 @@ impl<'a> Selection<'a> {
     }
 
     /// Called only on the stable second read. Never open a path from an option.
-    pub fn confirmed(&self, old: &Snapshot, path: &str, bytes: &[u8], hash: &str) -> bool {
+    pub fn confirmed<'b>(
+        &self,
+        old: &Snapshot,
+        path: &str,
+        bytes: &[u8],
+        hash: &str,
+        codec: impl FnOnce() -> Option<&'b str>,
+    ) -> bool {
         let Some(plan) = self.files.get(path) else {
             return false;
         };
@@ -193,9 +282,22 @@ impl<'a> Selection<'a> {
         }
         // Reapply the ordinary rule to the authenticated original. This
         // independently checks overlap, line numbers and the planned count.
-        let Ok(source) = text::decoded(&before, plan.encoding) else {
+        let Some(source) = codec().and_then(|name| text::decoded(&before, name).ok()) else {
             return false;
         };
+        if source.encoding() != plan.encoding {
+            return false;
+        }
+        // A digest authenticates bytes, not the stored coordinates. Check
+        // every original column, even when two choices yield equal bytes.
+        if !plan.positions.is_empty()
+            && !source
+                .literal_positions(&self.terms[0], plan.hits.len() + 1)
+                .into_iter()
+                .eq(plan.hits.iter().map(|hit| [hit.line, hit.column]))
+        {
+            return false;
+        }
         if old.query.simultaneous {
             text::project_pairs(
                 &source,
@@ -206,19 +308,25 @@ impl<'a> Selection<'a> {
             )
             .is_ok_and(|p| p.digest == hash && p.changed == changes)
         } else {
-            text::selective_sha256(
+            text::project_with_hits(
                 &source,
                 &self.terms[0],
                 &self.terms[1],
                 plan.hits.len(),
-                &plan.lines,
+                Some(&plan.lines),
+                self.kept_hits.get(path),
+                |_| Ok(()),
             )
-            .is_ok_and(|(expected, n)| expected == hash && n == changes)
+            .is_ok_and(|p| p.digest == hash && p.changed == changes)
         }
     }
 }
 
 impl FilePlan<'_> {
+    fn keeps(&self, hit: &Hit) -> bool {
+        self.lines.contains(&hit.line) || self.positions.contains(&(hit.line, hit.column))
+    }
+
     /// Invert only the specific original intervals. Replacing NEW globally
     /// would also alter pre-existing NEW text and matches at edit boundaries.
     fn reconstruct(&self, bytes: &[u8], terms: &[String]) -> Option<Vec<u8>> {
@@ -231,7 +339,7 @@ impl FilePlan<'_> {
         let literal = |i: usize| encoded.get(i)?.as_deref();
         let mut size = bytes.len();
         for hit in &self.hits {
-            if !self.lines.contains(&hit.line) {
+            if !self.keeps(hit) {
                 size = size
                     .checked_sub(literal(hit.pattern + 1)?.len())?
                     .checked_add(literal(hit.pattern)?.len())?;
@@ -250,7 +358,7 @@ impl FilePlan<'_> {
             let gap = hit.byte_start.checked_sub(before.len())?;
             let start = pos.checked_add(gap)?;
             before.extend_from_slice(bytes.get(pos..start)?);
-            let expected = if self.lines.contains(&hit.line) {
+            let expected = if self.keeps(hit) {
                 old
             } else {
                 literal(hit.pattern + 1)?
@@ -292,6 +400,7 @@ mod tests {
         let mut plan = FilePlan {
             encoding: &matches.encoding,
             lines: BTreeSet::from([2]),
+            positions: BTreeSet::new(),
             hits: matches.hits.iter().collect(),
             protected: 2,
         };

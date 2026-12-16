@@ -47,6 +47,7 @@ pub enum Action {
         same_index: bool,
         receipt: bool,
         keep_lines: Vec<String>,
+        keep_hits: Vec<String>,
         pattern: Option<usize>,
         compact: bool,
     },
@@ -169,7 +170,7 @@ struct Verify {
     /// One condition per term, e.g. ["absent", "present"]. Omit expect and pattern.
     #[serde(default)]
     expect_all: Option<Vec<Expect>>,
-    /// Check raw bytes after replacing OLD with NEW except on protected lines. Omit expect, expect_all and pattern.
+    /// Check raw bytes after replacing OLD with NEW except for protected matches. Omit expect, expect_all and pattern.
     #[serde(default)]
     exact_replacement: bool,
     /// Compare staged entries across the Git root. Alone, skip the worktree and save no new id.
@@ -182,6 +183,10 @@ struct Verify {
     /// With exact_replacement or receipt and baseline.keep_on_verify, preserve OLD on each original path:line for this call only. Cannot change saved keep_lines.
     #[serde(default)]
     keep_lines: Vec<String>,
+    /// With exact_replacement or receipt and baseline.keep_hit_on_verify, keep one OLD per original path:line:column for this call only. Use one-based lines and Unicode scalar columns from a single-pair review. Up to 128 entries including keep_lines. No overlap.
+    #[serde(default)]
+    #[schemars(length(max = 128))]
+    keep_hits: Vec<String>,
     /// Zero-based index when choosing one of several patterns.
     #[serde(default)]
     pattern: Option<usize>,
@@ -224,7 +229,11 @@ fn failure(reason: &str) -> CallToolResult {
         );
     } else if matches!(
         reason,
-        "invalid_encoding_glob" | "encoding_rule_requires_new_search" | "git_context_override"
+        "invalid_encoding_glob"
+            | "encoding_rule_requires_new_search"
+            | "git_context_override"
+            | "invalid_keep_hit"
+            | "keep_hit_without_match"
     ) {
         data["hint"] = json!(crate::error_hint(reason, false));
     } else if matches!(reason, "invalid_suffix" | "conflicting_file_filters") {
@@ -237,9 +246,11 @@ fn failure(reason: &str) -> CallToolResult {
     } else if reason == "invalid_glob" {
         data["hint"] = json!("Use relative globs with forward slashes, e.g. globs=[\"src/*.rs\"]. Negated globs are unsupported.");
     } else if reason == "keep_lines_already_saved" {
-        data["hint"] = json!("Reuse the original id without keep_lines to check the selection already saved by sash_find.");
+        data["hint"] = json!("Reuse the original id without keep_lines or keep_hits to check the selection already saved by sash_find.");
     } else if reason == "keep_on_verify_unavailable" {
         data["hint"] = json!("This baseline cannot select lines at verification time. Specify keep_lines in sash_find before editing.");
+    } else if reason == "keep_hit_on_verify_unavailable" {
+        data["hint"] = json!("Use keep_hits only when sash_find with review=true for one pair before editing reports baseline.keep_hit_on_verify=true.");
     }
     CallToolResult::structured_error(data)
 }
@@ -333,7 +344,7 @@ impl Sash {
     }
 
     #[tool(
-        description = "Reuse id. Use expect_all=[\"absent\",\"present\"] or exact_replacement for bytes and edit_summary. keep_lines needs baseline.keep_on_verify. same_index alone checks staged entries. receipt checks both and lists OLD positions. unknown is inconclusive.",
+        description = "Reuse id. Use expect_all=[\"absent\",\"present\"] or exact_replacement for bytes and edit_summary. Check baseline before keep_lines or keep_hits. same_index checks staging. receipt checks both and lists OLD positions. unknown is inconclusive.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -349,6 +360,7 @@ impl Sash {
             same_index: args.same_index,
             receipt: args.receipt,
             keep_lines: args.keep_lines,
+            keep_hits: args.keep_hits,
             pattern: args.pattern,
             compact: args.compact,
         })

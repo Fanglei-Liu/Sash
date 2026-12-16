@@ -35,7 +35,12 @@ One rule
   --keep-line src/a.ini:2 for line 2. Repeat per line. COUNT excludes all OLD matches on those lines.
   Keeping a whole file? Check its rows. Optionally preview with --preview-keep-file src/old.ini.
   In the separate approval use --keep-file src/old.ini once for that exact file.
-  Omit it from --write and --keep-line. Up to 128 protected lines total.
+  Omit it from --write, --keep-line and --keep-hit.
+  For different choices on a single line use a plain --review without preview flags.
+  Require baseline.keep_hit_on_verify. Before --write add --keep-hit src/a.ini:1:12
+  to preserve only the OLD starting at original line 1, Unicode scalar column 12.
+  Count edits only. Up to 128 original lines (including expanded files) and hits combined.
+  No overlap. Check remaining at the new positions, including OLD inside NEW.
   Require exit 0, full edit_receipt, matching baseline_id, verdict and index_entries
   both passed. Check changed and remaining. The receipt verifies
   exact bytes across the selected scope and staged entries across the repository.

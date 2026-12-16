@@ -152,6 +152,63 @@ fixture("keep exact files and individual lines without shrinking verification", 
   assert.deepEqual(read(".git/index"), index);
 });
 
+fixture("approve one match without double-upgrading its neighbor", ctx => {
+  const {host, write, stage, read, edit, refuse} = ctx;
+  const names = ["active.ini","compat.ini","legacy.ini","other.ini"];
+  const [a,b,c,d] = names;
+  const active = text => Buffer.from("\ufefflive=" + text + " topic.v2\r\n# topic\n","utf16le");
+  write(a,"staged only");
+  write(b,"topic");
+  write(c,"old=topic");
+  write(d,"unchanged");
+  stage();
+  write(a,active("topic"));
+  const index = read(".git/index");
+  const review = JSON.parse(host.run(host.sash,["find","topic","--also","topic.v2",
+    "--scope","tracked","--review","--brief","--ascii-json"]));
+  assert.ok(review.complete && review.baseline.keep_hit_on_verify && review.baseline.keep_on_verify);
+  assert.deepEqual(review.review.files[0].rows,[[1,[6,12],"live=topic topic.v2"],[2,[3],"# topic"]]);
+  const rule = [review.id,"--replace","topic","topic.v2","tracked","1"];
+  const keep = ["--keep-line",a+":2","--keep-hit",b+":1:1","--keep-file",c];
+  const target = ["--write",a];
+  const approved = [...rule,...keep,"--keep-hit",a+":1:12",...target];
+  for (const spec of [a+":1:15",a+":2:3",b+":1:1",c+":1:5"]) {
+    refuse([...rule,...keep,"--keep-hit",spec,...target],names,"plan","plan_refused");
+  }
+  refuse([...rule,...keep,...target],names,"plan","count_mismatch");
+  write(d,"unrelated change");
+  refuse(approved,names,"plan","plan_refused");
+  write(d,"unchanged");
+  const receipt = edit(approved);
+  assert.equal(receipt.index_entries,"passed");
+  assert.equal(receipt.checked_files,4);
+  assert.equal(receipt.edits,1);
+  assert.deepEqual(receipt.changed,[a]);
+  assert.deepEqual(receipt.remaining,[
+    {path:a,positions:[[1,6],[1,15],[2,3]]},
+    {path:b,positions:[[1,1]]},
+    {path:c,positions:[[1,5]]},
+  ]);
+  assert.deepEqual(names.map(read),[active("topic.v2"),Buffer.from("topic"),Buffer.from("old=topic"),Buffer.from("unchanged")]);
+  assert.deepEqual(read(".git/index"),index);
+});
+
+fixture("count each hit against the shared budget after expanding a file", ctx => {
+  const {host, write, stage, edit, refuse} = ctx;
+  write("live","OLD OLD");
+  write("legacy","OLD\n".repeat(128));
+  stage();
+  const approve = () => {
+    const doc = JSON.parse(host.run(host.sash,["find","OLD","--also","NEW","--review","--brief","--ascii-json"]));
+    return [doc.id,"--replace","OLD","NEW","tracked","1","--keep-file","legacy","--keep-hit","live:1:5","--write","live"];
+  };
+  refuse(approve(),["live","legacy"],"plan","plan_refused");
+  write("legacy","OLD\n".repeat(127));
+  const receipt = edit(approve());
+  assert.equal(receipt.remaining[0].positions.length,127);
+  assert.deepEqual(receipt.remaining[1],{path:"live",positions:[[1,5]]});
+});
+
 fixture("protect both original rules on one line during a simultaneous edit", ctx => {
   const {host, write, stage, read, edit} = ctx;
   const pairs = ["--pair","A","B","--pair","B","C"];

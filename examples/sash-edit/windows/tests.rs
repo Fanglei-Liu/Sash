@@ -23,6 +23,29 @@ fn parse(argv: &[&str]) -> Result<Args, clap::Error> {
 }
 
 #[test]
+fn original_hits_require_one_rule_and_explicit_paths() {
+    let flags = ["--keep-hit", "a:1:3", "--keep-hit", "a:1:5"];
+    let full = [&REQUEST[..11], &flags, &REQUEST[11..]].concat();
+    assert_eq!(parse(&full).unwrap().keep_hit, ["a:1:3", "a:1:5"]);
+    let piped = [&REQUEST[..2], &["--terms-stdin"], &full[6..]].concat();
+    assert_eq!(
+        Cli::try_parse_from(&piped).unwrap().keep_hit,
+        ["a:1:3", "a:1:5"]
+    );
+    let short = ["--replace", "A", "B", "tracked", "2"];
+    for extra in [
+        &["--write-files", "1"][..],
+        &["--keep-row", "2:1", "--write-files", "1"],
+        &["--numbered", "--write", "a"],
+        &[],
+    ] {
+        assert!(parse(&[&REQUEST[..2], &short, &flags, extra].concat()).is_err());
+    }
+    let pairs = ["--pair", "A", "B", "--pair", "C", "D"];
+    assert!(parse(&[&REQUEST[..2], &pairs, &full[6..]].concat()).is_err());
+}
+
+#[test]
 fn piped_terms_need_the_rest_of_the_approval_on_the_command_line() {
     // Parse only, before reading any stdin or opening the checkout.
     let args = [&REQUEST[..2], &["--terms-stdin"], &REQUEST[6..]].concat();

@@ -1,5 +1,20 @@
 # Development log
 
+## 2026-12-17 · Keep a match on a line that also changes
+
+Upgrading the first value in `live=topic topic.v2` must leave the second
+value alone. The [Windows writer](edit-host.md#keep-one-original-match)
+can now keep a specific original match after a complete single-rule
+review. The whole-line preview still refuses a mixed line.
+
+Use the original line and Unicode scalar column in the approval. The
+planner checks fresh matches against the saved rows. Verification
+reconstructs the original bytes, checks the decoder and coordinates,
+then reapplies the selection. The receipt reports final positions.
+The read-only CLI and MCP checks accept the same temporary exceptions.
+Regressions cover shifting columns, altered records, UTF-16, GBK,
+staged content, protected files and unrelated changes in scope.
+
 ## 2026-12-17 · Keep compatibility files in a migration
 
 Two configurations can have the same keys and values. Protecting a
@@ -11,8 +26,7 @@ The [Windows writer](edit-host.md#keep-an-entire-file) accepts a separate
 file exception even without a preview. The named file stays in the
 verification scope. A change to an unrelated line in it stops the write.
 The regression suite checks staged content, repeated hits, overlapping
-rules and the combined limit of 128 protected lines. A line with both
-editable and protected occurrences still needs a more specific edit.
+rules and the combined limit of 128 protected lines.
 
 ## 2026-12-17 · Choose when to request file text
 

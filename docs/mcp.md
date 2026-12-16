@@ -229,7 +229,7 @@ was line 2, call `sash_verify` with
 {"id":"RESULT_ID","receipt":true,"keep_lines":["config/app.ini:2"]}
 ```
 
-Omit `keep_lines` for a full replacement. Omit `expect`, `expect_all` and
+Omit `keep_lines` and `keep_hits` for a full replacement. Omit `expect`, `expect_all` and
 `pattern`. A [receipt](cli.md#get-every-verified-location-in-one-response)
 requires a complete byte check and unchanged staged entries. Use
 `receipt.changed` and `receipt.remaining` only with a passed verdict.
@@ -248,12 +248,34 @@ returned `id`. Before editing, a smaller search `limit` can make individual
 pages fit. After editing, inspect the two independent checks and summary
 flags. Never repeat a write to recover missing output.
 
+### Keep one OLD on a mixed line
+
+In a source build after 0.33.2, check that `tools/list` advertises
+`keep_hits` on `sash_verify`. `sash_find` rejects this field.
+`preview_keep_new` still stops on mixed lines. Review one literal pair
+at the Git root without a preview. Require a complete review with
+`baseline.keep_hit_on_verify=true`. Suppose the only row is
+`live=topic topic.v2` and the task is to change the first `topic` to
+`topic.v2`. After the authorized host edit, send the original ID and
+the second match to `sash_verify`.
+
+```json
+{"id":"RESULT_ID","receipt":true,"keep_hits":["config/active.ini:1:12"]}
+```
+
+Use the original one-based line and Unicode scalar column for every
+`receipt` or `exact_replacement` check. The choice applies once.
+`receipt.remaining` reports the **current** positions `[[1,6],[1,15]]`.
+The [same limits](cli.md#keep-one-match-on-a-mixed-line) apply. Use up to
+128 distinct hits and expanded lines combined, without overlap. Leave
+at least one OLD to change. Simultaneous pairs cannot use `keep_hits`.
+
 ### Check staging alone
 
 Version 0.14.0 also accepts `{"id":"RESULT_ID","same_index":true}`
 on `sash_verify`. Earlier releases require `"exact_replacement":true`.
 Use the saved pre-edit `sash_find` ID when the task only needs evidence
-about staging. Omit `expect`, `expect_all`, `pattern` and `keep_lines`.
+about staging. Omit `expect`, `expect_all`, `pattern`, `keep_lines` and `keep_hits`.
 
 The reply has `kind="index_only"`, `worktree_checked=false` and the original
 `baseline_id`. Read `verdict` and `index_entries`. A pass confirms unchanged
@@ -417,7 +439,7 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 预览不更改已保存的查询，复查仍须显式传入已确认的保留行。
 
 宿主按授权修改后，向 `sash_verify` 传原 ID、`"receipt":true` 和已确认的
-`keep_lines`（如有）。通过后从 `receipt.changed` 和 `receipt.remaining` 读取改动路径
+`keep_lines`、`keep_hits`（如有）。通过后从 `receipt.changed` 和 `receipt.remaining` 读取改动路径
 和所有剩余旧词位置。从 0.23.0 起，查找全部词时即使新词命中占满了已保存的页面，
 `sash_verify` 也能尝试从本次扫描中[补全回执里的旧词位置](cli.md#get-every-verified-location-in-one-response)。
 此操作不改变已保存的页面，仍遵守显式命中过滤条件和 MCP 响应上限。
@@ -425,11 +447,24 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 此时按返回的 `id` 查看已保存的页面，检查字节和暂存条目的独立结论。
 切勿按不完整的建议修改，也不要为补取回执重写文件。
 
+### 只保留同一行中的一处旧词
+
+使用 0.33.2 之后的源码构建时，先确认 `tools/list` 在 `sash_verify` 下列出 `keep_hits`。
+`sash_find` 不接受该字段，`preview_keep_new` 仍会拒绝混合行。在 Git 根目录省略预览，
+完整审阅一组旧词和新词，确认 `baseline.keep_hit_on_verify=true`。
+例如要把 `live=topic topic.v2` 中第一处 `topic` 改成 `topic.v2`，保留原第 12 列的第二处。
+宿主按授权修改后，按[上例](#keep-one-old-on-a-mixed-line)向 `sash_verify` 传原 ID 和
+`"keep_hits":["config/active.ini:1:12"]`。行号和列号从 1 开始，列按 Unicode 标量值计数，
+与字节偏移或屏幕宽度无关。回执中的实际位置已变为 `[[1,6],[1,15]]`。
+
+每次用 `receipt` 或 `exact_replacement` 复查都须重传原位置。单独命中和展开后的保留行
+合计最多 128 项，不能重复或重叠，至少留一处待改。多组同时替换不支持按命中保留。
+
 ### 单独核对暂存条目
 
 0.14.0 起支持向 `sash_verify` 单独传入 `{"id":"RESULT_ID","same_index":true}`。
 旧版仍要求同时传入 `"exact_replacement":true`。只需核对暂存区时，请使用编辑前
-`sash_find` 保存的 ID，省略 `expect`、`expect_all`、`pattern` 和 `keep_lines`。
+`sash_find` 保存的 ID，省略 `expect`、`expect_all`、`pattern`、`keep_lines` 和 `keep_hits`。
 
 回复带有 `kind="index_only"`、`worktree_checked=false` 和原始 `baseline_id`。
 查看 `verdict` 和 `index_entries`。通过表示全仓的暂存条目未变，即使原搜索有缺口，

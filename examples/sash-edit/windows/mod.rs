@@ -20,12 +20,12 @@ use std::{
     version,
     after_help = include_str!("../../../src/windows-edit-help.txt"),
     override_usage = concat!(
-        "sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-file <PATH>]... [--keep-line <PATH:LINE>]... [--read-written] --write <PATH>...\n",
+        "sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-file <PATH>]... [--keep-line <PATH:LINE>]... [--keep-hit <PATH:LINE:COLUMN>]... [--read-written] --write <PATH>...\n",
         "       sash-edit <ID> --replace <OLD> <NEW> <SCOPE> <COUNT> [--keep-row <FILE:LINE>]... --write-files <FILE>...\n",
         "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-file <PATH>]... [--keep-line <PATH:LINE>]... --receipt [--read-written] --write <PATH>...\n",
         "       sash-edit <ID> --pair <OLD> <NEW> --pair <OLD> <NEW>... --scope <SCOPE> --expect <COUNT> [--keep-row <FILE:LINE>]... --receipt [--numbered] --write-files <FILE>...\n",
         "       sash-edit <ID> (--old <OLD> --new <NEW> | --terms-stdin) --scope <SCOPE> --expect <COUNT> ",
-        "[--keep-file <PATH>]... [--keep-line <PATH:LINE>]... --receipt [--brief] [--read-written] --write <PATH>..."
+        "[--keep-file <PATH>]... [--keep-line <PATH:LINE>]... [--keep-hit <PATH:LINE:COLUMN>]... --receipt [--brief] [--read-written] --write <PATH>..."
     ),
     about = "Write and verify an explicitly approved literal edit in a quiet, backed-up Git root. A failure may leave partial changes. Never retry a write automatically."
 )]
@@ -54,6 +54,9 @@ struct Cli {
     /// Additional PATH:LINE from this review (repeatable)
     #[arg(long, value_name = "PATH:LINE")]
     keep_line: Vec<String>,
+    /// Keep one original OLD match at its reviewed line and Unicode scalar column (both 1-based)
+    #[arg(long, requires = "write", conflicts_with_all = ["pair", "write_files", "keep_row", "numbered"], value_name = "PATH:LINE:COLUMN")]
+    keep_hit: Vec<String>,
     /// Keep every source hit in this exact file from a complete review. Repeat per file
     #[arg(
         long,
@@ -105,6 +108,7 @@ struct Args {
     scope: String,
     expect: usize,
     keep_line: Vec<String>,
+    keep_hit: Vec<String>,
     keep_file: Vec<String>,
     brief: bool,
     numbered: bool,
@@ -176,6 +180,7 @@ impl Cli {
         } else if (self.replace.is_empty() && terms.len() == 2)
             || !self.write.is_empty()
             || !self.keep_line.is_empty()
+            || !self.keep_hit.is_empty()
             || !self.keep_file.is_empty()
         {
             return Err(usage(
@@ -191,6 +196,7 @@ impl Cli {
             numbered: self.numbered,
             read_written: self.read_written,
             keep_line: self.keep_line,
+            keep_hit: self.keep_hit,
             keep_file: self.keep_file,
             write: self.write,
             keep_row: self.keep_row,
@@ -219,9 +225,16 @@ fn validate(args: &Args) -> Result<(), &'static str> {
             .iter()
             .any(|p| p[0] == p[1] || !sources.insert(&p[0]))
         || args.keep_line.iter().any(|v| !visible(v))
+        || (!args.keep_hit.is_empty() && args.terms.len() != 2)
+        || args.keep_hit.iter().any(|v| !visible(v))
         || !(1..=65_536).contains(&args.expect)
         || !(1..=64).contains(&args.write.len())
-        || args.keep_line.len().saturating_add(args.keep_file.len()) > 128
+        || args
+            .keep_line
+            .len()
+            .saturating_add(args.keep_file.len())
+            .saturating_add(args.keep_hit.len())
+            > 128
         || args.keep_file.iter().collect::<BTreeSet<_>>().len() != args.keep_file.len()
         || args.write.iter().collect::<BTreeSet<_>>().len() != args.write.len()
     {
@@ -315,9 +328,14 @@ fn plan(root: &Path, args: &mut Args, report: &mut Value) -> Result<Batch, &'sta
         return Ok(Batch::Paired(pairs));
     }
     let doc = if args.write_files.is_empty() {
-        let (plan, lines) =
-            verify::writer_plan_with_files(root, &args.id, &args.keep_line, &args.keep_file)
-                .map_err(|_| "plan_refused")?;
+        let (plan, lines) = verify::writer_plan_with_hits(
+            root,
+            &args.id,
+            &args.keep_line,
+            &args.keep_file,
+            &args.keep_hit,
+        )
+        .map_err(|_| "plan_refused")?;
         args.keep_line = lines;
         plan
     } else {
@@ -340,6 +358,10 @@ fn plan(root: &Path, args: &mut Args, report: &mut Value) -> Result<Batch, &'sta
         || doc["old"] != args.terms[0]
         || doc["new"] != args.terms[1]
         || doc["verify_keep_lines"] != json!(args.keep_line)
+        || doc.get("verify_keep_hits")
+            != (!args.keep_hit.is_empty())
+                .then(|| json!(args.keep_hit))
+                .as_ref()
         || doc["supports_receipt"] != true
     {
         return Err("rule_mismatch");
@@ -471,6 +493,7 @@ fn run(
     } else if !valid_id(&args.id)
         || !args.write.is_empty()
         || !args.keep_line.is_empty()
+        || !args.keep_hit.is_empty()
         || !args.keep_file.is_empty()
     {
         return Err("invalid_selection");
@@ -495,8 +518,14 @@ fn run(
         .transpose()?;
     let expected = apply(&root, args, plan, report, written, File::sync_all)?;
     report["phase"] = json!("verify");
-    let mut doc = verify::writer_receipt_with_read(&root, &args.id, &args.keep_line, readback)
-        .map_err(|_| "verify_refused")?;
+    let mut doc = verify::writer_receipt_with_hits(
+        &root,
+        &args.id,
+        &args.keep_line,
+        &args.keep_hit,
+        readback,
+    )
+    .map_err(|_| "verify_refused")?;
     report["verification"] = receipt::summary(&doc);
     if verify::exit(&doc) != 0 {
         report["sash"] = refusal(&doc);

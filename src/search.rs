@@ -492,6 +492,13 @@ pub(crate) fn scan_for_receipt(
 }
 
 type RecordEdit<'a> = dyn FnMut(&str, &str, [usize; 2]) -> Result<(), &'static str> + 'a;
+pub(crate) type KeptHits = BTreeMap<String, BTreeSet<(usize, usize)>>;
+
+// Hit choices belong to one replay only. Never persist them in a Query.
+struct Recorder<'a, 'b> {
+    kept_hits: &'a KeptHits,
+    emit: &'a mut RecordEdit<'b>,
+}
 
 /// A recorder only sees candidate edits. The caller must discard them on
 /// a projection failure, a coverage gap, or a mismatch against the baseline.
@@ -500,6 +507,7 @@ pub(crate) fn scan_projected(
     query: Query,
     retain_hits: bool,
     access: scope::Access,
+    kept_hits: &KeptHits,
     record: &mut RecordEdit<'_>,
 ) -> Result<Snapshot, String> {
     // Replaying a baseline needs excerpts for numbered files or new line exceptions.
@@ -509,7 +517,10 @@ pub(crate) fn scan_projected(
         query,
         true,
         detail,
-        Some(record),
+        Some(Recorder {
+            kept_hits,
+            emit: record,
+        }),
         ReceiptCapture::default(),
         access,
     )
@@ -520,7 +531,7 @@ fn scan_with(
     mut query: Query,
     save: bool,
     mut remaining: usize,
-    mut record: Option<&mut RecordEdit<'_>>,
+    mut record: Option<Recorder<'_, '_>>,
     mut receipt: ReceiptCapture<'_>,
     access: scope::Access,
 ) -> Result<Snapshot, String> {
@@ -565,6 +576,7 @@ fn scan_with(
     let mut total = 0;
     // Bound additional work independently of search coverage. The original
     // bytes plus twice the UTF-8 replacement size bound all supported codecs.
+    let kept_hits = record.as_ref().map(|r| r.kept_hits);
     let mut projection_bytes = MAX_SCAN;
     let mut projection_count = 4_000_000usize;
     let mut receipt_bytes = MAX_DETAIL;
@@ -664,10 +676,12 @@ fn scan_with(
                 projection_bytes -= bytes;
                 projection_count -= n;
                 let lines = kept.get(path);
+                let positions = kept_hits.and_then(|hits| hits.get(path));
                 // Reversing an edited interval requires its original bytes.
                 // Distinct GBK spellings can decode to the same literal.
                 let mut reversible = result.encoding == "gbk"
                     && kept.is_empty()
+                    && positions.is_none()
                     && (!query.simultaneous || query.source_hits_only);
                 let mut check_old = |pair: usize, [from, to]: [usize; 2]| {
                     if reversible && gbk_old[pair].as_deref() != raw.get(from..to) {
@@ -684,30 +698,41 @@ fn scan_with(
                         error.reason.to_owned()
                     })?
                 } else {
-                    text::project(&source, &query.query, &terms[1], n, lines, |range| {
-                        check_old(0, range);
-                        if let Some(emit) = record.as_mut() {
-                            emit(path, &result.encoding, range)?;
-                        }
-                        Ok(())
-                    })?
+                    text::project_with_hits(
+                        &source,
+                        &query.query,
+                        &terms[1],
+                        n,
+                        lines,
+                        positions,
+                        |range| {
+                            check_old(0, range);
+                            if let Some(recorder) = record.as_mut() {
+                                (recorder.emit)(path, &result.encoding, range)?;
+                            }
+                            Ok(())
+                        },
+                    )?
                 };
-                // Replay of a paired review must recheck the original GBK
+                // Replay with exceptions must recheck the original GBK
                 // spelling even on protected rows, which emit no edits.
-                gbk_old_roundtrips =
-                    if query.source_hits_only && !kept.is_empty() && result.encoding == "gbk" {
-                        let saved = &hits[first..];
-                        saved.len() == n
-                            && saved.iter().all(|e| {
-                                let h = &e.hit;
-                                gbk_old[h.pattern / 2].as_deref().is_some_and(|literal| {
-                                    Some(literal) == raw.get(h.byte_start..h.byte_end)
-                                })
+                gbk_old_roundtrips = if (query.source_hits_only && !kept.is_empty()
+                    || query.hit_pattern == Some(0) && lines.is_some()
+                    || positions.is_some())
+                    && result.encoding == "gbk"
+                {
+                    let saved = &hits[first..];
+                    saved.len() == n
+                        && saved.iter().all(|e| {
+                            let h = &e.hit;
+                            gbk_old[h.pattern / 2].as_deref().is_some_and(|literal| {
+                                Some(literal) == raw.get(h.byte_start..h.byte_end)
                             })
-                    } else {
-                        reversible
-                    };
-                planned = lines.map(|_| projection.changed);
+                        })
+                } else {
+                    reversible
+                };
+                planned = (lines.is_some() || positions.is_some()).then_some(projection.changed);
                 after_bytes = projection.bytes;
                 if query.simultaneous && projection.changed > 0 && projection.digest == sha256 {
                     return Err("pairs_cancel_out".to_owned());

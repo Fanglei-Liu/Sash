@@ -219,7 +219,13 @@ pub(super) fn check(
         }
         return Ok(());
     }
-    if edit["old_count"] != counts[0] || remaining.is_some() {
+    if edit["old_count"] != counts[0]
+        || remaining.is_some()
+        || (!args.keep_hit.is_empty()
+            && (exact["keep_hit_source"] != "verify"
+                || doc["keep_hit_count"] != args.keep_hit.len()
+                || exact["planned_replacements"] != args.expect))
+    {
         return Err("receipt_mismatch");
     }
     // A fully protected file may have no writes. OLD can also occur inside NEW.
@@ -228,6 +234,12 @@ pub(super) fn check(
         None => &[],
     };
     let mut allowed: BTreeSet<_> = written.iter().map(String::as_str).collect();
+    // Earlier edits may shift the columns. Check the file here, after
+    // verification has independently reprojected every original interval.
+    for hit in &args.keep_hit {
+        let (path, _) = hit.split_once(':').ok_or("receipt_group")?;
+        allowed.insert(path);
+    }
     let lines = saved
         .iter()
         .map(Value::as_str)
