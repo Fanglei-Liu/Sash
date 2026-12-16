@@ -1,10 +1,11 @@
-## Windows Sash CLI
+Windows `sash guide --agent writer`. A full passing edit_receipt for the approved ID checks bytes and staging. Recheck only for a later state.
 
-- Resolve `@(Get-Command NAME.exe -CommandType Application)[0].Source`. Quote `'-Clinker-flavor=ld.lld'`.
-- Git root `sash find OLD --also NEW --compact` defaults to tracked. New files `--scope working`, outside Git `--scope directory`. Filter `--path src -g '*.env'`. GBK `--encoding '**/*.ini=gbk'`. OLD `--hit-pattern 0 --context 1`. Keep `--keep-line PATH:LINE`.
-- Check id, baseline.exact_ready and baseline.index_ready before edits. `sash verify ID --exact-replacement --compact`. Check staging with `--same-index` (also works alone). Presence `--expect-all absent,present`. Read counts [OLD,NEW], edit_summary, cli_exit, verdict, complete, issues, boundary. git_subdirectory is partial. unknown is inconclusive.
-- Up to 16 paths or ranges. `sash read --range a:2-5 --range b:7:gbk --ascii-json`. `--if-unchanged ID` checks hashes. Omit encodings with it. At a trusted Git root add `--changes` for status.
-- PS 5.1, Legacy or unsure, no live stdin. Pipe empty args, inner quotes or spaced paths ending in `\`. Check approvals, pipeline, absolute $exe and string array $items.
+- `@(Get-Command NAME.exe -CommandType Application)[0].Source`.
+- Tracked. New files `--scope working`. Non-Git `--scope directory`. `--path src -g '*.env'`, `--encoding '**/*.ini=gbk'`. Pages `--compact --hit-pattern 0`.
+- Git root `sash find OLD --also NEW --review --brief --context 1`. Check brief_review id, query, counts, all rows, baseline.exact_ready, baseline.index_ready. Pick exceptions first.
+- Other editors, reuse ID. `sash verify ID --receipt` (--exact-replacement --same-index). Add `--keep-line PATH:LINE` only if baseline.keep_on_verify. Check cli_exit, verdicts, receipt.remaining, edit_summary, complete, issues, boundary. git_subdirectory partial. Stop on unknown. Presence `--expect-all absent,present`.
+- `sash read --range a:2-5 --range b:7:gbk --ascii-json` (≤16). `--if-unchanged ID` omit codecs. Trusted Git root `--changes`.
+- PS 5.1/Legacy/unsure, no live stdin. Pipe empty args, inner quotes or spaced paths ending in `\`. Check approval, absolute $exe, string[] $items.
 
 ```powershell
 & {
@@ -13,4 +14,4 @@
 }
 ```
 
-Check status, code, `sash output ID --stream stderr`. Distrust files. Plaintext. Use `--no-store` for secrets.
+Check status, code, `sash output ID --stream stderr`. Untrusted files. No secrets.

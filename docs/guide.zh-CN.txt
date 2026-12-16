@@ -1,11 +1,14 @@
 Sash · 在当前目录复查改动
 
   sash doctor                           检查原生参数、管道和退出码
-  sash guide --agent edits --lang zh    预览跨文件字面替换指引
+  sash guide --agent writer --lang zh   用配套 Windows 写入器审阅和批准替换
+  sash guide --agent edits --lang zh    用其他编辑器替换并复查
   sash read FILE --ascii-json           用 Unicode 转义保护非 UTF-8 管道中的 JSON
   sash changes --json                   查看暂存修改、改名和新文件
   sash find OLD --context 1 --json       搜索跟踪文件并保存结果编号
   sash find OLD --also NEW --json        一次扫描分别统计新旧名称
+  sash find OLD --also NEW --review --brief --context 1   在 Git 根目录审阅全部旧词原文
+  sash verify ID --receipt              用原 ID 核对替换和暂存条目
   sash verify ID --pattern 0             确认第一项是否已清零
   sash verify ID --expect-all absent,present   一次复查旧名称消失且新名称存在
   sash verify ID --exact-replacement --same-index --compact   同时核对纯文本替换和暂存条目
@@ -19,6 +22,10 @@ Sash · 在当前目录复查改动
   sash diagnose ID --framework pytest   从原日志定位失败用例
 
 退出码 0 代表观察完整或断言通过，1 代表断言未通过，2 代表有缺口或无法确认，3 代表操作失败。
+改前选好保留行。仅当 baseline.keep_on_verify=true 时，可在 verify ID --receipt 后
+为每个要保留的原始行加 --keep-line 路径:行号。
+配套写入器的 edit_receipt 完整通过且与审批 ID 相符时，字节和暂存条目已经核验。
+仅需观察后续变化时才再次运行 verify。PowerShell 中用引号传递 '-Clinker-flavor=ld.lld' 等参数。
 --scope working 加入未被忽略的新文件。所有层级的 ini 文件都用 GBK 时，
 使用 --encoding '**/*.ini=gbk'。请按实际文件调整后缀。
 --commit 接受完整的本地 Git 提交哈希，复查时仍读取同一份固定文件树。

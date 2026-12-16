@@ -1,11 +1,14 @@
 Sash · check a change in the current directory
 
   sash doctor                           Check native argument and stream handling
-  sash guide --agent edits              Preview instructions for literal edits
+  sash guide --agent writer             Review a Windows replacement with the matching writer
+  sash guide --agent edits              Use a separate editor for literal edits
   sash read FILE --ascii-json           Use Unicode escapes for non-UTF-8 shell pipes
   sash changes --json                   Inspect staged edits, renames and new files
   sash find OLD --context 1 --json       Search tracked files and keep the result ID
   sash find OLD --also NEW --json        Count both names in one pass
+  sash find OLD --also NEW --review --brief --context 1   Review all OLD lines at a Git root
+  sash verify ID --receipt              Check the edit and staging with the original ID
   sash verify ID --pattern 0             Check absence of the first pattern
   sash verify ID --expect-all absent,present   Recheck both names together
   sash verify ID --exact-replacement --same-index --compact   Check a literal edit and staged entries
@@ -20,6 +23,11 @@ Sash · check a change in the current directory
 
 Exit 0 means complete observation or assertion satisfied. Exit 1 refutes the
 assertion. Exit 2 marks a gap or unknown result. Exit 3 means an operation error.
+Choose exceptions before editing. With baseline.keep_on_verify=true,
+add --keep-line PATH:LINE to verify ID --receipt for each original line to keep.
+The writer checks bytes and staging. With a full passing edit_receipt for the
+approved ID, run verify again only if you need a later observation.
+In PowerShell quote arguments such as '-Clinker-flavor=ld.lld'.
 Use --scope working for new non-ignored files. For GBK at every depth,
 use --encoding '**/*.ini=gbk'. Adapt the extension to your files.
 Use --commit with a full local Git commit ID to check the same fixed tree again.

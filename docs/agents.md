@@ -4,6 +4,16 @@ Choose one guide for the task and the tools the agent has. These commands
 print short Markdown snippets. They do not change
 the project, register a server or grant permission.
 
+At a trusted Git root, use `sash find OLD --also NEW --review --brief --context 1`
+when an adjacent line identifies the package or section. This can expose
+neighboring text. Omit `--context 1` when it is unnecessary. Review
+every OLD row in the complete `brief_review` and choose exceptions
+before editing. With [`baseline.keep_on_verify=true`](cli.md#choose-protected-lines-at-verification),
+use the original ID in `sash verify ID --receipt` and add
+`--keep-line PATH:LINE` for each original line to keep. Check both
+verdicts and the changed paths and remaining positions. Stop on gaps.
+For a paged search use `--compact` separately from `--review`.
+
 If the new name contains the old one, check whether existing copies
 must stay unchanged. In [0.32.0](releases/v0.32.0.md), add
 `--preview-keep-new` to a single-pair `find OLD --also NEW --review`
@@ -115,7 +125,12 @@ Use the [writer instructions](writer.en.md) only with a trusted
 `sash-edit.exe` that supports `--replace`. Confirm the same version with
 `sash.exe --version` and `sash-edit.exe --version`. Both tools need the
 same private state outside the repository. Stop on a missing reply.
-The successful receipt includes the exact check and the Git index check.
+For exit 0 with a complete `edit_receipt`, match `baseline_id` to the
+approved ID, confirm both `verdict` and `index_entries` passed and
+inspect `changed` and `remaining`. This already checks file bytes and
+staging. Repeat `verify` only to observe a later state. If a task needs
+the updated text too, request `--read-written` before `--write` and
+check that `readback.complete` is true and `readback.id` matches `id`.
 Use the guide emitted by your installed CLI. Since 0.22.0 the writer guide uses
 [`--review --brief`](cli.md#shorten-a-successful-review). The 0.21.0 ZIP
 emits its own guide for full reviews.
@@ -209,6 +224,13 @@ approval of an execution wrapper. The MCP server cannot run commands.
 根据任务选择一份指引。已配好可信的命令行时，一般操作用 `cli`，跨文件字面替换
 从 0.13.0 起可用 `edits`。只接入四个只读工具时用 `mcp`。
 
+在可信的 Git 根目录中，若要靠相邻行识别包名或配置区段，可用
+`sash find OLD --also NEW --review --brief --context 1`。无需读取相邻内容时省略
+`--context 1`。确认 `brief_review` 完整，检查所有旧词原文，在编辑前选好保留行。
+若有 [`baseline.keep_on_verify=true`](cli.md#choose-protected-lines-at-verification)，
+用原 ID 执行 `sash verify ID --receipt`，每个保留行加一次 `--keep-line 路径:原行号`。
+核对两项结论、改动路径和剩余位置。有缺口就停。分页用的 `--compact` 与 `--review` 互斥。
+
 新名称包含旧名称时，先确认是否需要保留已有新名称。需要时可用
 [0.32.0](releases/v0.32.0.md#中文)，为单组 `find OLD --also NEW --review`
 加上 `--preview-keep-new`，逐行核对例外后再批准写入。遇到
@@ -251,7 +273,11 @@ approval of an execution wrapper. The MCP server cannot run commands.
 [`sash guide --agent writer --lang zh`](writer.zh-CN.md)。先用可信绝对路径
 运行 `sash.exe --version` 和 `sash-edit.exe --version` 核对版本，
 确保两次调用都能访问工作区外的同一私有状态。先备份并审阅原文，
-单独批准完整写入命令。成功回执已包含字节和暂存条目复查。没有回执时检查现场，勿重写。
+单独批准完整写入命令。退出码为 0 且 `edit_receipt` 完整时，核对 `baseline_id` 与批准的 ID
+相符、`verdict` 和 `index_entries` 均通过，再查看 `changed` 和 `remaining`。
+这已核验文件字节和暂存条目。只在需要观察稍后状态时再运行 `verify`。
+还需修改后正文时，在 `--write` 前加 `--read-written`，检查 `readback.complete`
+为真且 `readback.id` 与 `id` 相符。没有回执时检查现场，勿重写。
 从 0.23.0 起，Windows 上的 `sash.exe --help`、`sash.exe find --help` 和
 `sash-edit.exe --help` 都会显示同一份已跟踪文件的替换示例。先审阅原文，
 单独批准完整的写入命令后才能写入。回执核对选定范围内的字节和全仓暂存条目，

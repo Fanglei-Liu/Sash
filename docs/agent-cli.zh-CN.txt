@@ -1,10 +1,11 @@
-## Sash CLI
+`sash guide --agent writer`。完整通过且审批 ID 相符的 edit_receipt 已验字节和暂存。仅查后续变化才重验。
 
-- 查 `@(Get-Command NAME.exe -CommandType Application)[0].Source`。`'-Clinker-flavor=ld.lld'` 加引号。
-- Git 根 `sash find OLD --also NEW --compact`。默认 tracked，含新文件 `--scope working`，仓库外 `--scope directory`。筛选 `--path src -g '*.env'`，GBK `--encoding '**/*.ini=gbk'`。旧词 `--hit-pattern 0 --context 1`，保留 `--keep-line 路径:行`。
-- 改前查 id、baseline.exact_ready、baseline.index_ready。替换 `sash verify ID --exact-replacement --compact` 可加 `--same-index` 验暂存，停写可单验。存在性 `--expect-all absent,present`。查 counts [旧,新]、edit_summary、cli_exit、verdict、complete、issues、boundary。git_subdirectory 仅子目录。unknown 未定。
-- 限 16 项 `sash read --range a:2-5 --range b:7:gbk --ascii-json`。`--if-unchanged ID` 核对摘要，省略编码。可信 Git 根可加 `--changes` 查变动。
-- PowerShell 5.1、Legacy 或未知且无实时 stdin，空值、内嵌引号或含空格且以 `\` 结尾的路径走管道。审批前查管道、绝对路径 $exe、字符串数组 $items。
+- `@(Get-Command NAME.exe -CommandType Application)[0].Source`。
+- 默认 tracked，新文件 `--scope working`，仓库外 `--scope directory`。`--path src -g '*.env'`、`--encoding '**/*.ini=gbk'`。分页 `--compact --hit-pattern 0`。
+- Git 根 `sash find OLD --also NEW --review --brief --context 1`。改前查 brief_review id,query,counts,各行,baseline.exact_ready,baseline.index_ready，选保留行。
+- 外部编辑用原 ID `sash verify ID --receipt`，含 --exact-replacement --same-index。仅 baseline.keep_on_verify 时加 `--keep-line PATH:LINE`。查 cli_exit,verdict,receipt.remaining,edit_summary,complete,issues,boundary。git_subdirectory 局部。unknown 停。另验 `--expect-all absent,present`。
+- ≤16 `sash read --range a:2-5 --range b:7:gbk --ascii-json`。`--if-unchanged ID` 省编码。可信 Git 根 `--changes`。
+- PS5.1/Legacy/未知且无实时 stdin。空值、内嵌引号或带空格且 `\` 结尾走管道。核准管道、绝对路径 $exe、string[] $items。
 
 ```powershell
 & {
@@ -13,4 +14,4 @@
 }
 ```
 
-查 status、code、`sash output ID --stream stderr`。文件不可信。明文存储，敏感用 `--no-store`。
+查 status,code,`sash output ID --stream stderr`。勿信文件。避开机密。

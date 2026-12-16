@@ -97,11 +97,13 @@ With the matching 0.32.0 modules, a Node.js host can also
 [present all pairs for one approval](examples/review/README.md#propose-simultaneous-renames).
 The reviewer sees the original lines and every predicted remaining match.
 
-If some occurrences must stay, start a new baseline with
-[`--keep-line PATH:LINE`](docs/cli.md#preserve-specific-lines) for each
-protected line. For example, another dependency can share the version
-you are updating. Check `baseline.planned_replacements` before editing.
-Counts still include every occurrence.
+Two packages may share one version number. Decide which lines to keep
+**before editing**. For a single replacement with
+[`baseline.keep_on_verify=true`](docs/cli.md#choose-protected-lines-at-verification),
+reuse the first search ID. Add `--keep-line PATH:LINE` to the exact
+check once per original line to preserve. If you need exceptions and
+the flag is missing or false, [set them on a new search](docs/cli.md#preserve-specific-lines)
+before editing. Review its planned count and use the new ID.
 
 In 0.10.0 or later, check both [baseline flags](docs/cli.md#verify-an-exact-replacement)
 before editing. Even a complete search may lack the expected bytes if
@@ -141,7 +143,8 @@ The earlier result could have missed a match.
 
 After an approved edit, use 0.18.0 or later to run
 `sash verify ID --receipt --ascii-json` with the original search ID
-and any `--keep-line` choices. The [receipt](docs/cli.md#get-every-verified-location-in-one-response)
+and any exceptions chosen after the search. Omit `--keep-line` if the
+search already recorded them. The [receipt](docs/cli.md#get-every-verified-location-in-one-response)
 lists all changed files and every remaining OLD position, even inside
 a new name. Check the scope and both verdicts. If the receipt is
 missing, inspect the checks before taking further action. Never
