@@ -141,6 +141,9 @@ for the full retained page.
 to search INI files at every depth and decode the selected files under
 `legacy` as GBK. If you used a pattern starting with `./` in an older
 `--encoding` rule, [check the scope and search again](docs/encoding.md).
+For UTF-8-only tasks, [set the encoding before review](docs/encoding.md#require-utf-8).
+Automatic decoding also accepts UTF-16 with a BOM, including files
+with no matches.
 The earlier result could have missed a match.
 
 After an approved edit, use 0.18.0 or later to run

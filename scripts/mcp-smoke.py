@@ -697,6 +697,18 @@ def review_and_receipt(exe, base, env):
         fields("original rows", plain["review"], files=[
             dict(path=FILE, encoding="utf-8", count=2, rows=[[2, [3], "🙂 OLD"], [3, [4], "第二 OLD"]])
         ])
+        check("auto_utf16_without_hits" not in plain, "unexpected UTF-16 detection")
+        wide = root / "unmatched.csv"
+        wide.write_bytes(codecs.BOM_UTF16_LE + "other".encode("utf-16le"))
+        scoped = dict(query="OLD", also=["NEW"], scope="working", review=True, paths=[FILE, wide.name])
+        auto = client.call("sash_find", **scoped)
+        fields("implicit UTF-16 outside hits", auto, complete=True, auto_utf16_without_hits=1,
+               hint_code="auto_utf16", files_read=2)
+        fields("unchanged hit rows", auto, review=plain["review"])
+        strict = client.call("sash_find", **scoped, encoding_paths=[wide.name + "=utf-8"])
+        fields("explicit UTF-8 refusal", strict, complete=False, verdict="unknown")
+        fields("UTF-16 BOM in selection", strict["issues"][0], path=wide.name,
+               reason="encoding conflicts with BOM")
         fields("all edits", review(preview_all=True)["preview"], rule={"all": True},
                expect=2, write=[FILE], keep_lines=[])
         selected = review(preview_keep_prefix="第二")
@@ -759,6 +771,10 @@ def review_and_receipt(exe, base, env):
         fields("oversized review query", large["query"], query="OLD", limit=1)
         fields("last original", client.call("sash_show", id=large["id"], page=100)["hits"][0],
                line=100, clipped=False)
+        limited = client.call("sash_find", **scoped)
+        fields("oversized mixed review", limited, verdict="unknown", reason="review_response_too_large",
+               auto_utf16_without_hits=1, display_limited=True)
+        check({"review", "hint_code"}.isdisjoint(limited), "partial review or stale advice")
 
 
 def keep_existing_targets(exe, base, env):
