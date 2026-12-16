@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-16 · Verify the Windows 0.31.0 download
+
+The [downloaded CLI](../evals/trials/README.md#windows-0310-receipt)
+passed 57 regression checks. In four PowerShell configurations the
+[quoted key example](releases/v0.31.0.md) located the key in `keys.json`
+and preserved the staged entry. On rollback, 0.30.0 refused the new
+option. A fresh review and approval through a host that preserved both
+strings allowed the same edit.
+
 ## 2026-12-16 · Windows 0.31.0 preview
 
 The [release example](releases/v0.31.0.md) uses a JSON key and a

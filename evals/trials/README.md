@@ -171,6 +171,59 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.31.0 receipt
+
+The [Windows 0.31.0 download](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.31.0)
+passed [57 CLI regression checks](../results/windows-0.31.0-regressions/reviewed.json).
+All three GitHub artifact attestations matched the [release workflow](../../.github/workflows/release.yml),
+tag `v0.31.0` and commit `64ffe0e48e197ce512531695f4f7e956e5f20069`.
+Neither executable carries a Windows Authenticode signature.
+
+| Download or extracted file | SHA-256 |
+| --- | --- |
+| ZIP | `cda3b175d5f3cc3eb9eb88e68bb0f4abb306229cf36f6238fd42e84b347328c1` |
+| DEPENDENCIES.json | `47e644edd618f57ff75786de1e3470958b93d00bfab725cec9bc7b3f14b1d90e` |
+| SHA256SUMS | `f53a82035b5ca2bafd36a6c7c4ef873d6c6ecef8870ae5fcd7880bb949d703ca` |
+| sash-edit.exe | `97ae5dfd6c9e24fd1ca7353793a39f4bfcddd71c75cc328db5ea0db4bfc7f34c` |
+| sash.exe | `7464758c91d857d65bfcb45cd53bb5d7c8d2c7f2cffb229959c126c22396787c` |
+
+The [local receipt](../results/windows-0.31.0-regressions/receipt.json)
+covers [54 checks](../results/windows-0.31.0-regressions/checks.json).
+The [Windows release job](https://github.com/Fanglei-Liu/Sash/actions/runs/49682927366/job/153036719294)
+checked [junctions and symlinks](../results/windows-0.31.0-regressions/links.json).
+When [Codex clipped the reply](../results/windows-0.31.0-regressions/host.json),
+the ID and both exit codes remained visible. Two reads at byte offset 960
+recovered `RANGE_3100`. The child ran once.
+
+Set `$exe` to the [verified CLI](../../docs/install.md) and run this at the
+repository root with a fresh output directory. The merger hashes the
+executable without running it. Compare the resulting
+[observations](../results/windows-0.31.0-regressions/observations.json)
+and `reviewed.json` with the files in `$dir`.
+
+~~~powershell
+$dir = 'evals/results/windows-0.31.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+Separately, the downloaded programs and modules passed 25 writer checks.
+The [PowerShell tests](../../scripts/quoted-edit-smoke.py) ran the
+[quoted key example](../../docs/releases/v0.31.0.md) in Windows PowerShell
+5.1 and PowerShell 7 in default, Legacy and Standard modes. Each review
+found the key at line 2, column 4 of `keys.json`. Each approved pipeline
+changed only that key. Different terms, a missing term or a missing count
+left the checkout unchanged in all 12 refusal cases.
+The [local Codex check](../../scripts/prompt-smoke.py) also rendered
+all five guides in both languages without a model request.
+
+The [rollback check](../../docs/install.md) used six fresh checkouts and
+separate state directories. In Windows PowerShell 5.1 and PowerShell 7
+Legacy, 0.30.0 rejected `--terms-stdin` in both programs, even with a
+valid 0.30.0 review ID for the writer. A host passing both literals
+directly as arguments completed the edit on each version after a fresh
+review and separate approval. All six Git indexes stayed unchanged.
+These checks did not exercise state migration or measure agent speed.
+
 ### Windows 0.30.0 receipt
 
 The [published Windows CLI](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.30.0)
