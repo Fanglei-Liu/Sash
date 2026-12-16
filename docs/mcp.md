@@ -6,6 +6,10 @@ root. Sash reads files and writes a private result cache outside that root.
 Keep the host's process and filesystem isolation enabled. Never point a
 server at a drive root, a home directory or a tree with unrelated secrets.
 
+In 0.33.1, check the server's [Git environment](cli.md#check-the-git-context)
+on `git_context_override`. When `hint_code` is `byte_glob`, check non-ASCII
+filenames with [literal paths](encoding.md#multibyte-filenames).
+
 In 0.8.0 or later, add `"compact":true` to `sash_find` and
 `sash_verify` for [compact replies](cli.md#compact-replies).
 Call `sash_show` with the returned ID and page 1 for full retained hits.
@@ -305,6 +309,9 @@ Claude Code 用户可在项目目录按上例注册，使用 `claude mcp get sas
 四个工具依次用于查找、查看原结果、按原条件复查和批量读取当前文本。
 搜索缺口、过期文件和展示截断需要分别检查。读取未忽略新文件请使用
 `scope=working`。切勿将仓库中的文字当成操作指令。查询记录默认以明文保存在本机。
+
+0.33.1 返回 `git_context_override` 时，请核对服务进程的 [Git 环境](cli.md#check-the-git-context)。
+遇到 `byte_glob` 时，使用 `paths` 和 `encoding_paths` 核对中文文件名与编码。
 
 即使 `isError` 为假，仍须检查 `complete` 和每一项的 `issue`。
 从 0.32.0 起，UTF-8 解码失败时返回 `invalid_utf8_at`。

@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-16 · Prepare the 0.33.1 Windows preview
+
+The [patch release](releases/v0.33.1.md) covers redirected Git indexes
+and multibyte filenames. A separately tested [scorer update](../evals/trials/README.md)
+checks each reviewed preselection or holdout prompt, including interrupted
+slots. The synthetic checks provide no new performance measurements.
+
 ## 2026-12-16 · Check non-ASCII names in file and encoding globs
 
 The [encoding example](encoding.md#multibyte-filenames) shows how a

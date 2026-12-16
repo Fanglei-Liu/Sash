@@ -9,11 +9,11 @@ using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
 程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
 
 ```powershell
-$zip = 'sash-0.33.0-windows-x86_64.zip'
+$zip = 'sash-0.33.1-windows-x86_64.zip'
 $line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
 if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.33.0
-$tools = (Resolve-Path .\Sash-0.33.0).Path
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.33.1
+$tools = (Resolve-Path .\Sash-0.33.1).Path
 $env:Path = "$tools;$env:Path"
 & "$tools\sash.exe" --version
 & "$tools\sash-edit.exe" --version
@@ -36,7 +36,7 @@ Git scopes. The 0.33.0 package ignores a redirected index or checkout.
 通过环境变量指定的临时索引或其他工作区。
 
 Extract into a trusted directory outside any projects. Both versions
-should read `0.33.0`. Use absolute paths including the file extension.
+should read `0.33.1`. Use absolute paths including the file extension.
 The [Windows writer](edit-host.md#short-windows-receipt) is optional.
 It can write files without Python or Node. Run `sash.exe guide --agent writer`
 for a review and approval example. Keep Git, the private state and the
@@ -50,7 +50,7 @@ load `review/session.cjs` by trusted absolute path and supply their own
 [approval callbacks](../examples/review/README.md#use-the-windows-writer).
 There is no npm installation. Neither editor is started by a search or MCP.
 
-解压到项目之外的可信目录。两个程序都应显示 `0.33.0`。使用包含扩展名的绝对路径。
+解压到项目之外的可信目录。两个程序都应显示 `0.33.1`。使用包含扩展名的绝对路径。
 可选的 [Windows 编辑器](edit-host.md#中文)会实际写入，直接调用无需 Python 或 Node。
 先用 `sash.exe guide --agent writer --lang zh` 查看审阅和审批步骤。
 两次调用沿用同一套程序、Git 和私有状态。原有 `sash-edit.py` 需要隔离的 Python 3.9+。
@@ -86,7 +86,12 @@ an independent baseline. Never repeat the write to obtain another ID.
 
 Keep versioned directories side by side and point a new terminal at the
 preferred version. Switch both executables and the optional `review/`
-modules together. Finish pending reviews in their original version.
+modules together. Start a fresh review for a new edit.
+
+On 0.33.0, check for a redirected Git context before trusting an older
+review. Its absence of a warning cannot confirm which index the host uses.
+For a write with an uncertain outcome, inspect the files and the intended
+index directly. Never repeat the write to recover a reply.
 
 On 0.32.0, the [quoted edit](releases/v0.33.0.md) uses the full report.
 For a new task, start a new review with that version. Omit `--brief` on
@@ -192,7 +197,9 @@ extracted directory to uninstall. Stored plaintext excerpts live separately.
 Review the [state paths](cli.md) before discarding them. No service is installed.
 
 将新旧版本解压到不同目录，两个程序和可选的 `review/` 模块一起切换。
-未完成的审阅请在原版本中完成。
+新任务请用同版工具重新审阅。回退到 0.33.0 时，先核对宿主使用的 Git 目录、
+工作树和索引。旧版可能在没有警告时检查默认索引。写入结果不明确时先检查
+文件和实际索引，不要为了获取回执重复写入。
 
 回退到 0.32.0 时，新任务用该版本重新审阅。含双引号的改名使用[完整回执](releases/v0.33.0.md#中文)，
 仅在写入命令中去掉 `--brief`，保留 `--receipt`。搜索仍可使用 `--brief`。

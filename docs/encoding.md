@@ -127,7 +127,7 @@ overrides so they cannot silently skip this check.
 文件筛选和编码规则中的 `?` 匹配一个 UTF-8 字节，方括号字符组也按字节匹配。
 例如 `??.csv` 会选中 `ab.csv`，但“周末”占六个字节，所以会漏掉 `周末.csv`。
 即使 `-g '*.csv'` 选中了文件，`--encoding '??.csv=gbk'` 也可能没有选中它。
-开发版的 `byte_glob` 提示不改变范围。已知文件编码时，按[上例](#multibyte-filenames)
+0.33.1 的 `byte_glob` 提示不改变范围。已知文件编码时，按[上例](#multibyte-filenames)
 用 `--path` 和 `--encoding-path` 重新查询，核对全部目标后再审批。
 只读 MCP 使用 `paths` 和 `encoding_paths`。
 

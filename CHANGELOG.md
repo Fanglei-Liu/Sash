@@ -1,13 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.33.1 · 2026-12-16
+
+[Check the Git index selected by the host](docs/releases/v0.33.1.md)
+before approving a Windows edit.
 
 - Explain [byte matching](docs/encoding.md#multibyte-filenames) when
   file or encoding globs use question marks or bracket classes.
-
 - Refuse a [redirected Git context](docs/cli.md#check-the-git-context)
   before checking the wrong checkout or index. The Windows writer stops
   during planning if the host switches to a temporary index.
+- The [trial scorer](evals/trials/README.md) checks independently recorded
+  prompt digests and distinguishes missing command records from zero calls.
 
 ## 0.33.0 · 2026-12-16
 
