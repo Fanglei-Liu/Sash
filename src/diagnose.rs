@@ -123,6 +123,17 @@ fn pytest_node(tail: &str, require_node: bool) -> Option<(&str, Option<&str>)> {
     Some((file, (depth == 0 && !node.is_empty()).then_some(tail)))
 }
 
+fn pytest_heading(line: &str) -> Option<&'static str> {
+    let heading = line.trim_matches('_').trim();
+    [
+        ("ERROR collecting ", "collection"),
+        ("ERROR at setup of ", "setup"),
+        ("ERROR at teardown of ", "teardown"),
+    ]
+    .into_iter()
+    .find_map(|(prefix, stage)| heading.starts_with(prefix).then_some(stage))
+}
+
 fn terse_name(line: &str) -> Option<&str> {
     let name = line.strip_suffix(" --- FAILED")?;
     name.split("::")
@@ -212,16 +223,9 @@ impl<'a> Evidence<'a> {
             }
             return;
         }
-        let heading = line.trim_matches('_').trim();
-        for (prefix, stage) in [
-            ("ERROR collecting ", "collection"),
-            ("ERROR at setup of ", "setup"),
-            ("ERROR at teardown of ", "teardown"),
-        ] {
-            if heading.starts_with(prefix) {
-                self.failed(stage);
-                return;
-            }
+        if let Some(stage) = pytest_heading(line) {
+            self.failed(stage);
+            return;
         }
         let (stage, tail) = if let Some(tail) = line.strip_prefix("FAILED ") {
             ("test", tail)

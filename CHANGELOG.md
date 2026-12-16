@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- [Focused pytest capture](docs/run.md#focus-on-failures-inside-a-long-log)
+  can keep collection, setup and teardown headings from the middle of
+  a long log when space remains after failure names. Incomplete logs
+  still report an unknown outcome.
+
 - The English and Chinese CLI guides now show how to review all original
   lines, choose exceptions before editing and [reuse one search ID](docs/cli.md#choose-protected-lines-at-verification)
   for the byte and staging checks. The optional Windows writer still

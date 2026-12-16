@@ -1,5 +1,19 @@
 # Development log
 
+## 2026-12-16 · Distinguish setup and teardown in long pytest logs
+
+In five Windows pytest fixtures, a build step printed over 8 KiB both
+before and after the test. With [focused capture](run.md#focus-on-failures-inside-a-long-log),
+the 0.32.0 download retained a file and explicit stage clue for the
+assertion case. The local build also retained headings for collection,
+setup, teardown and a combined failure. All five truncated results
+remained unknown. Reading the saved evidence twice left one invocation
+per run. These fixtures check what the first response contains. They
+do not measure how often an agent reruns a test.
+
+The [CLI regression](../tests/pytest_heading.rs) checks the original
+stderr offsets and bytes without installing pytest.
+
 ## 2026-12-16 · Reuse the first review for a selective edit
 
 The [CLI guides](agents.md) now show how to keep original lines with

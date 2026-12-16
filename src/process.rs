@@ -602,6 +602,7 @@ mod tests {
         for expected in [
             "E   critical 数据",
             "a.py:3: RuntimeError: 数据",
+            "___ ERROR at setup of test_数据 ___",
             "a.py:3: in f\r\n    data['id']\r\nE   KeyError: 'id'",
         ] {
             check_quote_cuts(expected);
