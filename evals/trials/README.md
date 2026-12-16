@@ -224,6 +224,59 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.33.0 receipt
+
+The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.33.0)
+passed [57 fixed regression checks](../results/windows-0.33.0-regressions/reviewed.json).
+All three GitHub artifact attestations matched the [release workflow](../../.github/workflows/release.yml),
+tag `v0.33.0` and commit `303c86216ab2776c8eb7b05f6a7b6bc9ce4c78b4`.
+Neither executable has a Windows Authenticode signature.
+
+| File | SHA-256 |
+| --- | --- |
+| DEPENDENCIES.json | `0e34f32a23aa79b075b47c2bf8f5cf4974dee49bff20e68dd4e2fa04c1911cf3` |
+| ZIP | `bad0a34336a2b355983bc76828a894a449776e15960a156197b8bd166aeef2cb` |
+| SHA256SUMS | `ac3ac43c7e0d6a2a7a19b272dee8299bd0068c4a9e06a27bad7087e787d0d78c` |
+| sash.exe | `e6603902b58cd866aa605fa208312bf69a69ff5117d324992b02c6f1a7138dc3` |
+| sash-edit.exe | `c5701c7976bdb25a1a1af91b4ae33179c7ffbdd85d90b408bd8aa9a430054055` |
+
+The [local receipt](../results/windows-0.33.0-regressions/receipt.json)
+covers [54 checks](../results/windows-0.33.0-regressions/checks.json).
+The [release job](https://github.com/Fanglei-Liu/Sash/actions/runs/49741105674/job/153229747818)
+checked [junctions and symlinks](../results/windows-0.33.0-regressions/links.json).
+When [Codex clipped a reply](../results/windows-0.33.0-regressions/host.json)
+at 230 tokens, the saved ID and both exit codes remained visible. Two reads
+at offset 960 returned `RANGE_3300`. The child ran once.
+
+Set `$exe` to the verified CLI path. From the repository root, use a
+fresh output directory. The merger hashes the executable without running
+it. Compare both generated files with the published
+[observations](../results/windows-0.33.0-regressions/observations.json)
+and `reviewed.json`.
+
+~~~powershell
+$dir = 'evals/results/windows-0.33.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+**Additional download checks.** The two executables and five modules
+passed 27 [writer checks](../../scripts/writer-smoke.cjs).
+Under a 16 KiB limit, a short receipt included the entire 15,450-byte
+file and its digest. The full report needed one additional read.
+Four [PowerShell configurations](../../scripts/quoted-edit-smoke.py)
+each accepted both receipt formats and rejected four invalid requests.
+All five [guides](../../scripts/prompt-smoke.py) loaded in both languages
+without a model request.
+
+A truncated UTF-8 sequence began at byte 13. After a different invalid
+byte replaced the sample, `show` kept offset 13 and `verify` reported
+offset 0 with an unknown verdict. Only the repaired file passed.
+The [rollback test](../../docs/install.md) used three separate checkouts.
+Both successful edits produced identical bytes. The older writer rejected
+the new option without changing files. All three Git indexes remained
+byte-identical to their respective originals. These checks measure fixed
+behaviors. They establish no end-to-end agent speedup.
+
 ### Windows 0.32.0 receipt
 
 The [Windows 0.32.0 download](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.32.0)

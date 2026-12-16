@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-16 · Verify the 0.33.0 Windows download
+
+The [download receipt](../evals/trials/README.md#windows-0330-receipt)
+covers 57 checks. With a 16 KiB reply limit, a short receipt returned a
+15,450-byte edited file in one call. The full report required a separate
+read by ID. A [rollback](install.md) across three fresh checkouts
+preserved each Git index. The older writer rejected the new flag.
+
 ## 2026-12-16 · Prepare the 0.33.0 Windows preview
 
 The [release example](releases/v0.33.0.md) keeps a literal JSON key intact
