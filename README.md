@@ -11,14 +11,15 @@ To give your agent a first command and a verification example, choose
 a [project guide](docs/agents.md#describe-the-installed-tools).
 For read-only access, see [MCP setup](docs/mcp.md).
 For edits with your own editor, run `sash guide --agent edits`.
-With the optional Windows writer in [0.33.2](docs/releases/v0.33.2.md),
+With the optional Windows writer in [0.34.0](docs/releases/v0.34.0.md),
 use `sash guide --agent rename` to replace a literal everywhere or keep
 lines with one exact prefix. For other edits, use `sash guide --agent writer`.
 These commands only print instructions. Review them before setup.
 
-Already have `log.id.v2` next to `log.id`? [Preview the rename](docs/releases/v0.32.0.md)
-with `--preview-keep-new` to avoid adding the suffix twice. Check the
-suggested exceptions before approving a write.
+Already have `log.id.v2` and `log.id` on the same line? A whole-line
+preview stops there. [Keep one match](docs/edit-host.md#keep-one-original-match)
+with `--keep-hit` on the separately approved write. Protect a compatibility
+file with `--keep-file` and still verify it along with the edits.
 
 ## Try it
 
@@ -95,7 +96,7 @@ If repeated paths would make the command too long,
 If your host clips long replies, [review a file table and request a numbered receipt](docs/releases/v0.24.0.md).
 Keep the entire mapping and check every path before approving the edit.
 
-With the matching 0.33.2 modules, a Node.js host can also
+With the matching 0.34.0 modules, a Node.js host can also
 [present all pairs for one approval](examples/review/README.md#propose-simultaneous-renames).
 The reviewer sees the original lines and every predicted remaining match.
 
@@ -231,7 +232,7 @@ repeat a write to recover a reply.
 **Numbered approvals** · For paths with spaces, brackets or non-ASCII characters,
 [select by file number](docs/edit-host.md#approve-numbered-files-on-windows)
 after checking the complete mapping. Use both executables from the
-same 0.33.2 archive. The 0.21.0 download uses literal paths.
+same 0.34.0 archive. The 0.21.0 download uses literal paths.
 
 Building an agent host? The [Node.js example](examples/review/README.md)
 can gather saved pages for one review, lets a caller select files by

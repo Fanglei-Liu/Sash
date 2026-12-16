@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.34.0 · 2026-12-17
+
+[Keep one match while changing its neighbor](docs/releases/v0.34.0.md).
+
+- Protect a whole file with `--keep-file` or one original literal match
+  with `--keep-hit` in the Windows writer. Protected files remain in scope.
+- Check original positions on read-only plans and exact verification.
+  Receipts report the final positions after earlier edits shift columns.
+- Add `preview_keep_files` to MCP search and `keep_hits` to MCP verification.
+  All four MCP tools remain read-only.
+- Start with matched rows in both Windows writer guides. Request full
+  file text when needed. Explain how to pass filenames to review reads.
+
 ## 0.33.2 · 2026-12-17
 
 [Review encodings beyond the matching lines](docs/releases/v0.33.2.md).

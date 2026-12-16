@@ -194,7 +194,7 @@ Git-root result and a saved ID. Check the scope, both baseline readiness
 flags and all [original rows and proposed edits](cli.md#preview-a-literal-rule).
 The rule is only a suggestion. The host handles approval and editing.
 
-When `tools/list` advertises `preview_keep_files`, keep specific
+Since 0.34.0, when `tools/list` advertises `preview_keep_files`, keep specific
 [compatibility files](cli.md#keep-a-compatibility-file-in-scope)
 in the review even if their keys are identical to those in live files.
 
@@ -250,7 +250,7 @@ flags. Never repeat a write to recover missing output.
 
 ### Keep one OLD on a mixed line
 
-In a source build after 0.33.2, check that `tools/list` advertises
+In 0.34.0, check that `tools/list` advertises
 `keep_hits` on `sash_verify`. `sash_find` rejects this field.
 `preview_keep_new` still stops on mixed lines. Review one literal pair
 at the Git root without a preview. Require a complete review with
@@ -426,7 +426,7 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 行首从第 1 列开始，区分大小写和空格。先核对范围、完整性、原文、次数和例外。
 建议不会保存为选择，也不授予写权限。前缀未命中时停下核对，不能自动改成全替换。
 
-若 `tools/list` 列有 `preview_keep_files`，可用
+从 0.34.0 起，若 `tools/list` 列有 `preview_keep_files`，可用
 `"preview_keep_files":["config/compat.ini"]` 预览整份保留。
 每个路径须唯一，按 Git 根目录下的精确拼写匹配，且在范围内命中旧词。
 没有整份例外时省略该字段。逐项核对 `preview.rule.keep_files` 和展开的
@@ -449,7 +449,7 @@ Git 仓库外请明确指定 `"scope":"directory"` 并核对[排除规则](cli.m
 
 ### 只保留同一行中的一处旧词
 
-使用 0.33.2 之后的源码构建时，先确认 `tools/list` 在 `sash_verify` 下列出 `keep_hits`。
+使用 0.34.0 时，先确认 `tools/list` 在 `sash_verify` 下列出 `keep_hits`。
 `sash_find` 不接受该字段，`preview_keep_new` 仍会拒绝混合行。在 Git 根目录省略预览，
 完整审阅一组旧词和新词，确认 `baseline.keep_hit_on_verify=true`。
 例如要把 `live=topic topic.v2` 中第一处 `topic` 改成 `topic.v2`，保留原第 12 列的第二处。

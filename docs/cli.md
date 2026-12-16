@@ -859,7 +859,7 @@ An incomplete review supplies no suggestion.
 Two files can share the same keys and values. A prefix such as `primary=`
 would protect that key in **both** files. When a task protects one
 specific file, check for `--preview-keep-file` in `sash find --help`.
-This option is available in the source build after 0.33.2.
+This option is available from 0.34.0.
 
 ```powershell
 sash find api.v1 --also api.v2 --path config --suffix .ini --review --brief --preview-keep-file config/compat.ini --ascii-json
@@ -923,7 +923,7 @@ the new name after a correct edit. Check the exact receipt and locations.
 
 ### Keep one match on a mixed line
 
-In a source build after 0.33.2, check for `--keep-hit` in `sash plan --help`.
+In 0.34.0, check for `--keep-hit` in `sash plan --help`.
 Suppose `config/active.ini` contains just `live=topic topic.v2` and only
 the first `topic` should change. The whole-line preview `--preview-keep-new`
 still stops at `mixed_old_and_new_line`. Review the original rows without a

@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-17 · Prepare the 0.34.0 Windows preview
+
+The [bilingual walkthrough](releases/v0.34.0.md) combines a protected
+file and a protected match. Review the whole directory, approve one
+replacement and check all three remaining positions. The
+[rollback instructions](install.md#upgrade-rollback-and-removal--升级回退与清理)
+explain which choices need a matching version of the Windows writer.
+
 ## 2026-12-17 · Keep a match on a line that also changes
 
 Upgrading the first value in `live=topic topic.v2` must leave the second
