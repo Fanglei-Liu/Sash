@@ -114,7 +114,19 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "edit_receipt",
                     "baseline_id",
                     "index_entries",
-                    "remaining",
+                    "verdict",
+                    "passed",
+                    "changed, remaining",
+                    if lang == "zh" {
+                        "核对 scope, edits"
+                    } else {
+                        "Match scope, edits"
+                    },
+                    if lang == "zh" {
+                        "暂存条目未变，不必再查 Git"
+                    } else {
+                        "unchanged staged entries. No extra Git needed"
+                    },
                     "--read-written",
                     "readback.complete",
                     "readback.id",
