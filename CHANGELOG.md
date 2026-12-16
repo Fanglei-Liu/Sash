@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The English and Chinese CLI guides now show how to review all original
+  lines, choose exceptions before editing and [reuse one search ID](docs/cli.md#choose-protected-lines-at-verification)
+  for the byte and staging checks. The optional Windows writer still
+  requires separate approval.
+
 ## 0.32.0 · 2026-12-16
 
 The [Windows x64 preview](docs/releases/v0.32.0.md) walks through a

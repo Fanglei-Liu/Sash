@@ -4,6 +4,16 @@ Choose one guide for the task and the tools the agent has. These commands
 print short Markdown snippets. They do not change
 the project, register a server or grant permission.
 
+At a trusted Git root, use `sash find OLD --also NEW --review --brief --context 1`
+when an adjacent line identifies the package or section. This can expose
+neighboring text. Omit `--context 1` when it is unnecessary. Review
+every OLD row in the complete `brief_review` and choose exceptions
+before editing. With [`baseline.keep_on_verify=true`](cli.md#choose-protected-lines-at-verification),
+use the original ID in `sash verify ID --receipt` and add
+`--keep-line PATH:LINE` for each original line to keep. Check both
+verdicts and the changed paths and remaining positions. Stop on gaps.
+For a paged search use `--compact` separately from `--review`.
+
 If the new name contains the old one, check whether existing copies
 must stay unchanged. In [0.32.0](releases/v0.32.0.md), add
 `--preview-keep-new` to a single-pair `find OLD --also NEW --review`
@@ -208,6 +218,13 @@ approval of an execution wrapper. The MCP server cannot run commands.
 
 根据任务选择一份指引。已配好可信的命令行时，一般操作用 `cli`，跨文件字面替换
 从 0.13.0 起可用 `edits`。只接入四个只读工具时用 `mcp`。
+
+在可信的 Git 根目录中，若要靠相邻行识别包名或配置区段，可用
+`sash find OLD --also NEW --review --brief --context 1`。无需读取相邻内容时省略
+`--context 1`。确认 `brief_review` 完整，检查所有旧词原文，在编辑前选好保留行。
+若有 [`baseline.keep_on_verify=true`](cli.md#choose-protected-lines-at-verification)，
+用原 ID 执行 `sash verify ID --receipt`，每个保留行加一次 `--keep-line 路径:原行号`。
+核对两项结论、改动路径和剩余位置。有缺口就停。分页用的 `--compact` 与 `--review` 互斥。
 
 新名称包含旧名称时，先确认是否需要保留已有新名称。需要时可用
 [0.32.0](releases/v0.32.0.md#中文)，为单组 `find OLD --also NEW --review`

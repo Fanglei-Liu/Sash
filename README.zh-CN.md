@@ -84,9 +84,11 @@ sash verify $both.id --expect-all absent,present
 使用配套的 0.32.0 模块时，Windows 上的 Node.js 宿主可[一次提交多项改名](examples/review/README.md#一次提交多项改名)，
 由审批人核对原文、文件、保留行和预计剩余的每个来源词位置。
 
-有些旧词需要保留，例如其他依赖恰好用了同一版本号。可以在编辑前加
-[`--keep-line 路径:行号`](docs/cli.md#preserve-specific-lines) 重新查询，每个保留行指定一次。
-核对 `baseline.planned_replacements` 确认计划替换数。搜索计数仍包含所有出现位置。
+两个包可能恰好用了同一个版本号。**编辑前**先确定哪些行要保留。
+单组替换的首查结果有 [`baseline.keep_on_verify=true`](docs/cli.md#choose-protected-lines-at-verification)
+时，沿用原 ID，在精确复查时为每个保留行加一次 `--keep-line 路径:原行号`。
+需要保留行但该标记缺失或为假时，须在编辑前[带上例外重新查询](docs/cli.md#preserve-specific-lines)，
+核对计划替换数并改用新 ID。
 
 从 0.10.0 起，编辑前可先看[两项检查](docs/cli.md#verify-an-exact-replacement)。
 即使搜索完整，新文本也可能无法用原编码表示。下例从 Git 根目录出发，
@@ -120,7 +122,8 @@ INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encodi
 规则以 `./` 开头时可能漏报，请[核对范围后重新搜索](docs/encoding.md#中文)。
 
 从 0.18.0 起，完成已批准的修改后，用原始搜索 ID 运行
-`sash verify ID --receipt --ascii-json`，并重复指定需要保护的 `--keep-line`。
+`sash verify ID --receipt --ascii-json`。只为搜索后选定的例外加 `--keep-line`，
+已在搜索中指定的保留行无需再传。
 [复查回执](docs/cli.md#get-every-verified-location-in-one-response)列出所有改动文件和
 剩余旧词的位置，包括新名称中的旧词。请核对范围、字节和暂存条目的检查结果。
 缺少回执时请先查看已有证据，切勿为补全输出重复写入。

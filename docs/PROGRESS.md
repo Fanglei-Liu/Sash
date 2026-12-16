@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-16 · Reuse the first review for a selective edit
+
+The [CLI guides](agents.md) now show how to keep original lines with
+the first review ID. A [regression](../tests/selective_cases.rs) runs
+both translations with 13 matches. The last two are beyond the usual
+first page. Preserving both returns a receipt with the original ID.
+Omitting one exception fails the byte check. Staging an unrelated edit
+fails the index check even when all file bytes are correct.
+
 ## 2026-12-16 · Verify the Windows 0.32.0 download
 
 The [downloaded CLI](../evals/trials/README.md#windows-0320-receipt)
