@@ -38,20 +38,19 @@ in Legacy mode can drop the quotes. With 0.31.0 or later, use
 [`--terms-stdin` for both review and write](docs/edit-host.md#preserve-double-quotes-in-a-rename).
 Check the actual strings and paths even when the count looks right.
 
-To check an edit, run from the Git root. With a non-UTF-8 PowerShell
-pipe, replace `--json` with [`--ascii-json`](docs/cli.md#reading-an-observation)
-in builds that support it. This preserves Unicode paths and excerpts.
+Search from the Git root. This example assumes GBK for `legacy.ini`.
+Let the agent read [JSON directly](docs/cli.md#reading-an-observation)
+so the command also works when PowerShell cannot create an output pipe.
 
 ```powershell
-$result = sash find OLD_FLAG --encoding 'legacy.ini=gbk' --context 1 --json | ConvertFrom-Json
-$result.hits
-$result.issues
+sash find OLD_FLAG --encoding 'legacy.ini=gbk' --context 1 --ascii-json
 ```
 
-Edit the files with your normal editor. Check the original scope again.
+Check `hits`, `issues` and `complete`. Save the returned `id`.
+Edit the files, then replace `ID` below with that value to check the same scope.
 
 ```powershell
-sash verify $result.id --expect absent
+sash verify ID --expect absent
 ```
 
 | What the new scan found | Verdict | Exit |
@@ -69,14 +68,13 @@ check both conditions in one observation. A confirmed old reference fails
 the check even when some files could not be read.
 
 ```powershell
-$both = sash find OLD_FLAG --also NEW_FLAG --json | ConvertFrom-Json
-$both.counts
-# Edit the files here.
-sash verify $both.id --expect-all absent,present
+sash find OLD_FLAG --also NEW_FLAG --ascii-json
+# Check counts, save this id and edit the files. Replace ID below.
+sash verify ID --expect-all absent,present
 ```
 
 If the edit should **only replace one literal with another**, use
-[`sash verify $both.id --exact-replacement`](docs/cli.md#verify-an-exact-replacement) in 0.7.0 or later.
+[`sash verify ID --exact-replacement`](docs/cli.md#verify-an-exact-replacement) in 0.7.0 or later.
 This catches an accidentally deleted line even when the new name already
 existed. The check never edits project files.
 

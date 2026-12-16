@@ -4,6 +4,11 @@ Choose one guide for the task and the tools the agent has. These commands
 print short Markdown snippets. They do not change
 the project, register a server or grant permission.
 
+If the host captures stdout, let it [read JSON directly](cli.md#reading-an-observation).
+PowerShell assignment or `| ConvertFrom-Json` can fail when a restricted
+host denies access to a .NET pipe. For a read, keep the arguments and
+omit the output pipeline. Never repeat an uncertain write to recover output.
+
 At a trusted Git root, use `sash find OLD --also NEW --review --brief --context 1`
 when an adjacent line identifies the package or section. This can expose
 neighboring text. Omit `--context 1` when it is unnecessary. Review
@@ -223,6 +228,10 @@ approval of an execution wrapper. The MCP server cannot run commands.
 
 根据任务选择一份指引。已配好可信的命令行时，一般操作用 `cli`，跨文件字面替换
 从 0.13.0 起可用 `edits`。只接入四个只读工具时用 `mcp`。
+
+宿主能接收标准输出时，让它[直接读取 JSON](cli.md#reading-an-observation)。
+受限环境可能拒绝访问 .NET 管道，导致 PowerShell 变量赋值或 `| ConvertFrom-Json` 失败。
+只读查询可保留参数，去掉赋值和输出管道。写入结果不明时先核对文件和暂存状态，勿为取回输出重写。
 
 在可信的 Git 根目录中，若要靠相邻行识别包名或配置区段，可用
 `sash find OLD --also NEW --review --brief --context 1`。无需读取相邻内容时省略

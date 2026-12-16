@@ -136,6 +136,19 @@ historical excerpts and `verify` after editing.
 
 ## Reading an observation
 
+When an agent already captures stdout, run the read directly.
+
+~~~powershell
+sash read '文档.txt' --ascii-json
+~~~
+
+Some restricted Windows hosts deny access to a .NET pipe when PowerShell
+assigns native output to a variable or pipes it to a cmdlet. If that
+happens, omit the assignment and output pipeline for the read. Inspect the
+JSON in the command result. Keep the same arguments and access settings.
+If a write may have started, inspect the files and staging before deciding
+what to do next. Never repeat a write just to recover its output.
+
 Use `--json` with a UTF-8 reader. If PowerShell decodes a native pipe
 using another code page, choose `--ascii-json` on the first call.
 Both return the same JSON values. ASCII mode escapes non-ASCII text,
