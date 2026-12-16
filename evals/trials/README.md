@@ -241,6 +241,53 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.33.1 receipt
+
+The [Windows x64 download](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.33.1)
+passed [57 fixed checks](../results/windows-0.33.1-regressions/reviewed.json).
+All three GitHub attestations matched the [release workflow](../../.github/workflows/release.yml),
+tag `v0.33.1` and commit `09ed493901bb141558a9241b88b071d54f4a0286` on hosted runners.
+Neither executable has a Windows Authenticode signature.
+
+| File | SHA-256 |
+| --- | --- |
+| DEPENDENCIES.json | `c44523b8c1ca5347f12caba0df024474777613d7ecc5315c692a413e5b19f346` |
+| ZIP | `4e514cda9e8d3c5dfd037f191ef5d54a362b2ea05e7e38294c3acfa1694b58bb` |
+| SHA256SUMS | `f329862fcbfea23d6bfc5a91fc3501ee9f0f35f208e5ee4456955d3838931ec1` |
+| sash.exe | `51aba5b69c0ed28ca346433eaa4b6ddde8c203ee96d6b8b9f384314e491ec780` |
+| sash-edit.exe | `74197f4089c3a17672e4b1093a1c308357b083a12271d72fac38e2649d4a0d10` |
+
+The [local receipt](../results/windows-0.33.1-regressions/receipt.json)
+covers [54 checks](../results/windows-0.33.1-regressions/checks.json).
+The [Windows build](https://github.com/Fanglei-Liu/Sash/actions/runs/49830582405/job/153537155146)
+checked [junctions and symlinks](../results/windows-0.33.1-regressions/links.json).
+When [Codex clipped the reply](../results/windows-0.33.1-regressions/host.json),
+the saved ID and both exit codes remained visible. Two reads at offset
+960 returned `RANGE_3301`. The child ran once.
+
+To reproduce the merge, set `$exe` to the verified CLI path. Use a fresh
+output directory. Compare the resulting files to the published
+[observations](../results/windows-0.33.1-regressions/observations.json)
+and `reviewed.json`. The merger only hashes the executable.
+
+~~~powershell
+$dir = 'evals/results/windows-0.33.1-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+**Additional checks for this patch.** After review, switching to an empty
+temporary index stopped the writer during planning. The target and both
+index files stayed unchanged. Three separate checkouts with the default
+index each passed one replacement after a fresh review, using 0.33.1,
+0.33.0 and 0.33.1 in turn. Avoid 0.33.0 with a redirected index.
+
+CLI and read-only MCP both returned `byte_glob` for a file or encoding
+pattern of `??.csv`. The [literal GBK example](../../docs/releases/v0.33.1.md)
+found one match in each language on Windows PowerShell 5.1 and PowerShell 7.
+The package also passed 27 [writer checks](../../scripts/writer-smoke.cjs)
+and 24 [quoted edit cases](../../scripts/quoted-edit-smoke.py).
+These are regression checks. Agent task times remain unmeasured here.
+
 ### Windows 0.33.0 receipt
 
 The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.33.0)
