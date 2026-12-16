@@ -8,6 +8,12 @@ import sys
 import tempfile
 
 
+def check_once(work, name="counter"):
+    # Check after the last read too. A replay could produce identical bytes.
+    if (work / name).read_bytes() != b"x":
+        raise ValueError(f"{work.name}/{name}: expected one test invocation")
+
+
 def exercise(exe, base, framework, rustc_args=(), *, gbk=False, conflict=False,
              terse=False, parametrized=False):
     suffix = ("-gbk" if gbk else "-conflict" if conflict else "-terse" if terse
@@ -93,8 +99,7 @@ def exercise(exe, base, framework, rustc_args=(), *, gbk=False, conflict=False,
                 or "invalid_utf8" not in evidence["unconfirmed"]
                 or "1 failed" not in (evidence["summary"] or "")):
             raise ValueError(f"missing GBK output or intact pytest summary: {evidence}")
-    if (work / "counter").read_bytes() != b"x":
-        raise ValueError("a retrieval ran the test again")
+    check_once(work)
     if not evidence.get("evidence"):
         raise ValueError(f"no source excerpt for {work.name}")
     for item in evidence["evidence"]:
@@ -102,6 +107,7 @@ def exercise(exe, base, framework, rustc_args=(), *, gbk=False, conflict=False,
                       "--offset", str(item["offset"]), "--length", str(item["length"]), "--json")
         if bytes.fromhex(page["hex"]) != item["text"].encode("utf-8"):
             raise ValueError("failure excerpt disagrees with the saved bytes")
+    check_once(work)
     if conflict:
         if (evidence["stage"] != "invocation" or evidence["code"] != 0
                 or evidence["outcome"] != "unknown"
@@ -138,7 +144,7 @@ def check_offsets(exe, base):
     tail = b"FAILED cut.py::bad\n\xff\n" + last + b"\nE   unfinished"
     child = (
         "import sys\n"
-        "open('counter','xb').close()\n"
+        "with open('counter','ab') as f: f.write(b'x')\n"
         f"sys.stdout.buffer.write({head!r}+b'x'*9000+{tail!r})\n"
         f"sys.stderr.buffer.write(b'\\xff\\n'+{last!r}+b'\\n')\n"
         "raise SystemExit(1)\n"
@@ -172,6 +178,7 @@ def check_offsets(exe, base):
         observed.append((row["stream"], row["offset"], raw))
     if observed != expected:
         raise ValueError(observed)
+    check_once(work)
     print("PASS exact failure excerpts on both streams and across a saved gap")
 
 
@@ -190,7 +197,7 @@ def check_focus(exe, base):
     msg = "E   assert 151 == 152\r\n\r\nsrc/中文.py:7: AssertionError".encode()
     name = "FAILED src/中文.py::test_sum - assert 151 == 152".encode()
     body = (
-        "import sys\nopen('counter','xb').close()\n"
+        "import sys\nwith open('counter','ab') as f: f.write(b'x')\n"
         f"sys.stdout.buffer.write(b'x'*4095+b'\\nnoise\\n'+{msg!r}+b'\\r\\n'+b'y'*20000+b'\\n'+{name!r}+b'\\nend\\n')\n"
         "raise SystemExit(1)\n"
     )
@@ -233,12 +240,13 @@ def check_focus(exe, base):
     zero = read(*opts, "0", "--", sys.executable, "-I", "-S", "-c", "print('E   private example')")
     if b"private example" in zero or json.loads(zero)["stdout"]["retained"] != 0:
         raise ValueError("an ordinary successful run saved extra text")
+    check_once(work)
     print("PASS focused failure in a middle gap, early navigation and zero-exit limits")
 
     short = b"test_invoice.py:8: in test_invoice\r\n    assert actual == wanted\r\nE   assert 40091 == 40062"
     line = r"D:\项目 folder\test_invoice.py:8: assert 40091 == 40062".encode()
     source = (
-        "import sys\nopen('pytest-counter','xb').close()\n"
+        "import sys\nwith open('pytest-counter','ab') as f: f.write(b'x')\n"
         "gap = b'\\n' + b'x' * 16000 + b'\\n'\n"
         f"sys.stdout.buffer.write(gap + {short!r} + gap + {line!r} + gap)\n"
         "raise SystemExit(1)\n"
@@ -258,6 +266,7 @@ def check_focus(exe, base):
         problem = read("output", out["id"], "--offset", str(offset + len(expected)), "--json", code=3)
         if json.loads(problem)["error"] != "offset_not_retained":
             raise ValueError("traceback included unretained bytes")
+    check_once(work, "pytest-counter")
     print("PASS pytest short and line assertions inside a gap, exact bytes and saved diagnosis")
 
     # Put an exception on either side of the assertion and a second copy on
@@ -265,7 +274,7 @@ def check_focus(exe, base):
     lookup = b"test_cache.py:3: in test_get\r\n    row['id']\r\nE   KeyError: 'id'"
     cleanup = r"D:\project path\test_cache.py:12: RuntimeError: cleanup".encode()
     source = (
-        "import sys\nopen('exception-counter','xb').close()\n"
+        "import sys\nwith open('exception-counter','ab') as f: f.write(b'x')\n"
         "gap = b'\\n' + b'x' * 16000 + b'\\n'\n"
         f"sys.stdout.buffer.write(gap + {lookup!r} + gap + {short!r} + gap + {cleanup!r} + gap)\n"
         f"sys.stderr.buffer.write(gap + {lookup!r} + gap)\n"
@@ -289,6 +298,7 @@ def check_focus(exe, base):
             offset += len(raw) + 16002
     if diag["focus_evidence"] != wanted:
         raise ValueError("exception location or assertion missing from first reply")
+    check_once(work, "exception-counter")
     print("PASS pytest exception frames and assertions in both saved streams")
 
 

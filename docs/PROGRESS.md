@@ -1,5 +1,18 @@
 # Development log
 
+## 2026-12-16 · Check that reading a failure never runs the test again
+
+The [diagnosis check](../scripts/test-diagnosis.py) counts executions
+through the last read of the original bytes. Even a second run with
+identical output must fail this check. The Windows release workflow now
+runs normal and quiet Rust test failures against the extracted CLI.
+
+On the 0.31.0 download, both Rust runs located the assertion at line 5.
+Four separate pytest cases covered an ordinary failure, a parameterized
+test, GBK output and conflicting results. The last two remained unknown.
+In a temporary Codex profile the [RPC check](../scripts/codex-smoke.py)
+also exercised all four read-only tools without a model request.
+
 ## 2026-12-16 · Verify the Windows 0.31.0 download
 
 The [downloaded CLI](../evals/trials/README.md#windows-0310-receipt)
