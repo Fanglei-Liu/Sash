@@ -374,6 +374,90 @@ fn brief_review_keeps_every_old_row_and_the_saved_page_size() {
 }
 
 #[test]
+fn review_reports_auto_detected_utf16_even_without_a_matching_line() {
+    let (_dir, root) = repo(b"OLD");
+    fs::create_dir_all(root.join("src/nested")).unwrap();
+    fs::write(root.join("src/a.csv"), b"\xef\xbb\xbfOLD").unwrap();
+    fs::write(root.join("src/nested/b.csv"), b"\xff\xfeX\0").unwrap();
+    fs::write(root.join("src/nested/c.csv"), b"\xfe\xff\0X").unwrap();
+    fs::write(root.join("src/other.md"), b"\xff\xfeY\0").unwrap();
+    git(&root, &["add", "--", "src"]);
+    let index = fs::read(root.join(".git/index")).unwrap();
+    let review = |extra: &[&str], code| {
+        let select = ["--path", "src", "--suffix", ".csv", "--ascii-json"];
+        call(&root, &[REVIEW, &select, extra].concat(), code)
+    };
+    for flags in [&[][..], &["--brief"], &["--numbered", "--file-table"]] {
+        let d = review(flags, 0);
+        assert_eq!(d["auto_utf16_without_hits"], 2);
+        assert_eq!(d["hint_code"], "auto_utf16");
+        assert!(d["hint"].as_str().unwrap().contains("UTF-8"));
+        assert_eq!(d["counts"], json!([1, 0]));
+        assert_eq!(d["files_read"], 3);
+        assert_eq!(d["review"]["files"].as_array().unwrap().len(), 1);
+        assert!(!d.to_string().contains("nested"));
+    }
+    let combined = review(&["--brief", "--read-matches", "--page-bytes", "2048"], 0);
+    assert_eq!(combined["proposal"]["auto_utf16_without_hits"], 2);
+    assert_eq!(combined["read"]["items"].as_array().unwrap().len(), 1);
+    for rule in [
+        ["--encoding-path", "src=utf-8"],
+        ["--encoding", "**/*.csv=utf-8"],
+    ] {
+        let d = review(&rule, 2);
+        assert_eq!(d["verdict"], "unknown");
+        assert_eq!(d["complete"], false);
+        assert_eq!(d["baseline"]["exact_ready"], false);
+        assert_eq!(d["issue_count"], 2);
+        assert!(d.get("auto_utf16_without_hits").is_none());
+    }
+    let mixed = review(&["--encoding-path", "src/nested/b.csv=utf-16le"], 0);
+    assert_eq!(mixed["auto_utf16_without_hits"], 1);
+    let explicit = review(&["--encoding-path", "src/nested=utf-16le"], 2);
+    assert!(explicit.get("auto_utf16_without_hits").is_none());
+    assert_eq!(explicit["issues"][0]["path"], "src/nested/c.csv");
+    let other_hint = call(
+        &root,
+        &[REVIEW, &["--path", "src", "--glob", "[abc].csv"]].concat(),
+        0,
+    );
+    assert_eq!(other_hint["hint_code"], "byte_glob");
+    assert_eq!(other_hint["auto_utf16_without_hits"], 2);
+    fs::write(root.join("src/a.csv"), b"unrelated").unwrap();
+    let zero = review(&[], 0);
+    assert_eq!(zero["auto_utf16_without_hits"], 2);
+    assert_eq!(zero["review"]["files"], json!([]));
+    assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
+}
+
+#[test]
+fn review_counts_only_implicit_utf16_files_missing_from_the_source_rows() {
+    let (_dir, root) = repo(b"");
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(root.join("src/a"), b"\xff\xfeO\0L\0D\0").unwrap();
+    fs::write(root.join("src/b"), b"\xff\xfeN\0E\0W\0").unwrap();
+    fs::write(root.join("src/c"), b"\xff\xfeX\0X\0").unwrap();
+    fs::write(root.join("src/d"), b"other").unwrap();
+    git(&root, &["add", "--", "src"]);
+    let select = ["--path", "src", "--encoding-path", "src/a=utf-16le"];
+    let simple = call(&root, &[REVIEW, &select].concat(), 0);
+    assert_eq!(simple["auto_utf16_without_hits"], 2);
+    let pairs = [
+        "find", "--pair", "OLD", "NEW", "--pair", "X", "Y", "--review",
+    ];
+    let paired = call(&root, &[&pairs[..], &select].concat(), 0);
+    assert_eq!(paired["auto_utf16_without_hits"], 1);
+    assert_eq!(paired["review"]["files"].as_array().unwrap().len(), 2);
+    let visible = call(
+        &root,
+        &[&pairs[..], &select, &["--encoding-path", "src/b=utf-16le"]].concat(),
+        0,
+    );
+    assert!(visible.get("auto_utf16_without_hits").is_none());
+    assert!(visible.get("hint_code").is_none());
+}
+
+#[test]
 fn byte_glob_hint_keeps_file_and_decoder_selection_distinct() {
     let (_dir, root) = repo(b"");
     fs::create_dir(root.join("rosters")).unwrap();

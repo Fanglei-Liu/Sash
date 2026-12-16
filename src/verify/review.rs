@@ -325,10 +325,16 @@ fn review(
             "numbered_review"
         });
     }
+    // Only complete source rows can tell us which files have no OLD hits.
+    // Each file has one decoder and one group even in a paired review.
+    let mut hidden_utf16 = s.auto_utf16.len();
     let files: Vec<_> = groups(&s)
         .into_iter()
         .enumerate()
         .map(|(i, ((path, encoding), hits))| {
+            if hidden_utf16 > 0 && encoding.starts_with("utf-16") && s.auto_utf16.contains(path) {
+                hidden_utf16 -= 1;
+            }
             let mut file = if pairs {
                 file_review(path, encoding, &hits, |h| [h.pattern, h.column])
             } else {
@@ -340,6 +346,13 @@ fn review(
             file
         })
         .collect();
+    if hidden_utf16 > 0 {
+        data["auto_utf16_without_hits"] = json!(hidden_utf16);
+        if data.get("hint").is_none() {
+            data["hint_code"] = json!("auto_utf16");
+            data["hint"] = json!("UTF-16 detected outside the OLD hits. For UTF-8 only, stop and repeat with explicit UTF-8 rules.");
+        }
+    }
     data["review"] = json!({"files": files});
     if preview.requested() {
         preview.attach(&s, &mut data);

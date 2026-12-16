@@ -120,6 +120,8 @@ sash verify $base.id --exact-replacement --same-index --compact
 **0.19.0 新增** · 用 `--suffix .ini --encoding-path legacy=gbk` 搜索各级目录的
 INI 文件，仅对 `legacy` 下选中的文件按 GBK 解码。旧版 `--encoding`
 规则以 `./` 开头时可能漏报，请[核对范围后重新搜索](docs/encoding.md#中文)。
+若所有文件必须是 UTF-8，请[在审阅前指定编码](docs/encoding.md#中文)。
+自动解码也接受带 BOM 的 UTF-16，即使这些文件没有命中。
 
 从 0.18.0 起，完成已批准的修改后，用原始搜索 ID 运行
 `sash verify ID --receipt --ascii-json`。只为搜索后选定的例外加 `--keep-line`，

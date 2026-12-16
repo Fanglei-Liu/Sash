@@ -215,6 +215,7 @@ impl Serialize for DecisionFirst<'_> {
             "storage_error",
             "storage_hint",
             "baseline",
+            "auto_utf16_without_hits",
             "hint_code",
             "hint",
             "counts",

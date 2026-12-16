@@ -177,6 +177,9 @@ at search for simultaneous edits.
 In 0.20.0 or later, restart the server after upgrading. Check that
 `tools/list` advertises `review` on
 `sash_find` and `receipt` on `sash_verify`. Both tools remain read-only.
+On main, check [`auto_utf16_without_hits`](encoding.md#check-automatic-decoding-during-review)
+for automatically decoded UTF-16 files without OLD rows.
+For UTF-8-only tasks apply explicit rules to the entire selection.
 For example, to replace OLD in tracked INI files under `config` and
 leave every line starting with `# legacy ` untouched, call `sash_find` with
 

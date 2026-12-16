@@ -169,8 +169,11 @@ instructions with 0.20.0 or later. The new
 [MCP review and receipt](mcp.md#review-a-literal-change-and-get-a-receipt)
 are absent from 0.19.0. For a release use the guide printed by the
 installed binary. Adjust the sample
-path, suffix and encoding to the task. Omit the encoding rule for UTF-8
-or UTF-16 with a BOM. Both UTF-16 byte orders can appear in one search.
+path, suffix and encoding to the task. Automatic decoding accepts UTF-8
+and either byte order of UTF-16 with a BOM. If all selected files under
+`config` must be UTF-8, replace the sample GBK rule with
+[`--encoding-path config=utf-8`](encoding.md#require-utf-8) before review.
+The matching lines alone cannot establish the encoding of other files.
 For a known BOM-less UTF-16 file, specify its byte order.
 The example assumes every `.cfg` below `config/legacy` uses
 GBK. For direct children only, replace `--encoding-path config/legacy=gbk`
@@ -359,7 +362,9 @@ approval of an execution wrapper. The MCP server cannot run commands.
 若项目经常做字面替换且需要保持暂存区不变，0.20.0 或更新版本可单独使用
 [中文短指引](edits.zh-CN.md)或[英文短指引](edits.en.md)。0.19.0 尚无选择预览和
 [MCP 审阅与回执](mcp.md#一次审阅和一次复查)。下载版请用已安装程序打印的指引。按题目替换示例中的路径、
-后缀和编码规则。UTF-8 或带 BOM 的 UTF-16 可省略编码规则。一次检索可处理两种 UTF-16 字节序。
+后缀和编码规则。自动解码接受 UTF-8 和两种带 BOM 的 UTF-16。若 `config` 下所有选中文件
+必须是 UTF-8，审阅前将示例中的 GBK 规则换成 [`--encoding-path config=utf-8`](encoding.md#中文)。
+命中行的编码无法证明其他文件也符合要求。
 已知是无 BOM 的 UTF-16 时，需指定字节序。示例假设 `config/legacy` 各层的 `.cfg` 都用 GBK。
 只覆盖直属文件时将 `--encoding-path config/legacy=gbk` 换成
 `--encoding 'config/legacy/*.cfg=gbk'`。即使 `--suffix .cfg` 已选到子目录文件，

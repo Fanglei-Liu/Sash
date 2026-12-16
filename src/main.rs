@@ -847,6 +847,10 @@ fn limit_response(data: &mut Value) -> Result<String, String> {
         let obj = data.as_object_mut().unwrap();
         obj.remove("review");
         obj.remove("preview");
+        // The size warning replaces the decoding advice. Keep the count.
+        if obj.get("hint_code").is_some_and(|v| v == "auto_utf16") {
+            obj.remove("hint_code");
+        }
         data["verdict"] = json!("unknown");
         data["reason"] = json!("review_response_too_large");
         data["hint"] = json!("Do not edit from this response. Inspect saved pages with sash_show using id. If a page is too large, search again with a smaller limit.");
