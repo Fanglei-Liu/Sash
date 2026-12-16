@@ -204,7 +204,7 @@ fn failure(reason: &str) -> CallToolResult {
         );
     } else if matches!(
         reason,
-        "invalid_encoding_glob" | "encoding_rule_requires_new_search"
+        "invalid_encoding_glob" | "encoding_rule_requires_new_search" | "git_context_override"
     ) {
         data["hint"] = json!(crate::error_hint(reason, false));
     } else if matches!(reason, "invalid_suffix" | "conflicting_file_filters") {

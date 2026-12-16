@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-16 · Stop when the host redirects Git
+
+In a local Windows checkout with an alternate empty index, Git listed
+a staged deletion. Version 0.33.0 checked the default index, reported a
+clean checkout and allowed a reviewed edit. The development writer now
+stops before the first write. Both index files and the target stayed
+unchanged in the regression. See [Git context](cli.md#check-the-git-context)
+for the affected operations and the limits of the staging check.
+
 ## 2026-12-16 · Read the right fields after a missing edit reply
 
 The [Windows recovery guide](edit-host.md#failures-and-limits) maps the

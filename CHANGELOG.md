@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Refuse a [redirected Git context](docs/cli.md#check-the-git-context)
+  before checking the wrong checkout or index. The Windows writer stops
+  during planning if the host switches to a temporary index.
+
 ## 0.33.0 · 2026-12-16
 
 The [Windows x64 preview](docs/releases/v0.33.0.md) shows how to change
