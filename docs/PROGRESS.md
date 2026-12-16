@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-17 · Report verified edits directly
+
+The [English](writer.en.md) and [Chinese](writer.zh-CN.md) writer
+guides explain when the receipt answers the task. A separate Git call is unnecessary for
+staged entries already checked against the review. The bilingual
+[selective edit](releases/v0.34.0.md) now runs in the packaging tests
+with identical working files in both cases. Staging a change outside
+the search after review stops the edit before any write.
+
 ## 2026-12-17 · Verify the Windows 0.34.0 download
 
 The [published binaries](../evals/trials/README.md#windows-0340-receipt)

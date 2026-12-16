@@ -484,6 +484,67 @@ function releaseExamples(version) {
   return {notes,blocks};
 }
 
+function selectiveReceipt({cwd,run,sash},stageElsewhere) {
+  const a = "config/active.ini", b = "config/legacy.ini", quiet = "config/quiet.ini";
+  const file = name => path.join(cwd,name);
+  const write = (name,body) => fs.writeFileSync(file(name),body);
+  const read = name => fs.readFileSync(file(name));
+  const stage = (...names) => run("git",["-c","core.autocrlf=false","add","--",...names]);
+  const find = ["find","topic","--also","topic.v2","--scope","tracked","--path","config",
+    "--encoding-path","config=utf-8","--review","--brief","--ascii-json"];
+  const edit = ["--replace","topic","topic.v2","tracked","1",
+    "--keep-hit",a+":1:12","--keep-file",b,"--write",a];
+  const commands = ["sash.exe "+find.join(" ")+"\n","sash-edit.exe ID "+edit.join(" ")+"\n"];
+  assert.deepEqual(releaseExamples("0.34.0").blocks,[...commands,...commands]);
+
+  fs.mkdirSync(file("config"));
+  write(a,"staged before review\n");
+  write(b,"replay=topic\n");
+  write(quiet,"mode=local\n");
+  write("notes.txt","initial\n");
+  stage(a,b,quiet,"notes.txt");
+  const before = "live=topic topic.v2\r\n";
+  write(a,before);
+  write("notes.txt","unrelated\n");
+  const review = JSON.parse(run(sash,find));
+  assert.equal(review.kind,"brief_review");
+  assert.ok(review.complete && review.boundary==="git_root" && review.baseline.exact_ready &&
+    review.baseline.index_ready && review.baseline.keep_on_verify && review.baseline.keep_hit_on_verify);
+  assert.deepEqual(review.issues,[]);
+  assert.equal(review.files_read,3);
+  assert.deepEqual(review.counts,[3,1]);
+  assert.deepEqual(review.review.files.map(f => [f.path,f.rows]),[
+    [a,[[1,[6,12],"live=topic topic.v2"]]],[b,[[1,[8],"replay=topic"]]],
+  ]);
+
+  // Both cases have identical worktree contents. Only an out-of-scope stage differs.
+  if (stageElsewhere) stage("notes.txt");
+  const index = read(".git/index");
+  const reply = JSON.parse(run(nativeEditor,[review.id,...edit],stageElsewhere ? 1 : 0));
+  assert.equal(reply.baseline_id,review.id);
+  if (stageElsewhere) {
+    assert.equal(reply.verdict,"stopped");
+    assert.equal(reply.phase,"plan");
+    assert.equal(reply.sash.reason,"staged_entries_changed");
+    assert.deepEqual(reply.written,[]);
+  } else {
+    // The report is complete without a third command. OLD also occurs inside NEW.
+    assert.match(reply.id,/^R[A-Za-z0-9]{24}$/);
+    assert.notEqual(reply.id,review.id);
+    assert.deepEqual(reply,{
+      schema_version:1,kind:"edit_receipt",baseline_id:review.id,id:reply.id,
+      verdict:"passed",index_entries:"passed",scope:"tracked",checked_files:3,
+      edits:1,counts:[3,2],changed:[a],
+      remaining:[{path:a,positions:[[1,6],[1,15]]},{path:b,positions:[[1,8]]}],
+    });
+  }
+  assert.equal(read(a).toString(),stageElsewhere ? before : "live=topic.v2 topic.v2\r\n");
+  assert.equal(read(b).toString(),"replay=topic\n");
+  assert.equal(read(quiet).toString(),"mode=local\n");
+  assert.equal(read("notes.txt").toString(),"unrelated\n");
+  assert.deepEqual(read(".git/index"),index);
+}
+
 function releaseMatchHeaders({cwd,run,sash},find) {
   const {notes,blocks} = releaseExamples("0.29.0");
   const bin = "C:\\Tools\\Sash\\";
@@ -1448,6 +1509,8 @@ async function check() {
   console.log("PASS verified written text, protected files, refusal and ASCII report limit");
   for (const short of [false,true]) withCheckout(ctx => singleReceiptBudget(ctx,short));
   console.log("PASS complete quoted readback fits the short receipt under the same 16 KiB limit");
+  for (const staged of [false,true]) withCheckout(ctx => selectiveReceipt(ctx,staged));
+  console.log("PASS bilingual selective receipt reports shifted hits and refuses unrelated staged changes");
   for (const lang of ["en","zh"]) {
     withCheckout(ctx => writerExceptions(ctx,lang));
     withCheckout(ctx => renameGuide(ctx,lang));
