@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-17 · Check the Windows writer during setup
+
+The [package build](../scripts/package.ps1) now builds the writer first
+and includes its size and SHA-256 in the CLI. The [private preview](agents.md#private-windows-preview)
+checks the writer without running it. With an unchanged trusted installation,
+the agent can reuse that result and skip separate version checks.
+The archive test also substitutes a writer with one changed byte and
+requires a refusal with no paths. Use `-SkipBuild` only to retest an
+existing paired package build. Plain Cargo builds retain the manual
+verification reminder. The 0.34.1 download is unchanged.
+
 ## 2026-12-17 · Preview the two Windows paths with the guide
 
 On the development branch, `guide --agent writer --local-paths` and
