@@ -134,8 +134,12 @@ fn only_exact_paired_bytes_pass() {
 fn render(
     agent: Option<AgentGuide>,
     local: bool,
+    skill: bool,
     zh: bool,
 ) -> Result<std::borrow::Cow<'static, str>, &'static str> {
+    if skill && !(local && matches!(agent, Some(AgentGuide::Writer))) {
+        return Err("skill_requires_local_writer");
+    }
     let text = excerpt(agent, zh);
     if !local {
         return Ok(text.into());
@@ -161,6 +165,7 @@ fn render(
                     format!("Private preview. The writer's SHA-256 matched the value built into Sash {version}. For a trusted, unchanged installation use these paths without extra version calls.")
                 }
             }
+            (None, _) if skill => return Err("skill_requires_package"),
             (None, true) => "仅供本机使用。确认两份程序来自同一已核验的发行包，再用以下绝对路径。".into(),
             (None, false) => "For this machine only. Verify both programs came from the same trusted archive before using these paths.".into(),
         };
@@ -169,17 +174,25 @@ fn render(
         } else {
             " Review with OLD and `--also NEW` even if NEW is absent."
         };
-        Ok(format!("{note}{review}\n\n- `{cli}`\n- `{writer}`\n\n{text}").into())
+        // Never interpolate a machine-specific value into YAML. The skill is
+        // an export of this preview, not a permanent check of the installation.
+        let header = match (skill, zh) {
+            (false, _) => "",
+            (true, true) => concat!(include_str!("../docs/writer-skill.zh-CN.txt"), "\n"),
+            (true, false) => concat!(include_str!("../docs/writer-skill.en.txt"), "\n"),
+        };
+        Ok(format!("{header}{note}{review}\n\n- `{cli}`\n- `{writer}`\n\n{text}").into())
     }
 }
 
 pub(crate) fn print(
     agent: Option<AgentGuide>,
     local: bool,
+    skill: bool,
     zh: bool,
     format: Option<CliJson>,
 ) -> ExitCode {
-    match render(agent, local, zh) {
+    match render(agent, local, skill, zh) {
         Ok(text) => {
             if let Some(fmt) = format {
                 fmt.print(json!({"schema_version":1,"guide":text}), 0);
@@ -190,8 +203,14 @@ pub(crate) fn print(
         }
         Err(reason) => {
             let hint = match (reason, zh) {
+                ("skill_requires_local_writer", true) => "请指定 --agent writer --local-paths，或移除 --skill。",
+                ("skill_requires_local_writer", false) => "Use --agent writer --local-paths or omit --skill.",
+                ("skill_requires_package", true) => "请用已核验的完整 Windows 发行包生成技能。",
+                ("skill_requires_package", false) => "Export the skill from a complete, verified Windows package.",
                 ("local_writer_check_failed", true) => "无法核对配套编辑器。停止使用该编辑器，将已核验的完整发行包解压到新目录。",
                 ("local_writer_check_failed", false) => "Could not verify the paired writer. Do not run it. Extract the complete verified archive into a new directory.",
+                (_, true) if skill => "请将完整发行包放到 Windows 固定盘的普通目录。运行 sash guide --agent writer 可查看通用指引。",
+                (_, false) if skill => "Use the complete package in a regular folder on a fixed Windows drive. For portable instructions run sash guide --agent writer.",
                 (_, true) => "仅适用于 Windows 本地固定盘普通目录内配套的 sash.exe 和 sash-edit.exe。指定 --agent writer 或 rename，或移除 --local-paths 查看通用指引。",
                 (_, false) => "Use --agent writer or rename with sash.exe and sash-edit.exe together on a fixed Windows drive. Omit --local-paths for the portable guide.",
             };

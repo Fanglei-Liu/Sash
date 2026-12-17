@@ -35,22 +35,59 @@ fn local_paths_require_an_explicit_windows_writer_guide_and_its_sibling() {
         }
         out.stdout
     };
+    let reject_args = |program: &Path, args: &[&str], error: &str| {
+        let doc: Value = serde_json::from_slice(&run(program, args, 3)).unwrap();
+        assert_eq!(doc["cli_exit"], 3);
+        assert_eq!(doc["error"], error);
+        assert!(doc.get("guide").is_none());
+        let text = doc.to_string();
+        if args.contains(&"--skill")
+            && matches!(
+                error,
+                "local_guide_paths_unavailable" | "local_paths_require_windows"
+            )
+        {
+            assert!(doc["hint"]
+                .as_str()
+                .unwrap()
+                .ends_with("sash guide --agent writer."));
+        }
+        assert!(!text.contains(temp.path().file_name().unwrap().to_str().unwrap()));
+        assert!(!text.contains(rules));
+    };
     let reject = |program: &Path, agent: Option<&str>, error: &str| {
         let mut args = vec!["--local-paths", "--ascii-json"];
         if let Some(mode) = agent {
             args.extend(["--agent", mode]);
         }
-        let doc: Value = serde_json::from_slice(&run(program, &args, 3)).unwrap();
-        assert_eq!(doc["cli_exit"], 3);
-        assert_eq!(doc["error"], error);
-        assert!(doc.get("guide").is_none());
-        let text = doc.to_string();
-        assert!(!text.contains(temp.path().file_name().unwrap().to_str().unwrap()));
-        assert!(!text.contains(rules));
+        reject_args(program, &args, error);
     };
+    let skill = [
+        "--skill",
+        "--agent",
+        "writer",
+        "--local-paths",
+        "--ascii-json",
+    ];
+    for args in [
+        &["--skill", "--ascii-json"][..],
+        &["--skill", "--agent", "writer", "--ascii-json"],
+        &[
+            "--skill",
+            "--agent",
+            "rename",
+            "--local-paths",
+            "--ascii-json",
+        ],
+        &["--skill", "--local-paths", "--lang", "zh", "--ascii-json"],
+    ] {
+        reject_args(&exe, args, "skill_requires_local_writer");
+    }
     for mode in [None, Some("cli"), Some("mcp"), Some("edits")] {
         reject(&exe, mode, "local_paths_require_writer_or_rename");
     }
+    #[cfg(not(windows))]
+    reject_args(&exe, &skill, "local_paths_require_windows");
     #[cfg(not(windows))]
     for mode in ["writer", "rename"] {
         reject(&exe, Some(mode), "local_paths_require_windows");
@@ -59,6 +96,7 @@ fn local_paths_require_an_explicit_windows_writer_guide_and_its_sibling() {
     {
         let unavailable = |program: &Path| {
             reject(program, Some("writer"), "local_guide_paths_unavailable");
+            reject_args(program, &skill, "local_guide_paths_unavailable");
         };
         let writer = bin.join("sash-edit.exe");
         unavailable(&exe);
@@ -74,6 +112,7 @@ fn local_paths_require_an_explicit_windows_writer_guide_and_its_sibling() {
         }
         // Printing a guide requires no runnable writer.
         fs::write(&writer, "inert placeholder").unwrap();
+        reject_args(&exe, &skill, "skill_requires_package");
         for mode in ["writer", "rename"] {
             for lang in ["en", "zh"] {
                 let mut args = vec!["--agent", mode, "--lang", lang];

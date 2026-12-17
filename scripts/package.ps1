@@ -85,6 +85,17 @@ function Test-SashArchive {
     if ($local.guide -cnotlike "*SHA-256*Sash $Version*" -or !$local.guide.Contains($writer)) {
         throw 'The archive needs a paired build. Run package.ps1 without -SkipBuild.'
     }
+    foreach ($lang in 'en', 'zh') {
+        $options = $preview + @('--lang', $lang)
+        $body = Invoke-SashExample @example -Arguments $options | ConvertFrom-Json
+        $skill = Invoke-SashExample @example -Arguments ($options + '--skill') | ConvertFrom-Json
+        $header = "---`nname: sash-writer`ndescription: "
+        if (!$skill.guide.StartsWith($header, [StringComparison]::Ordinal) -or
+            !$skill.guide.EndsWith($body.guide, [StringComparison]::Ordinal) -or
+            $skill.guide.Split([string[]]@("`n---`n"), [StringSplitOptions]::None).Count -ne 2) {
+            throw 'The private skill must contain the complete paired preview.'
+        }
+    }
     $mixed = Join-Path $Scratch 'mixed pair'
     [void][IO.Directory]::CreateDirectory($mixed)
     $testCli = Join-Path $mixed 'sash.exe'
@@ -92,11 +103,13 @@ function Test-SashArchive {
     $bytes = [IO.File]::ReadAllBytes($writer)
     $bytes[-1] = $bytes[-1] -bxor 1
     [IO.File]::WriteAllBytes((Join-Path $mixed 'sash-edit.exe'), $bytes)
-    $reply = Invoke-SashExample -Executable $testCli -Workspace $example.Workspace -State $example.State -Arguments $preview -ExpectedExit 3
-    $rejected = $reply | ConvertFrom-Json
-    if ($rejected.error -cne 'local_writer_check_failed' -or $rejected.PSObject.Properties['guide'] -or
-        $reply.Contains('mixed pair')) {
-        throw 'Preview failed to reject a mismatched writer privately.'
+    foreach ($argsToTest in $preview, ($preview + '--skill')) {
+        $reply = Invoke-SashExample -Executable $testCli -Workspace $example.Workspace -State $example.State -Arguments $argsToTest -ExpectedExit 3
+        $rejected = $reply | ConvertFrom-Json
+        if ($rejected.error -cne 'local_writer_check_failed' -or $rejected.PSObject.Properties['guide'] -or
+            $reply.Contains('mixed pair')) {
+            throw 'Preview failed to reject a mismatched writer privately.'
+        }
     }
     $reported = Invoke-SashExample -Executable $writer -Workspace $example.Workspace -State $example.State -Arguments @('--version')
     if ($reported -cne "sash-edit $Version") {

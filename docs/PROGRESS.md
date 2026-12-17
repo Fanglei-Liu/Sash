@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-17 · Export a private Windows writer skill
+
+The [optional skill](agents.md#optional-personal-skill) reuses the paired
+writer preview across projects. The export requires `--local-paths`.
+It checks the adjacent writer at export time, prints the Markdown and
+leaves installation to the user. Both guides now state when the receipt
+compares staged entries.
+
 ## 2026-12-17 · Verify the 0.35.0 Windows download
 
 The [downloaded CLI](../evals/trials/README.md#windows-0350-receipt)

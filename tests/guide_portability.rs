@@ -123,9 +123,9 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                         "Match scope, edits"
                     },
                     if lang == "zh" {
-                        "暂存条目未变，不必再查 Git"
+                        "审阅与复查时暂存条目一致"
                     } else {
-                        "unchanged staged entries. No extra Git needed"
+                        "Staging matched at review and verification"
                     },
                     "--read-written",
                     "readback.complete",
