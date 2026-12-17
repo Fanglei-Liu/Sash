@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.37.0 · 2026-12-17
+
+[Review a saved log without repeating a command](docs/releases/v0.37.0.md).
+
+- Search both pipes with `output ID --find TEXT`, or exclude known
+  progress lines with a whole-line pattern. Inspect the original byte
+  offsets, partial lines and missing ranges.
+- Return exit 2 if the child exits zero before Sash can finish writing
+  live stdin. A short write now leaves test results unconfirmed, even
+  when inspecting records saved with an earlier version.
+
 ## 0.36.0 · 2026-12-17
 
 [Reuse the Windows writer guide across projects](docs/releases/v0.36.0.md).

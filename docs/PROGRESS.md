@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-17 · Prepare the Windows 0.37.0 preview
+
+The [release notes](releases/v0.37.0.md) cover two ways to find errors
+in a saved log and the change to live input handling. Keep both programs
+from one verified package when upgrading.
+
 ## 2026-12-17 · Review unexpected lines in saved logs
 
 [Exclude a known pattern](run.md#review-lines-outside-a-known-pattern)
