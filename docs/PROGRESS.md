@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-17 · Preview the two Windows paths with the guide
+
+On the development branch, `guide --agent writer --local-paths` and
+`guide --agent rename --local-paths` print the two program paths with
+the existing guide. [Review the text privately](agents.md#private-windows-preview).
+The command neither starts the writer nor installs instructions.
+The default guides remain portable.
+
 ## 2026-12-17 · Choose what to read during a review
 
 Windows help now shows how to keep a folder filter and request just

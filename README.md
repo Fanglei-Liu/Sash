@@ -15,6 +15,7 @@ With the optional Windows writer in [0.34.1](docs/releases/v0.34.1.md),
 use `sash guide --agent rename` to replace a literal everywhere or keep
 lines with one exact prefix. For other edits, use `sash guide --agent writer`.
 These commands only print instructions. Review them before setup.
+On the development branch, [preview your Windows paths and guide together](docs/agents.md#private-windows-preview).
 
 Checked two files but only see one? The [0.34.1 example](docs/releases/v0.34.1.md)
 shows how to check decoding across the selection. The file without a

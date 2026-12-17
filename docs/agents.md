@@ -271,6 +271,31 @@ For fragile PowerShell arguments, see the [tested UTF-8 example](run.md#choose-t
 Approve the entire invocation, including the input array. Avoid blanket
 approval of an execution wrapper. The MCP server cannot run commands.
 
+## Private Windows preview
+
+For a new session, you can give the agent one snippet containing the two
+absolute paths and the complete `writer` or `rename` guide. This option is
+on the development branch. The 0.34.1 download prints portable guides only.
+
+Use a trusted installation outside the project. First [verify both programs](install.md)
+from the same build. With `$tools` set to that directory, preview the text in
+PowerShell. The ASCII JSON pipe also works with Windows PowerShell 5.1.
+
+```powershell
+& (Join-Path -Path $tools -ChildPath 'sash.exe') guide --agent writer --local-paths --ascii-json | ConvertFrom-Json | Select-Object -ExpandProperty guide
+```
+
+Review the output before sharing it with the agent. Paths can include your
+username. Keep them out of shared project files and public logs. Preserve
+existing instructions and require separate approval for each write.
+The preview leaves files, PATH and the clipboard alone.
+
+The CLI checks for a regular `sash-edit.exe` beside the running `sash.exe`.
+It never runs the writer, checks its version or looks it up on PATH.
+Use an ordinary folder on a fixed local drive. Links, redirected folders
+and some punctuation such as backticks are refused. On failure, omit
+`--local-paths` and supply the verified paths separately.
+
 ## 中文
 
 先[核对安装](install.md)
@@ -443,16 +468,38 @@ PowerShell 5.1、Legacy 或参数模式未知时，尤其注意空值、内嵌�
 同名程序可能有多份。上例只取应用程序列表中的第一条，避免把路径数组交给
 PowerShell 执行。先核实所选路径和版本是否符合项目要求。找不到命令时停止并检查环境。
 
+## 本机路径预览
+
+开发分支支持把两份程序的绝对路径和一份完整的 `writer` 或 `rename` 指引一起交给
+Agent。0.34.1 下载版只提供通用指引，需要另行提供可信路径。
+
+先[核验两份程序](install.md)来自同一构建。将 `$tools` 设为项目外的可信安装目录，
+在 PowerShell 中预览。下面的管道也适用于 Windows PowerShell 5.1。
+
+```powershell
+& (Join-Path -Path $tools -ChildPath 'sash.exe') guide --agent writer --local-paths --lang zh --ascii-json | ConvertFrom-Json | Select-Object -ExpandProperty guide
+```
+
+审阅后再把输出交给 Agent。路径可能包含用户名，请勿放入共享文件或公开日志。
+保留已有项目规则，每次写入仍须单独批准。预览不会修改文件、PATH 或剪贴板。
+
+程序仅检查当前 `sash.exe` 旁是否有普通文件 `sash-edit.exe`，不会运行它、
+核对它的版本或从 PATH 搜寻。请使用本地固定盘上的普通目录。链接、重定向目录和
+含反引号等特殊符号的路径会被拒绝。此时可移除 `--local-paths`，另行提供已核验的路径。
+
 ## Verify the handoff
 
 ```powershell
 python -B scripts/prompt-smoke.py target/release/sash.exe
+python -B scripts/prompt-smoke.py target/release/sash.exe target/release/examples/sash-edit.exe
 python -B scripts/codex-smoke.py target/release/sash.exe
 ```
 
 The first check uses `codex debug prompt-input` with a disposable home
 and project. It checks that each generated snippet and each one-line
 description appears once before the synthetic user request. The description
-check ran with Codex CLI 0.178.0-alpha.5. The second exercises the MCP tools
-through Codex RPC. Neither sends a model request. Seeing the instruction
-in the prompt alone cannot establish tool choice, time saved or fewer retries.
+check ran with Codex CLI 0.178.0-alpha.5. The second command also checks the
+private preview from a Windows folder with spaces and Chinese characters.
+The last exercises the MCP tools through Codex RPC. None sends a model request.
+Seeing the instruction in the prompt alone cannot establish tool choice,
+time saved or fewer retries.
