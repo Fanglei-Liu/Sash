@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-17 · Verify the 0.35.0 Windows download
+
+The [downloaded CLI](../evals/trials/README.md#windows-0350-receipt)
+passed 57 fixed checks. Both PowerShell versions refused to overwrite
+an installation. Changing a single byte in the writer blocked the private
+preview. Restoring the matching writer made the preview available again.
+
 ## 2026-12-17 · Prepare the Windows 0.35.0 preview
 
 The [installation example](install.md) starts the CLI and leaves the

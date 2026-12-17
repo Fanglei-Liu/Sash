@@ -241,6 +241,54 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.35.0 receipt
+
+The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.35.0)
+passed [57 fixed checks](../results/windows-0.35.0-regressions/reviewed.json).
+For each download we verified the GitHub attestation against the
+[release workflow](../../.github/workflows/release.yml), GitHub-hosted runners,
+tag `v0.35.0` and commit `fb62aa7e942017688482a1e656e244caa3c4734c`.
+Neither executable has a Windows Authenticode signature.
+
+| File | SHA-256 |
+| --- | --- |
+| DEPENDENCIES.json | `4aeccbb2bb9db377495d7b31799809ecc49c6fb861b1670c6e2f7d240dfb1b25` |
+| ZIP | `5b7798ad732a196e82bac26c46019ffcfbc29e122fa2e871bb136d6fe1fb1719` |
+| SHA256SUMS | `b2b9157b10f6b5ff089ddd3dc61882ba8bab061963dc3d00cce56a25e1d37d61` |
+| sash.exe | `004d96cfc2244f42db9141e9925dc2b5ad9e49313b0c7acea123cebf4c450dae` |
+| sash-edit.exe | `8b720e10950fc0a29a291ad9f96addc4f03994eec58bce81534a516c3587c0fb` |
+
+The [local receipt](../results/windows-0.35.0-regressions/receipt.json)
+covers [54 checks](../results/windows-0.35.0-regressions/checks.json).
+The [Windows build](https://github.com/Fanglei-Liu/Sash/actions/runs/49955580017/job/153977805922)
+supplied [junction and symlink results](../results/windows-0.35.0-regressions/links.json)
+for the same CLI hash. In the [host check](../results/windows-0.35.0-regressions/host.json),
+Codex clipped a 620-token response at 230 tokens. The run ID and child
+exit code 7 survived. Two reads of ten bytes at offset 960 recovered
+`RANGE_3500`. The child ran once.
+
+To reproduce the merge, set `$exe` to the verified CLI and choose a fresh
+output directory. Compare the [observations](../results/windows-0.35.0-regressions/observations.json)
+and `reviewed.json` byte for byte. The merger hashes the CLI without running it.
+
+~~~powershell
+$dir = 'evals/results/windows-0.35.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+**Additional checks.** Windows PowerShell 5.1 and PowerShell 7.7 extracted
+all 262 files and refused to overwrite an existing installation.
+The [private preview](../../docs/agents.md#private-windows-preview) rejected
+a missing writer, a one-byte change, a shortened file and the 0.34.1 writer.
+Restoring the original writer restored the preview. We also switched back to
+the complete 0.34.1 package. The preview checks left the project unchanged.
+
+The download also passed 29 [writer checks](../../scripts/writer-smoke.cjs),
+four [PowerShell quoting runs](../../scripts/quoted-edit-smoke.py),
+six [read-only MCP checks](../../scripts/mcp-smoke.py) and
+16 [prompt rendering checks](../../scripts/prompt-smoke.py).
+These checks measure correctness only.
+
 ### Windows 0.34.1 receipt
 
 The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.34.1)
