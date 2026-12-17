@@ -241,6 +241,58 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.36.0 receipt
+
+The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.36.0)
+passed [57 fixed checks](../results/windows-0.36.0-regressions/reviewed.json).
+For each download we verified the GitHub attestation against the
+[release workflow](../../.github/workflows/release.yml), GitHub-hosted runners,
+tag `v0.36.0` and commit `82a67020630421e79738443cda08c568fa895b28`.
+Neither executable has a Windows Authenticode signature.
+
+| File | SHA-256 |
+| --- | --- |
+| DEPENDENCIES.json | `b6263d018be9aac24f403cc9c11f0fb5306176592a8071ec6ae539721f86d100` |
+| ZIP | `e992236503900c6f1ce1e23dea49084fdf8d0d46252d76006ce2c76d872209de` |
+| SHA256SUMS | `f815b100ff59ba8f4bc8dd085ecc47d6457073f1b9142bdba73718c4f58266d9` |
+| sash.exe | `ff073d18c677ca0b2310f2b67d2c43c28f45c3b0a3f8245b26be12d2dbbabbb9` |
+| sash-edit.exe | `5f8496b43f1af88a8caf6197d65915fa91cc29b94da6f5ecacaaf671cf860b04` |
+
+The [local receipt](../results/windows-0.36.0-regressions/receipt.json)
+covers [54 checks](../results/windows-0.36.0-regressions/checks.json).
+The [Windows build](https://github.com/Fanglei-Liu/Sash/actions/runs/50039415691/job/154257385220)
+supplied [junction and symlink results](../results/windows-0.36.0-regressions/links.json)
+for the same CLI hash. In the [host check](../results/windows-0.36.0-regressions/host.json),
+Codex clipped a 620-token response at 230 tokens. The run ID and child
+exit code 7 survived. Two reads of ten bytes at offset 960 recovered
+`RANGE_3600`. The child ran once.
+
+To reproduce the merge, set `$exe` to the verified CLI and choose a fresh
+output directory. Compare the [observations](../results/windows-0.36.0-regressions/observations.json)
+and `reviewed.json` byte for byte. The merger hashes the CLI without running it.
+
+~~~powershell
+$dir = 'evals/results/windows-0.36.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+**Additional checks.** Windows PowerShell 5.1 and PowerShell 7.7 extracted
+262 files and rejected a bad checksum and an existing destination.
+The [personal skill preview](../../docs/agents.md#optional-personal-skill)
+worked in both languages. A missing, shortened, modified or 0.35.0 writer
+prevented export. Restoring the matching writer restored both previews.
+After a full rollback, 0.35.0 accepted the local guide and refused `--skill`.
+In temporary Codex homes, 24 offline prompt renders confirmed that
+unrelated requests did not include the private paths or skill body.
+
+We also checked [Git attribute lookups](../README.md#git-filenames-on-windows),
+29 [writer cases](../../scripts/writer-smoke.cjs),
+four [PowerShell quoting runs](../../scripts/quoted-edit-smoke.py),
+six [read-only MCP cases](../../scripts/mcp-smoke.py) and
+16 [guide renders](../../scripts/prompt-smoke.py).
+These observations cover correctness and setup. They do not measure
+end-to-end task speed.
+
 ### Windows 0.35.0 receipt
 
 The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.35.0)

@@ -187,6 +187,31 @@ They require a hint only when that conversion reproduces the exact bytes.
 This measures detection after writing. It does not predict the prevalence
 of these cases, repair files or measure agent time.
 
+## Git filenames on Windows
+
+A successful Git exit can hide a damaged filename. In this
+[Windows x64 check](results/windows-0.36.0-git-attributes.json),
+`git ls-files -z -- work/` sent tracked paths to
+`git check-attr --cached --stdin -z eol`. Both programs exited zero
+in all eight tests. Windows PowerShell 5.1 inserted an extra record and
+turned Chinese characters into question marks. With explicit overrides,
+Git saw `??.cmd` in place of `启动.cmd` and returned `crlf` where the
+indexed attributes specified `lf`.
+
+| Default shell | Native pipe, exact replies | Sash 0.36.0 saved stdout, exact replies |
+| --- | ---: | ---: |
+| Windows PowerShell 5.1 | 0/4 | 4/4 |
+| PowerShell 7.7 | 4/4 | 4/4 |
+
+Run `python -I -B evals/git_attributes.py PATH_TO_SASH NEW_RESULT.json`
+on Windows with Git and both shells installed. The [test](git_attributes.py)
+uses fresh checkouts with ASCII or mixed-language filenames and either
+extension defaults or explicit overrides. It checks the index, working
+tree, process exits and attributes. A second native pipe repeats the
+listing into `git hash-object --stdin` to check the bytes independently.
+Sash uses [two authorized calls](../docs/run.md#send-saved-stdout-as-bytes)
+and a private saved result. These cases measure correctness only.
+
 ## Native byte transport
 
 On Windows, run `python -B evals/byte_handoff.py target/release/sash.exe NEW_OUTPUT.json`

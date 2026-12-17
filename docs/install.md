@@ -1,8 +1,8 @@
 # Windows x64 preview · 安装与卸载
 
-See the [0.35.0 download checks](../evals/trials/README.md#windows-0350-receipt)
+See the [0.36.0 download checks](../evals/trials/README.md#windows-0360-receipt)
 for the ZIP and executable hashes, installation tests and rollback results.
-[0.35.0 下载验证记录](../evals/trials/README.md#windows-0350-receipt)列出了压缩包与程序的哈希、安装测试及回退结果。
+[0.36.0 下载验证记录](../evals/trials/README.md#windows-0360-receipt)列出了压缩包与程序的哈希、安装测试及回退结果。
 
 Download the ZIP and `SHA256SUMS` from the same [release](https://github.com/Fanglei-Liu/Sash/releases).
 The executables are unsigned. From a clean download directory, verify the hash
