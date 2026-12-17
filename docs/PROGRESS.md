@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-17 · Prepare the Windows 0.35.0 preview
+
+The [installation example](install.md) starts the CLI and leaves the
+editor idle. The [private guide](releases/v0.35.0.md) shows how to
+check the adjacent editor, keep the paths private and switch back to
+0.34.1. The package test changes one byte in a separate copy and
+requires a refusal. Review the exact write separately and keep the
+installation fixed. The default guides and read-only MCP tools are unchanged.
+
 ## 2026-12-17 · Check the Windows writer during setup
 
 The [package build](../scripts/package.ps1) now builds the writer first

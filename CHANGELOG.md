@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.35.0 · 2026-12-17
+
+[Check the Windows writer before sharing its path](docs/releases/v0.35.0.md).
+
+- Add `--local-paths` to the Windows writer and rename guides. Print the
+  two private paths and remind the agent to review both terms together.
+- Check the adjacent writer against the packaged CLI's embedded size and
+  SHA-256 during that preview. Withhold paths when the check fails.
+- Clarify directory filters in Windows help. Suggest how to fix an
+  explicit read outside the saved search when no page budget is set.
+
 ## 0.34.1 · 2026-12-17
 
 [Check files without matching lines](docs/releases/v0.34.1.md).
