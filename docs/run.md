@@ -36,6 +36,36 @@ text precede the longer hex field. For a split UTF-8 character, recover
 the bytes and decode them together. Never print untrusted raw bytes
 directly to a terminal.
 
+## Search a saved log
+
+**Development build** · The 0.36.0 download supports byte reads only.
+If a build failed with a known error code, search both pipes with the ID
+from the original run. You can also select just one pipe.
+
+```powershell
+sash output $r.id --find TS2322 --ascii-json
+sash output $r.id --stream stderr --find '缓存已过期' --json
+```
+
+Use a case-sensitive literal of 1 to 4096 UTF-8 bytes. For a leading
+hyphen, use `--find=-Werror`. Matches can span a byte page boundary.
+A gap or a change of pipe always ends a search region. Invalid bytes in
+a preview can display as replacement characters but never create matches.
+
+- `total` and `counts` cover all non-overlapping matches in retained bytes.
+  A page shows up to three per pipe, stdout first. While `has_more` is true,
+  repeat the same search with `--page 2`, then `--page 3` and so on.
+- Each hit gives the original zero-based byte `offset` and `length`.
+  The line preview can be shorter than the match. Check `clipped` and
+  `lossy`. To recover bytes, make a separate `output` read with the same
+  stream and offset. Omit `--find` for `--offset`, `--length` or `--raw`.
+- `code` is the original child status. The search exits 0 when the selected
+  streams were fully captured, input was delivered and the command exited,
+  even for a nonzero child code. A saved hit gives `found`. Only a complete
+  zero gives `not_found`. On incomplete evidence the search exits 2, reports
+  `found` or `unknown` and lists capture details under `streams`.
+  Invalid options, an unavailable page or a missing record give exit 3.
+
 ## Choose the argument source
 
 Use positional arguments for simple, already quoted values. If a PowerShell
@@ -377,6 +407,16 @@ verbatim clue. It does not attach a stage to a specific error across
 a gap. The 0.32.0 download can miss these headings in the middle.
 
 ## 中文速查
+
+**开发版**　用 `sash output $r.id --find TS2322 --ascii-json` 在同一工作区查找已保存的两路输出，
+不会重新执行原命令。0.36.0 下载版只支持按字节读。用 `--stream stderr` 可只查标准错误。
+按区分大小写的 UTF-8 字面量搜索，长度为 1 至 4096 字节。可以跨页，不能跨缺口或跨流。
+每路每页最多显示三处，`total` 统计保留范围内所有不重叠的匹配。若 `has_more` 为真，
+原查询加 `--page 2` 继续。预览可能截短，按命中的流和字节偏移另行读取原文。
+
+看 `code` 判断原程序的退出码。搜索完整时退出 0，只有这时才能将零命中判为 `not_found`。
+记录有缺口、命令超时、缺少退出状态或输入未写完时退出 2，命中返回 `found`，
+零命中返回 `unknown`。参数错误、页码越界或记录不可用时退出 3。
 
 `run` 仅限本地命令行，继承调用方权限。先核对程序和全部参数，保留宿主审批和隔离。
 传入绝对程序路径，复杂参数可用 UTF-8 JSON 数组文件。`--stdin` 显式转发输入。

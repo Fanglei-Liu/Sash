@@ -88,7 +88,7 @@ enum Action {
     },
     /// Execute one authorized native program and capture both streams
     Run(sash_agent::run::Launch),
-    /// Read retained bytes from an earlier run without executing it again
+    /// Read or search saved output without repeating the command
     Output(sash_agent::run::Page),
     /// Show examples and verdicts in English or Chinese
     Guide {
@@ -655,6 +655,18 @@ fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
         } else {
             "Pipe a JSON array of two distinct nonempty strings to --terms-stdin. Use at most 4096 UTF-8 bytes per term and no control characters."
         })
+    } else if reason == "invalid_output_literal" {
+        Some(if zh {
+            "请用 --find 指定 1 到 4096 个 UTF-8 字节的搜索文本。"
+        } else {
+            "Use --find with a literal of 1 to 4096 UTF-8 bytes."
+        })
+    } else if reason == "output_page_out_of_bounds" {
+        Some(if zh {
+            "从第 1 页开始。仅当 has_more 为 true 时才读取下一页。"
+        } else {
+            "Start at page 1 and advance only while has_more is true."
+        })
     } else if reason == "source_run_unsuccessful" {
         Some(if zh {
             "来源命令未成功结束或输入写入不完整。先核对原运行记录。未启动接收程序。"
@@ -1122,6 +1134,72 @@ fn print_storage_warning(d: &Value, zh: bool) {
     }
 }
 
+fn show_output_matches(d: &Value, zh: bool) {
+    println!(
+        "{} · {} {} · stdin_complete={} · {} {}",
+        clean(&d["id"]),
+        clean(&d["status"]),
+        d["code"],
+        d["stdin_complete"],
+        if zh {
+            "保留内容中的匹配数"
+        } else {
+            "Matches in retained bytes"
+        },
+        d["total"]
+    );
+    for pipe in ["stdout", "stderr"] {
+        let s = &d["streams"][pipe];
+        if s.is_object() {
+            println!(
+                "{pipe}  {}={}  {}/{} bytes  complete={}",
+                if zh { "命中" } else { "matches" },
+                d["counts"][pipe],
+                s["retained"],
+                s["total"],
+                s["complete"]
+            );
+            show_gap(s, zh);
+        }
+    }
+    if d["complete"] == false {
+        println!(
+            "! {}",
+            if zh {
+                "命令或记录不完整，不能据此断言没有其他匹配。"
+            } else {
+                "Incomplete run or capture. Further matches cannot be ruled out."
+            }
+        );
+    }
+    if d["has_more"] == true {
+        println!(
+            "{} --page {}",
+            if zh {
+                "下一页请沿用原查询并指定"
+            } else {
+                "Repeat the same search with"
+            },
+            d["page"].as_u64().unwrap_or(0) + 1
+        );
+    }
+    for hit in d["hits"].as_array().into_iter().flatten() {
+        println!(
+            "{} @{} +{}{}{}  {}",
+            clean(&hit["stream"]),
+            hit["offset"],
+            hit["length"],
+            if hit["clipped"] == true {
+                " [clipped]"
+            } else {
+                ""
+            },
+            if hit["lossy"] == true { " [lossy]" } else { "" },
+            clean(&hit["text"])
+        );
+    }
+}
+
 fn show_gap(stream: &Value, zh: bool) {
     if stream["missing_ranges"].is_array() {
         println!(
@@ -1216,6 +1294,10 @@ fn show_invalid_utf8(item: &Value, zh: bool) {
 }
 
 fn human(d: &Value, zh: bool) {
+    if d["kind"] == "output_matches" {
+        show_output_matches(d, zh);
+        return;
+    }
     if d["kind"] == "replacement_plan" {
         if d["complete"] != true {
             println!(
