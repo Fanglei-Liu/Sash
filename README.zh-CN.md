@@ -12,6 +12,7 @@ Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数�
 选用 [0.34.1](docs/releases/v0.34.1.md#中文) 的独立 Windows 编辑器时，
 全部替换或按一个精确行首前缀保留例外可用 `sash guide --agent rename --lang zh`。
 其他修改用 `sash guide --agent writer --lang zh`。这些命令只打印指引，配置前请先审核。
+开发分支还可[一起预览两份 Windows 程序的路径和操作指引](docs/agents.md#本机路径预览)。
 
 检查了两份文件，为什么只看到一份？[0.34.1 示例](docs/releases/v0.34.1.md#中文)
 展示如何核对整个范围的解码情况。没有命中的文件仍参与写后核验。

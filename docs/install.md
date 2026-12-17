@@ -40,7 +40,9 @@ should read `0.34.1`. Use absolute paths including the file extension.
 The [Windows writer](edit-host.md#short-windows-receipt) is optional.
 It can write files without Python or Node. Run `sash.exe guide --agent writer`
 for a review and approval example. Keep Git, the private state and the
-two executables fixed across both calls. The optional `sash-edit.py`
+two executables fixed across both calls. Builds after 0.34.1 with
+`--local-paths` in `guide --help` can [print both program paths with the guide](agents.md#private-windows-preview).
+The optional `sash-edit.py`
 requires isolated Python 3.9+. Choose one editor before approval. Back
 up all current files and use a quiet checkout. Inspect any failure or
 missing reply. Never retry with the other editor.
@@ -53,6 +55,8 @@ There is no npm installation. Neither editor is started by a search or MCP.
 解压到项目之外的可信目录。两个程序都应显示 `0.34.1`。使用包含扩展名的绝对路径。
 可选的 [Windows 编辑器](edit-host.md#中文)会实际写入，直接调用无需 Python 或 Node。
 先用 `sash.exe guide --agent writer --lang zh` 查看审阅和审批步骤。
+0.34.1 之后的构建若在 `guide --help` 中列出了 `--local-paths`，还可以
+[一起预览两份程序的路径和操作指引](agents.md#本机路径预览)。
 两次调用沿用同一套程序、Git 和私有状态。原有 `sash-edit.py` 需要隔离的 Python 3.9+。
 先备份所有当前内容、停止其他写入者，选定一个编辑器并单独批准完整命令。
 失败或没有收到回复时核查现场，不得换用另一个编辑器重试。

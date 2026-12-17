@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 
-def check_prompt(codex, env, root, guide, prompt, prior=None):
+def check_prompt(codex, env, root, guide, prompt, prior=None, unique=()):
     output = subprocess.check_output(
         [codex, "debug", "prompt-input", prompt], cwd=root, env=env, timeout=30,
         stderr=subprocess.DEVNULL,
@@ -26,9 +26,12 @@ def check_prompt(codex, env, root, guide, prompt, prior=None):
         raise ValueError("expected the entire guide once before the user request")
     if prior and (prior not in texts[where[0]] or texts[where[0]].index(prior) > texts[where[0]].index(guide)):
         raise ValueError("expected existing project guidance before the appended edit snippet")
+    for part in unique:
+        if part not in guide or sum(text.count(part) for text in texts) != 1:
+            raise ValueError("expected each local path and the original snippet once")
 
 
-def main(exe):
+def main(exe, writer=None):
     codex = shutil.which("codex")
     if not codex:
         raise SystemExit("This optional check requires Codex CLI with debug prompt-input")
@@ -42,6 +45,11 @@ def main(exe):
         env.update(CODEX_HOME=str(home), HOME=str(home), USERPROFILE=str(home),
                    LOCALAPPDATA=str(home), APPDATA=str(home), XDG_CONFIG_HOME=str(home))
         instructions = root / "AGENTS.md"
+        if writer is not None:
+            tools = base / "示例 tools"
+            tools.mkdir()
+            cli = shutil.copyfile(exe, tools / "sash.exe")
+            sibling = shutil.copyfile(writer, tools / "sash-edit.exe")
         for mode in ("cli", "mcp"):
             for lang in ("en", "zh"):
                 raw = subprocess.check_output(
@@ -83,7 +91,31 @@ def main(exe):
                 instructions.write_bytes(prior.encode() + b"\n\n" + raw)
                 check_prompt(codex, env, root, guide, "Check a literal edit and staged entries.", prior)
                 print(f"PASS Codex input, {mode}/{lang}, {len(raw)} UTF-8 bytes before user request")
+                if writer is None or mode == "edits":
+                    continue
+                result = subprocess.check_output(
+                    [cli, "guide", "--agent", mode, *flags, "--local-paths", "--ascii-json"],
+                    cwd=root, env=env, timeout=10, stderr=subprocess.DEVNULL,
+                )
+                doc = json.loads(result.decode("ascii"))
+                local = doc["guide"]
+                if doc["cli_exit"] != 0 or not local.endswith(raw.decode()):
+                    raise ValueError("expected the portable snippet after the local paths")
+                instructions.write_bytes(f"{prior}\n\n{local}".encode())
+                check_prompt(codex, env, root, local.replace("\r\n", "\n").strip(),
+                             "Check a literal edit and staged entries.", prior,
+                             unique=(str(cli), str(sibling), guide))
+                print(f"PASS Codex input, local paths and {mode}/{lang} after existing rule")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve(strict=True))
+    if len(sys.argv) == 2:
+        main(Path(sys.argv[1]).resolve(strict=True))
+    elif len(sys.argv) == 3 and os.name == "nt":
+        try:
+            main(Path(sys.argv[1]).resolve(strict=True), Path(sys.argv[2]).resolve(strict=True))
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
+            # Failure details can contain the installation path or the synthetic prompt.
+            raise SystemExit(f"Local guide check failed ({type(exc).__name__})") from None
+    else:
+        raise SystemExit("Pass the Sash CLI and optionally its matching Windows writer")

@@ -1,4 +1,5 @@
 mod doctor;
+mod guide;
 mod mcp;
 mod reply;
 use clap::{Parser, Subcommand, ValueEnum};
@@ -94,6 +95,9 @@ enum Action {
         /// Print project instructions without editing any files
         #[arg(long, value_enum)]
         agent: Option<AgentGuide>,
+        /// Include private absolute paths for writer or rename on Windows. Verify both programs first
+        #[arg(long)]
+        local_paths: bool,
     },
     /// Serve four read-only tools on standard input and output
     Mcp {
@@ -1969,29 +1973,8 @@ fn main() -> ExitCode {
         }
     }
     match cli.command {
-        Action::Guide { agent } => {
-            // Keep the excerpt portable. Never copy local paths or repository
-            // content into instructions that may be loaded by another agent.
-            let text = match (agent, zh) {
-                (None, true) => include_str!("../docs/guide.zh-CN.txt"),
-                (None, false) => include_str!("../docs/guide.txt"),
-                (Some(AgentGuide::Cli), false) => include_str!("../docs/agent-cli.txt"),
-                (Some(AgentGuide::Cli), true) => include_str!("../docs/agent-cli.zh-CN.txt"),
-                (Some(AgentGuide::Mcp), false) => include_str!("../docs/agent-mcp.txt"),
-                (Some(AgentGuide::Mcp), true) => include_str!("../docs/agent-mcp.zh-CN.txt"),
-                (Some(AgentGuide::Edits), false) => include_str!("../docs/edits.en.md"),
-                (Some(AgentGuide::Edits), true) => include_str!("../docs/edits.zh-CN.md"),
-                (Some(AgentGuide::Writer), false) => include_str!("../docs/writer.en.md"),
-                (Some(AgentGuide::Writer), true) => include_str!("../docs/writer.zh-CN.md"),
-                (Some(AgentGuide::Rename), false) => include_str!("../docs/rename.en.md"),
-                (Some(AgentGuide::Rename), true) => include_str!("../docs/rename.zh-CN.md"),
-            };
-            if let Some(format) = format {
-                format.print(json!({"schema_version":1,"guide":text}), 0);
-            } else {
-                print!("{text}");
-            }
-            return ExitCode::SUCCESS;
+        Action::Guide { agent, local_paths } => {
+            return guide::print(agent, local_paths, zh, format);
         }
         Action::Mcp { root } => {
             return match mcp::serve(root) {
