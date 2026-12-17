@@ -110,6 +110,7 @@ fn diagnosis(run: &Run, framework: Framework) -> Result<Value, String> {
         (prefix(&run.stderr), 0),
         run.code,
         !run.timed_out && run.stdout.complete && run.stderr.complete,
+        run.stdin_complete,
     )?;
     if !run.stdout.tail.is_empty() || !run.stderr.tail.is_empty() {
         info["tail_evidence"] = crate::diagnose::diagnose_at(
@@ -118,6 +119,7 @@ fn diagnosis(run: &Run, framework: Framework) -> Result<Value, String> {
             tail_lines(&run.stderr)?,
             run.code,
             false,
+            run.stdin_complete,
         )?;
     }
     info["timed_out"] = json!(run.timed_out);
