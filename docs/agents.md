@@ -305,6 +305,42 @@ Use an ordinary folder on a fixed local drive. Links, redirected folders
 and some punctuation such as backticks are refused. If only the path
 format is unsupported, supply independently verified paths separately.
 
+## Optional personal skill
+
+Available in paired Windows builds after 0.35.0. The 0.35.0 download
+supports the private preview above. To reuse the writer instructions in
+several projects, export one private [Codex skill](https://learn.chatgpt.com/docs/build-skills)
+from the verified package. The command prints Markdown inside the JSON
+`guide` field. It leaves both the project and your personal settings alone.
+
+~~~powershell
+$writerSkill = $null
+$raw = & (Join-Path $tools 'sash.exe') guide --agent writer --local-paths --skill --ascii-json
+if ($LASTEXITCODE -ne 0) { throw 'No skill exported' }
+$writerSkill = ($raw | ConvertFrom-Json -ErrorAction Stop).guide
+$writerSkill
+~~~
+
+Review the entire text, especially both paths. To enable it in Codex,
+create a **new** `sash-writer` folder under your private skills directory.
+Save just `$writerSkill` as `SKILL.md` there in UTF-8 without a BOM.
+We tested `$env:CODEX_HOME\skills` with Codex CLI on Windows. With the
+[default home](https://learn.chatgpt.com/docs/config-file/config-advanced),
+use `$HOME\.codex\skills`. Use one language and one copy.
+Keep it outside the checkout. Leave existing skills and project rules intact.
+
+Start a new session. Check that `$sash-writer` appears in the skill picker
+before using it. Review the installed path if more than one copy appears.
+The host can load the guide on demand. A skill grants no write permission.
+Approve the exact edit separately. The receipt compares staged entries
+at review and verification. For an earlier snapshot or staged contents,
+inspect Git separately.
+
+The paired check applies at export time only. Retire the private copy
+before moving, upgrading or reverting the installation. Verify the new
+package and generate a fresh skill. To opt out, remove only the file you
+created and start a new session.
+
 ## 中文
 
 先[核对安装](install.md)
@@ -500,6 +536,35 @@ SHA-256 是否与内置值一致。若预览确认匹配，且已核验的安装
 两种预览均不会启动编辑器或从 PATH 搜寻。请使用本地固定盘上的普通目录。
 链接、重定向目录和含反引号等特殊符号的路径会被拒绝。
 如果仅是路径格式不受支持，可以另行提供已独立核验的路径。
+
+## 可选的个人技能
+
+此功能适用于 0.35.0 之后的 Windows 配套构建。0.35.0 下载版可使用上面的本机预览。
+多个项目都要使用同一套程序时，可以从核验过的包导出一份私有的
+[Codex 技能](https://learn.chatgpt.com/docs/build-skills)。
+以下命令只显示 JSON 中的 Markdown 指引，不修改项目或个人配置。
+
+~~~powershell
+$writerSkill = $null
+$raw = & (Join-Path $tools 'sash.exe') guide --agent writer --local-paths --skill --lang zh --ascii-json
+if ($LASTEXITCODE -ne 0) { throw 'No skill exported' }
+$writerSkill = ($raw | ConvertFrom-Json -ErrorAction Stop).guide
+$writerSkill
+~~~
+
+先通读正文，尤其要核实两份程序的路径。要启用时，在项目外的个人技能目录下新建
+`sash-writer` 文件夹，将 `$writerSkill` 的完整内容以无 BOM 的 UTF-8 保存为其中的
+`SKILL.md`。Windows 上用 Codex CLI 测试的目录是 `$env:CODEX_HOME\skills`。
+使用[默认目录](https://learn.chatgpt.com/docs/config-file/config-advanced)时，路径是
+`$HOME\.codex\skills`。只选一种语言和一个副本，
+保留原有技能和项目规则。不要共享路径。
+
+新开会话，确认技能选择器里有 `$sash-writer`。有重名时先核对来源。
+宿主可以按需读取指引。每次写入仍需单独批准完整命令。回执只比较审阅与复查时的暂存条目，
+需要更早的快照或暂存内容时另查 Git。
+
+配套核验只对导出时有效。移动、升级或回退安装前，先停用旧副本，核验新包后重新导出。
+要取消使用，只删除自己创建的技能文件，再开启新会话。
 
 ## Verify the handoff
 

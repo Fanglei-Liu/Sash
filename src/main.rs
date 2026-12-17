@@ -98,6 +98,9 @@ enum Action {
         /// Include private absolute paths for writer or rename on Windows. Verify both programs first
         #[arg(long)]
         local_paths: bool,
+        /// Print a private SKILL.md for --agent writer --local-paths from a paired Windows package
+        #[arg(long)]
+        skill: bool,
     },
     /// Serve four read-only tools on standard input and output
     Mcp {
@@ -1973,8 +1976,12 @@ fn main() -> ExitCode {
         }
     }
     match cli.command {
-        Action::Guide { agent, local_paths } => {
-            return guide::print(agent, local_paths, zh, format);
+        Action::Guide {
+            agent,
+            local_paths,
+            skill,
+        } => {
+            return guide::print(agent, local_paths, skill, zh, format);
         }
         Action::Mcp { root } => {
             return match mcp::serve(root) {

@@ -1,0 +1,10 @@
+---
+name: sash-writer
+description: Use Sash on Windows for reviewed literal replacements across Git working files, including changes with protected files or lines.
+---
+
+# Review a literal replacement with Sash
+
+Follow project rules and the user's choice of tools. For symbol renames use a language-aware tool. Keep the paths private. If the installation changed after export, stop and request a fresh verified preview.
+
+In PowerShell use `& 'absolute path to exe'` with the paths below. Start with a scoped review. For changed files, remaining matches and staged equality, use the complete review and receipt. No separate Git listing is needed for those checks. Ask Git for additional evidence such as staged contents, tracking status or a snapshot outside the review and verification times.
