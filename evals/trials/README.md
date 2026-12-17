@@ -241,6 +241,60 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.37.0 receipt
+
+The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.37.0)
+passed [57 fixed checks](../results/windows-0.37.0-regressions/reviewed.json).
+For each download we verified the GitHub attestation against the
+[release workflow](../../.github/workflows/release.yml), GitHub-hosted runners,
+tag `v0.37.0` and commit `f560b1d38f35e3fa7cd6ecafdba0b66a4b55f20c`.
+Neither executable has a Windows Authenticode signature.
+
+| File | SHA-256 |
+| --- | --- |
+| DEPENDENCIES.json | `1cf73ff81f75d8d83a86de59693f7b394b918b2db32b84af3c20521979f8afd2` |
+| ZIP | `08ba5eaafbd2f38d9c70af8fd87eda59a92bfd3ea6c1f47516efd40141d4eab9` |
+| SHA256SUMS | `1233f8ea618d6f010d354e3ddb8cbb4301427c045c5797ebcc9921dd56f458c3` |
+| sash.exe | `70015bc28aeb9db01689da257efbb168095fc74909df8aa69f008c7ca0bba9c1` |
+| sash-edit.exe | `c2b420dd3fb576a7931148614afdc6de33a5df55d90ab5955e6481b0245fd91d` |
+
+The [local receipt](../results/windows-0.37.0-regressions/receipt.json)
+covers [54 checks](../results/windows-0.37.0-regressions/checks.json).
+The [Windows build](https://github.com/Fanglei-Liu/Sash/actions/runs/50066065283/job/154349007697)
+supplied [junction and symlink results](../results/windows-0.37.0-regressions/links.json)
+for the same CLI hash. In the [host check](../results/windows-0.37.0-regressions/host.json),
+Codex clipped a 620-token response at 230 tokens. The run ID and child
+exit code 7 survived. Two reads of ten bytes at offset 960 recovered
+`RANGE_3700`. The child ran once.
+
+To reproduce the merge, set `$exe` to the verified CLI and choose a fresh
+output directory. Compare the [observations](../results/windows-0.37.0-regressions/observations.json)
+and `reviewed.json` byte for byte. The merger hashes the CLI without running it.
+
+~~~powershell
+$dir = 'evals/results/windows-0.37.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+~~~
+
+**Additional checks.** The saved result also supported `output ID --find RANGE_3700`.
+It reported one hit in stdout at offset 960, length 10. The two raw reads
+and the search left the child invocation count at one.
+With synthetic pytest and Rust summaries, an incomplete input write and
+a zero child exit gave Sash exit 2 and an unknown test result. Old records
+with incomplete input also reported an unknown result.
+
+On Windows PowerShell 5.1 and PowerShell 7.7, the verified download
+extracted 262 files. An incorrect checksum or existing destination stopped
+installation. A missing, shortened, modified or 0.36.0 writer blocked
+[local skill export](../../docs/agents.md#optional-personal-skill).
+Restoring both programs from either release restored both language previews.
+We also checked the English and Chinese skill in 24 offline prompt renders.
+
+The [Windows build](https://github.com/Fanglei-Liu/Sash/actions/runs/50066065283/job/154349007697)
+exercised the writer, quoted arguments, read-only MCP, native commands
+and log navigation. These checks cover behavior and package identity.
+They do not measure how quickly an agent finishes a development task.
+
 ### Windows 0.36.0 receipt
 
 The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.36.0)

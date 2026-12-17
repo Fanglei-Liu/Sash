@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-17 · Verify the 0.37.0 download
+
+The [published Windows CLI](../evals/trials/README.md#windows-0370-receipt)
+passed 57 fixed checks. When the host clipped a result, one search and two
+byte reads found the hidden marker without starting the child again.
+A rollback to the full 0.36.0 pair restored skill export in both languages.
+
 ## 2026-12-17 · Prepare the Windows 0.37.0 preview
 
 The [release notes](releases/v0.37.0.md) cover two ways to find errors

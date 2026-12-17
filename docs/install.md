@@ -1,5 +1,9 @@
 # Windows x64 preview · 安装与卸载
 
+The [0.37.0 download checks](../evals/trials/README.md#windows-0370-receipt)
+include the ZIP and executable hashes, installation and rollback.
+[0.37.0 下载验证记录](../evals/trials/README.md#windows-0370-receipt)列出了压缩包与程序的哈希、安装和回退结果。
+
 Download the ZIP and `SHA256SUMS` from the same [release](https://github.com/Fanglei-Liu/Sash/releases).
 The executables are unsigned. From a clean download directory, verify the hash
 before extracting. If the GitHub CLI is available, also verify the build origin
