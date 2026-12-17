@@ -728,7 +728,7 @@ For a single file within a larger review, keep the full selection and
 use `sash read --if-unchanged ID FILE --ascii-json` with the review ID.
 If an explicit read reports `not_in_search`, check the file against the
 saved scope. A folder can be a valid search filter and still fail this
-read. On the development branch, look for `read.hint` on this failure
+read. From 0.35.0, look for `read.hint` on this failure
 with `--read-paths` unless you set `--page-bytes`. The read stays
 incomplete and the command exits nonzero.
 

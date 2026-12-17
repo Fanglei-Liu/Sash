@@ -274,8 +274,8 @@ approval of an execution wrapper. The MCP server cannot run commands.
 ## Private Windows preview
 
 For a new session, you can give the agent one snippet containing the two
-absolute paths and the complete `writer` or `rename` guide. This option is
-on the development branch. The 0.34.1 download prints portable guides only.
+absolute paths and the complete `writer` or `rename` guide. This option
+requires 0.35.0 or later. The 0.34.1 download prints portable guides only.
 
 Use a trusted installation outside the project. First [verify both programs](install.md)
 from the same build. With `$tools` set to that directory, preview the text in
@@ -478,7 +478,7 @@ PowerShell 执行。先核实所选路径和版本是否符合项目要求。找
 
 ## 本机路径预览
 
-开发分支支持把两份程序的绝对路径和一份完整的 `writer` 或 `rename` 指引一起交给
+从 0.35.0 起，可以把两份程序的绝对路径和一份完整的 `writer` 或 `rename` 指引一起交给
 Agent。0.34.1 下载版只提供通用指引，需要另行提供可信路径。
 
 先[核验两份程序](install.md)来自同一构建。将 `$tools` 设为项目外的可信安装目录，
