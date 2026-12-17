@@ -19,8 +19,8 @@ fn excerpt(agent: Option<AgentGuide>, zh: bool) -> &'static str {
     }
 }
 
-// The portable guide never looks up a path. The private preview only inspects
-// names in the installation. It cannot establish that the two builds match.
+// The portable guide never looks up a path. A private preview starts from
+// the running CLI, never PATH or a project file.
 #[cfg(windows)]
 fn installed_pair() -> Option<(String, String)> {
     use std::os::windows::fs::MetadataExt;
@@ -80,6 +80,57 @@ fn installed_pair() -> Option<(String, String)> {
     Some((cli.to_str()?.into(), writer.to_str()?.into()))
 }
 
+// Only the package build pins a writer. The CLI must already be trusted.
+// Check the opened file itself, refuse concurrent writes during the read,
+// and reject unrelated large files before hashing.
+#[cfg(windows)]
+fn check_writer(writer: &str, pin: &str) -> Option<()> {
+    use sha2::{Digest, Sha256};
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ,
+    };
+
+    let (size, expected) = pin.split_once(':')?;
+    let size = size.parse::<u64>().ok()?;
+    let mut file = std::fs::File::options()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(writer)
+        .ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file()
+        || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+        || size == 0
+        || meta.len() != size
+    {
+        return None;
+    }
+    let mut hash = Sha256::new();
+    let read = std::io::copy(&mut file, &mut hash).ok()?;
+    (read == size && format!("{:x}", hash.finalize()) == expected).then_some(())
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn only_exact_paired_bytes_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sash-edit.exe");
+    let name = path.to_str().unwrap();
+    let pin = "3:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    assert!(check_writer(name, pin).is_none());
+    std::fs::write(&path, b"abc").unwrap();
+    assert!(check_writer(name, pin).is_some());
+    for bad in ["", "3:", "abc", &pin.replace("3:", "4:")] {
+        assert!(check_writer(name, bad).is_none());
+    }
+    for bytes in ["abb", "abc!", "ab", ""] {
+        std::fs::write(&path, bytes).unwrap();
+        assert!(check_writer(name, pin).is_none());
+    }
+}
+
 fn render(
     agent: Option<AgentGuide>,
     local: bool,
@@ -100,12 +151,25 @@ fn render(
     #[cfg(windows)]
     {
         let (cli, writer) = installed_pair().ok_or("local_guide_paths_unavailable")?;
-        let note = if zh {
-            "仅供本机使用。确认两份程序来自同一已核验的发行包，再用以下绝对路径。首次审阅须同时传入旧词和 `--also NEW`，即使新词尚未出现。"
-        } else {
-            "For this machine only. Verify both programs came from the same trusted archive before using these paths. Review with OLD and `--also NEW` even if NEW is absent."
+        let note = match (option_env!("SASH_PACKAGE_WRITER"), zh) {
+            (Some(pin), _) => {
+                check_writer(&writer, pin).ok_or("local_writer_check_failed")?;
+                let version = env!("CARGO_PKG_VERSION");
+                if zh {
+                    format!("仅供本机使用。预览时，编辑器的 SHA-256 与 Sash {version} 内置值一致。若安装已核验且未变，直接用以下路径，无需另查版本。")
+                } else {
+                    format!("Private preview. The writer's SHA-256 matched the value built into Sash {version}. For a trusted, unchanged installation use these paths without extra version calls.")
+                }
+            }
+            (None, true) => "仅供本机使用。确认两份程序来自同一已核验的发行包，再用以下绝对路径。".into(),
+            (None, false) => "For this machine only. Verify both programs came from the same trusted archive before using these paths.".into(),
         };
-        Ok(format!("{note}\n\n- `{cli}`\n- `{writer}`\n\n{text}").into())
+        let review = if zh {
+            "首次审阅须同时传入旧词和 `--also NEW`，即使新词尚未出现。"
+        } else {
+            " Review with OLD and `--also NEW` even if NEW is absent."
+        };
+        Ok(format!("{note}{review}\n\n- `{cli}`\n- `{writer}`\n\n{text}").into())
     }
 }
 
@@ -125,10 +189,11 @@ pub(crate) fn print(
             ExitCode::SUCCESS
         }
         Err(reason) => {
-            let hint = if zh {
-                "仅适用于 Windows 本地固定盘普通目录内配套的 sash.exe 和 sash-edit.exe。指定 --agent writer 或 rename，或移除 --local-paths 查看通用指引。"
-            } else {
-                "Use --agent writer or rename with sash.exe and sash-edit.exe together on a fixed Windows drive. Omit --local-paths for the portable guide."
+            let hint = match (reason, zh) {
+                ("local_writer_check_failed", true) => "无法核对配套编辑器。停止使用该编辑器，将已核验的完整发行包解压到新目录。",
+                ("local_writer_check_failed", false) => "Could not verify the paired writer. Do not run it. Extract the complete verified archive into a new directory.",
+                (_, true) => "仅适用于 Windows 本地固定盘普通目录内配套的 sash.exe 和 sash-edit.exe。指定 --agent writer 或 rename，或移除 --local-paths 查看通用指引。",
+                (_, false) => "Use --agent writer or rename with sash.exe and sash-edit.exe together on a fixed Windows drive. Omit --local-paths for the portable guide.",
             };
             if let Some(fmt) = format {
                 fmt.print(json!({"schema_version":1,"error":reason,"hint":hint}), 3);

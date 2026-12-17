@@ -389,8 +389,9 @@ format. On failure or a clipped reply, [inspect the checkout](#failures-and-limi
 
 ### Short Windows receipt
 
-Check `sash.exe --version` and `sash-edit.exe --version` for a matching
-build. Run `sash.exe guide --agent writer` to get a two-call example.
+Check the pair at [installation](install.md). If the [local preview](agents.md#private-windows-preview)
+confirms the writer digest and the trusted installation is unchanged, skip
+repeat version checks. Run `sash.exe guide --agent writer` for a two-call example.
 The same approved edit above can use this **alternative** invocation.
 Choose one spelling before writing and approve that entire command.
 
@@ -729,7 +730,8 @@ Windows 用户可用[同一份已核验的 0.34.1 压缩包](install.md)里的�
 需要工作区根目录及各级父目录的列目录权限。权限不足时停止。最多另指定 128 条保留行。
 由宿主设置超时，要求退出码为零、无诊断、完整 JSON 和通过核对的回执。
 超时、异常或缺失回执都要先检查现场，不能换用脚本重试。
-用两个程序各自的 `--version` 核对版本。运行 `sash.exe guide --agent writer --lang zh`
+[安装时](install.md)核验配套程序。若[本机预览](agents.md#本机路径预览)确认编辑器摘要匹配，
+且可信安装未变，无需重复查版本。运行 `sash.exe guide --agent writer --lang zh`
 可查看两步示例。也可使用[原生简短回执](#short-windows-receipt)，参数与下方脚本的
 `--replace` 相同。写入前选定一种命令并单独审批，两种写法不能先后执行。
 在 [Node.js 会话](../examples/review/README.md#在-windows-会话中使用原生编辑器)中，

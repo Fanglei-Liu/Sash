@@ -2,8 +2,11 @@
 <#
 .SYNOPSIS
 Build, stage, and smoke-test the Windows x86_64 release archive.
+.DESCRIPTION
+Use a normal TEMP directory on a fixed local drive outside any repository.
+It must support the private Windows path preview.
 .PARAMETER SkipBuild
-Use both existing release executables. Cargo, Git 2.45+, Node.js 20+ and Python 3.9+ are still required.
+Reuse the paired executables from a previous package build. Cargo, Git 2.45+, Node.js 20+ and Python 3.9+ are still required.
 .PARAMETER CheckLinks
 Exercise temporary directory junctions and available symlinks on the extracted binary.
 .PARAMETER CheckRust
@@ -41,6 +44,9 @@ function Invoke-SashExample {
         }
         $text = $stdout.GetAwaiter().GetResult().Trim()
         if ($process.ExitCode -ne $ExpectedExit) {
+            if ($Arguments -contains '--local-paths') {
+                throw "Unexpected private preview exit $($process.ExitCode). Check the pair and the TEMP path."
+            }
             throw "sash $Arguments exited with $($process.ExitCode). $text"
         }
         return $text
@@ -72,6 +78,26 @@ function Test-SashArchive {
         throw "Cargo.toml version $Version disagrees with '$reported'."
     }
     $writer = Join-Path $unpacked 'sash-edit.exe'
+    # Check the extracted pair before starting the writer. A same-size
+    # substitution in a separate copy must fail without returning paths.
+    $preview = @('guide', '--agent', 'writer', '--local-paths', '--ascii-json')
+    $local = Invoke-SashExample @example -Arguments $preview | ConvertFrom-Json
+    if ($local.guide -cnotlike "*SHA-256*Sash $Version*" -or !$local.guide.Contains($writer)) {
+        throw 'The archive needs a paired build. Run package.ps1 without -SkipBuild.'
+    }
+    $mixed = Join-Path $Scratch 'mixed pair'
+    [void][IO.Directory]::CreateDirectory($mixed)
+    $testCli = Join-Path $mixed 'sash.exe'
+    Copy-Item -LiteralPath $example.Executable -Destination $testCli
+    $bytes = [IO.File]::ReadAllBytes($writer)
+    $bytes[-1] = $bytes[-1] -bxor 1
+    [IO.File]::WriteAllBytes((Join-Path $mixed 'sash-edit.exe'), $bytes)
+    $reply = Invoke-SashExample -Executable $testCli -Workspace $example.Workspace -State $example.State -Arguments $preview -ExpectedExit 3
+    $rejected = $reply | ConvertFrom-Json
+    if ($rejected.error -cne 'local_writer_check_failed' -or $rejected.PSObject.Properties['guide'] -or
+        $reply.Contains('mixed pair')) {
+        throw 'Preview failed to reject a mismatched writer privately.'
+    }
     $reported = Invoke-SashExample -Executable $writer -Workspace $example.Workspace -State $example.State -Arguments @('--version')
     if ($reported -cne "sash-edit $Version") {
         throw "The packaged writer version disagrees with Cargo.toml. Got '$reported'."
@@ -203,10 +229,6 @@ $scratch = Join-Path $tempRoot ('sash-package-' + [guid]::NewGuid().ToString('N'
 $created = $null
 Push-Location -LiteralPath $root
 try {
-    if (-not $SkipBuild) {
-        & cargo build --release --locked --bin sash --example sash-edit
-        if ($LASTEXITCODE -ne 0) { throw 'cargo build failed.' }
-    }
     # Let Cargo parse the manifest and honor its configured target directory.
     $metadata = & cargo metadata --manifest-path Cargo.toml --locked --no-deps --format-version 1
     if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed.' }
@@ -216,6 +238,20 @@ try {
     if ($env:CARGO_BUILD_TARGET) { $target = Join-Path $target $env:CARGO_BUILD_TARGET }
     $binary = Join-Path $target 'release\sash.exe'
     $writer = Join-Path $target 'release\examples\sash-edit.exe'
+    if (-not $SkipBuild) {
+        & cargo build --release --locked --example sash-edit
+        if ($LASTEXITCODE -ne 0) { throw 'Writer build failed.' }
+        $size = (Get-Item -LiteralPath $writer).Length
+        $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $writer).Hash.ToLowerInvariant()
+        $previous = $env:SASH_PACKAGE_WRITER
+        try {
+            $env:SASH_PACKAGE_WRITER = "${size}:$hash"
+            & cargo build --release --locked --bin sash
+            if ($LASTEXITCODE -ne 0) { throw 'CLI build failed.' }
+        } finally {
+            $env:SASH_PACKAGE_WRITER = $previous
+        }
+    }
     if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Missing $binary" }
     if (-not (Test-Path -LiteralPath $writer -PathType Leaf)) { throw "Missing $writer" }
 

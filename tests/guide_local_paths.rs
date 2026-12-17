@@ -22,6 +22,8 @@ fn local_paths_require_an_explicit_windows_writer_guide_and_its_sibling() {
         let out = Command::new(program)
             .current_dir(&root)
             .env("PATH", &root)
+            // A runtime override cannot establish (or break) a build-time pairing.
+            .env("SASH_PACKAGE_WRITER", "1:invalid")
             .arg("guide")
             .args(args)
             .output()
@@ -80,6 +82,7 @@ fn local_paths_require_an_explicit_windows_writer_guide_and_its_sibling() {
                 let guide = String::from_utf8(run(&exe, &args, 0)).unwrap();
                 let prefix = guide.strip_suffix(&original).unwrap();
                 assert!(prefix.contains("`--also NEW`"));
+                assert!(!prefix.contains("SHA-256"));
                 for file in [&exe, &writer] {
                     let path = file.to_str().unwrap();
                     assert_eq!(guide.matches(path).count(), 1);

@@ -156,8 +156,8 @@ context. On 0.29.0 use `sash guide --agent writer`. The
 [preview flags](cli.md#preview-a-literal-rule) already work on that release.
 
 Use the [writer instructions](writer.en.md) only with a trusted
-`sash-edit.exe` that supports `--replace`. Confirm the same version with
-`sash.exe --version` and `sash-edit.exe --version`. Both tools need the
+`sash-edit.exe` that supports `--replace`. At installation, check the
+verified archive and make sure the two versions agree. Both tools need the
 same private state outside the repository. Stop on a missing reply.
 
 **When the receipt is enough.** For exit 0 and a complete
@@ -290,11 +290,20 @@ username. Keep them out of shared project files and public logs. Preserve
 existing instructions and require separate approval for each write.
 The preview leaves files, PATH and the clipboard alone.
 
-The CLI checks for a regular `sash-edit.exe` beside the running `sash.exe`.
-It never runs the writer, checks its version or looks it up on PATH.
+In a [package build](../scripts/package.ps1), the CLI compares the size
+and SHA-256 of the adjacent writer with the values built into the CLI.
+If the preview confirms a match and the verified installation stays
+unchanged, skip separate version calls. The check applies at preview time.
+It cannot authenticate the CLI or guarantee what a later command will run.
+On `local_writer_check_failed`, stop and extract the entire verified ZIP
+into a fresh directory. Do not run the suspect writer.
+
+A plain Cargo build has no expected digest. Its preview checks for a
+regular file and asks you to verify the pair independently. Neither
+preview runs the writer or looks it up on PATH.
 Use an ordinary folder on a fixed local drive. Links, redirected folders
-and some punctuation such as backticks are refused. On failure, omit
-`--local-paths` and supply the verified paths separately.
+and some punctuation such as backticks are refused. If only the path
+format is unsupported, supply independently verified paths separately.
 
 ## 中文
 
@@ -371,8 +380,7 @@ and some punctuation such as backticks are refused. On failure, omit
 `sash guide --agent writer --lang zh`，该版已支持[预览参数](cli.md#preview-a-literal-rule)。
 
 已部署配套的 0.21.0 或更新版独立 Windows 编辑器时，可用
-[`sash guide --agent writer --lang zh`](writer.zh-CN.md)。先用可信绝对路径
-运行 `sash.exe --version` 和 `sash-edit.exe --version` 核对版本，
+[`sash guide --agent writer --lang zh`](writer.zh-CN.md)。安装时核验发行包并确认版本一致，
 确保两次调用都能访问工作区外的同一私有状态。先备份并审阅原文，
 单独批准完整写入命令。
 
@@ -483,9 +491,15 @@ Agent。0.34.1 下载版只提供通用指引，需要另行提供可信路径�
 审阅后再把输出交给 Agent。路径可能包含用户名，请勿放入共享文件或公开日志。
 保留已有项目规则，每次写入仍须单独批准。预览不会修改文件、PATH 或剪贴板。
 
-程序仅检查当前 `sash.exe` 旁是否有普通文件 `sash-edit.exe`，不会运行它、
-核对它的版本或从 PATH 搜寻。请使用本地固定盘上的普通目录。链接、重定向目录和
-含反引号等特殊符号的路径会被拒绝。此时可移除 `--local-paths`，另行提供已核验的路径。
+通过[打包脚本](../scripts/package.ps1)构建时，CLI 会在预览时核对相邻编辑器的大小和
+SHA-256 是否与内置值一致。若预览确认匹配，且已核验的安装保持不变，无需另查版本。
+这次核对不能鉴别 CLI 自身来源，也不能保证稍后运行的文件仍然相同。
+遇到 `local_writer_check_failed` 应停止使用该编辑器，将已核验的完整发行包解压到新目录。
+
+直接用 Cargo 构建时没有内置摘要，预览只检查相邻普通文件并提示自行核验。
+两种预览均不会启动编辑器或从 PATH 搜寻。请使用本地固定盘上的普通目录。
+链接、重定向目录和含反引号等特殊符号的路径会被拒绝。
+如果仅是路径格式不受支持，可以另行提供已独立核验的路径。
 
 ## Verify the handoff
 

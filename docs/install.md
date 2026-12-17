@@ -42,6 +42,9 @@ It can write files without Python or Node. Run `sash.exe guide --agent writer`
 for a review and approval example. Keep Git, the private state and the
 two executables fixed across both calls. Builds after 0.34.1 with
 `--local-paths` in `guide --help` can [print both program paths with the guide](agents.md#private-windows-preview).
+For a packaged build the preview also checks the adjacent writer against the
+SHA-256 built into the CLI. Keep the initial ZIP verification. Versions
+alone cannot identify the build. Stop if the writer check fails.
 The optional `sash-edit.py`
 requires isolated Python 3.9+. Choose one editor before approval. Back
 up all current files and use a quiet checkout. Inspect any failure or
@@ -57,6 +60,8 @@ There is no npm installation. Neither editor is started by a search or MCP.
 先用 `sash.exe guide --agent writer --lang zh` 查看审阅和审批步骤。
 0.34.1 之后的构建若在 `guide --help` 中列出了 `--local-paths`，还可以
 [一起预览两份程序的路径和操作指引](agents.md#本机路径预览)。
+打包构建还会在预览时按 CLI 内置的 SHA-256 核对相邻编辑器。
+仍须先核验 ZIP。版本号相同不能证明构建一致。编辑器核对失败时停止使用。
 两次调用沿用同一套程序、Git 和私有状态。原有 `sash-edit.py` 需要隔离的 Python 3.9+。
 先备份所有当前内容、停止其他写入者，选定一个编辑器并单独批准完整命令。
 失败或没有收到回复时核查现场，不得换用另一个编辑器重试。
