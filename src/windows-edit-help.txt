@@ -13,13 +13,14 @@ Review a literal replacement (Windows)
   index_ready alone does not prove a match.
 
 Optional context for review
-  Known files, tracked only
+  Matching lines are already in the review. Request only authorized extra text.
+  It may include secrets and kept lines. Up to 16 files share 32 KiB.
+  Folder filter, first line of each .ini with OLD under src
+  sash.exe find OLD --also NEW --path src --suffix .ini --scope working --review --brief --read-matches --lines 1 --ascii-json
+  Files only, each --path must name a file in the search
   sash.exe find OLD --also NEW --path src/a.ini --path src/b.ini --review --brief --read-paths --ascii-json
-  Unknown paths, first line of each .ini with OLD
-  sash.exe find OLD --also NEW --suffix .ini --scope working --review --brief --read-matches --lines 1 --ascii-json
-  Request only authorized text. It may include secrets and kept lines.
-  Up to 16 files share 32 KiB. --lines N defaults to 100 per file.
-  Omit reads for matching lines alone. With reads or --changes require complete review_checks. Use proposal.id.
+  --lines N defaults to 100 per file.
+  With reads or --changes require complete review_checks. Use proposal.id.
   Check read.items, next_line and changes as requested.
 
 One rule
@@ -42,8 +43,9 @@ One rule
   Count edits only. Up to 128 original lines (including expanded files) and hits combined.
   No overlap. Check remaining at the new positions, including OLD inside NEW.
   Require exit 0, full edit_receipt, matching baseline_id, verdict and index_entries
-  both passed. Check changed and remaining. The receipt verifies
+  both passed. Check changed and remaining. The receipt already verifies
   exact bytes across the selected scope and staged entries across the repository.
+  It compares staged entries at review and verification. Other times need separate checks.
   On failure inspect the checkout. Never retry a write.
 
   Double quotes in either term can be lost even when counts match.

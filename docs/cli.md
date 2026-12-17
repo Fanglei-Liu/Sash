@@ -715,9 +715,22 @@ which occurrences to replace. To see surrounding lines, choose the
 option that preserves your review scope. Both read flags take no value.
 For a list of files, repeat `--path FILE` and add `--read-paths` once.
 If the selection includes directories, keep those paths and use
-[`--read-matches`](#read-files-discovered-by-a-review) for files with hits.
+[`--read-matches`](#read-files-discovered-by-a-review) only if you may
+read extra text from every file with OLD hits. For example, to see the
+first line of each matching `.ini` under `src`, including nonignored new files,
+run the following command.
+
+```powershell
+sash find OLD --also NEW --path src --suffix .ini --scope working --review --brief --read-matches --lines 1 --ascii-json
+```
+
 For a single file within a larger review, keep the full selection and
 use `sash read --if-unchanged ID FILE --ascii-json` with the review ID.
+If an explicit read reports `not_in_search`, check the file against the
+saved scope. A folder can be a valid search filter and still fail this
+read. On the development branch, look for `read.hint` on this failure
+with `--read-paths` unless you set `--page-bytes`. The read stays
+incomplete and the command exits nonzero.
 
 - `--read-paths` requests the first 100 lines by default from each of 1 to 16
   explicit file paths, in argument order. It never expands a directory into a
@@ -753,7 +766,9 @@ observation can have zero OLD matches or a dirty checkout. Check
 `read.baseline_id` against `proposal.id` when reading. Use that review
 ID for any further pages and for separate approval. No check authorizes
 a write. After a successful edit, the receipt already checks the bytes
-and staged entries. The Windows writer can optionally include
+and compares repository-wide staged entries at review and verification.
+For an earlier or later observation, take a separate snapshot.
+The Windows writer can optionally include
 [the verified text](edit-host.md#read-the-verified-files-with-the-windows-receipt).
 For a later observation guard `read --if-unchanged` with the top-level
 `id` on an `edit_receipt` or `numbered_pair_receipt`, or `verification.id`
