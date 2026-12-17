@@ -39,7 +39,7 @@ directly to a terminal.
 
 ## Search a saved log
 
-**Development build** · The 0.36.0 download supports byte reads only.
+**New in 0.37.0** · Earlier versions of `output` support byte reads only.
 If a build failed with a known error code, search both pipes with the ID
 from the original run. You can also select just one pipe.
 
@@ -52,7 +52,7 @@ Use a case-sensitive literal of 1 to 4096 UTF-8 bytes. For a leading
 hyphen, use `--find=-Werror`. Matches can span a byte page boundary.
 A gap or a change of pipe always ends a search region. Invalid bytes in
 a preview can display as replacement characters but never create matches.
-When there is more saved output to read, the development CLI also prints
+When there is more saved output to read, the CLI also prints
 a search example before the previews (`search_hint` in JSON).
 
 - `total` and `counts` cover all non-overlapping matches in retained bytes.
@@ -71,7 +71,7 @@ a search example before the previews (`search_hint` in JSON).
 
 ### Review lines outside a known pattern
 
-**Development build** · If the error code is unknown but most lines
+If the error code is unknown but most lines
 follow a predictable format, use `--exclude-lines` instead of `--find`.
 For example, if a normal line looks like `step 42 completed`, try
 
@@ -210,7 +210,7 @@ $dst.stdin_source
   an incomplete write from a saved record, Sash reports exit 2 and leaves
   the native `code` at zero. Check for side effects before retrying.
 
-**Development build** · The same exit rule now applies to live `--stdin`.
+Since 0.37.0 the same exit rule applies to live `--stdin`.
 On 0.36.0 a child that closes its input early can still give Sash exit 0.
 Check `stdin_complete` even when both output streams are complete.
 
@@ -288,7 +288,7 @@ The diagnostic command reads the two streams of that record and never
 executes the program. Exit zero for `diagnose` means the report was read.
 The native child exit code remains in the report.
 
-**Development build** · If Sash could not write all input, both the initial
+In 0.37.0 and later, if Sash could not write all input, both the initial
 and saved diagnostics include `incomplete_input` under `unconfirmed`.
 They keep the reported summary but set `complete=false` and `outcome=unknown`.
 This applies to old records too. An earlier CLI may display
@@ -441,7 +441,7 @@ foreach ($q in $r.diagnosis.focus_evidence) {
   pipes, the process status and all gaps. The optional excerpts do not
   make an incomplete stream eligible for `--stdin-from`.
 
-**On the development branch.** A pytest summary can show the same
+A pytest summary can show the same
 `ERROR test_order.py::test_total` for setup and teardown. With
 `--framework pytest --focus`, look for an underlined heading such as
 `___ ERROR at teardown of test_total ___` in `diagnosis.focus_evidence`.
@@ -452,7 +452,7 @@ a gap. The 0.32.0 download can miss these headings in the middle.
 
 ## 中文速查
 
-**开发版**　用 `sash output $r.id --find TS2322 --ascii-json` 在同一工作区查找已保存的两路输出，
+**0.37.0 起**　用 `sash output $r.id --find TS2322 --ascii-json` 在同一工作区查找已保存的两路输出，
 不会重新执行原命令。0.36.0 下载版只支持按字节读。用 `--stream stderr` 可只查标准错误。
 按区分大小写的 UTF-8 字面量搜索，长度为 1 至 4096 字节。可以跨页，不能跨缺口或跨流。
 每路每页最多显示三处，`total` 统计保留范围内所有不重叠的匹配。若 `has_more` 为真，
@@ -462,7 +462,7 @@ a gap. The 0.32.0 download can miss these headings in the middle.
 记录有缺口、命令超时、缺少退出状态或输入未写完时退出 2，命中返回 `found`，
 零命中返回 `unknown`。参数错误、页码越界或记录不可用时退出 3。
 
-**开发版**　错误码未知时，可按已核对的正常格式筛选。例如
+**0.37.0 起**　错误码未知时，可按已核对的正常格式筛选。例如
 `sash output $r.id --exclude-lines 'step [0-9]+ completed' --ascii-json`
 只排除整行匹配该正则的完整 UTF-8 文本，不会排除末尾多了警告的行。缺口相邻的残行、
 无效 UTF-8、含制表符以外控制字符的行都保留。查看各路排除数 `excluded`、剩余数
@@ -484,7 +484,7 @@ a gap. The 0.32.0 download can miss these headings in the middle.
 `stdin_complete` 只确认写入管道，实际读取量须由接收程序核对。转交不完整且子程序
 退出码为零时，Sash 以 2 退出。原结果仍以明文保存。
 
-**开发版**　上述退出规则也适用于实时 `--stdin`。输入未写完时，即时诊断和
+**0.37.0 起**　上述退出规则也适用于实时 `--stdin`。输入未写完时，即时诊断和
 对旧记录的 `diagnose` 复查都保留摘要，列出 `incomplete_input`，返回
 `complete=false` 和 `outcome=unknown`。0.36.0 的实时输入可能仍以 0 退出并显示
 `reported_passes`，请另查原回执中的 `stdin_complete`。
@@ -540,7 +540,7 @@ Rust 的 `-q` 输出若保留了测试数量标题，也能提取失败名称。
 了解各段，`missing_range` 仅表示第一处缺口。连续读取看 `next_offset`，
 跨缺口另用 `next_range`。有诊断线索不代表结果完整。
 
-**开发版**　pytest 准备和清理失败时，摘要可能同为 `ERROR test_order.py::test_total`。
+pytest 准备和清理失败时，摘要可能同为 `ERROR test_order.py::test_total`。
 使用 `--framework pytest --focus` 时，可在 `diagnosis.focus_evidence` 中查看
 `___ ERROR at teardown of test_total ___` 这样的标题。保留失败标识后，若
 `pytest_failure` 仍有空位和字节额度，再摘录收集、准备和清理阶段的标题。
