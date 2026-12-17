@@ -626,13 +626,7 @@ fn execute(root: &Path, command: Action, zh: bool) -> Result<(Value, u8), String
     let exit = match data["kind"].as_str() {
         Some("output" | "diagnosis") => 0,
         Some("run") if data["status"] != "exited" => 2,
-        Some("run")
-            if data["code"] == 0
-                && data["stdin_source"].is_object()
-                && data["stdin_complete"] == false =>
-        {
-            2
-        }
+        Some("run") if data["code"] == 0 && data["stdin_complete"] == false => 2,
         Some("run") => u8::from(data["code"] != 0),
         _ => verify::exit(&data),
     };
@@ -1243,6 +1237,16 @@ fn run_header(d: &Value, zh: bool) {
         clean(&d["id"])
     );
     print_storage_warning(d, zh);
+    if d["stdin_complete"] == false {
+        println!(
+            "! stdin {}",
+            if zh {
+                "写入未完成"
+            } else {
+                "write incomplete"
+            }
+        );
+    }
     for key in ["stdout", "stderr"] {
         let stream = &d[key];
         let shown = stream["preview_bytes"].as_u64().unwrap_or(0)
@@ -1493,16 +1497,6 @@ fn human(d: &Value, zh: bool) {
                     println!("  {}", clean(&json!(line)));
                 }
             }
-        }
-        if d["stdin_complete"] == false {
-            println!(
-                "! stdin {}",
-                if zh {
-                    "写入未完成"
-                } else {
-                    "write incomplete"
-                }
-            );
         }
         return;
     }

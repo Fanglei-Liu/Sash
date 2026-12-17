@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-17 · Flag incomplete input before interpreting test results
+
+When a child closes stdin early, it may still print a passing summary.
+[Live and saved diagnostics](run.md#inspect-failing-tests) now preserve
+that text but flag the incomplete delivery. A zero child exit with
+unfinished live input gives Sash exit 2, matching saved input forwarding.
+
 ## 2026-12-17 · Search saved command output
 
 [Find a literal in either pipe](run.md#search-a-saved-log) without

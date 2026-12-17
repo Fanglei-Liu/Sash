@@ -204,15 +204,18 @@ print(json.dumps([sys.argv[1:], len(body), hashlib.sha256(body).hexdigest()]))
     # A zero exit and intact stdout alone cannot certify a producer that
     # exited without draining an input larger than the native pipe buffer.
     short = json.loads(f.invoke("run", "--json", "--stdin", "--", PYTHON, "-I", "-S", "-c", emit,
-                                data=b"x" * (4 * 1024 * 1024)))
-    fields("short input", short, code=0, stdin_complete=False)
+                                data=b"x" * (4 * 1024 * 1024), expected=2))
+    fields("short input", short, code=0, cli_exit=2, stdin_complete=False)
     reject(short["id"])
     # A zero exit from a receiver that closes the pipe early is not enough
     # either. Preserve its actual exit code and refuse to forward it again.
     large = f.run("import sys; sys.stdout.buffer.write(b'x' * 1048576)", keep=1048576)
-    closed = json.loads(f.invoke("run", "--json", "--stdin-from", large["id"], "--", PYTHON,
-                                 "-I", "-S", "-c", "import os; os.close(0)", expected=2))
+    closed = json.loads(f.invoke("run", "--json", "--framework", "pytest", "--stdin-from",
+                                 large["id"], "--", PYTHON, "-I", "-S", "-c",
+                                 "import os; os.close(0); print('1 passed in 0.01s')", expected=2))
     fields("closed stdin", closed, code=0, cli_exit=2, stdin_complete=False, timed_out=False)
+    fields("closed stdin diagnosis", closed["diagnosis"], outcome="unknown", complete=False,
+           unconfirmed=["incomplete_input"])
     reject(closed["id"])
     reject(source["id"], "--stdin")
     reject(source["id"], root=f.other)
@@ -221,9 +224,49 @@ print(json.dumps([sys.argv[1:], len(body), hashlib.sha256(body).hexdigest()]))
           "rejected input launched a receiver")
 
 
+def incomplete_input(f):
+    data = b"x" * (4 * 1024 * 1024)
+    for framework, summary in [
+        ("pytest", "1 passed in 0.03s"),
+        ("rust", "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s"),
+    ]:
+        marker = f.root / (framework + ".once")
+        script = ("import os\nos.close(0)\n"
+                  f"with open({marker.name!r}, 'xb') as record: record.write(b'1')\n"
+                  f"print({summary!r})")
+        result = json.loads(f.invoke("run", "--ascii-json", "--framework", framework, "--stdin",
+                                     "--", PYTHON, "-I", "-S", "-c", script, data=data, expected=2))
+        fields("short input", result, code=0, cli_exit=2, stdin_complete=False)
+        fields("complete output", result["stdout"], complete=True)
+        fields("incomplete diagnosis", result["diagnosis"], outcome="unknown", summary=summary,
+               complete=False, stdin_complete=False, unconfirmed=["incomplete_input"])
+        stored = json.loads(f.invoke("diagnose", result["id"], "--framework", framework, "--json"))
+        check(stored["diagnosis"] == result["diagnosis"] and marker.read_bytes() == b"1",
+              "saved diagnosis lost input status or reran the child")
+        complete = f.run("import sys; sys.stdin.buffer.read(); print(" + repr(summary) + ")",
+                         data=data, options=("--framework", framework))
+        fields("full input", complete["diagnosis"], outcome="reported_passes", complete=True,
+               stdin_complete=True, unconfirmed=[])
+
+    early = "import os,sys; os.close(0); print('preview'*500); sys.exit(7)"
+    text = f.invoke("run", "--no-store", "--stdin", "--", PYTHON, "-I", "-S", "-c", early,
+                    data=data, expected=1)
+    check(b"write incomplete" in text[:text.index(b"previewpreview")],
+          "input warning must precede the preview even after a nonzero exit")
+    partial = json.loads(f.invoke("run", "--json", "--stdin", "--framework", "pytest",
+                                  "--keep-bytes", "4", "--tail-bytes", "48", "--", PYTHON,
+                                  "-I", "-S", "-c",
+                                  "import os; os.close(0); print('x'*200); print('1 passed in 0.01s')",
+                                  data=data, expected=2))
+    tail = partial["diagnosis"]["tail_evidence"]
+    fields("separate input and output gaps", tail, outcome="unknown", complete=False,
+           stdin_complete=False, unconfirmed=["incomplete_input", "incomplete_output"])
+
+
 def exercise(f):
     argument_pipe(f)
     saved_stdout(f)
+    incomplete_input(f)
     old = f.run(PROBE, *ARGV, data=INPUT, options=("--env", "SASH_RUN_FIXTURE=" + VALUE,
                                                  "--cwd", f.cwd))
     counter = f.cwd / "invocations.bin"

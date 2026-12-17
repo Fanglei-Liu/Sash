@@ -410,7 +410,7 @@ fn diagnose(
     code: Option<i32>,
     complete: bool,
 ) -> Result<Value, String> {
-    diagnose_at(framework, (stdout, 0), (stderr, 0), code, complete)
+    diagnose_at(framework, (stdout, 0), (stderr, 0), code, complete, true)
 }
 
 pub fn diagnose_at(
@@ -418,7 +418,8 @@ pub fn diagnose_at(
     stdout: (&[u8], u64),
     stderr: (&[u8], u64),
     code: Option<i32>,
-    complete: bool,
+    output_complete: bool,
+    stdin_complete: bool,
 ) -> Result<Value, String> {
     let pytest = match framework {
         "pytest" => true,
@@ -426,7 +427,10 @@ pub fn diagnose_at(
         _ => return Err("unsupported_framework".into()),
     };
     let mut evidence = Evidence::default();
-    if !complete {
+    if !stdin_complete {
+        evidence.note("incomplete_input");
+    }
+    if !output_complete {
         evidence.note("incomplete_output");
     }
     if code.is_none() {
@@ -475,7 +479,8 @@ pub fn diagnose_at(
     let mut result = json!({
         "framework": framework,
         "code": code,
-        "complete": complete,
+        "stdin_complete": stdin_complete,
+        "complete": output_complete && stdin_complete && code.is_some(),
         "stage": stage,
         "outcome": outcome,
         "failures": evidence.failures,

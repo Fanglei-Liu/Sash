@@ -176,6 +176,10 @@ $dst.stdin_source
   an incomplete write from a saved record, Sash reports exit 2 and leaves
   the native `code` at zero. Check for side effects before retrying.
 
+**Development build** · The same exit rule now applies to live `--stdin`.
+On 0.36.0 a child that closes its input early can still give Sash exit 0.
+Check `stdin_complete` even when both output streams are complete.
+
 For a live connection between two native commands, PowerShell 7.4 and
 later [preserve the byte stream](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_pipelines?view=powershell-7.5#using-native-commands-in-the-pipeline).
 Use a direct pipe when it already works and no saved result is needed.
@@ -249,6 +253,12 @@ first call to get a summary immediately, or inspect a saved run later.
 The diagnostic command reads the two streams of that record and never
 executes the program. Exit zero for `diagnose` means the report was read.
 The native child exit code remains in the report.
+
+**Development build** · If Sash could not write all input, both the initial
+and saved diagnostics include `incomplete_input` under `unconfirmed`.
+They keep the reported summary but set `complete=false` and `outcome=unknown`.
+This applies to old records too. An earlier CLI may display
+`reported_passes` for such a record.
 
 Rust libtest's quiet format (`-q`) can report a failed name after a
 `running N tests` header. With `--nocapture`, a panic in a different
@@ -431,6 +441,12 @@ a gap. The 0.32.0 download can miss these headings in the middle.
 不可信数据交给会执行输入的程序。`stdin_source` 给出来源、长度和 SHA-256。
 `stdin_complete` 只确认写入管道，实际读取量须由接收程序核对。转交不完整且子程序
 退出码为零时，Sash 以 2 退出。原结果仍以明文保存。
+
+**开发版**　上述退出规则也适用于实时 `--stdin`。输入未写完时，即时诊断和
+对旧记录的 `diagnose` 复查都保留摘要，列出 `incomplete_input`，返回
+`complete=false` 和 `outcome=unknown`。0.36.0 的实时输入可能仍以 0 退出并显示
+`reported_passes`，请另查原回执中的 `stdin_complete`。
+
 `output` 按原编号和字节位置取回，不会重跑。双路输出分别保留、计数和标记截断。
 完整保留的输出也可能有多页。若已保存的输出还有未展示的字节，`run` 会在预览前显示
 续读命令，JSON 的 `resume_offsets` 分别给出两路未显示内容的起点。普通 `output`
