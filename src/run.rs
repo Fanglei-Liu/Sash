@@ -1,4 +1,6 @@
 //! Native execution is local to the CLI. No MCP handler accepts these types.
+mod find;
+
 use crate::{
     process::{self, Run, Stream},
     store,
@@ -54,7 +56,7 @@ pub struct Launch {
     command: Vec<String>,
 }
 
-#[derive(Clone, Copy, ValueEnum, serde::Serialize)]
+#[derive(Clone, Copy, Eq, PartialEq, ValueEnum, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Channel {
     Stdout,
@@ -225,8 +227,16 @@ fn forwarding_requires_success_and_a_complete_contiguous_stream() {
 #[derive(Args)]
 pub struct Page {
     id: String,
-    #[arg(long, value_enum, default_value = "stdout")]
-    stream: Channel,
+    /// Select one pipe. Byte reads default to stdout. Searches default to both.
+    #[arg(long, value_enum)]
+    stream: Option<Channel>,
+    /// Search retained UTF-8 bytes for a case-sensitive literal
+    #[arg(long, value_name = "TEXT", conflicts_with_all = ["raw", "length", "offset"])]
+    find: Option<String>,
+    /// Select the 1-based search page, with up to three matches per pipe
+    #[arg(long, requires = "find")]
+    page: Option<std::num::NonZeroUsize>,
+
     #[arg(long, default_value_t = 0)]
     offset: usize,
     #[arg(long, default_value_t = 4096)]
@@ -385,6 +395,16 @@ pub fn piped_terms() -> Result<[String; 2], String> {
     Ok([old, new])
 }
 
+fn status(run: &Run) -> &'static str {
+    if run.timed_out {
+        "timed_out"
+    } else if run.code.is_none() {
+        "interrupted"
+    } else {
+        "exited"
+    }
+}
+
 pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
     let reserve = if options.focus {
         crate::diagnose::live::RESERVE
@@ -460,13 +480,7 @@ pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
             options.framework.filter(|_| options.focus),
         ),
     )?;
-    let status = if run.timed_out {
-        "timed_out"
-    } else if run.code.is_none() {
-        "interrupted"
-    } else {
-        "exited"
-    };
+    let status = status(&run);
     let mut report = json!({
         "schema_version":1,"kind":"run","id":null,"code":run.code,"timed_out":run.timed_out,
         "elapsed_ms":run.elapsed_ms,"stdin_complete":run.stdin_complete,
@@ -594,11 +608,21 @@ fn reading_contiguous_bytes_stops_only_at_real_gaps() {
 }
 
 pub fn output(root: &Path, page: Page) -> Result<Value, String> {
+    if let Some(term) = page.find.as_deref() {
+        return find::output(
+            root,
+            &page.id,
+            term,
+            page.stream,
+            page.page.map_or(1, |p| p.get()),
+        );
+    }
+    let channel = page.stream.unwrap_or(Channel::Stdout);
     if !(1..=65536).contains(&page.length) {
         return Err("length_out_of_bounds".into());
     }
     let run: Run = store::load(root, &page.id)?;
-    let stream = match page.stream {
+    let stream = match channel {
         Channel::Stdout => run.stdout,
         Channel::Stderr => run.stderr,
     };
@@ -616,7 +640,7 @@ pub fn output(root: &Path, page: Page) -> Result<Value, String> {
     data["schema_version"] = json!(1);
     data["id"] = json!(page.id);
     data["kind"] = json!("output");
-    data["stream"] = json!(page.stream);
+    data["stream"] = json!(channel);
     data["offset"] = json!(page.offset);
     data["next_offset"] = json!(read.next);
     if !stream.focus.is_empty() {

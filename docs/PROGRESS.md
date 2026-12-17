@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-17 · Search saved command output
+
+[Find a literal in either pipe](run.md#search-a-saved-log) without
+running the command again. Results give original byte offsets and keep
+both streams visible even when stdout has many hits. An incomplete
+search can report a match but cannot rule one out.
+
 ## 2026-12-17 · Check the 0.36.0 Windows download
 
 The [published CLI](../evals/trials/README.md#windows-0360-receipt)

@@ -236,6 +236,8 @@ impl Serialize for DecisionFirst<'_> {
             "hint_code",
             "hint",
             "counts",
+            "stdin_complete",
+            "streams",
             "index_entries",
             "replacement",
             "edit_summary",
