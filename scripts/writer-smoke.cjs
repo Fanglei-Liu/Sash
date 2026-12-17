@@ -558,7 +558,7 @@ function selectiveReceipt({cwd,run,sash},stageElsewhere) {
   assert.deepEqual(read(".git/index"),index);
 }
 
-function releaseMatchHeaders({cwd,run,sash},find) {
+function releaseMatchHeaders({cwd,run,sash}) {
   const {notes,blocks} = releaseExamples("0.29.0");
   const bin = "C:\\Tools\\Sash\\";
   const commands = [
@@ -572,8 +572,7 @@ function releaseMatchHeaders({cwd,run,sash},find) {
   for (const section of languages) {
     for (const command of commands) assert.ok(section.includes(command));
   }
-  const [review,write] = blocks.slice(0,2).map(line => line.trimEnd().split(" ").slice(1));
-  assert.deepEqual(find,review);
+  const [find,write] = blocks.slice(0,2).map(line => line.trimEnd().split(" ").slice(1));
   const a = "north.ini", b = "south.ini", c = "west.ini";
   const file = name => path.join(cwd,name);
   const wide = word => Buffer.from("\ufeffedit=yes\r\nname="+word+","+word+"\r\n","utf16le");
@@ -978,7 +977,9 @@ function helpCommands({run,sash}) {
       assert.ok(help.includes("--encoding '**/*.ini=utf-8'"));
       assert.match(help,/require baseline\.keep_on_verify\. Before --write add\s+--keep-line src\/a\.ini:2 /);
       assert.match(help,/COUNT excludes all\s+OLD matches on those lines/);
-      assert.match(help,/Unknown paths, first line/);
+      assert.match(help,/Matching lines are already in the review\./);
+      assert.match(help,/Folder filter, first line of each \.ini with OLD under src/);
+      assert.match(help,/Files only, each --path must name a file in the search/);
       assert.match(help,/secrets and kept lines/);
       assert.match(help,/--scope working on find use working in the writer/);
       assert.match(help,/--preview-keep-prefix '# keep'/);
@@ -991,24 +992,26 @@ function helpCommands({run,sash}) {
       assert.match(help,/verification\.index_entries\.verdict/);
       assert.match(help,/separate approval/);
       assert.match(help,/exact bytes across the selected scope and staged entries across the repository/);
+      assert.match(help,/compares staged entries at review and verification/);
       assert.match(help,/Never retry a write/);
       return help.split(/\r?\n/).map(s => s.trim()).filter(s => /^sash(?:-edit)?\.exe /.test(s));
     });
   const expected = [
     "sash.exe find OLD --also NEW --scope tracked --path src --path tests --suffix .ini --suffix .cfg --review --brief --ascii-json",
+    "sash.exe find OLD --also NEW --path src --suffix .ini --scope working --review --brief --read-matches --lines 1 --ascii-json",
     "sash.exe find OLD --also NEW --path src/a.ini --path src/b.ini --review --brief --read-paths --ascii-json",
-    "sash.exe find OLD --also NEW --suffix .ini --scope working --review --brief --read-matches --lines 1 --ascii-json",
     "sash-edit.exe ID --replace OLD NEW tracked COUNT --write src/a.ini src/b.ini",
     "sash.exe find --pair A B --pair B C --path src/a.ini --path src/b.ini --review --brief --read-paths --changes --ascii-json",
     "sash-edit.exe ID --pair A B --pair B C --scope tracked --expect COUNT --receipt --write src/a.ini src/b.ini",
   ];
   for (const lines of commands) assert.deepEqual(lines,expected);
-  const [folders,find,headers,write,pairFind,pairWrite] = commands[0].map(line => line.split(" ").slice(1));
-  return {folders,find,headers,write,pairFind,pairWrite};
+  const [folders,headers,find,write,pairFind,pairWrite] = commands[0].map(line => line.split(" ").slice(1));
+  return {folders,headers,find,write,pairFind,pairWrite};
 }
 
-function helpFolders({cwd,run,sash},args) {
+function helpFolders({cwd,run,sash},{folders:args,headers}) {
   const a = "src/legacy/app.ini", b = "tests/app.cfg", c = "tests/local.ini";
+  const local = "src/local.ini", other = "src/new.ini";
   const file = name => path.join(cwd,name);
   for (const dir of ["src/legacy","tests"]) fs.mkdirSync(file(dir),{recursive:true});
   const gbk = Buffer.from([0xc2,0xa9,0x3d,0x4f,0x4c,0x44]); // 漏=OLD
@@ -1019,7 +1022,9 @@ function helpFolders({cwd,run,sash},args) {
   run("git",["-c","core.autocrlf=false","add","--",a,b,"src/other.txt","outside.ini"]);
   fs.writeFileSync(file(b),"OLD\r\n");
   fs.writeFileSync(file(c),"OLD");
-  const snapshot = () => [a,b,c,"src/other.txt","outside.ini",".git/index"].map(p => fs.readFileSync(file(p)));
+  fs.writeFileSync(file(local),"edit=yes\r\nname=OLD\n");
+  fs.writeFileSync(file(other),"name=NEW\n");
+  const snapshot = () => [a,b,c,local,other,"src/other.txt","outside.ini",".git/index"].map(p => fs.readFileSync(file(p)));
   const before = snapshot();
   const check = (extra) => {
     const data = JSON.parse(run(sash,[...args,...extra]));
@@ -1036,6 +1041,23 @@ function helpFolders({cwd,run,sash},args) {
   assert.deepEqual(check([]),[[1,[3],"©=OLD"]]);
   assert.deepEqual(check(["--encoding-path","src/legacy=gbk"]),[[1,[3],"漏=OLD"]]);
   assert.deepEqual(check(["--encoding","**/*.ini=utf-8"]),[[1,[3],"©=OLD"]]);
+
+  // The review includes matching lines. Only OLD files supply first-line text.
+  const checks = JSON.parse(run(sash,headers));
+  const {proposal,read} = checks;
+  assert.equal(checks.kind,"review_checks");
+  assert.ok(checks.complete && proposal.complete && read.complete);
+  assert.deepEqual(proposal.query,{query:"OLD",also:["NEW"],paths:["src"],globs:["*.ini"],scope:"working"});
+  assert.equal(proposal.files_read,3);
+  assert.deepEqual(proposal.counts,[2,1]);
+  assert.deepEqual(proposal.review.files.map(f => [f.path,f.rows]),[
+    [a,[[1,[3],"©=OLD"]]],[local,[[2,[6],"name=OLD"]]],
+  ]);
+  assert.equal(read.baseline_id,proposal.id);
+  assert.deepEqual(read.items.map(i => [i.path,i.start,i.end,i.text,i.next_line,i.issue]),[
+    [a,1,1,"©=OLD",null,null],[local,1,1,"edit=yes\r\n",2,null],
+  ]);
+  assert.deepEqual(snapshot(),before);
 
   // An index match during a stopped review neither clears the gap nor predicts later staging.
   fs.writeFileSync(file(c),"OLD\0\n");
@@ -1491,8 +1513,8 @@ async function check() {
   withCheckout(releaseChain);
   console.log("PASS release chain with 257 tracked files and mixed line endings");
   const help = withCheckout(helpCommands);
-  withCheckout(ctx => helpFolders(ctx,help.folders));
-  console.log("PASS Windows help scopes a read-only review to repeated folders, suffixes and known encodings");
+  withCheckout(ctx => helpFolders(ctx,help));
+  console.log("PASS Windows help filters folders and suffixes and reads first lines of matching files");
   withCheckout(ctx => helpExample(ctx,help,false));
   console.log("PASS Windows help review and writer receipt with unstaged edits");
   withCheckout(ctx => helpExample(ctx,help,true));
@@ -1506,8 +1528,8 @@ async function check() {
   console.log("PASS 0.27 release review through line 101 and verified UTF-16LE readback");
   withCheckout(releaseBytePages);
   console.log("PASS 0.28 release review within 16 KiB, UTF-16LE continuation and changed-file refusal");
-  withCheckout(ctx => releaseMatchHeaders(ctx,help.headers));
-  console.log("PASS Windows help and 0.29 bilingual release identify the editable UTF-16LE file by its first line");
+  withCheckout(releaseMatchHeaders);
+  console.log("PASS 0.29 bilingual release identifies the editable UTF-16LE file by its first line");
   withCheckout(ctx => pairedHelpExample(ctx,help.pairFind,help.pairWrite));
   console.log("PASS Windows help paired review, count refusal and verified remaining positions");
   withCheckout(numberedPairs);

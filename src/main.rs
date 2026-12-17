@@ -159,11 +159,11 @@ enum Action {
         /// Review every original source by file and line for --also NEW or simultaneous pairs (JSON)
         #[arg(long, conflicts_with_all = NON_REVIEW_MODES)]
         review: bool,
-        /// With --review, read each explicit --path file (1 to 16) against the saved ID, up to 100 lines each by default
+        /// With --review, read each --path against the saved ID (1 to 16 files only, no folders, default 100 lines each)
         #[arg(long, group = "review_read", requires_all = ["review", "paths"],
               conflicts_with_all = NON_REVIEW_MODES)]
         read_paths: bool,
-        /// With --review, read files with OLD hits, including kept lines (up to 16 files, default 100 lines each)
+        /// With --review, keep folder filters and read files with OLD hits, including kept lines (up to 16 files, default 100 lines each)
         #[arg(long, group = "review_read", requires = "review",
               conflicts_with_all = NON_REVIEW_MODES)]
         read_matches: bool,
@@ -456,8 +456,10 @@ fn review_page(
     source: ReviewSource,
     lines: Option<usize>,
     auto_page: bool,
+    zh: bool,
 ) -> Result<Value, String> {
     let id = proposal["id"].as_str().ok_or("review_not_saved")?;
+    let explicit = matches!(&source, ReviewSource::Paths(_));
     let paths = match source {
         ReviewSource::Paths(paths) => paths,
         ReviewSource::Matches => {
@@ -491,7 +493,7 @@ fn review_page(
                 .collect::<Result<_, _>>()?
         }
     };
-    batch(
+    let mut page = batch(
         root,
         mcp::Read {
             paths: Some(paths),
@@ -502,7 +504,21 @@ fn review_page(
             encoding: None,
         },
         auto_page,
-    )
+    )?;
+    // Keep byte-budgeted replies stable. A missing item need not be a directory.
+    if explicit
+        && !auto_page
+        && page["items"]
+            .as_array()
+            .is_some_and(|items| items.iter().any(|i| i["issue"] == "not_in_search"))
+    {
+        page["hint"] = json!(if zh {
+            "使用 --read-paths 时，每个 --path 都须指向搜索范围内的文件。保留原筛选条件。只看命中行可移除 --read-paths 和 --lines。仅在获准读取所有旧词命中文件时才改用 --read-matches。"
+        } else {
+            "--read-paths requires each --path to name a file in the saved search. Keep the filters. For matching rows alone omit --read-paths and --lines. Use --read-matches only if authorized to read all files with OLD hits."
+        });
+    }
+    Ok(page)
 }
 
 fn review_checks(
@@ -588,7 +604,7 @@ fn execute(root: &Path, command: Action, zh: bool) -> Result<(Value, u8), String
                 // Preserve the original diagnostic. Never attach unchecked text.
                 return Ok((proposal, code));
             }
-            let page = source.map(|s| review_page(root, &proposal, s, lines, auto));
+            let page = source.map(|s| review_page(root, &proposal, s, lines, auto, zh));
             if brief {
                 reply::brief_review(&mut proposal, table);
             }

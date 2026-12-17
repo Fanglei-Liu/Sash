@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-17 · Choose what to read during a review
+
+Windows help now shows how to keep a folder filter and request just
+the first line of files with OLD hits. The review itself already includes
+the matching lines. If an explicit file is missing from the saved search,
+the [CLI](cli.md) explains the options in English or Chinese without
+opening more files. Byte-limited replies stay unchanged. This change
+is on the development branch after the 0.34.1 download.
+
 ## 2026-12-17 · Verify the 0.34.1 Windows download
 
 The [published programs](../evals/trials/README.md#windows-0341-receipt)

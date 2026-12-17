@@ -104,8 +104,18 @@ fn review_reads_use_saved_encoding_and_never_expand_directories() {
     assert_eq!(directory["proposal"]["cli_exit"], 0);
     assert_eq!(directory["read"]["items"][0]["issue"], "not_in_search");
     assert_eq!(directory["read"]["items"][0]["text"], "");
+    let hint = directory["read"]["hint"].as_str().unwrap();
+    for fragment in [
+        "--read-paths",
+        "Keep the filters",
+        "--read-matches",
+        "authorized",
+    ] {
+        assert!(hint.contains(fragment));
+    }
 
     let result = review("src/app.ini", 0);
+    assert!(result["read"].get("hint").is_none());
     assert_eq!(result["proposal"]["kind"], "numbered_table");
     let id = result["proposal"]["id"].as_str().unwrap();
     assert_eq!(result["read"]["baseline_id"], id);
@@ -115,6 +125,48 @@ fn review_reads_use_saved_encoding_and_never_expand_directories() {
     let stale = call(&root, &["read", "src/app.ini", "--if-unchanged", id], 2);
     assert_eq!(stale["items"][0]["issue"], "changed_since_search");
     assert_eq!(stale["items"][0]["text"], "");
+    assert!(stale.get("hint").is_none());
+}
+
+#[test]
+fn mixed_paths_explain_partial_reads_without_expanding_the_scope() {
+    let (_temp, root) = repo();
+    let mut args = vec![
+        "find",
+        "漏",
+        "--also",
+        "NEW",
+        "--encoding-path",
+        "src=gbk",
+        "--path",
+        "src/app.ini",
+        "--path",
+        "src",
+        "--review",
+        "--brief",
+        "--read-paths",
+        "--lang",
+        "zh",
+    ];
+    let partial = call(&root, &args, 2);
+    assert_eq!(partial["complete"], false);
+    assert_eq!(partial["proposal"]["cli_exit"], 0);
+    assert_eq!(partial["proposal"]["counts"], json!([1, 0]));
+    let read = &partial["read"];
+    assert_eq!(read["cli_exit"], 2);
+    assert_eq!(read["baseline_id"], partial["proposal"]["id"]);
+    assert!(read["hint"].as_str().unwrap().contains("保留原筛选条件"));
+    let items = &read["items"];
+    assert_eq!(items.as_array().unwrap().len(), 2);
+    assert_eq!(items[0]["text"], "漏");
+    assert_eq!(items[1]["issue"], "not_in_search");
+    assert_eq!(items[1]["text"], "");
+    assert!(items[1]["sha256"].is_null());
+
+    args.extend(["--page-bytes", "8192"]);
+    let bounded = call(&root, &args, 2);
+    assert!(bounded["read"].get("hint").is_none());
+    assert_eq!(bounded["read"]["items"], *items);
 }
 
 #[test]
