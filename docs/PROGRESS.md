@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-17 · Check the 0.36.0 Windows download
+
+The [published CLI](../evals/trials/README.md#windows-0360-receipt)
+passed 57 fixed checks. We also tested personal skill export and rollback.
+A [Git attribute example](../evals/README.md#git-filenames-on-windows)
+shows how a successful PowerShell pipeline can return the wrong line
+ending for a Chinese filename.
+
 ## 2026-12-17 · Prepare the 0.36.0 Windows preview
 
 The [release notes](releases/v0.36.0.md) show how to preview the skill

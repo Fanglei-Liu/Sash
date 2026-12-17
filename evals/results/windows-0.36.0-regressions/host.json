@@ -1,0 +1,7 @@
+{
+  "candidate_sha256": "ff073d18c677ca0b2310f2b67d2c43c28f45c3b0a3f8245b26be12d2dbbabbb9",
+  "missing": [],
+  "observations": {
+    "host_truncation": "Codex clipped a 620-token run at 230 tokens. The run ID and exit code 7 survived, RANGE_3600 did not. Two raw reads of the same ID at byte 960 for 10 bytes returned RANGE_3600. The single-use child counter was exactly 1."
+  }
+}

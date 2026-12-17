@@ -1,0 +1,348 @@
+{
+  "schema": 1,
+  "sha256": {
+    "sash": "ff073d18c677ca0b2310f2b67d2c43c28f45c3b0a3f8245b26be12d2dbbabbb9",
+    "script": "def31782a2a431b331e12a1d23478d39726e1774de1f708a9fd23e9159e5578b",
+    "git.exe": "7b7971dd13f0c3a284e538601f2f9770b3a87dfaccb5fb52d68141c67ed22364",
+    "powershell.exe": "95ce2acbc6cd9d7f4a22759d39a8d40fc2a53ceeecf068ef856849f0d2076961",
+    "pwsh.exe": "f2833e07a5a7d59153ffc63db83bd6b62f6c63ffd8b5b5099a2feadf6b605336"
+  },
+  "observations": {
+    "powershell.exe": [
+      {
+        "unicode_paths": false,
+        "overrides": false,
+        "expected": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000lf\u0000",
+        "expected_object_id": "f0f21113527931e4aa6ab5cac071766b186c8196",
+        "native": {
+          "version": "5.1.26100.10248",
+          "output_cp": 20127,
+          "console_cp": 65001,
+          "lines": [
+            "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000lf\u0000",
+            "\u0000eol\u0000unspecified\u0000"
+          ],
+          "object_id": "f27c9c9e3f8cede90068126bff2b7414d631c9f6",
+          "attr_codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "hash_codes": {
+            "ls-files": 0,
+            "hash-object": 0
+          },
+          "hash_exact": false,
+          "answer_exact": false
+        },
+        "checkout_and_index_unchanged": true,
+        "saved": {
+          "codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "source": {
+            "stream": "stdout",
+            "bytes": 34,
+            "sha256": "36762c66b60f77a0c8b030599e18fca3adbee59a5c9680ba035bf4fee7e28626"
+          },
+          "answer": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000lf\u0000",
+          "answer_exact": true,
+          "source_id_matches": true,
+          "stdin_complete": true
+        }
+      },
+      {
+        "unicode_paths": false,
+        "overrides": true,
+        "expected": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000crlf\u0000",
+        "expected_object_id": "f0f21113527931e4aa6ab5cac071766b186c8196",
+        "native": {
+          "version": "5.1.26100.10248",
+          "output_cp": 20127,
+          "console_cp": 65001,
+          "lines": [
+            "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000crlf\u0000",
+            "\u0000eol\u0000unspecified\u0000"
+          ],
+          "object_id": "f27c9c9e3f8cede90068126bff2b7414d631c9f6",
+          "attr_codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "hash_codes": {
+            "ls-files": 0,
+            "hash-object": 0
+          },
+          "hash_exact": false,
+          "answer_exact": false
+        },
+        "checkout_and_index_unchanged": true,
+        "saved": {
+          "codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "source": {
+            "stream": "stdout",
+            "bytes": 34,
+            "sha256": "36762c66b60f77a0c8b030599e18fca3adbee59a5c9680ba035bf4fee7e28626"
+          },
+          "answer": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000crlf\u0000",
+          "answer_exact": true,
+          "source_id_matches": true,
+          "stdin_complete": true
+        }
+      },
+      {
+        "unicode_paths": true,
+        "overrides": false,
+        "expected": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000lf\u0000work/\u542f\u52a8.cmd\u0000eol\u0000crlf\u0000work/\u90e8\u7f72.sh\u0000eol\u0000lf\u0000",
+        "expected_object_id": "ad175b82b9e4d53e52c828e4681fb2dc9aa6a7df",
+        "native": {
+          "version": "5.1.26100.10248",
+          "output_cp": 20127,
+          "console_cp": 65001,
+          "lines": [
+            "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000lf\u0000work/??.cmd\u0000eol\u0000crlf\u0000work/??.sh\u0000eol\u0000lf\u0000",
+            "\u0000eol\u0000unspecified\u0000"
+          ],
+          "object_id": "522480870117cb57790d2e0b333d8052d299d547",
+          "attr_codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "hash_codes": {
+            "ls-files": 0,
+            "hash-object": 0
+          },
+          "hash_exact": false,
+          "answer_exact": false
+        },
+        "checkout_and_index_unchanged": true,
+        "saved": {
+          "codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "source": {
+            "stream": "stdout",
+            "bytes": 65,
+            "sha256": "57a6b6b37adfecbf2ee84c95be7b6d1abe6cd8654968de6065d03c2af5913698"
+          },
+          "answer": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000lf\u0000work/\u542f\u52a8.cmd\u0000eol\u0000crlf\u0000work/\u90e8\u7f72.sh\u0000eol\u0000lf\u0000",
+          "answer_exact": true,
+          "source_id_matches": true,
+          "stdin_complete": true
+        }
+      },
+      {
+        "unicode_paths": true,
+        "overrides": true,
+        "expected": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000crlf\u0000work/\u542f\u52a8.cmd\u0000eol\u0000lf\u0000work/\u90e8\u7f72.sh\u0000eol\u0000crlf\u0000",
+        "expected_object_id": "ad175b82b9e4d53e52c828e4681fb2dc9aa6a7df",
+        "native": {
+          "version": "5.1.26100.10248",
+          "output_cp": 20127,
+          "console_cp": 65001,
+          "lines": [
+            "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000crlf\u0000work/??.cmd\u0000eol\u0000crlf\u0000work/??.sh\u0000eol\u0000lf\u0000",
+            "\u0000eol\u0000unspecified\u0000"
+          ],
+          "object_id": "522480870117cb57790d2e0b333d8052d299d547",
+          "attr_codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "hash_codes": {
+            "ls-files": 0,
+            "hash-object": 0
+          },
+          "hash_exact": false,
+          "answer_exact": false
+        },
+        "checkout_and_index_unchanged": true,
+        "saved": {
+          "codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "source": {
+            "stream": "stdout",
+            "bytes": 65,
+            "sha256": "57a6b6b37adfecbf2ee84c95be7b6d1abe6cd8654968de6065d03c2af5913698"
+          },
+          "answer": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000crlf\u0000work/\u542f\u52a8.cmd\u0000eol\u0000lf\u0000work/\u90e8\u7f72.sh\u0000eol\u0000crlf\u0000",
+          "answer_exact": true,
+          "source_id_matches": true,
+          "stdin_complete": true
+        }
+      }
+    ],
+    "pwsh.exe": [
+      {
+        "unicode_paths": false,
+        "overrides": false,
+        "expected": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000lf\u0000",
+        "expected_object_id": "f0f21113527931e4aa6ab5cac071766b186c8196",
+        "native": {
+          "version": "7.7.0",
+          "output_cp": 65001,
+          "console_cp": 65001,
+          "lines": [
+            "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000lf\u0000"
+          ],
+          "object_id": "f0f21113527931e4aa6ab5cac071766b186c8196",
+          "attr_codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "hash_codes": {
+            "ls-files": 0,
+            "hash-object": 0
+          },
+          "hash_exact": true,
+          "answer_exact": true
+        },
+        "checkout_and_index_unchanged": true,
+        "saved": {
+          "codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "source": {
+            "stream": "stdout",
+            "bytes": 34,
+            "sha256": "36762c66b60f77a0c8b030599e18fca3adbee59a5c9680ba035bf4fee7e28626"
+          },
+          "answer": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000lf\u0000",
+          "answer_exact": true,
+          "source_id_matches": true,
+          "stdin_complete": true
+        }
+      },
+      {
+        "unicode_paths": false,
+        "overrides": true,
+        "expected": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000crlf\u0000",
+        "expected_object_id": "f0f21113527931e4aa6ab5cac071766b186c8196",
+        "native": {
+          "version": "7.7.0",
+          "output_cp": 65001,
+          "console_cp": 65001,
+          "lines": [
+            "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000crlf\u0000"
+          ],
+          "object_id": "f0f21113527931e4aa6ab5cac071766b186c8196",
+          "attr_codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "hash_codes": {
+            "ls-files": 0,
+            "hash-object": 0
+          },
+          "hash_exact": true,
+          "answer_exact": true
+        },
+        "checkout_and_index_unchanged": true,
+        "saved": {
+          "codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "source": {
+            "stream": "stdout",
+            "bytes": 34,
+            "sha256": "36762c66b60f77a0c8b030599e18fca3adbee59a5c9680ba035bf4fee7e28626"
+          },
+          "answer": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000crlf\u0000",
+          "answer_exact": true,
+          "source_id_matches": true,
+          "stdin_complete": true
+        }
+      },
+      {
+        "unicode_paths": true,
+        "overrides": false,
+        "expected": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000lf\u0000work/\u542f\u52a8.cmd\u0000eol\u0000crlf\u0000work/\u90e8\u7f72.sh\u0000eol\u0000lf\u0000",
+        "expected_object_id": "ad175b82b9e4d53e52c828e4681fb2dc9aa6a7df",
+        "native": {
+          "version": "7.7.0",
+          "output_cp": 65001,
+          "console_cp": 65001,
+          "lines": [
+            "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000lf\u0000work/\u542f\u52a8.cmd\u0000eol\u0000crlf\u0000work/\u90e8\u7f72.sh\u0000eol\u0000lf\u0000"
+          ],
+          "object_id": "ad175b82b9e4d53e52c828e4681fb2dc9aa6a7df",
+          "attr_codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "hash_codes": {
+            "ls-files": 0,
+            "hash-object": 0
+          },
+          "hash_exact": true,
+          "answer_exact": true
+        },
+        "checkout_and_index_unchanged": true,
+        "saved": {
+          "codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "source": {
+            "stream": "stdout",
+            "bytes": 65,
+            "sha256": "57a6b6b37adfecbf2ee84c95be7b6d1abe6cd8654968de6065d03c2af5913698"
+          },
+          "answer": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000lf\u0000work/\u542f\u52a8.cmd\u0000eol\u0000crlf\u0000work/\u90e8\u7f72.sh\u0000eol\u0000lf\u0000",
+          "answer_exact": true,
+          "source_id_matches": true,
+          "stdin_complete": true
+        }
+      },
+      {
+        "unicode_paths": true,
+        "overrides": true,
+        "expected": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000crlf\u0000work/\u542f\u52a8.cmd\u0000eol\u0000lf\u0000work/\u90e8\u7f72.sh\u0000eol\u0000crlf\u0000",
+        "expected_object_id": "ad175b82b9e4d53e52c828e4681fb2dc9aa6a7df",
+        "native": {
+          "version": "7.7.0",
+          "output_cp": 65001,
+          "console_cp": 65001,
+          "lines": [
+            "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000crlf\u0000work/\u542f\u52a8.cmd\u0000eol\u0000lf\u0000work/\u90e8\u7f72.sh\u0000eol\u0000crlf\u0000"
+          ],
+          "object_id": "ad175b82b9e4d53e52c828e4681fb2dc9aa6a7df",
+          "attr_codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "hash_codes": {
+            "ls-files": 0,
+            "hash-object": 0
+          },
+          "hash_exact": true,
+          "answer_exact": true
+        },
+        "checkout_and_index_unchanged": true,
+        "saved": {
+          "codes": {
+            "ls-files": 0,
+            "check-attr": 0
+          },
+          "source": {
+            "stream": "stdout",
+            "bytes": 65,
+            "sha256": "57a6b6b37adfecbf2ee84c95be7b6d1abe6cd8654968de6065d03c2af5913698"
+          },
+          "answer": "work/build file.cmd\u0000eol\u0000crlf\u0000work/start.sh\u0000eol\u0000crlf\u0000work/\u542f\u52a8.cmd\u0000eol\u0000lf\u0000work/\u90e8\u7f72.sh\u0000eol\u0000crlf\u0000",
+          "answer_exact": true,
+          "source_id_matches": true,
+          "stdin_complete": true
+        }
+      }
+    ]
+  }
+}
