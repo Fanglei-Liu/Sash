@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-17 · Review unexpected lines in saved logs
+
+[Exclude a known pattern](run.md#review-lines-outside-a-known-pattern)
+from both pipes while keeping partial lines and undecodable bytes.
+Long saved runs now show how to search before printing either preview.
+The CLI also explains the 65536-byte limit when a read is too large.
+
 ## 2026-12-17 · Flag incomplete input before interpreting test results
 
 When a child closes stdin early, it may still print a passing summary.

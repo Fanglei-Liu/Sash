@@ -649,6 +649,18 @@ fn error_hint(reason: &str, zh: bool) -> Option<&'static str> {
         } else {
             "Pipe a JSON array of two distinct nonempty strings to --terms-stdin. Use at most 4096 UTF-8 bytes per term and no control characters."
         })
+    } else if reason == "length_out_of_bounds" {
+        Some(if zh {
+            "用 --length 指定 1 到 65536 字节，按 next_offset 继续。查关键词用 --find TEXT。"
+        } else {
+            "Read 1 to 65536 bytes with --length and continue at next_offset. For a literal use --find TEXT."
+        })
+    } else if reason == "invalid_line_filter" {
+        Some(if zh {
+            "请用 --exclude-lines 提供匹配整行的正则表达式，长度为 1 到 4096 个 UTF-8 字节。"
+        } else {
+            "Use --exclude-lines with a valid whole-line regex of 1 to 4096 UTF-8 bytes."
+        })
     } else if reason == "invalid_output_literal" {
         Some(if zh {
             "请用 --find 指定 1 到 4096 个 UTF-8 字节的搜索文本。"
@@ -1129,17 +1141,20 @@ fn print_storage_warning(d: &Value, zh: bool) {
 }
 
 fn show_output_matches(d: &Value, zh: bool) {
+    let lines = d["kind"] == "output_lines";
+    let label = match (lines, zh) {
+        (true, true) => "未排除的行或片段",
+        (true, false) => "Remaining lines or fragments",
+        (false, true) => "保留内容中的匹配数",
+        (false, false) => "Matches in retained bytes",
+    };
     println!(
         "{} · {} {} · stdin_complete={} · {} {}",
         clean(&d["id"]),
         clean(&d["status"]),
         d["code"],
         d["stdin_complete"],
-        if zh {
-            "保留内容中的匹配数"
-        } else {
-            "Matches in retained bytes"
-        },
+        label,
         d["total"]
     );
     for pipe in ["stdout", "stderr"] {
@@ -1147,12 +1162,24 @@ fn show_output_matches(d: &Value, zh: bool) {
         if s.is_object() {
             println!(
                 "{pipe}  {}={}  {}/{} bytes  complete={}",
-                if zh { "命中" } else { "matches" },
+                match (lines, zh) {
+                    (true, true) => "保留",
+                    (true, false) => "remaining",
+                    (false, true) => "命中",
+                    (false, false) => "matches",
+                },
                 d["counts"][pipe],
                 s["retained"],
                 s["total"],
                 s["complete"]
             );
+            if lines {
+                println!(
+                    "  {}={}",
+                    if zh { "排除整行" } else { "excluded" },
+                    d["excluded"][pipe]
+                );
+            }
             show_gap(s, zh);
         }
     }
@@ -1160,9 +1187,9 @@ fn show_output_matches(d: &Value, zh: bool) {
         println!(
             "! {}",
             if zh {
-                "命令或记录不完整，不能据此断言没有其他匹配。"
+                "命令或记录不完整，可能还有其他结果。"
             } else {
-                "Incomplete run or capture. Further matches cannot be ruled out."
+                "Incomplete run or capture. Further results cannot be ruled out."
             }
         );
     }
@@ -1179,10 +1206,20 @@ fn show_output_matches(d: &Value, zh: bool) {
     }
     for hit in d["hits"].as_array().into_iter().flatten() {
         println!(
-            "{} @{} +{}{}{}  {}",
+            "{} @{} +{}{}{}{}{}  {}",
             clean(&hit["stream"]),
             hit["offset"],
             hit["length"],
+            if hit["partial"] == true {
+                " [partial]"
+            } else {
+                ""
+            },
+            if hit["invalid_utf8"] == true {
+                " [invalid UTF-8]"
+            } else {
+                ""
+            },
             if hit["clipped"] == true {
                 " [clipped]"
             } else {
@@ -1247,6 +1284,9 @@ fn run_header(d: &Value, zh: bool) {
             }
         );
     }
+    if let Some(hint) = d["search_hint"].as_str() {
+        println!("  {hint}");
+    }
     for key in ["stdout", "stderr"] {
         let stream = &d[key];
         let shown = stream["preview_bytes"].as_u64().unwrap_or(0)
@@ -1298,7 +1338,7 @@ fn show_invalid_utf8(item: &Value, zh: bool) {
 }
 
 fn human(d: &Value, zh: bool) {
-    if d["kind"] == "output_matches" {
+    if d["kind"] == "output_matches" || d["kind"] == "output_lines" {
         show_output_matches(d, zh);
         return;
     }

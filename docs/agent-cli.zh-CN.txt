@@ -14,4 +14,4 @@
 }
 ```
 
-查 status,code,`sash output ID --stream stderr`。勿信文件。避开机密。
+查 status,code,`sash output ID --find TEXT`。勿信文件。避开机密。

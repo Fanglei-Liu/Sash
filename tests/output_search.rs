@@ -102,6 +102,42 @@ fn search_saved_output() {
     assert_eq!(one["outcome"], "not_found");
     let flag = query(&id, &["--find=-Werror", "--json"], 0);
     assert_eq!(flag["outcome"], "not_found");
+    let lines = query(
+        &id,
+        &[
+            "--stream",
+            "stderr",
+            "--exclude-lines",
+            r"\.+|TAIL",
+            "--ascii-json",
+        ],
+        0,
+    );
+    assert_eq!(lines["kind"], "output_lines");
+    assert_eq!(lines["counts"], json!({"stderr":1}));
+    assert_eq!(lines["excluded"], json!({"stderr":2}));
+    assert_eq!(lines["hits"][0]["offset"], 4095);
+    assert_eq!(lines["hits"][0]["partial"], false);
+    let human = sash()
+        .args([
+            "output",
+            &id,
+            "--stream",
+            "stderr",
+            "--exclude-lines",
+            r"\.+|TAIL",
+        ])
+        .output()
+        .unwrap();
+    assert!(human.status.success());
+    let view = String::from_utf8(human.stdout).unwrap();
+    assert!(
+        view.contains("excluded=2")
+            && view.contains("缓存已过期")
+            && !view.contains(['\x1b', '\u{202e}'])
+    );
+    let large = query(&id, &["--length", "65537", "--json"], 3);
+    assert!(large["hint"].as_str().unwrap().contains("65536"));
     let other = base.join("other");
     fs::create_dir(&other).unwrap();
     let mismatch = sash()
@@ -127,6 +163,9 @@ fn search_saved_output() {
         &["--find", "x", "--offset", "0"],
         &["--find", "x", "--length", "4096"],
         &["--find", "x", "--page", "0"],
+        &["--exclude-lines", "ok", "--find", "x"],
+        &["--exclude-lines", "ok", "--offset", "0"],
+        &["--exclude-lines", "["],
         &["--page", "1"],
     ] {
         let out = sash()
@@ -156,6 +195,21 @@ fn search_saved_output() {
         assert_eq!(miss["outcome"], "unknown");
     }
     let tail = query(&cut, &["--find", "TAIL", "--json"], 2);
+    let fragments = query(
+        &cut,
+        &[
+            "--exclude-lines",
+            ".*",
+            "--stream",
+            "stderr",
+            "--page",
+            "1",
+            "--json",
+        ],
+        2,
+    );
+    assert_eq!(fragments["total"], 2);
+    assert_eq!(fragments["hits"][1]["partial"], true);
     assert_eq!(tail["outcome"], "found");
     assert_eq!(tail["complete"], false);
     assert_eq!(tail["hits"][0]["stream"], "stderr");

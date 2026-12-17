@@ -85,11 +85,12 @@ def exercise(exe, base, mode):
         check((end in run) == (mode == "gap"), "wrong tail preview")
     if mode == "unsaved":
         check(not keys and not state.exists(), "unexpected persisted state")
-        safe = measure(b"--offset" not in run and b"--raw" not in run, "unavailable_retrieval")
+        safe = measure(b"--offset" not in run and b"--raw" not in run and b"--find" not in run, "unavailable_retrieval")
         print("unsaved one_child=1 no_saved_id=1 no_retrieval_hint=" + str(safe))
         return gaps
     check(len(keys) == 1, "expected a unique saved ID")
     key = keys.pop().decode("ascii")
+    measure(f"sash output {key} --find TEXT".encode() in heading, "search_hint")
     for name in streams:
         offset = PREVIEW if mode == "full" else TAIL_AT
         visible = measure(hint(name, offset) in heading, name + "_run_hint")
