@@ -1,0 +1,14 @@
+{
+  "candidate_sha256": "004d96cfc2244f42db9141e9925dc2b5ad9e49313b0c7acea123cebf4c450dae",
+  "cases": 54,
+  "evidence_file": "checks.json",
+  "evidence_sha256": "976b3a23cf971877942b69ccac2aad2d56fa62b479b76fb187063dcb73603bf5",
+  "failed": 0,
+  "missing": [
+    "host_truncation",
+    "junction",
+    "symlink"
+  ],
+  "undetermined_solvable": 0,
+  "violations": []
+}
