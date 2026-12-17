@@ -182,6 +182,7 @@ fn plain_and_json_guides_are_portable_and_do_not_install_themselves() {
                     "receipt.remaining",
                     "--path src -g '*.env'",
                     "--args-stdin",
+                    "sash output ID --find TEXT",
                     "--changes",
                     "--ascii-json",
                     "UTF8Encoding",

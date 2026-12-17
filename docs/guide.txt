@@ -19,6 +19,8 @@ Sash · check a change in the current directory
   sash run -- PROGRAM ARGS              Launch an approved absolute native path
   sash run --args-stdin -- PROGRAM      Pipe a JSON string array (UTF-8 BOM on Windows)
   sash output ID --stream stderr        Read retained output without re-running
+  sash output ID --find TEXT            Find a literal in both saved streams
+  sash output ID --exclude-lines REGEX  Review lines outside a known whole-line pattern
   sash diagnose ID --framework pytest   Inspect the original test log
 
 Exit 0 means complete observation or assertion satisfied. Exit 1 refutes the

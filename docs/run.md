@@ -17,7 +17,8 @@ sash output $r.id --stream stdout --offset 0 --length 256 --json
 ```
 
 Start Sash from the same directory to read that result. `output` never
-starts a process. Its `hex` field represents the original bytes. The text
+starts a process. A byte read returns up to `--length` bytes (1 to 65536,
+default 4096). Its `hex` field represents the original bytes. The text
 preview decodes as UTF-8 with replacement and carries a `lossy` flag. Read
 at `next_offset` while it is non-null. A last retained page can be truncated.
 Check `complete` for that stream before drawing conclusions.
@@ -51,6 +52,8 @@ Use a case-sensitive literal of 1 to 4096 UTF-8 bytes. For a leading
 hyphen, use `--find=-Werror`. Matches can span a byte page boundary.
 A gap or a change of pipe always ends a search region. Invalid bytes in
 a preview can display as replacement characters but never create matches.
+When there is more saved output to read, the development CLI also prints
+a search example before the previews (`search_hint` in JSON).
 
 - `total` and `counts` cover all non-overlapping matches in retained bytes.
   A page shows up to three per pipe, stdout first. While `has_more` is true,
@@ -65,6 +68,37 @@ a preview can display as replacement characters but never create matches.
   zero gives `not_found`. On incomplete evidence the search exits 2, reports
   `found` or `unknown` and lists capture details under `streams`.
   Invalid options, an unavailable page or a missing record give exit 3.
+
+### Review lines outside a known pattern
+
+**Development build** · If the error code is unknown but most lines
+follow a predictable format, use `--exclude-lines` instead of `--find`.
+For example, if a normal line looks like `step 42 completed`, try
+
+```powershell
+sash output $r.id --exclude-lines 'step [0-9]+ completed' --ascii-json
+```
+
+This drops only complete UTF-8 lines that match the **entire** Rust
+regular expression. A line ending in `completed with warnings` stays
+visible. The expression can use 1 to 4096 UTF-8 bytes on a single line.
+Keep it narrow. An overbroad rule can hide an error. Windows PowerShell
+5.1 and Legacy argument passing can remove embedded double quotes. If
+quoting is uncertain, read the raw bytes before drawing conclusions.
+
+The `output_lines` result counts `excluded` lines and remaining `counts`
+per stream. `total` includes every remaining line or fragment, even
+on later pages. Read `hits` and advance with `--page` as above.
+Byte offsets and lengths omit the LF or CRLF terminator. The preview
+is limited to 240 bytes. Check `clipped` before quoting a long line.
+Invalid UTF-8, control characters other than tab, and partial lines
+at the edges of a gap stay visible. Each row distinguishes `partial`
+and `invalid_utf8` from loss in its preview.
+
+The outcome is `remaining` if anything survives the filter. A zero
+is `unknown` on incomplete input, capture or execution. Otherwise,
+`no_remaining_lines` means the filter left nothing to review. Check
+the child status separately. The original record remains available.
 
 ## Choose the argument source
 
@@ -427,6 +461,14 @@ a gap. The 0.32.0 download can miss these headings in the middle.
 看 `code` 判断原程序的退出码。搜索完整时退出 0，只有这时才能将零命中判为 `not_found`。
 记录有缺口、命令超时、缺少退出状态或输入未写完时退出 2，命中返回 `found`，
 零命中返回 `unknown`。参数错误、页码越界或记录不可用时退出 3。
+
+**开发版**　错误码未知时，可按已核对的正常格式筛选。例如
+`sash output $r.id --exclude-lines 'step [0-9]+ completed' --ascii-json`
+只排除整行匹配该正则的完整 UTF-8 文本，不会排除末尾多了警告的行。缺口相邻的残行、
+无效 UTF-8、含制表符以外控制字符的行都保留。查看各路排除数 `excluded`、剩余数
+`counts` 和 `has_more`。偏移和长度不含 LF 或 CRLF，预览最多 240 字节。
+模式过宽可能隐藏错误，过滤后为空不能证明命令成功。旧版 PowerShell 可能丢掉参数中的
+双引号，不确定时请读取原始字节。每次按 `--length` 读取 1 到 65536 字节。
 
 `run` 仅限本地命令行，继承调用方权限。先核对程序和全部参数，保留宿主审批和隔离。
 传入绝对程序路径，复杂参数可用 UTF-8 JSON 数组文件。`--stdin` 显式转发输入。

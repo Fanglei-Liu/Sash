@@ -233,14 +233,18 @@ pub struct Page {
     #[arg(long, value_enum)]
     stream: Option<Channel>,
     /// Search retained UTF-8 bytes for a case-sensitive literal
-    #[arg(long, value_name = "TEXT", conflicts_with_all = ["raw", "length", "offset"])]
+    #[arg(long, value_name = "TEXT", group = "query", conflicts_with_all = ["raw", "length", "offset"])]
     find: Option<String>,
-    /// Select the 1-based search page, with up to three matches per pipe
-    #[arg(long, requires = "find")]
+    /// Show lines except those matching this whole-line regex. Keep partial and invalid lines
+    #[arg(long, value_name = "REGEX", group = "query", conflicts_with_all = ["raw", "length", "offset"])]
+    exclude_lines: Option<String>,
+    /// Select the 1-based search page, with up to three results per pipe
+    #[arg(long, requires = "query")]
     page: Option<std::num::NonZeroUsize>,
-
+    /// Start a byte read at this zero-based offset
     #[arg(long, default_value_t = 0)]
     offset: usize,
+    /// Read 1 to 65536 bytes. Continue at next_offset in JSON
     #[arg(long, default_value_t = 4096)]
     length: usize,
     /// Write the exact bytes to a pipe or file
@@ -523,6 +527,7 @@ pub fn launch(root: &Path, options: Launch) -> Result<Value, String> {
                 let stderr = resume(&run.stderr);
                 if stdout.is_some() || stderr.is_some() {
                     report["resume_offsets"] = json!({"stdout":stdout,"stderr":stderr});
+                    report["search_hint"] = json!(format!("sash output {id} --find TEXT"));
                 }
             }
             Err(error) => store::unsaved(&mut report, error),
@@ -610,14 +615,8 @@ fn reading_contiguous_bytes_stops_only_at_real_gaps() {
 }
 
 pub fn output(root: &Path, page: Page) -> Result<Value, String> {
-    if let Some(term) = page.find.as_deref() {
-        return find::output(
-            root,
-            &page.id,
-            term,
-            page.stream,
-            page.page.map_or(1, |p| p.get()),
-        );
+    if page.find.is_some() || page.exclude_lines.is_some() {
+        return find::output(root, &page);
     }
     let channel = page.stream.unwrap_or(Channel::Stdout);
     if !(1..=65536).contains(&page.length) {

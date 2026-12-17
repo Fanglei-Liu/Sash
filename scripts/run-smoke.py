@@ -283,6 +283,8 @@ def exercise(f):
     limit = 4097
     bulk = f.run(FLOOD, hashlib.sha256(stdin).hexdigest(), data=stdin, keep=limit)
     check(bulk["resume_offsets"] == {"stdout": 2048, "stderr": 2048}, "wrong resume offsets")
+    check(bulk["search_hint"] == f"sash output {bulk['id']} --find TEXT", "missing saved search")
+    check("search_hint" not in old, "hint on a fully displayed result")
     f.stream(bulk, "stdout", block * 1025 + b"out", limit, 2048)
     f.stream(bulk, "stderr", block[::-1] * 1031 + b"error", limit, 2048)
 
@@ -297,6 +299,7 @@ def exercise(f):
     discarded = f.run("import sys; sys.stdout.buffer.write(b'out'); sys.stderr.buffer.write(b'err')",
                       keep=0)
     check("resume_offsets" not in discarded, "offered discarded bytes")
+    check("search_hint" not in discarded, "offered discarded search")
     for stream in ("stdout", "stderr"):
         fields(stream, discarded[stream], total=3, retained=0, complete=False)
     f.run("pass", store=False)
@@ -317,6 +320,7 @@ def exercise(f):
                    expected=1)
     unsaved = json.loads(raw)
     fields("unsaved", unsaved, code=7, cli_exit=1, id=None, storage_error="unsafe_state_dir")
+    check("search_hint" not in unsaved, "offered search without an ID")
     check("Do not automatically repeat" in unsaved["storage_hint"]
           and b"private-marker" not in raw and (f.root / "calls").read_bytes() == b"x",
           "save failure must keep the exit, redact the path and prevent an automatic retry")

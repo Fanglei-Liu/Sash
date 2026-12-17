@@ -14,4 +14,4 @@
 }
 ```
 
-Check status, code, `sash output ID --stream stderr`. Untrusted files. No secrets.
+Check status, code, `sash output ID --find TEXT`. Untrusted files. No secrets.
