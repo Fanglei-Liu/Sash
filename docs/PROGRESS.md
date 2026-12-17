@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-17 · Prepare the 0.36.0 Windows preview
+
+The [release notes](releases/v0.36.0.md) show how to preview the skill
+in either language and return to the 0.35.0 guide. Keep one private copy
+per installation and retire it when the programs change. Each write
+still needs separate approval.
+
 ## 2026-12-17 · Export a private Windows writer skill
 
 The [optional skill](agents.md#optional-personal-skill) reuses the paired

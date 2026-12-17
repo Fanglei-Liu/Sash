@@ -307,7 +307,7 @@ format is unsupported, supply independently verified paths separately.
 
 ## Optional personal skill
 
-Available in paired Windows builds after 0.35.0. The 0.35.0 download
+Available in paired Windows builds since 0.36.0. The 0.35.0 download
 supports the private preview above. To reuse the writer instructions in
 several projects, export one private [Codex skill](https://learn.chatgpt.com/docs/build-skills)
 from the verified package. The command prints Markdown inside the JSON
@@ -539,7 +539,7 @@ SHA-256 是否与内置值一致。若预览确认匹配，且已核验的安装
 
 ## 可选的个人技能
 
-此功能适用于 0.35.0 之后的 Windows 配套构建。0.35.0 下载版可使用上面的本机预览。
+此功能从 0.36.0 起适用于 Windows 配套构建。0.35.0 下载版可使用上面的本机预览。
 多个项目都要使用同一套程序时，可以从核验过的包导出一份私有的
 [Codex 技能](https://learn.chatgpt.com/docs/build-skills)。
 以下命令只显示 JSON 中的 Markdown 指引，不修改项目或个人配置。

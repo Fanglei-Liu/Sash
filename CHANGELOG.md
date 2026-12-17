@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.36.0 · 2026-12-17
+
+[Reuse the Windows writer guide across projects](docs/releases/v0.36.0.md).
+
+- Preview a personal Codex skill with `guide --agent writer --local-paths --skill`
+  in a verified Windows package. Export leaves installation to the user.
+- Explain when a receipt already answers a question about staged entries
+  and when to inspect Git separately.
+
 ## 0.35.0 · 2026-12-17
 
 [Check the Windows writer before sharing its path](docs/releases/v0.35.0.md).

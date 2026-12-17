@@ -4,6 +4,19 @@ Run Sash in the directory you want to check. Its canonical path binds each
 saved observation. Use an absolute executable path or an explicit relative path
 if your machine already has a command named `sash`. Do not replace a system tool.
 
+## Export a private writer skill
+
+On Windows, `sash guide --agent writer --local-paths --skill` prints a
+personal `SKILL.md` preview. Use `--lang zh` for Chinese. With
+`--ascii-json`, read the Markdown from `guide`. The command requires
+a paired release build and checks the adjacent writer without running it.
+It does not save the file or change any project settings.
+
+If the CLI reports `skill_requires_local_writer`, use both
+`--agent writer` and `--local-paths`. For `skill_requires_package`,
+use a verified Windows package or omit `--skill` for a plain guide.
+See [private setup and removal](agents.md#optional-personal-skill).
+
 ## Read different ranges together
 
 Version 0.14.0 accepts up to 16 `--range PATH:START[-END][:ENCODING]`
