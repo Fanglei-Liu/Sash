@@ -13,12 +13,12 @@ using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
 程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
 
 ```powershell
-$zip = 'sash-0.35.0-windows-x86_64.zip'
+$zip = 'sash-0.36.0-windows-x86_64.zip'
 $line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
 if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-if (Test-Path -LiteralPath .\Sash-0.35.0) { throw 'Choose a fresh directory' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.35.0 -ErrorAction Stop
-$tools = (Resolve-Path -LiteralPath .\Sash-0.35.0 -ErrorAction Stop).Path
+if (Test-Path -LiteralPath .\Sash-0.36.0) { throw 'Choose a fresh directory' }
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.36.0 -ErrorAction Stop
+$tools = (Resolve-Path -LiteralPath .\Sash-0.36.0 -ErrorAction Stop).Path
 $env:Path = "$tools;$env:Path"
 & "$tools\sash.exe" --version
 & "$tools\sash.exe" doctor --lang zh
@@ -40,12 +40,12 @@ Git scopes. The 0.33.0 package ignores a redirected index or checkout.
 通过环境变量指定的临时索引或其他工作区。
 
 Extract into a trusted directory outside any projects. The CLI should
-report `0.35.0`. Use absolute paths including the file extension.
+report `0.36.0`. Use absolute paths including the file extension.
 The [Windows writer](edit-host.md#short-windows-receipt) is optional.
 It can write files without Python or Node. Run `sash.exe guide --agent writer`
 for a review and approval example. Keep Git, the private state and the
 two executables fixed across both calls. Use the [private preview](agents.md#private-windows-preview)
-before giving the paths to an agent. In the 0.35.0 package, this compares
+before giving the paths to an agent. In the 0.36.0 package, this compares
 the adjacent writer with the SHA-256 built into the CLI without running it.
 Stop if the writer check fails. Keep the initial ZIP verification.
 The optional `sash-edit.py`
@@ -58,11 +58,11 @@ load `review/session.cjs` by trusted absolute path and supply their own
 [approval callbacks](../examples/review/README.md#use-the-windows-writer).
 There is no npm installation. Neither editor is started by a search or MCP.
 
-解压到项目之外的可信目录。CLI 应显示 `0.35.0`。使用包含扩展名的绝对路径。
+解压到项目之外的可信目录。CLI 应显示 `0.36.0`。使用包含扩展名的绝对路径。
 可选的 [Windows 编辑器](edit-host.md#中文)会实际写入，直接调用无需 Python 或 Node。
 先用 `sash.exe guide --agent writer --lang zh` 查看审阅和审批步骤。
 把路径交给 Agent 前，先[一起预览两份程序的路径和操作指引](agents.md#本机路径预览)。
-0.35.0 发行包在预览时按 CLI 内置的 SHA-256 核对相邻编辑器，不会启动它。
+0.36.0 发行包在预览时按 CLI 内置的 SHA-256 核对相邻编辑器，不会启动它。
 仍须先核验 ZIP。版本号相同不能证明构建一致。编辑器核对失败时停止使用。
 两次调用沿用同一套程序、Git 和私有状态。原有 `sash-edit.py` 需要隔离的 Python 3.9+。
 先备份所有当前内容、停止其他写入者，选定一个编辑器并单独批准完整命令。
@@ -98,6 +98,10 @@ an independent baseline. Never repeat the write to obtain another ID.
 Keep versioned directories side by side and point a new terminal at the
 preferred version. Switch both executables and the optional `review/`
 modules together. Start a fresh review for a new edit.
+Before changing or removing an installation, retire its [personal skill](agents.md#optional-personal-skill).
+The exported paths stay fixed. Verify the new package before generating
+another copy. On 0.35.0 omit `--skill` and use the private preview directly.
+
 The [0.35.0 private preview](releases/v0.35.0.md) contains absolute paths.
 Discard it when switching installations. On 0.34.1, omit `--local-paths`
 and provide the verified paths separately. Never retry an uncertain write.
@@ -237,6 +241,9 @@ extracted directory to uninstall. Stored plaintext excerpts live separately.
 Review the [state paths](cli.md) before discarding them. No service is installed.
 
 将新旧版本解压到不同目录，两个程序和可选的 `review/` 模块一起切换。
+切换或卸载前先停用指向旧路径的[个人技能](agents.md#可选的个人技能)。
+核验新安装后重新生成。回退至 0.35.0 时去掉 `--skill`，直接使用本机预览。
+
 [0.35.0 本机预览](releases/v0.35.0.md#中文)含绝对路径。切换安装后弃用旧预览。
 回退到 0.34.1 时去掉 `--local-paths`，另行提供已核验的路径。写入结果不明时切勿重试。
 

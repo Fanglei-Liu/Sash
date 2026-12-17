@@ -9,13 +9,14 @@ Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数�
 为 Agent 选择一份[项目指引](docs/agents.md#中文)，提供首条命令和核验示例。
 只需读取时，参见[只读 MCP 接入方式](docs/mcp.md)。
 使用自己的编辑器时，用 `sash guide --agent edits --lang zh` 查看专项指引。
-选用 [0.35.0](docs/releases/v0.35.0.md#中文) 的独立 Windows 编辑器时，
+选用 [0.36.0](docs/releases/v0.36.0.md#中文) 的独立 Windows 编辑器时，
 全部替换或按一个精确行首前缀保留例外可用 `sash guide --agent rename --lang zh`。
 其他修改用 `sash guide --agent writer --lang zh`。这些命令只打印指引，配置前请先审核。
 
 **首次为 Windows Agent 配置工具时**，核验 ZIP 后运行
 `sash.exe guide --agent writer --local-paths --lang zh`，即可[核对配套编辑器](docs/agents.md#本机路径预览)
-并预览两份程序的路径和操作指引。预览不会启动编辑器。路径仅供本机使用，写入仍需逐次批准。
+并预览两份程序的路径和操作指引。要跨项目复用，可加 `--skill` 预览[个人 Codex 技能](docs/agents.md#可选的个人技能)。
+预览不会启动编辑器。路径仅供本机使用，写入仍需逐次批准。
 
 检查了两份文件，为什么只看到一份？[0.34.1 示例](docs/releases/v0.34.1.md#中文)
 展示如何核对整个范围的解码情况。没有命中的文件仍参与写后核验。
@@ -89,7 +90,7 @@ sash verify ID --expect-all absent,present
 宿主会截断长回复时，可以选用[文件表和编号回执](docs/releases/v0.24.0.md)。
 保留完整映射，逐个还原并核对路径后再审批。
 
-使用配套的 0.35.0 模块时，Windows 上的 Node.js 宿主可[一次提交多项改名](examples/review/README.md#一次提交多项改名)，
+使用配套的 0.36.0 模块时，Windows 上的 Node.js 宿主可[一次提交多项改名](examples/review/README.md#一次提交多项改名)，
 由审批人核对原文、文件、保留行和预计剩余的每个来源词位置。
 
 两个包可能恰好用了同一个版本号。**编辑前**先确定哪些行要保留。
@@ -199,7 +200,7 @@ ID 不保存例外，写入时须逐项传入获批的 `--keep-line`。
 中断可能留下部分修改，不能为了取回执重复写入。
 
 **按编号审批** · 遇到带空格、方括号或中文的路径，可核对完整路径后
-[按文件编号选择](docs/edit-host.md#中文)。请使用同一份 0.35.0 压缩包里的两个程序。
+[按文件编号选择](docs/edit-host.md#中文)。请使用同一份 0.36.0 压缩包里的两个程序。
 0.21.0 下载版仍使用完整路径。
 
 开发 Agent 宿主时，可参考 [Node.js 示例](examples/review/README.md#中文)。
