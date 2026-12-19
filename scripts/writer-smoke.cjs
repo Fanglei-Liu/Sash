@@ -967,32 +967,46 @@ function numberedPairs({cwd,env,run,sash}) {
   refuse([observed.id,...gbk,"--expect","2","--receipt","--keep-row","1:2",...pick]);
 }
 
-// Pin the complete examples on all three screens before using any arguments.
+// Both quick starts must use the same commands as the full writer reference.
 function helpCommands({run,sash}) {
   const commands = [[sash,["--help"]],[sash,["find","--help"]],[nativeEditor,["--help"]]]
     .map(([exe,args]) => {
       const help = run(exe,args);
-      assert.match(help,/Repeat --path for literal files or folders and --suffix/);
       assert.ok(help.includes("--encoding-path src/legacy=gbk"));
       assert.ok(help.includes("--encoding '**/*.ini=utf-8'"));
-      assert.match(help,/require baseline\.keep_on_verify\. Before --write add\s+--keep-line src\/a\.ini:2 /);
+      assert.match(help,/require baseline\.keep_on_verify\. Before --write add\s+--keep-line src\/a\.ini:2\s/);
       assert.match(help,/COUNT excludes all\s+OLD matches on those lines/);
-      assert.match(help,/Matching lines are already in the review\./);
-      assert.match(help,/Folder filter, first line of each \.ini with OLD under src/);
-      assert.match(help,/Files only, each --path must name a file in the search/);
-      assert.match(help,/secrets and kept lines/);
-      assert.match(help,/--scope working on find use working in the writer/);
+      assert.match(help,/trusted same-build EXEs/);
+      assert.match(help,/baseline\.exact_ready and baseline\.index_ready/);
+      assert.match(help,/matching baseline_id, verdict and index_entries\s+both passed/);
+      assert.match(help,/--terms-stdin/);
+      if (exe === sash) {
+        const quick = help.slice(help.indexOf("Windows quick start"));
+        assert.match(quick,/find OLD --locations --ascii-json/);
+        assert.match(quick,/capture_complete.*has_more/);
+        assert.match(quick,/Full hits are saved unless --no-store/);
+        assert.ok(Buffer.byteLength(quick) <= 2048);
+        assert.match(quick,/working in both commands/);
+        assert.match(quick,/sash-edit\.exe --help/);
+      } else {
+        assert.match(help,/Repeat --path for literal files or folders and --suffix/);
+        assert.match(help,/Matching lines are already in the review\./);
+        assert.match(help,/Folder filter, first line of each \.ini with OLD under src/);
+        assert.match(help,/Files only, each --path must name a file in the search/);
+        assert.match(help,/secrets and kept lines/);
+        assert.match(help,/--scope working on find use working in the writer/);
+        assert.ok(help.includes("--preview-keep-file src/old.ini"));
+        assert.ok(help.includes("--keep-file src/old.ini"));
+        assert.match(help,/verification\.index_entries\.verdict/);
+        assert.match(help,/exact bytes across the selected scope and staged entries across the repository/);
+        assert.match(help,/compares staged entries at review and verification/);
+      }
       assert.match(help,/--preview-keep-prefix '# keep'/);
       assert.ok(help.includes("--preview-keep-new"));
-      assert.ok(help.includes("--preview-keep-file src/old.ini"));
-      assert.ok(help.includes("--keep-file src/old.ini"));
       assert.ok(help.includes("baseline.index_recheck.verdict"));
       assert.match(help,/preview\.expect, preview\.write and preview\.keep_lines/);
       assert.match(help,/preview\.unavailable/);
-      assert.match(help,/verification\.index_entries\.verdict/);
       assert.match(help,/separate approval/);
-      assert.match(help,/exact bytes across the selected scope and staged entries across the repository/);
-      assert.match(help,/compares staged entries at review and verification/);
       assert.match(help,/Never retry a write/);
       return help.split(/\r?\n/).map(s => s.trim()).filter(s => /^sash(?:-edit)?\.exe /.test(s));
     });
@@ -1004,8 +1018,9 @@ function helpCommands({run,sash}) {
     "sash.exe find --pair A B --pair B C --path src/a.ini --path src/b.ini --review --brief --read-paths --changes --ascii-json",
     "sash-edit.exe ID --pair A B --pair B C --scope tracked --expect COUNT --receipt --write src/a.ini src/b.ini",
   ];
-  for (const lines of commands) assert.deepEqual(lines,expected);
-  const [folders,headers,find,write,pairFind,pairWrite] = commands[0].map(line => line.split(" ").slice(1));
+  for (const lines of commands.slice(0,2)) assert.deepEqual(lines,[expected[0],expected[3]]);
+  assert.deepEqual(commands[2],expected);
+  const [folders,headers,find,write,pairFind,pairWrite] = commands[2].map(line => line.split(" ").slice(1));
   return {folders,headers,find,write,pairFind,pairWrite};
 }
 

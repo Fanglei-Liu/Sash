@@ -235,6 +235,30 @@ The check runs no other shell and reports no received values. It cannot
 tell a mistyped sample from a change made by the shell. `parent_shell`
 stays null. Other executables can parse the same command line differently.
 
+## Hit positions
+
+On builds with `--locations` in `sash find --help`, use this option to
+collect coordinates without quoting matching lines or their context.
+
+```powershell
+sash find OLD --also NEW --scope tracked --locations --ascii-json
+# Only if has_more is true, using the ID returned above
+sash show RESULT_ID --page 2 --locations --ascii-json
+```
+
+The CLI requests JSON automatically. Each hit contains the path, zero-based
+pattern index, one-based line and one-based Unicode scalar column. The query,
+paths and issues are still visible. The original hits, including source text,
+are saved locally. Use `find --locations --no-store` to skip storage if you
+do not need later pages. A normal `show` can still read text saved earlier.
+
+Check `complete` for unreadable files, `capture_complete` for retained hits
+and `has_more` for the next page. For a selected pattern, inspect
+`hit_capture_complete` for that selection. A last page can still belong to
+an incomplete search. Inspect `stale_paths` on each saved page. Use
+`verify` to check the current tree. Position output does not authorize an
+edit and cannot be combined with `--compact`, `--context`, `--plan` or `--review`.
+
 ## Compact replies
 
 In 0.8.0 or later, `--compact` on `find` or `verify` requests JSON.
@@ -405,6 +429,8 @@ Both paths check the actual output from Git.
   `show` keeps the original observation. `verify` reports any decoding
   errors it encounters during the new scan. Missing offsets are possible
   in older results. A gap still prevents proving that a term is absent.
+  Development builds also label a search issue with a UTF-8 error offset
+  as `code: "invalid_utf8"`, including an offset of zero.
   A search issue with `code: "decoded_nul"`
   means the decoded text contained U+0000. Ordinary zero bytes in valid
   UTF-16 do not imply a NUL character. The existing `reason` still groups
