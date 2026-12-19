@@ -237,7 +237,7 @@ stays null. Other executables can parse the same command line differently.
 
 ## Hit positions
 
-On builds with `--locations` in `sash find --help`, use this option to
+Starting in 0.38.0, use `--locations` on `find` and `show` to
 collect coordinates without quoting matching lines or their context.
 
 ```powershell
@@ -429,7 +429,7 @@ Both paths check the actual output from Git.
   `show` keeps the original observation. `verify` reports any decoding
   errors it encounters during the new scan. Missing offsets are possible
   in older results. A gap still prevents proving that a term is absent.
-  Development builds also label a search issue with a UTF-8 error offset
+  Starting in 0.38.0, Sash also labels a search issue with a UTF-8 error offset
   as `code: "invalid_utf8"`, including an offset of zero.
   A search issue with `code: "decoded_nul"`
   means the decoded text contained U+0000. Ordinary zero bytes in valid

@@ -93,7 +93,7 @@ A matching [short receipt](edit-host.md#short-windows-receipt)
 already checks bytes in the selected scope and staged entries across the
 repository. It cannot establish that unrelated files outside that scope
 were untouched. With 0.22.0 use `sash.exe guide --agent writer`.
-In development builds the two CLI screens show just the quick start.
+Starting in 0.38.0 the two CLI screens show just the quick start.
 Open `sash-edit.exe --help` for the full examples, including multiple pairs,
 quoted terms and reading back changed files.
 
@@ -442,7 +442,7 @@ created and start a new session.
 `sash-edit.exe --help` 都会显示同一份已跟踪文件的替换示例。先审阅原文，
 单独批准完整的写入命令后才能写入。回执核对选定范围内的字节和全仓暂存条目，
 无法证明范围外的工作区文件未变。
-开发版的前两个帮助页面只保留入门示例。多组替换、引号传参和写后回读的
+从 0.38.0 起，前两个帮助页面只保留入门示例。多组替换、引号传参和写后回读的
 完整示例可在 `sash-edit.exe --help` 中查看。
 
 单条规则下，若 `src/a.ini` 第 2 行有两处旧名示例都要保留，先确认

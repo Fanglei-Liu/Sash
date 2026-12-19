@@ -307,7 +307,7 @@ Starting in 0.33.0, inspect `issues[].invalid_utf8_at` on a failed
 UTF-8 decode in `sash_find`. The offset uses the same units as `sash_read`.
 `sash_show` keeps the saved observation. `sash_verify` reports the new scan.
 The offset alone cannot determine which encoding the author intended.
-Development builds also set `issues[].code` to `invalid_utf8` when
+Starting in 0.38.0, Sash also sets `issues[].code` to `invalid_utf8` when
 the search issue includes this offset. The original reason is unchanged.
 
 Version 0.14.0 also accepts independent ranges in one `sash_read` call.
@@ -371,7 +371,7 @@ Claude Code 用户可在项目目录按上例注册，使用 `claude mcp get sas
 `issues[].invalid_utf8_at` 查看偏移，计数方式与 `sash_read` 相同。
 `sash_show` 保留当时的位置，`sash_verify` 返回复查时观察到的结果。
 仅凭偏移无法确定原文件使用的编码。
-开发版在搜索缺口带有该偏移时还会返回 `issues[].code = "invalid_utf8"`，
+从 0.38.0 起，搜索缺口带有该偏移时还会返回 `issues[].code = "invalid_utf8"`，
 原有原因说明不变。
 
 改名前用 `sash_find` 一次查两个词，传入 `{"query":"OLD_FLAG","also":["NEW_FLAG"]}`。
