@@ -1,17 +1,16 @@
 # Windows x64 preview · 安装与卸载
 
-For the previous version, see the [0.37.0 download checks](../evals/trials/README.md#windows-0370-receipt).
-Use the checksums for your own download below.
-上一版的[下载验证记录](../evals/trials/README.md#windows-0370-receipt)只适用于 0.37.0。
-请按下方步骤使用与下载包同版的校验文件。
+The [0.38.0 download checks](../evals/trials/README.md#windows-0380-receipt)
+include the ZIP and executable hashes, installation and rollback.
+[0.38.0 下载验证记录](../evals/trials/README.md#windows-0380-receipt)列出了压缩包与程序的哈希、安装和回退结果。
 
 Download the ZIP and `SHA256SUMS` from the same [release](https://github.com/Fanglei-Liu/Sash/releases).
 The executables are unsigned. From a clean download directory, verify the hash
 before extracting. If the GitHub CLI is available, also verify the build origin
-using `gh attestation verify $zip --repo Fanglei-Liu/Sash`.
+using `gh attestation verify sash-0.38.0-windows-x86_64.zip --repo Fanglei-Liu/Sash`.
 
 从[同一版本](https://github.com/Fanglei-Liu/Sash/releases)下载 ZIP 和 `SHA256SUMS`。
-程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。可选用 GitHub CLI 核验构建来源。
+程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。也可用上方 GitHub CLI 命令核验构建来源。
 
 ```powershell
 $zip = 'sash-0.38.0-windows-x86_64.zip'

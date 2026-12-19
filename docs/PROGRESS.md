@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-19 · Verify the 0.38.0 download
+
+The [Windows CLI](../evals/trials/README.md#windows-0380-receipt)
+passed 57 fixed checks. A separate position-only search retained
+2,048 of 2,500 matches and reported the limit on the last page.
+Rolling back both programs to 0.37.0 restored bilingual skill export.
+
 ## 2026-12-19 · Prepare the Windows 0.38.0 preview
 
 The [position examples](releases/v0.38.0.md) show how to collect coordinates

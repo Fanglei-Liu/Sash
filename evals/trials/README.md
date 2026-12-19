@@ -234,6 +234,59 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.38.0 receipt
+
+The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.38.0)
+passed [57 fixed checks](../results/windows-0.38.0-regressions/reviewed.json).
+We verified each download's GitHub build attestation from the [publish job](https://github.com/Fanglei-Liu/Sash/actions/runs/50443934493/job/155648441408).
+We checked the [release workflow](../../.github/workflows/release.yml), GitHub-hosted
+runners, tag `v0.38.0` and [commit `c2dd70d99273ae00937ca5fe1f39dcfc8dd6bf4c`](https://github.com/Fanglei-Liu/Sash/commit/c2dd70d99273ae00937ca5fe1f39dcfc8dd6bf4c).
+Neither executable contains an embedded Authenticode signature.
+
+| File | SHA-256 |
+| --- | --- |
+| DEPENDENCIES.json | `b2c492207aa225c1417a733a469da0dd67a5455e5be729fa9c26be2aa4acf7e8` |
+| ZIP | `7c7d668859aaf5e5a4aebe689c0a6fb3451cbe39cf26ea043f3545ee7236c2cb` |
+| SHA256SUMS | `61ad8977ac67869025b0fc8c3a92e449ccbdb87e072a600c543ab49cccfb8c06` |
+| sash-edit.exe | `d4cbe2a3c5c974ba79b1fc68f78b0918be63306386673f98285dad56a78f95b6` |
+| sash.exe | `c2b8e73f8ca34b54e289d93525acad1b937b2457fcc13c2a62b97f9fd0953eb7` |
+
+The [local receipt](../results/windows-0.38.0-regressions/receipt.json)
+covers [54 checks](../results/windows-0.38.0-regressions/checks.json).
+The [Windows build](https://github.com/Fanglei-Liu/Sash/actions/runs/50443934493/job/155646478346)
+supplied [junction and symlink checks](../results/windows-0.38.0-regressions/links.json)
+for the same CLI hash. In the [host check](../results/windows-0.38.0-regressions/host.json),
+Codex clipped a 620-token response at 230 tokens. The run ID and child
+exit code 7 survived. Each of 2 raw reads recovered `RANGE_3800` at
+byte 960 with length 10. A separate `output ID --find RANGE_3800`
+query found the same position in stdout. The child ran once.
+
+From the repository root, set `$exe` to the verified CLI path and use a
+fresh `review` directory. Compare `review/observations.json` and
+`review/reviewed.json` byte for byte with the corresponding files in `$dir`,
+including the [original observations](../results/windows-0.38.0-regressions/observations.json).
+The merger hashes the CLI without running it.
+
+```powershell
+$dir = 'evals/results/windows-0.38.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+```
+
+**Additional checks.** A position-only search preserved Unicode columns
+and flagged a stale page. With 2,500 matches and 2,048 retained,
+the last page reported incomplete capture. A UTF-8 error at byte
+0 returned `invalid_utf8` and exit 2. A decoded NUL had its own
+diagnostic. The two quick starts matched at 1,949 bytes each with
+LF line endings. Both commands also appeared in `sash-edit.exe --help`.
+
+On Windows PowerShell 5.1 and PowerShell 7.7, the verified download
+extracted 262 files. An incorrect checksum or existing destination
+stopped installation. A missing, shortened, modified or 0.37.0 writer
+blocked [local skill export](../../docs/agents.md#optional-personal-skill).
+Restoring both programs from either version restored both language previews.
+These checks establish package identity and behavior. Agent performance
+requires a separate study.
+
 ### Windows 0.37.0 receipt
 
 The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.37.0)

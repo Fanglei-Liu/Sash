@@ -186,8 +186,10 @@ sash show RESULT_ID --page 2 --json
 sash verify RESULT_ID --expect absent --json
 ```
 
-Replace `RESULT_ID` with the first result's `id`. Ask for a later page only
-when `has_more` is true. `show` displays the original text. A file on the
+Ask for a later page only when `has_more` is true and the first result
+has a non-null `id`. Use that ID in place of `RESULT_ID`. If the ID is
+missing, narrow the search or run it again with storage enabled.
+By default, `show` displays the original text. A file on the
 requested page that differs or cannot be checked appears in `stale_paths`.
 An unchanged page says nothing about paths outside that page.
 
@@ -242,7 +244,7 @@ collect coordinates without quoting matching lines or their context.
 
 ```powershell
 sash find OLD --also NEW --scope tracked --locations --ascii-json
-# Only if has_more is true, using the ID returned above
+# Only if has_more is true and the command returned a result ID
 sash show RESULT_ID --page 2 --locations --ascii-json
 ```
 
@@ -253,7 +255,8 @@ are saved locally. Use `find --locations --no-store` to skip storage if you
 do not need later pages. A normal `show` can still read text saved earlier.
 
 Check `complete` for unreadable files, `capture_complete` for retained hits
-and `has_more` for the next page. For a selected pattern, inspect
+and both `has_more` and `id` before requesting the next page.
+For a selected pattern, inspect
 `hit_capture_complete` for that selection. A last page can still belong to
 an incomplete search. Inspect `stale_paths` on each saved page. Use
 `verify` to check the current tree. Position output does not authorize an
