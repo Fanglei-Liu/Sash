@@ -248,7 +248,11 @@ ID 不保存例外，写入时须逐项传入获批的 `--keep-line`。
 
 ## 验证范围
 
-[离线对照](docs/comparison.md)覆盖 20 个合成样例，[设计决策](docs/adr/0001-evidence.md)说明复查能证明什么。
+[Windows 历史测试](docs/comparison.md#stock-command-line-search)仅计量
+Sash 0.23.0 和 fastsh 1.5.0 各执行一条搜索命令的耗时。
+两者都找全了预期的命中行，24 组配对均由 fastsh 先完成。
+另有 [20 个搜索样例](evals/README.md#what-gets-checked)和[判定规则](docs/adr/0001-evidence.md)
+说明如何核对搜索覆盖范围。
 [配对实验](evals/recheck.md)比较了对同一批 48 个文件分别复查两次和合并复查一次的命令行耗时。
 预览版支持字面文本和逐行正则表达式。文本检查无法证明行为迁移完成。Agent 端到端效率尚待实测。
 

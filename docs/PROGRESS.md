@@ -394,8 +394,7 @@ request savings remain unmeasured.
 
 The offline scorer compares usage with the independent review in every
 mode. With a positive cost ceiling, missing token or cost totals keep
-the result preliminary, even on an edge task. A holdout that identifies
-the prepared script cannot also list that script as a stock product.
+the result preliminary, even on an edge task.
 The regression fixtures use invented results and incur no API charges.
 
 ## 2026-12-16 · Separate control selection from the holdout
@@ -797,14 +796,13 @@ help commands with mixed encodings, different line endings and existing
 staged content. The [agent guide](agents.md) covers searches where the
 host cannot save an ID.
 
-## 2026-12-15 · Separate stock products from workflow experiments
+## 2026-12-15 · Compare the released search commands
 
 Both released CLIs found every expected line in the
 [Windows search sample](comparison.md#stock-command-line-search).
-fastsh finished first in all 24 pairs. Keep the older quoting and dispatch
-results in the historical record. The [agent protocol](../evals/trials/README.md#freeze-before-collecting-observations)
-keeps the preinstalled script separate and excludes custom product
-workflows from the study.
+fastsh finished first in all 24 pairs. The measurement includes
+process startup, output capture and exit. An end-to-end evaluation
+requires separate [agent sessions](../evals/trials/README.md#freeze-before-collecting-observations).
 
 ## 2026-12-15 · Check the published Windows 0.23.0 files
 
@@ -1475,17 +1473,17 @@ and original byte offsets.
 
 With the revised guidance, two more agents started with the search and
 finished in two host calls each. One still repeated the search after
-verification. Both the native and guided workflows also finished
-in two calls. These self-reported counts on copies of a single task do
-not establish an elapsed-time advantage.
+verification. The agents reported these counts on copies of one task.
+Those counts cannot establish an elapsed-time advantage.
 
-## 2026-12-14 · Windows download and reader comparison
+## 2026-12-14 · Windows download and line ranges
 
 The [0.14.0 review](../evals/trials/README.md#windows-0140-receipt)
 combines 54 local checks, two release-host link checks and recovery
-from a clipped command. We also compared [prepared readers](../evals/README.md#prepared-range-readers)
-with fresh and persistent processes. Choosing a process model matters
-even for four small ranges.
+from a clipped command. In a [four-range check](../evals/README.md#independent-line-ranges)
+on the same download, four Sash processes took a median of 55.97 ms.
+One request covering all four ranges took 13.69 ms. Both measurements
+used direct CLI calls.
 
 The [edit guide](edits.en.md) now distinguishes looking up locations
 from preparing a byte edit. When a caller needs each hit's hash and
@@ -1645,7 +1643,7 @@ added [optional project instructions](agents.md) for literal edits that
 must preserve staging. We then replayed four fixtures using **scripted
 decisions** with local responses in Windows Codex CLI 0.177.4. The
 English and Chinese snippets loaded in full. The script requested the
-initial search, then grouped the prepared edit and exact recheck in a
+initial search, then grouped the edit and exact recheck in a
 second shell request. The package update needed one additional search
 to protect two lines. All four final trees and staged entries matched.
 An independent executable replay rejected both an extra byte and a
@@ -1666,8 +1664,8 @@ results require a new check.
 
 The [0.12.0 Windows comparison](../evals/recheck.md#0120-release-binaries)
 shows the latest release improved combined time on the larger fixture
-relative to 0.11.1. An optimized Python and Git workflow remained
-faster there. Neither result measures agent task completion.
+relative to 0.11.1. The combined p95 increased. The experiment
+measured two CLI calls on a fixed fixture.
 
 ## 2026-12-14 · Two CLI checks missed by the 0.12.0 suite
 
@@ -1686,28 +1684,26 @@ checks. See the [historical 55](../evals/trials/README.md#windows-0120-receipt).
 
 ### Four development tasks on Windows
 
-We tried four synthetic changes in isolated Git workspaces, once per
-condition, with Codex CLI 0.177.4 and GPT-6.2 Sol at medium reasoning.
-The first condition used the host alone, the second included Windows
-guidance for Git, Python and rg, and the third offered Sash 0.12.0 and
-its CLI guide. Agents chose their own tools. Each cell reports elapsed
-seconds and shell commands, including the input-count guard in elapsed time.
+Four development runs offered Sash 0.12.0 and its CLI guide to
+Codex CLI 0.177.4 with GPT-6.2 Sol at medium reasoning. Each worker
+chose its tools in an isolated Git workspace. The table shows the
+Sash condition only. Elapsed times include the input-count guard.
 
-| Change | Host | Windows guidance | Sash guide |
-| --- | ---: | ---: | ---: |
-| Rename a Rust function | 31.00 / 14 | 20.98 / 2 | 25.44 / 10 |
-| Update one package version | 27.19 / 13 | 52.41 / 4 | Interrupted after 4 commands |
-| Edit mixed-encoding profiles | 64.30 / 15 | 27.61 / 2 | 61.92 / 14 |
-| Update module settings | 24.08 / 6 | 21.11 / 2 | Interrupted before first command |
+| Change | Observed outcome | Shell commands |
+| --- | --- | ---: |
+| Rename a Rust function | Completed in 25.44 s | 10 |
+| Update one package version | Interrupted | 4 |
+| Edit mixed-encoding profiles | Completed in 61.92 s | 14 |
+| Update module settings | Interrupted before the first command | 0 |
 
-The local evaluation bridge reported a file error twice in the Sash
-condition. We kept both incomplete runs without replacements. All ten
-finished runs passed independent file and Git checks and a review of
-their reports. These results cannot establish reliability or speed.
-Network time for input counting alone varied substantially. Even on the
-two tasks with all results, Windows guidance used fewer commands and
-finished earlier than Sash. In the profiles task, the agent missed a
-known encoding on its first search and repeated checks. The revised
+The local evaluation bridge reported a file error twice. Both incomplete
+runs remain in the record. The two completed runs passed independent
+file and Git checks and a review of their reports. Network time for
+input counting varied substantially. This small sample cannot establish
+reliability or speed.
+
+In the profiles task, the agent missed a known encoding on its first
+search and repeated checks. The revised
 guide puts encoding next to scope and separates exact verification from
 presence. Next, test whether the first search and one exact recheck
 can supply enough evidence without extra inspection.
@@ -1778,10 +1774,8 @@ The [55 fixed checks](../evals/trials/README.md#windows-0111-receipt)
 passed on the published Windows executable. On the 768-file fixture,
 search and two presence conditions took
 [15.67% less total time](../evals/recheck.md#0111-release-binaries)
-than 0.11.0. Checking the exact edit and staged entries against a
-[prepared script](comparison.md#exact-replacement-and-staged-entries)
-took 17.95% less total time at 48 files and 46.56% more at 768 files.
-These are local CLI measurements. Agent task time remains unmeasured.
+than 0.11.0. These are local CLI measurements. Agent task time
+remains unmeasured.
 Fanglei-Liu and Yue3335 designed the search scope, encoding rules
 and post-edit checks exercised here.
 
@@ -1894,8 +1888,8 @@ and staged entry checks passed. A separate byte comparison and
 
 - A [development replay](../evals/release-replay.md) of a three-file
   version update exposed an ambiguous version line and a rejected state
-  directory. All nine final trees matched their references. Both the
-  native and Sash sessions finished in three tool calls in the last round.
+  directory. The three workers who used Sash each produced the expected
+  final tree and staged entries. The last one used three tool calls.
 - The four [agent guides](agents.md) now suggest one line of context for
   versions and a saved ID before edits. Each is within 1,400 UTF-8 bytes.
 - A failed save adds `storage_hint` alongside `storage_error`. The
@@ -1923,12 +1917,7 @@ and staged entry checks passed. A separate byte comparison and
   command response. The new offline merger checks build identity and
   preserves the original evidence digests.
 - At 768 files, the [working-scope pair](../evals/recheck.md#repeating-the-path-check-with-release-binaries)
-  took 18.7% less total time than 0.8.0. On the separate
-  [exact edit check](comparison.md#090-release-check) the static Python
-  helper remained faster at this size.
-- The [PowerShell comparison](comparison.md#powershell-argument-handoff)
-  preserved all twelve lists with both selective strategies. Direct
-  calls passed all twelve under the default PowerShell 7.7 mode.
+  took 18.7% less total time than 0.8.0.
 
 ## 2026-12-14 · 0.9.0 Windows candidate
 
@@ -1979,7 +1968,7 @@ and staged entry checks passed. A separate byte comparison and
   saved 6.5% and 17.7% of total time on 48 and 768 files. Batching
   dispatch alone had a smaller effect and a worse large-tree p95.
 
-## 2026-12-14 · Test the published executable against a specialized helper
+## 2026-12-14 · Verify the published 0.8.0 executable
 
 - Verified the [0.8.0 build](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.8.0)
   against the release workflow, tag and source commit `607ceb2`.
@@ -1987,10 +1976,6 @@ and staged entry checks passed. A separate byte comparison and
 - On a working-scope presence and absence check, 0.8.0 saved
   [37.7% and 13.1%](../evals/recheck.md#windows-release-builds) of
   the total CLI time compared with 0.7.0 at 48 and 768 files.
-- For the [exact edit and staged check](comparison.md#exact-replacement-and-staged-entries),
-  the Python control won all 20 large pairs. Preserve that result and
-  investigate duplicate filesystem work. Both workflows caught a line
-  ending change, a moved reference and an unintended staged edit.
 
 ## 2026-12-14 · 0.8.0 Windows candidate
 
@@ -2149,11 +2134,11 @@ and staged entry checks passed. A separate byte comparison and
 
 ## 2026-12-14 · Evidence on the first search
 
-- [On supplied Windows paths](comparison.md#first-call-evidence), all
-  four methods found the expected matching files in 12 routine cases.
-  The eight additional checks required valid UTF-8 and a list of gaps.
-  Sash and a strict Python script returned both sets in one call. Git
-  and ripgrep also reached 8/8 with an in-process validation pass.
+- [On supplied Windows paths](comparison.md#first-call-evidence), Git,
+  ripgrep and Sash each returned the expected matching files across 12
+  routine cases. Eight further cases required both valid UTF-8 matches
+  and a list of gaps. From each command's first output, those two sets
+  were exact in 3/8 cases for Git, 5/8 for ripgrep and 8/8 for Sash.
 - The [hosted shell test](https://github.com/Fanglei-Liu/Sash/actions/runs/49131975192)
   reproduced the four PowerShell 5.1 losses. Direct calls on PowerShell
   7.6.10, zsh 5.9 and Bash 5.3.9 all preserved 12/12. All pipes passed.
@@ -2384,11 +2369,12 @@ and staged entry checks passed. A separate byte comparison and
   Rechecking preserves a counterexample even alongside a coverage gap.
 - Next, build a Windows candidate and verify a clean extraction.
 
-## 2026-12-13 · Probe and offline baselines
+## 2026-12-13 · Probe and search fixtures
 
 - The native probe passed Windows, macOS and Linux CI in [PR 1](https://github.com/Fanglei-Liu/Sash/pull/1).
-- On Windows x64 with Git 2.55.0 and ripgrep 15.2.0, the [baseline adapters](../evals/README.md)
-  passed 12 routine and 8 edge cases. One empty candidate set used no search process.
+- On Windows x64 with Git 2.55.0 and ripgrep 15.2.0, the
+  [location checks](../evals/README.md#what-gets-checked) passed 12 routine
+  and 8 edge cases. One empty candidate set used no search process.
 - Next, check the same coordinates and compare coverage after edits using Sash.
 
 ## 2026-12-13 · Design

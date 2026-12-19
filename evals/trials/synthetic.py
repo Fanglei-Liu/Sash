@@ -28,7 +28,7 @@ def fixture(root, n=20):
         mode="synthetic", model="SYNTHETIC-NO-MODEL", host="synthetic", workflow="synthetic",
         seed=17, arms=arms, conditions=marker("conditions"), development_repos=[],
         candidate="example", native="native", preselected="selected",
-        competitors=["selected"], tasks=tasks,
+        competitors=["selected", "other"], tasks=tasks,
         budget=dict(timeout_ms=10000, max_tokens=100, max_cost_microusd=0),
     )
     lock = trial.freeze(spec, root)

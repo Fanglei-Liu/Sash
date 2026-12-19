@@ -302,8 +302,11 @@ encodings and let a saved search supply them and check the file hashes.
 
 ## Evidence and scope
 
-The [offline comparison](docs/comparison.md) covers 20 synthetic cases and
-the [decision record](docs/adr/0001-evidence.md) explains what a check proves.
+A [historical Windows test](docs/comparison.md#stock-command-line-search)
+timed a single search command in Sash 0.23.0 and fastsh 1.5.0. Both
+found every expected line. fastsh finished first in all 24 pairs.
+See the [20 search fixtures](evals/README.md#what-gets-checked)
+and [evidence rules](docs/adr/0001-evidence.md) for coverage checks.
 The [paired recheck experiment](evals/recheck.md) compares two separate CLI
 calls with a combined check on the same 48 files.
 This preview makes no claim of faster end-to-end agent performance.
