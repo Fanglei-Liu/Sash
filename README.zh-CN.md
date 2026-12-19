@@ -130,7 +130,8 @@ sash verify $base.id --exact-replacement --same-index --compact
 [定位换行变化](docs/cli.md#diagnose-a-line-ending-mismatch)。如果只转换换行就能匹配
 预期的完整文件摘要，`replacement.mismatches` 中会给出转换方向。文件保持原样。
 
-编辑前看 `hit_capture_complete` 确认旧词位置是否留全，按 `has_more` 取回后续页。
+编辑前看 `hit_capture_complete` 确认旧词位置是否留全。只有在 `has_more` 为真
+且拿到结果 ID 时，才能取回后续页。
 `counts` 按旧名、新名的顺序给出计数。[精简回复](docs/cli.md#compact-replies)在完整复查
 通过时省略重复的命中行。用新结果 ID 调用 `show` 可取回保留的完整页面。
 

@@ -153,7 +153,8 @@ If a patch applied but the bytes differ, 0.14.0 can
 [identify a line ending change](docs/cli.md#diagnose-a-line-ending-mismatch)
 in the same failed check. Review the file before retrying.
 
-Before editing, check `hit_capture_complete` and read any remaining pages.
+Before editing, check `hit_capture_complete`. Request another page only
+when `has_more` is true and you have a result ID.
 Read `counts` in old, new order. [Compact replies](docs/cli.md#compact-replies)
 avoid repeating matches on a clean pass. Use the returned ID with `show`
 for the full retained page.
