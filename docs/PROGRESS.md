@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-19 · Prepare the Windows 0.38.0 preview
+
+The [position examples](releases/v0.38.0.md) show how to collect coordinates
+and check for gaps without including source lines in each reply. The
+Windows quick start and the full writer reference share the same tested
+replacement commands. Saved results still contain the original text.
+
 ## 2026-12-17 · Verify the 0.37.0 download
 
 The [published Windows CLI](../evals/trials/README.md#windows-0370-receipt)

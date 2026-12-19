@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.38.0 · 2026-12-19
+
+[Get match positions without sending source lines](docs/releases/v0.38.0.md).
 
 - Use `find --locations` or `show ID --locations` to return hit coordinates
   without source lines. Check coverage and retention separately. Saved
