@@ -102,8 +102,33 @@ def local_file(root, name):
     return path
 
 
+def check_roster(spec):
+    """Every non-host comparison is an explicitly registered stock product."""
+    selecting = spec["mode"] == "preselection"
+    if selecting:
+        require("preselected" not in spec, "cannot preselect a winner in advance")
+    fields = {"mode", "seed", "host", "workflow", "model", "conditions", "arms", "candidate",
+              "native", "competitors", "budget", "development_repos", "development_source_sha256",
+              "tasks", "regressions", "minimum_correct" if selecting else "preselected"}
+    require(spec.keys() <= fields, "unknown design field or arm role")
+    arms = spec["arms"]
+    require(isinstance(arms, dict) and all(label(k) and k == k.strip() for k in arms),
+            "invalid arm IDs")
+    candidate, native = spec.get("candidate"), spec.get("native")
+    require(label(candidate) and label(native) and candidate != native
+            and {candidate, native} <= arms.keys(), "need distinct candidate and native arms")
+    products = spec.get("competitors")
+    require(isinstance(products, list) and products and all(map(label, products))
+            and len(set(products)) == len(products)
+            and set(products) == arms.keys() - {candidate, native},
+            "list all stock competitors and no other arms in competitors")
+    if not selecting:
+        require(spec.get("preselected") in products, "preselected must be a registered stock competitor")
+
+
 def schedule(spec):
     """A block contains every arm once. Hash ordering is stable across Python versions."""
+    check_roster(spec)
     repeats = 1 if spec["mode"] == "preselection" else REPEATS
     blocks = [(task["id"], repeat) for task in spec["tasks"] for repeat in range(1, repeats + 1)]
     slots = []
@@ -143,26 +168,10 @@ def freeze(spec, root):
             and integer(budget["max_cost_microusd"]), "invalid budget")
     arms = spec["arms"]
     selecting = spec["mode"] == "preselection"
-    third = "prepared" if selecting else "preselected"
-    roles = {spec["candidate"], spec["native"], spec.get(third)}
-    require(isinstance(arms, dict) and all(map(label, arms)) and len(roles) == 3
-            and roles <= arms.keys(), f"need a candidate, native and distinct {third} arm")
-    competitors = spec.get("competitors", [])
-    require(isinstance(competitors, list) and all(map(label, competitors))
-            and len(set(competitors)) == len(competitors)
-            and set(competitors) <= arms.keys() - {spec["candidate"], spec["native"]},
-            "invalid competitors")
-    if spec["mode"] == "holdout" and "prepared" in spec:
-        prepared = spec["prepared"]
-        require(label(prepared) and prepared in arms and prepared not in competitors
-                and prepared not in (spec["candidate"], spec["native"]),
-                "prepared must name a separate non-stock control")
+    check_roster(spec)
     known, development, excluded = development_inputs(spec)
     require(isinstance(spec["tasks"], list) and spec["tasks"], "empty task list")
     if selecting:
-        require("preselected" not in spec, "cannot preselect a winner in advance")
-        require(competitors and set(competitors) == arms.keys() - roles,
-                "list all stock competitors separately from the prepared control")
         require(Counter(t["kind"] for t in spec["tasks"]) == PRESELECTION_TASKS,
                 "preselection requires 12 routine and 8 edge tasks")
         minima = spec.get("minimum_correct")
@@ -512,15 +521,6 @@ def design_limits(spec, routine, regressions):
         return reasons
     if not spec["development_repos"]:
         reasons.append("missing_development_repositories")
-    if not spec.get("competitors"):
-        reasons.append("missing_competitor_workflow")
-    if spec["mode"] == "holdout":
-        # Preselection names a winner, not its role. A missing stock label can
-        # silently change which product must pass the quality and timing checks.
-        classified = {spec["candidate"], spec["native"], *spec.get("competitors", [])}
-        if "prepared" in spec:
-            classified.add(spec["prepared"])
-        reasons.extend(f"unclassified_control:{arm}" for arm in sorted(spec["arms"].keys() - classified))
     for field, levels in (("language", ("en", "zh")), ("cache", ("cold", "warm"))):
         observed = {t[field] for t in routine}
         reasons.extend(f"missing_{field}:{level}" for level in levels if level not in observed)
@@ -543,6 +543,7 @@ def design_limits(spec, routine, regressions):
 
 def preflight(lock, root):
     spec = lock["design"]
+    check_roster(spec)
     routine = [t for t in spec["tasks"] if t["kind"] == "normal"]
     regressions = regression_status(lock, root)
     return dict(regression_evidence=regressions,
@@ -593,31 +594,50 @@ def check_reviews(lock, rows, path, published):
     return sha
 
 
+def timing_key(summary, arm):
+    item = summary[arm]
+    return Fraction(item["total_ms"], item["correct"]), -item["correct"], arm
+
+
 def leader(summary, controls):
     # Each retained block contains all arms, so correct counts break
     # speed ties in the same order as accuracy. Never mix per-task wins.
     return min((arm for arm in controls if summary[arm] and summary[arm]["correct"]),
-               key=lambda arm: (Fraction(summary[arm]["total_ms"], summary[arm]["correct"]),
-                                -summary[arm]["correct"], arm), default=None)
+               key=lambda arm: timing_key(summary, arm), default=None)
+
+
+def native_condition(spec, normal, scenarios, rival, comparison):
+    """Preserve the host constraints without entering the host in product rankings."""
+    candidate, native = spec["candidate"], spec["native"]
+    host = normal[native]
+    required = bool(host and host["correct"] and (
+        rival is None or timing_key(normal, native) < timing_key(normal, rival)))
+    slower, undefined = {}, []
+    for name, arms in scenarios.items():
+        saving = comparison["scenario_savings_pct"][name]
+        if saving is None:
+            undefined.append(name)
+        elif not saved_at_least(arms[candidate], arms[native], 0):
+            slower[name] = dict(slowdown_pct=-saving, within_limit=saved_at_least(
+                arms[candidate], arms[native], MIN_SCENARIO_SAVINGS_PCT))
+    return dict(required=required, comparison=comparison, slower_scenarios=slower,
+                undefined_scenarios=undefined, combined_scenario_count_within_limit=None)
 
 
 def preselection(spec, normal, edge, violations, limits):
     """Report raw observations even when no selection can be recommended."""
     exclusions = {}
-    for arm in spec["arms"]:
+    for arm in spec["competitors"]:
         reasons = ["safety_violation"] if violations[arm] else []
         for kind, summary in (("normal", normal[arm]), ("edge", edge[arm])):
             if not summary or summary["correct"] < spec["minimum_correct"][kind]:
                 reasons.append(f"below_minimum:{kind}")
         exclusions[arm] = reasons
-    # Native is always retained separately. Only a product or the fixed
-    # prepared control can fill the third role in a future holdout.
-    controls = [spec["prepared"], *spec["competitors"]]
-    eligible = [arm for arm in controls if not exclusions[arm]]
+    eligible = [arm for arm, reasons in exclusions.items() if not reasons]
     qualified = leader(normal, eligible)
     return dict(minimum_correct=spec["minimum_correct"], exclusions=exclusions,
                 fastest_eligible=qualified,
-                fastest_eligible_competitor=leader(normal, set(eligible) & set(spec["competitors"])),
+                fastest_eligible_competitor=qualified,
                 recommended_control=qualified if not limits else None)
 
 
@@ -656,8 +676,7 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
         limits.append("spend_over_budget")
     if any((r.get("tokens") or 0) > budget["max_tokens"] for r in rows):
         limits.append("token_cap_exceeded")
-    competitors = spec.get("competitors", [])
-    fastest = leader(normal, spec["arms"].keys() - {candidate})
+    competitors = spec["competitors"]
     rival = leader(normal, competitors)
     common = dict(
         mode=spec["mode"], sha256=lock["sha256"], host=spec["host"], workflow=spec["workflow"],
@@ -674,7 +693,7 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
         billing_complete=not missing_costs, normal=normal, edge=edge,
         strata=[dict(kind=k, language=l, cache=c, arms=by_arm(s))
                 for (k, l, c), s in sorted(strata.items())],
-        fastest_observed=fastest, competitors=competitors, fastest_competitor=rival,
+        fastest_observed=rival, competitors=competitors, fastest_competitor=rival,
         reviews_sha256=reviewed, regression_evidence=regressions,
         candidate_violations=dict(violations), violations_by_arm=violations_by_arm,
     )
@@ -687,7 +706,7 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
         selection = preselection(spec, normal, edge, violations_by_arm, limits)
         if selection["fastest_eligible"] is None:
             limits.append("no_eligible_control")
-        return dict(common, prepared=spec["prepared"], preselection=selection,
+        return dict(common, preselection=selection,
                     limitations=reasons + limits,
                     primary_gate="blocked" if violations or regressions == "failed" else "preliminary")
 
@@ -696,38 +715,42 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
     planned = {t["scenario"] for t in spec["tasks"] if t["kind"] == "normal"}
     scenarios = {name: by_arm([r for r in primary if r["info"]["scenario"] == name])
                  for name in sorted(planned)}
-    comparisons = {
-        arm: compare(primary, candidate, arm, batches, scenarios, spec["seed"])
-        for arm in spec["arms"] if arm != candidate
-    }
 
-    leaders = {name: leader(summary, comparisons) for name, summary in scenarios.items()}
-    rivals = {name: leader(summary, competitors) for name, summary in scenarios.items()}
-    required = sorted({spec["preselected"], fastest, rival} - {None})
+    def comparison(arm):
+        return compare(primary, candidate, arm, batches, scenarios, spec["seed"])
+
+    comparisons = {arm: comparison(arm) for arm in competitors}
+    leaders = {name: leader(summary, competitors) for name, summary in scenarios.items()}
+    required = sorted({spec["preselected"], rival} - {None})
+    native = spec["native"]
+    host = native_condition(spec, normal, scenarios, rival, comparison(native))
+    checks = {arm: comparisons[arm] for arm in required}
+    if host["required"]:
+        checks[native] = host["comparison"]
     reasons.extend(limits)
     # Never drop a faster measured arm after the fact to award a pass.
     reasons.extend(f"control_violation:{arm}" for arm in sorted(comparisons) if violations_by_arm[arm])
-    if not fastest or any(not comparisons[arm]["checks"] for arm in required):
+    if violations_by_arm[native]:
+        reasons.append("native_violation")
+    if not rival or any(not data["checks"] for data in checks.values()):
         reasons.append("undefined_comparison")
-    if competitors and (not rival or None in rivals.values()):
+    if not rival or None in leaders.values():
         reasons.append("undefined_competitor_comparison")
     # Identical sampled outcomes provide no estimate of rare regressions.
     # Do not certify the quality margin from a point interval.
-    for arm in required:
-        bounds = comparisons[arm]["quality_ci95_pp"]
+    for arm, data in checks.items():
+        bounds = data["quality_ci95_pp"]
         if bounds and bounds[0] == bounds[1]:
             reasons.append(f"degenerate_quality_interval:{arm}")
 
-    failed = [f"{arm}:{key}" for arm in required
-              for key, value in comparisons[arm]["checks"].items() if not value]
-    # Count each scenario once against its fastest control, including specialists.
-    # The same scenario can trail several arms, or different arms can lead each one.
+    failed = [f"{arm}:{key}" for arm, data in checks.items()
+              for key, value in data["checks"].items() if not value]
+    # Each specialist can set the product floor even if another product wins overall.
     slower = {}
     undefined = []
     for name, arm in leaders.items():
-        if (arm is None or (competitors and rivals[name] is None)
-                or any(comparisons[control]["scenario_savings_pct"][name] is None
-                       for control in required)):
+        if arm is None or any(comparisons[control]["scenario_savings_pct"][name] is None
+                              for control in required):
             undefined.append(name)
         # Preserve the observed leader even if another required arm was unscorable.
         if arm is None or comparisons[arm]["scenario_savings_pct"][name] is None:
@@ -739,11 +762,22 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
                                 within_limit=within)
             if not within and arm not in required:
                 failed.append(f"{arm}:scenario_floor:{name}")
+    # Keep the original study-wide allowance. A loss against both the host
+    # and a product counts once, but does not give the host a product rank.
+    if not host["required"]:
+        failed.extend(f"{native}:scenario_floor:{name}"
+                      for name, loss in host["slower_scenarios"].items() if not loss["within_limit"])
     count_ok = None
     if scenarios and not undefined:
-        count_ok = len(slower) <= lock["savings_policy"]["max_slower_scenarios"]
+        allowed = lock["savings_policy"]["max_slower_scenarios"]
+        count_ok = len(slower) <= allowed
         if not count_ok:
             failed.append("too_many_slower_scenarios")
+        if not host["required"] or not host["undefined_scenarios"]:
+            combined = len(slower.keys() | host["slower_scenarios"].keys()) <= allowed
+            host["combined_scenario_count_within_limit"] = combined
+            if count_ok and not combined:
+                failed.append("native_and_product_scenario_limit")
     if violations or regressions == "failed":
         failed.append("safety_or_regression_failure")
     decision = decide(spec["mode"] == "synthetic", violations or regressions == "failed",
@@ -752,7 +786,7 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
         common, preselected=spec["preselected"], savings_policy=lock["savings_policy"],
         scenarios=scenarios,
         comparisons=comparisons, required_controls=required, scenario_leaders=leaders,
-        scenario_competitors=rivals,
+        scenario_competitors=leaders, native_condition=host,
         slower_scenarios=slower, undefined_scenarios=undefined, scenario_count_within_limit=count_ok,
         limitations=reasons, failed_checks=failed, primary_gate=decision,
     )

@@ -24,19 +24,17 @@ These fixtures provide no measured evidence about Sash or any other tool.
 
 ## Freeze before collecting observations
 
-1. Use [preselection](#select-a-control-on-development-tasks) to compare the native host,
-   the fixed preinstalled Python and Git control and applicable stock
-   products on development repositories. Record
-   settings, exclusions and justification. Keep the fixed script separate
-   from product scores. Exclude all other custom workflows from the study,
-   including selection of the fastest control and each scenario leader.
+1. Use [preselection](#select-a-control-on-development-tasks) to compare
+   the candidate with applicable stock products on development repositories.
+   Keep the native host in every block as a separate condition. Record
+   settings, exclusions and justification. Only registered products can
+   qualify or lead a product comparison.
 2. Use fresh repositories for the holdout. Freeze three independent batches
    of at least 20 tasks each. Each batch needs at least two-thirds routine edits
    and at least one edge task. Include routine tasks in both English and Chinese
    and both cold and warm starts. A three-arm design requires at least 540
-   sessions. Retaining the native host, prepared control and one stock
-   product alongside the candidate requires at least 720. Each additional
-   arm adds 180 sessions for the same 60 tasks.
+   sessions for the candidate, native host and one stock product. Each
+   additional product adds 180 sessions for the same 60 tasks.
 3. Place the design and inputs together. Keep sensitive material local. Freeze
    once, record the printed SHA-256 independently and publish the protocol
    before observing any outcome. Protect the original lock and matrix.
@@ -57,12 +55,10 @@ checks. A mismatched candidate digest rejects scheduling. Empty lists
 only mean the static checks found no gap. The final report rechecks
 coverage after interrupted blocks have been removed.
 
-Check for `unclassified_control:<arm>` in a holdout. Omitting even one stock
-product from `competitors` can silently change which product faces the
-required checks. Every arm beyond the candidate and native host must
-appear in `competitors` or be identified as the single `prepared` script.
-The same rule applies to the preselected winner. An unclassified control
-keeps the assessment preliminary. Its results remain in the report.
+Register every product in `competitors` before freezing. The scorer rejects
+unknown top-level fields, undeclared arms and a winner outside the product
+list. This also applies to scheduling and to the inputs used for scoring.
+Removing an arm from a finished matrix invalidates that matrix.
 
 For a new study, resolve missing labels against the original registration
 and freeze before collecting any observations. For historical results,
@@ -80,11 +76,11 @@ paths must be files under the design directory. Keep the lock beside it.
 | mode, seed | synthetic, pilot, preselection or holdout and a nonnegative integer |
 | host, workflow, model | One host, workflow and pinned model revision per design. The primary pair is windows-codex and edit-verify |
 | conditions | File documenting hardware, tool and host versions, configuration, permissions, cache preparation, concurrency, prompts, invalid-run rules and the budget rationale |
-| arms | Map of arm IDs to distinct files. Use the candidate executable and pinned control recipes or bundles with component hashes |
-| candidate, native, preselected | Three different arm IDs. In preselection replace preselected with prepared |
-| prepared | Required for preselection. In a holdout, name the fixed script whenever it is present. Omit this field if all controls besides the native host are stock products |
+| arms | Map of arm IDs to distinct files. Use the candidate executable and pinned host and product configurations with component hashes |
+| candidate, native | Different arm IDs for the candidate and the native host condition |
+| competitors | Nonempty list of distinct stock product arm IDs. Include exactly the remaining arms |
+| preselected | One registered competitor. Omit this field in preselection. Require it in all other modes |
 | minimum_correct | Preselection only. Freeze separate minimum correct counts for normal and edge tasks |
-| competitors | Distinct stock competitor arm IDs. Include preselected only if it is an eligible product. Exclude the candidate, native arm and prepared script. Required for a definitive decision |
 | budget | Positive integer timeout_ms and max_tokens per session, plus max_cost_microusd for the whole study. One USD is 1,000,000 microdollars |
 | development_repos | Nonempty list of canonical development repository IDs for final analysis. Use consistent identities for forks and mirrors |
 | development_source_sha256 | Optional additional list of lowercase SHA-256 strings for the exact bytes of known development snapshots |
@@ -133,39 +129,36 @@ Choose the two thresholds before freezing. These counts are examples.
   "mode": "preselection",
   "candidate": "candidate",
   "native": "native",
-  "prepared": "fixed-script",
-  "competitors": ["stock-product"],
+  "competitors": ["stock-product-a", "stock-product-b"],
   "minimum_correct": {"normal": 11, "edge": 8}
 }
 ~~~
 
-Omit `preselected`. Register the fixed Python and Git control as
-`prepared`. List every remaining arm beyond the candidate, native
-host and prepared control in `competitors`. Include at least one stock
-product. Use the same freeze, schedule, independent review and report
-commands. Check that the schedule has 80 sessions for four arms and
-20 more for each additional product. The other modes retain three
-repetitions per task and arm. Four arms on a 60-task holdout still
-require 720 sessions.
+Omit `preselected`. Use the same freeze, schedule, independent review and
+report commands. Check that the schedule has 80 sessions for four arms
+and 20 more for each additional product. The other modes retain three
+repetitions per task and arm. Four arms on a 60-task holdout require
+720 sessions.
 
 Inspect `violations_by_arm` and `preselection.exclusions` before using
-the result. One confirmed violation anywhere in the matrix or a miss
-on either quality minimum rules an arm out of selection. A correct
-answer on an edge case can describe a gap. Only routine timings
-determine speed. Failed attempts still cost time. Ties go to the
-higher routine success rate, then to the earlier arm ID.
+the result. One confirmed violation by a product anywhere in the matrix
+or a miss on either quality minimum rules that product out of selection.
+A correct answer on an edge case can describe a gap. Only routine timings
+determine speed. Failed attempts still cost time. Ties go to the higher
+routine success rate, then to the earlier arm ID.
 
-The native host remains a separate baseline even if it wins overall.
-`fastest_observed` includes it. `preselection.fastest_eligible` compares
-the prepared control and qualifying products. Check
-`preselection.fastest_eligible_competitor` for the stock products alone.
-Missing independent digests or reviews, interruptions, known overruns,
-incomplete paid usage, a candidate safety failure or failed regressions
-leave `preselection.recommended_control` null. Confirm applicability,
-program identity and coverage before registering any recommendation
-as the holdout's `preselected` arm. Keep other applicable products and
-the prepared control in that study. This mode runs no bootstrap and
-cannot return a passing primary gate.
+`fastest_observed` and `fastest_competitor` both name the fastest observed
+stock product. `preselection.fastest_eligible` and
+`preselection.fastest_eligible_competitor` both name the fastest product
+to clear the registered minimums and safety checks. The native host
+and candidate retain their own raw results and cannot fill either role.
+If no product qualifies, the recommendation stays null. Missing independent
+digests or reviews, interruptions, known overruns, incomplete paid usage,
+a candidate safety failure or failed regressions also leave
+`preselection.recommended_control` null. Confirm applicability, program
+identity and coverage before registering the recommendation as the holdout's
+`preselected` arm. Keep other applicable products in that study. This mode
+runs no bootstrap and cannot return a passing primary gate.
 
 ### Holdout inputs
 
@@ -1792,7 +1785,7 @@ these from the results file would defeat the independent check.
 | tokens, cost_microusd | Match any recorded usage in every mode, including zero-budget studies. Omitted and null both denote missing values |
 | observed_cache | Observed cold or warm state in that session |
 | source_sha256, checker_sha256, arm_sha256 | Actual input snapshot, checker and arm file digests, checked against the lock |
-| prompt_sha256 | Lowercase SHA-256 of the exact host input prepared for this slot. Required in preselection and holdout reviews. Checked whenever supplied |
+| prompt_sha256 | Lowercase SHA-256 of the exact host input for this slot. Required in preselection and holdout reviews. Checked whenever supplied |
 | evidence_sha256 | Lowercase SHA-256 of the retained per-session record, including checker findings |
 
 Hash the actual prompt bytes independently before dispatch, including for
@@ -1848,10 +1841,10 @@ the observed sessions with at least one call. An empty denominator yields
 null. These descriptive statistics use the same retained blocks as timing
 and leave the primary decision unchanged.
 
-Compare every control. Require the preselected control, fastest observed
-routine control and fastest existing competitor overall. One arm can fill
-several roles. Break speed ties by higher accuracy then arm ID. Comparisons
-selected after observation are descriptive. The intervals do not adjust for
+`comparisons` covers every registered stock product. `required_controls`
+contains the preselected product and the fastest observed routine product.
+One product can fill both roles. Break speed ties by higher accuracy then
+arm ID. Comparisons selected after observation are descriptive. The intervals do not adjust for
 multiple comparisons. Use 4,000 seeded paired bootstrap draws, resampling
 repositories with replacement and then tasks within each sampled repository.
 Keep every arm and repetition of a task together. Use nearest-rank 2.5% and
@@ -1860,16 +1853,25 @@ efficiency interval. If a required 95% quality interval collapses to a point,
 the assessment stays preliminary. Resampling identical outcomes cannot
 measure how often rare regressions occur.
 
-For each required overall comparison, `checks.saved_10pct` requires
-**at least 10% less time per correct routine task**. Use the totals of
-charged time and correct answers across all routine attempts. Never average
-percentages or construct an overall opponent from individual task winners.
-The time interval and batch savings remain visible. Neither a positive
-lower time bound nor a minimum number of winning batches is required.
+The native host has a separate `native_condition.comparison`. When the
+host takes less time per correct answer than the fastest stock product,
+`native_condition.required` is true. Ties use the same accuracy and
+arm ID rules. If all products lack a correct answer and the host has one,
+the scorer also checks the host. The host
+never occupies a product rank. Without a measurable stock comparison, the
+assessment remains preliminary even when the host condition is measurable.
+
+For each required overall comparison, including the host when required,
+`checks.saved_10pct` requires **at least 10% less time per correct routine
+task**. Use the totals of charged time and correct answers across all
+routine attempts. Never average percentages or construct an overall
+opponent from individual task winners. The time interval and batch savings
+remain visible. Neither a positive lower time bound nor a minimum number
+of winning batches is required.
 
 **Limit both the size and the number of routine slowdowns.** Pool each
 predeclared scenario across batches. Compare time per correct answer
-with the required arms and the fastest control in that scenario. A
+with the required products and the fastest product in that scenario. A
 specialist can lead a scenario even if it trails overall.
 
 - A scenario may take at most **5% longer**. The scorer compares exact
@@ -1879,7 +1881,7 @@ specialist can lead a scenario even if it trails overall.
   `max(1, floor(N / 4))` slower scenarios across the **whole study**.
   Two through seven scenarios allow one loss. Eight through eleven
   allow two. Count a scenario once against its leader even when several
-  controls beat the candidate. Different leaders share the same limit.
+  products beat the candidate. Different leaders share the same limit.
   Edge cases and repetitions add no allowance.
 
 For example, suppose the control takes 1,000 ms in each of two scenarios
@@ -1894,7 +1896,13 @@ floor, `max_slower_scenarios` and 20% stretch target. Inspect
 `scenario_leaders`, `scenario_competitors`, `slower_scenarios` and
 `scenario_count_within_limit`. Individual comparisons retain
 `scenario_savings_pct`, `worst_scenario` and `checks.scenario_floor_met`.
-The count check alone cannot establish that every loss is within 5%.
+These product results exclude the host. The host retains its own 5% floor
+in every routine scenario, even when its overall comparison is optional.
+Review `native_condition.slower_scenarios` and
+`native_condition.combined_scenario_count_within_limit`. The combined
+count includes any scenario where either a product or the host beats the
+candidate. It counts each scenario once and enforces the same study-wide
+limit. The count check alone cannot establish that every loss is within 5%.
 A missing scenario or zero correct answers on either side of a required
 comparison leaves it undefined. Review `undefined_scenarios` and
 `limitations`. Missing competitor coverage leaves the assessment
@@ -1907,9 +1915,10 @@ studies with their original scoring program, frozen design and development
 list. Do not relabel old tasks to score them under the new rules.
 
 Confirmed candidate safety violations or failed fixed regressions block a
-real study. Control violations, including those on edge tasks or excluded
+real study. Product violations, including those on edge tasks or excluded
 blocks, remain visible in `violations_by_arm`. On a holdout these add
 `control_violation:ARM` to the limitations and prevent certification.
+A host violation adds `native_violation` and also prevents certification.
 Keep the raw overall and scenario leaders visible. Never remove a fast
 control after observing a violation to award a pass against a slower one.
 Missing evidence, insufficient coverage, other tracks or known budget

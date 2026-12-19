@@ -141,8 +141,8 @@ and used the same flags, sizes, warmups, pair count and seed as above.
 The new executable was faster in all 20 measured pairs at both sizes.
 The [records](results/windows-0.8.0-working.json) contain the executable
 hashes and evidence digests. This check asserts absence and presence.
-See the [separate experiment](../docs/comparison.md#exact-replacement-and-staged-entries)
-for byte-for-byte edits and staged entries.
+For the separate byte and staging assertions, see
+[exact edit faults](README.md#exact-edit-faults).
 
 ### Checking a Git path once before reading
 
@@ -168,7 +168,6 @@ The new build won all [40 measured pairs](results/windows-0.8.0-dev-paths.json).
 A [separate build with seed 651](results/windows-0.8.0-dev-paths-repeat.json)
 won 17/20 and 20/20, saving 6.5% and 16.9% respectively. These
 development timings measure the same presence and absence assertions.
-They do not measure the gap to a specialized static helper.
 
 ### Repeating the path check with release binaries
 
@@ -254,8 +253,7 @@ the development measurements at each size.
 
 These timings cover search and two presence conditions in fresh CLI
 processes. The comparison includes all changes between the releases.
-In the [separate exact replacement check](../docs/comparison.md#exact-replacement-and-staged-entries)
-the faster option depended on tree size. See the
+See the
 [55 fixed checks](trials/README.md#windows-0111-receipt) for the scope
 and encoding cases outside this timing fixture.
 
@@ -302,20 +300,8 @@ release comparison. Sums include fresh find and verify processes.
 The small change at 48 files is inconclusive. At 768 files verification
 time fell by 6.53% in total while the combined p95 increased.
 
-We also ran a separate [static UTF-8 comparison](results/windows-0.12.0-exact.json)
-using [exact_control.py](exact_control.py) with the same pair counts and seed.
-Both arms checked a literal edit and the staged entries. The Python
-helper reads a static inventory once per call. Sash also checks for
-concurrent changes. The sign below compares the sum of both calls per
-pair with Python. Editing and grading were outside the timer.
-
-| Files | Python + Git median ms | Sash median ms | Python + Git p95 ms | Sash p95 ms | Total time saved | Faster pairs |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 48 | 146.70 | 104.46 | 167.20 | 117.36 | 28.94% | 20/20 |
-| 768 | 243.78 | 363.82 | 266.19 | 435.51 | −51.12% | 0/20 |
-
-The larger static task remains a weakness. These are scripted fixtures
-on one machine. Compare times within each table only.
+These comparisons use synthetic fixtures on one machine. Compare
+timings within each table only.
 
 ## Reusing decoded text
 

@@ -62,7 +62,7 @@ class TrialTests(unittest.TestCase):
     def preselection_design(self):
         spec = copy.deepcopy(self.spec)
         del spec["preselected"]
-        spec.update(mode="preselection", prepared="selected", competitors=["other"],
+        spec.update(mode="preselection", competitors=["selected", "other"],
                     minimum_correct={"normal": 11, "edge": 8},
                     host="windows-codex", workflow="edit-verify")
         for task in spec["tasks"]:
@@ -93,7 +93,8 @@ class TrialTests(unittest.TestCase):
                 r["elapsed_ms"] = 50
         score = trial.report(lock, rows, self.root, lock["sha256"], *self.reviews(lock, rows))
         self.assertEqual(score["primary_gate"], "preliminary")
-        self.assertEqual(score["fastest_observed"], "native")
+        self.assertEqual(score["fastest_observed"], "other")
+        self.assertEqual(set(score["preselection"]["exclusions"]), {"selected", "other"})
         self.assertEqual(score["preselection"]["recommended_control"], "other")
         self.assertEqual(score["preselection"]["fastest_eligible_competitor"], "other")
         self.assertEqual(score["draws"], 0)
@@ -107,8 +108,8 @@ class TrialTests(unittest.TestCase):
 
     def test_preselection_freezes_roster_mix_prompts_and_quality_minima(self):
         spec = self.preselection_design()
-        for override in (dict(preselected="other"), dict(prepared="native"), dict(competitors=[]),
-                         dict(competitors=["selected", "other"]), dict(tasks=spec["tasks"][:-1]),
+        for override in (dict(preselected="other"), dict(extra_role="other"), dict(competitors=[]),
+                         dict(competitors=["selected"]), dict(tasks=spec["tasks"][:-1]),
                          dict(minimum_correct=None), dict(minimum_correct={"normal": 11}),
                          dict(minimum_correct={"normal": True, "edge": 8}),
                          dict(minimum_correct={"normal": 12, "edge": 9}),
@@ -122,6 +123,22 @@ class TrialTests(unittest.TestCase):
         spec["tasks"][1]["prompt"] = spec["tasks"][0]["prompt"]
         with self.assertRaisesRegex(ValueError, "duplicate source and host prompt"):
             trial.freeze(spec, self.root)
+
+    def test_four_stock_products_have_complete_six_arm_schedules(self):
+        pre = self.preselection_design()
+        study, _, _, _, _ = self.mock_holdout()
+        del study["regressions"]
+        for arm in ("third", "fourth"):
+            (self.root / arm).write_text(arm)
+            for spec in (pre, study):
+                spec["arms"][arm] = arm
+                spec["competitors"].append(arm)
+        for spec, total in ((pre, 120), (study, 1080)):
+            frozen = trial.freeze(spec, self.root)
+            self.assertEqual(frozen["ceilings"]["sessions"], total)
+            for start in range(0, total, 6):
+                block = frozen["schedule"][start:start + 6]
+                self.assertEqual({row["arm"] for row in block}, set(spec["arms"]))
 
     def test_preselection_distinguishes_observed_speed_and_eligibility(self):
         lock, rows = self.preselection_rows(self.preselection_design())
@@ -138,13 +155,17 @@ class TrialTests(unittest.TestCase):
         selection = result["preselection"]
         self.assertEqual(selection["exclusions"]["other"], ["safety_violation"])
         self.assertEqual(selection["recommended_control"], "selected")
-        self.assertIsNone(selection["fastest_eligible_competitor"])
+        self.assertEqual(selection["fastest_eligible_competitor"], "selected")
         edge.update(violations=[], first_ok=False, status="wrong")
         self.assertEqual(score()["preselection"]["exclusions"]["other"], ["below_minimum:edge"])
         for i in (0, 1):
             at[f"synthetic-{i}", "selected"].update(first_ok=False, status="wrong")
         result = score()
         self.assertIsNone(result["preselection"]["recommended_control"])
+        self.assertIsNone(result["preselection"]["fastest_eligible"])
+        self.assertIsNone(result["preselection"]["fastest_eligible_competitor"])
+        self.assertEqual(result["edge"]["native"]["correct"], 8)
+        self.assertNotIn("native", result["preselection"]["exclusions"])
         self.assertEqual(result["preselection"]["exclusions"]["selected"], ["below_minimum:normal"])
         self.assertIn("no_eligible_control", result["limitations"])
 
@@ -261,7 +282,7 @@ class TrialTests(unittest.TestCase):
         pre = self.preselection_rows(spec)
         study, rows, _, _, _ = self.mock_holdout()
         del study["regressions"]
-        study.update(development_repos=["separate-repo"], prepared="other")
+        study["development_repos"] = ["separate-repo"]
         holdout = trial.freeze(study, self.root)
         for row in rows:
             row["sha256"] = holdout["sha256"]
@@ -328,6 +349,7 @@ class TrialTests(unittest.TestCase):
         lock, _ = synthetic.fixture(self.root, n=60)
         spec = lock["design"]
         del spec["arms"]["other"]
+        spec["competitors"] = ["selected"]
         for i, task in enumerate(spec["tasks"]):
             task["kind"] = "normal" if i < 42 else "edge"
         self.assertEqual(spec["mode"], "synthetic")
@@ -601,7 +623,7 @@ class TrialTests(unittest.TestCase):
 
     def test_five_percent_is_inclusive_but_one_more_millisecond_fails(self):
         study, rows, _, _, rescore = self.mock_holdout()
-        study.update(development_repos=["separate-repo"], prepared="other")
+        study["development_repos"] = ["separate-repo"]
         for r in rows:
             if r["arm"] == "example":
                 r["elapsed_ms"] = 750 if int(r["task"].split("-")[-1]) % 2 == 0 else 1050
@@ -633,10 +655,12 @@ class TrialTests(unittest.TestCase):
         for r in self.rows:
             r["sha256"] = lock["sha256"]
             group = int(r["task"].split("-")[-1]) % 4
-            if group == 0 and r["arm"] in ("selected", "native"):
+            if group == 0 and r["arm"] in ("other", "native"):
                 r["elapsed_ms"] = 790
         result = trial.report(lock, self.rows, self.root)
         self.assertEqual(list(result["slower_scenarios"]), ["group-0"])
+        self.assertEqual(list(result["native_condition"]["slower_scenarios"]), ["group-0"])
+        self.assertTrue(result["native_condition"]["combined_scenario_count_within_limit"])
         self.assertTrue(result["scenario_count_within_limit"])
         self.assertEqual(result["failed_checks"], [])
         for r in self.rows:
@@ -644,9 +668,34 @@ class TrialTests(unittest.TestCase):
                 r["elapsed_ms"] = 795
         result = trial.report(lock, self.rows, self.root)
         self.assertEqual([s["control"] for s in result["slower_scenarios"].values()],
-                         ["native", "selected"])
+                         ["other", "selected"])
         self.assertFalse(result["scenario_count_within_limit"])
         self.assertEqual(result["failed_checks"], ["too_many_slower_scenarios"])
+
+    def test_native_only_slowdown_does_not_change_the_product_ranking(self):
+        for row in self.rows:
+            if row["arm"] == "native" and int(row["task"].split("-")[-1]) % 2 == 0:
+                row["elapsed_ms"] = 790
+        for row in self.rows:
+            if row["arm"] == "selected" and int(row["task"].split("-")[-1]) % 2:
+                row["elapsed_ms"] = 795
+        result = self.score()
+        self.assertEqual(result["scenario_leaders"], {"rename": "other", "preserve": "selected"})
+        self.assertEqual(list(result["slower_scenarios"]), ["preserve"])
+        self.assertTrue(result["scenario_count_within_limit"])
+        host = result["native_condition"]
+        self.assertFalse(host["required"])
+        self.assertEqual(list(host["slower_scenarios"]), ["rename"])
+        self.assertFalse(host["combined_scenario_count_within_limit"])
+        self.assertEqual(result["failed_checks"], ["native_and_product_scenario_limit"])
+
+        for row in self.rows:
+            if row["arm"] == "native" and row["elapsed_ms"] == 790:
+                row["elapsed_ms"] = 750
+        worse = self.score()
+        self.assertEqual(worse["comparisons"], result["comparisons"])
+        self.assertIn("native:scenario_floor:rename", worse["failed_checks"])
+        self.assertFalse(worse["native_condition"]["slower_scenarios"]["rename"]["within_limit"])
 
     def test_preselected_scenario_is_checked_even_if_another_control_wins_overall(self):
         for r in self.rows:
@@ -680,14 +729,13 @@ class TrialTests(unittest.TestCase):
             if row["task"] == "synthetic-0" and row["repeat"] == 1 and row["arm"] != "example":
                 row.update(status="wrong", first_ok=False)
         del study["competitors"]
-        result = rescore()
-        self.assertEqual(result["primary_gate"], "preliminary")
-        self.assertIn("missing_competitor_workflow", result["limitations"])
-        study.update(competitors=["other"], prepared="selected")
+        with self.assertRaisesRegex(ValueError, "competitors"):
+            rescore()
+        study["competitors"] = ["other", "selected"]
         self.assertEqual(rescore()["primary_gate"], "met")
 
     def test_specialist_can_win_a_scenario_without_winning_the_study(self):
-        self.spec["competitors"] = ["other", "specialist"]
+        self.spec["competitors"] = ["selected", "other", "specialist"]
         self.spec["arms"]["specialist"] = "specialist"
         (self.root / "specialist").write_text("synthetic specialist", encoding="utf8")
         lock = trial.freeze(self.spec, self.root)
@@ -715,10 +763,14 @@ class TrialTests(unittest.TestCase):
 
     def test_unscorable_competitors_cannot_certify_an_advantage(self):
         for row in self.rows:
-            if row["arm"] == "selected":
+            if row["arm"] in self.spec["competitors"]:
                 row.update(status="wrong", first_ok=False)
         result = self.score()
         self.assertIsNone(result["fastest_competitor"])
+        self.assertIsNone(result["fastest_observed"])
+        self.assertTrue(all(value is None for value in result["scenario_leaders"].values()))
+        self.assertTrue(result["native_condition"]["required"])
+        self.assertNotIn("native", result["comparisons"])
         self.assertIn("undefined_competitor_comparison", result["limitations"])
 
     def test_undefined_scenario_is_not_a_tie(self):
@@ -740,7 +792,7 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(result["undefined_scenarios"], ["preserve"])
         self.assertIsNone(result["scenario_count_within_limit"])
         self.assertIn("undefined_comparison", result["limitations"])
-        self.assertIn("undefined_competitor_comparison", result["limitations"])
+        self.assertNotIn("undefined_competitor_comparison", result["limitations"])
 
     def test_no_decision_for_one_scenario_or_a_lost_scenario(self):
         study, rows, _, _, rescore = self.mock_holdout()
@@ -951,41 +1003,65 @@ class TrialTests(unittest.TestCase):
 
         return study, rows, receipt, bundle, rescore
 
-    def test_holdout_separates_an_explicit_prepared_control_from_stock(self):
-        study, _, _, _, _ = self.mock_holdout()
-        del study["regressions"]
-        study.update(development_repos=["separate-repo"], competitors=["other"])
-        # A script may be preselected. A stock product can also win preselection.
-        for winner in ("selected", "other"):
-            trial.freeze(dict(study, prepared="selected", preselected=winner), self.root)
-        for invalid in ("other", "example", "native", "absent", None):
-            with self.subTest(prepared=invalid), self.assertRaisesRegex(ValueError, "prepared"):
-                trial.freeze(dict(study, prepared=invalid), self.root)
-
-    def test_holdout_preflight_accounts_for_every_control_including_the_preselected_arm(self):
+    def test_holdout_requires_a_registered_product_winner_and_exact_roles(self):
         study, _, _, _, _ = self.mock_holdout()
         del study["regressions"]
         study["development_repos"] = ["separate-repo"]
+        for winner in ("selected", "other"):
+            trial.freeze(dict(study, preselected=winner), self.root)
+        for invalid in ("example", "native", "absent", None):
+            with self.subTest(winner=invalid), self.assertRaisesRegex(ValueError, "preselected"):
+                trial.freeze(dict(study, preselected=invalid), self.root)
+        for invalid in ("selected", "other", "example", "native", "absent", None):
+            with self.subTest(role=invalid), self.assertRaisesRegex(ValueError, "unknown design"):
+                trial.freeze(dict(study, extra_role=invalid), self.root)
 
-        def unclassified(**overrides):
-            lock = trial.freeze(dict(study, **overrides), self.root)
-            return [reason for reason in trial.preflight(lock, self.root)["limitations"]
-                    if reason.startswith("unclassified_control:")]
+    def test_native_efficiency_and_violations_remain_independent_holdout_constraints(self):
+        study, rows, _, _, rescore = self.mock_holdout()
+        study["development_repos"] = ["separate-repo"]
+        for row in rows:
+            if row["arm"] == "native":
+                row["elapsed_ms"] = 850
+            if row["arm"] != "example" and row["task"] == "synthetic-0" and row["repeat"] == 1:
+                row.update(status="wrong", first_ok=False)
+        result = rescore()
+        self.assertEqual(result["primary_gate"], "not_met")
+        self.assertEqual(result["failed_checks"], ["native:saved_10pct"])
+        self.assertEqual(result["fastest_observed"], "other")
+        self.assertEqual(result["required_controls"], ["other", "selected"])
+        self.assertEqual(set(result["comparisons"]), set(study["competitors"]))
+        self.assertTrue(result["native_condition"]["required"])
+        self.assertFalse(result["native_condition"]["comparison"]["checks"]["saved_10pct"])
 
+        sample = next(r for r in rows if r["task"] == "synthetic-59" and r["arm"] == "native")
+        sample["violations"] = ["silent_argv_change"]
+        flagged = rescore()
+        self.assertEqual(flagged["limitations"], ["native_violation"])
+        self.assertEqual(flagged["primary_gate"], "preliminary")
+        self.assertEqual(flagged["scenario_leaders"], result["scenario_leaders"])
+        self.assertEqual(flagged["comparisons"], result["comparisons"])
+
+    def test_missing_and_extra_product_registrations_fail_before_collection(self):
+        study, _, _, _, _ = self.mock_holdout()
+        del study["regressions"]
+        study["development_repos"] = ["separate-repo"]
         three = {key: value for key, value in study["arms"].items() if key != "other"}
-        self.assertEqual(unclassified(arms=three), [])
-        self.assertEqual(unclassified(competitors=["other", "selected"]), [])
-        self.assertEqual(unclassified(prepared="other"), [])
-        self.assertEqual(unclassified(), ["unclassified_control:other"])
-        self.assertEqual(unclassified(competitors=["other"]), ["unclassified_control:selected"])
-        self.assertEqual(unclassified(competitors=[]),
-                         ["unclassified_control:other", "unclassified_control:selected"])
-        for mode in ("pilot", "synthetic"):
-            self.assertEqual(unclassified(mode=mode), [])
+        trial.freeze(dict(study, arms=three, competitors=["selected"]), self.root)
+        trial.freeze(study, self.root)
+        for design in (study, self.preselection_design()):
+            for names in ([], ["selected"], ["other"], ["other", "selected", "absent"]):
+                invalid = dict(design, competitors=names)
+                with self.subTest(names=names, mode=design["mode"]):
+                    with self.assertRaisesRegex(ValueError, "competitors"):
+                        trial.freeze(invalid, self.root)
+                    with self.assertRaisesRegex(ValueError, "competitors"):
+                        trial.schedule(invalid)
+                    with self.assertRaisesRegex(ValueError, "competitors"):
+                        trial.preflight({"design": invalid}, self.root)
 
     def test_omitting_the_fastest_stock_control_cannot_turn_a_preliminary_result_into_a_pass(self):
         study, rows, _, _, rescore = self.mock_holdout()
-        study.update(development_repos=["separate-repo"], prepared="selected", competitors=["other", "quick"])
+        study.update(development_repos=["separate-repo"], competitors=["other", "selected", "quick"])
         study["arms"]["quick"] = "quick"
         (self.root / "quick").write_text("synthetic stock product", encoding="utf8")
         times = {"example": 800, "native": 900, "selected": 1100, "other": 1200, "quick": 1000}
@@ -999,25 +1075,23 @@ class TrialTests(unittest.TestCase):
                 row.update(status="wrong", first_ok=False)
             rows.append(row)
         complete = rescore()
-        self.assertEqual(complete["fastest_observed"], "native")
+        self.assertEqual(complete["fastest_observed"], "quick")
+        self.assertTrue(complete["native_condition"]["required"])
+        self.assertNotIn("native", complete["comparisons"])
+        self.assertEqual(complete["required_controls"], ["quick", "selected"])
         self.assertEqual(complete["fastest_competitor"], "quick")
         self.assertEqual(complete["limitations"], ["degenerate_quality_interval:quick"])
         self.assertEqual(complete["primary_gate"], "preliminary")
 
-        study["competitors"] = ["other"]
-        pre = trial.preflight(trial.freeze(study, self.root), self.root)
-        missing = rescore()
-        self.assertEqual(missing["retained_sessions"], 900)
-        self.assertEqual(missing["comparisons"], complete["comparisons"])
-        self.assertEqual(missing["fastest_competitor"], "other")
-        self.assertEqual(missing["failed_checks"], [])
-        self.assertEqual(missing["primary_gate"], "preliminary")
-        self.assertEqual(missing["limitations"], ["unclassified_control:quick"])
-        self.assertEqual(pre["limitations"], missing["limitations"])
+        self.assertEqual(complete["retained_sessions"], 900)
+        self.assertEqual(complete["failed_checks"], [])
+        study["competitors"] = ["other", "selected"]
+        with self.assertRaisesRegex(ValueError, "competitors"):
+            rescore()
 
     def test_paid_holdout_needs_usage_even_when_reviews_agree_on_missing_values(self):
         study, rows, _, _, rescore = self.mock_holdout()
-        study.update(development_repos=["separate-repo"], prepared="selected", competitors=["other"])
+        study["development_repos"] = ["separate-repo"]
         study["budget"]["max_cost_microusd"] = len(rows)
         for row in rows:
             row.update(tokens=20, cost_microusd=1)
@@ -1068,7 +1142,7 @@ class TrialTests(unittest.TestCase):
 
     def test_holdout_rejects_padded_batch_and_session_ids(self):
         study, rows, _, _, rescore = self.mock_holdout()
-        study.update(development_repos=["separate-repo"], prepared="other")
+        study["development_repos"] = ["separate-repo"]
         for row in rows:
             if row["task"] == "synthetic-0" and row["repeat"] == 1 and row["arm"] != "example":
                 row.update(status="wrong", first_ok=False)
@@ -1087,7 +1161,7 @@ class TrialTests(unittest.TestCase):
 
     def test_regressions_require_pinned_complete_evidence(self):
         study, rows, receipt, bundle, rescore = self.mock_holdout()
-        study.update(development_repos=["separate-repo"], prepared="other")
+        study["development_repos"] = ["separate-repo"]
         for row in rows:
             if row["task"] == "synthetic-0" and row["repeat"] == 1 and row["arm"] != "example":
                 row.update(status="wrong", first_ok=False)
@@ -1132,7 +1206,6 @@ class TrialTests(unittest.TestCase):
 
     def test_inadequate_coverage_and_identical_outcomes_remain_preliminary(self):
         study, _, _, _, rescore = self.mock_holdout()
-        study["prepared"] = "other"
         for task in study["tasks"]:
             task.update(language="en", cache="warm")
         result = rescore()

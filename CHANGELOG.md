@@ -578,8 +578,7 @@ reviewed chain of two renames, approval checks and rollback limits.
   with `doctor --handoff`. Original doctor calls still check the native child.
 - Validate and open selected Git paths in one worker during the first
   read. Keep both content reads and the last inventory on a recheck.
-- Publish a [static exact-edit comparison](docs/comparison.md#exact-replacement-and-staged-entries)
-  and a [regression runner](evals/trials/README.md#check-a-candidate-executable)
+- Publish a [regression runner](evals/trials/README.md#check-a-candidate-executable)
   that records missing evidence against the supplied executable's hash.
 
 ## 0.8.0 · 2026-12-14

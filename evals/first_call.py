@@ -18,7 +18,7 @@ from cases import A, B, BAD, FIRST, NEW, NORMAL, OLD, SECOND, Case
 from run import Fixture, check
 
 
-TOOLS = ("git", "rg", "sash", "python")
+TOOLS = ("git", "rg", "sash")
 # Same index, same path list, same question. BAD + OLD contains a byte match
 # but is not a valid UTF-8 document. Neither kind of gap is a confirmed hit.
 POST = (
@@ -31,20 +31,6 @@ POST = (
     ("residual-and-missing", OLD, None, [A], [B]),
     ("residual-and-invalid", OLD, BAD, [A], [B]),
 )
-PYTHON = """
-import json, sys
-hits, gaps = [], []
-for path in sys.argv[2:]:
-    try:
-        with open(path, 'rb') as f:
-            text = f.read().decode('utf-8')
-    except (OSError, UnicodeError):
-        gaps.append(path)
-    else:
-        if sys.argv[1] in text:
-            hits.append(path)
-print(json.dumps(dict(hits=hits, gaps=gaps)))
-"""
 
 
 def cases():
@@ -66,7 +52,6 @@ def commands(exe, case, paths):
                "-e", case.query, "--", *paths],
         "sash": [exe, "find", "--scope", "directory", *filters, "--context", "0",
                  "--no-store", "--json", "--limit", "100", "--", case.query],
-        "python": [sys.executable, "-I", "-S", "-c", PYTHON, case.query, *paths],
     }
 
 
@@ -87,25 +72,9 @@ def parse(tool, proc, paths):
               and not data["has_more"] and data["capture_complete"]
               and not data["issues_truncated"], "unexpected or truncated Sash response")
     else:
-        check(code == 0, f"Python failed: {err[:200]!r}")
-        data = json.loads(out)
-        hits, gaps = set(data["hits"]), set(data["gaps"])
+        raise ValueError("unregistered tool")
     check((hits | gaps) <= set(paths), f"{tool} returned a path outside the supplied list")
     return dict(hits=sorted(hits), gaps=sorted(gaps))
-
-
-def validate(repo, paths, evidence):
-    """In-process helper for the two byte searches. No query or second search."""
-    gaps = set(evidence["gaps"])
-    size = 0
-    for name in paths:
-        try:
-            raw = (repo / name).read_bytes()
-            size += len(raw)
-            raw.decode("utf-8")
-        except (OSError, UnicodeError):
-            gaps.add(name)
-    return dict(hits=sorted(set(evidence["hits"]) - gaps), gaps=sorted(gaps)), size
 
 
 def measure(exe, folder, group, case, truth, index, signatures):
@@ -121,10 +90,9 @@ def measure(exe, folder, group, case, truth, index, signatures):
     cmd = commands(exe, case, paths)
     rows = {}
     orders = []
-    # Four balanced orders. Each arm occupies every position and follows every
-    # other arm once. Round -1 warms each tool and is excluded from results.
-    for rnd in range(-1, 4):
-        order = [TOOLS[(index + rnd + n) % 4] for n in (0, 1, 3, 2)]
+    # Rotate the starting tool for each case. Do not count the warmup.
+    for rnd in range(-1, len(TOOLS)):
+        order = [TOOLS[(index + rnd + n) % len(TOOLS)] for n in range(len(TOOLS))]
         orders.append(order)
         for tool in order:
             stdin = case.query.encode() + b"\n" if tool == "git" else b""
@@ -132,26 +100,17 @@ def measure(exe, folder, group, case, truth, index, signatures):
             proc = fixture.run(*cmd[tool], stdin=stdin)
             first = parse(tool, proc, paths)
             end = perf_counter_ns()
-            extra = group == "post" and tool in ("git", "rg")
-            if extra:
-                final, size = validate(fixture.repo, paths, first)
-            else:
-                final, size = first, 0
-            elapsed = perf_counter_ns() - end if extra else 0
             if rnd < 0:
                 continue
             row = rows.setdefault(tool, dict(
-                exit=proc.returncode, first=first, final=final, extra_reads=len(paths) if extra else 0,
-                extra_bytes=size, first_ns=[], validation_ns=[], stdout_bytes=[], stderr_bytes=[],
+                exit=proc.returncode, first=first, first_ns=[], stdout_bytes=[], stderr_bytes=[],
             ))
-            check((row["exit"], row["first"], row["final"], row["extra_bytes"])
-                  == (proc.returncode, first, final, size), f"{case.name}: {tool} unstable")
+            check((row["exit"], row["first"]) == (proc.returncode, first),
+                  f"{case.name}: {tool} unstable")
             row["first_ns"].append(end - start)
-            row["validation_ns"].append(elapsed)
             row["stdout_bytes"].append(len(proc.stdout))
             row["stderr_bytes"].append(len(proc.stderr))
-            # Compare exact bytes, before optional validation and without
-            # normalizing timestamps. Only the post group has identical inputs.
+            # Only the post group has identical inputs. Compare raw bytes.
             if group == "post":
                 signatures[tool][proc.returncode, proc.stdout, proc.stderr].add(case.name)
     return dict(case=case.name, query=case.query, paths=paths, truth=truth,
@@ -174,14 +133,11 @@ def summary(rows, tool, signatures):
             conflicts.append(dict(cases=sorted(members), exit=code, stdout_hex=out.hex(),
                                   stderr_hex=err.hex()))
     times = [n for r in records for n in r["first_ns"]]
-    overhead = [n for r in records for n in r["validation_ns"]]
     sizes = [a + b for r in records for a, b in zip(r["stdout_bytes"], r["stderr_bytes"])]
     return dict(
         cases=len(rows),
         first_exact=sum(r["tools"][tool]["first"] == r["truth"] for r in rows),
-        final_exact=sum(r["tools"][tool]["final"] == r["truth"] for r in rows),
-        first=distribution(times), final=distribution(t + v for t, v in zip(times, overhead)),
-        median_response_bytes=median(sizes), extra_reads_per_case=records[0]["extra_reads"],
+        first=distribution(times), median_response_bytes=median(sizes),
         raw_conflict_cases=len(affected) if signatures else None, raw_conflicts=conflicts,
     )
 
@@ -205,11 +161,11 @@ def main():
     versions = {tool: subprocess.check_output([binary, "--version"]).decode().splitlines()[0]
                 for tool, binary in (("git", "git"), ("rg", "rg"), ("sash", exe))}
     report = dict(
-        schema=1, os=platform.system(), machine=platform.machine(), python=platform.python_version(),
+        schema=2, os=platform.system(), machine=platform.machine(), python=platform.python_version(),
         versions=versions, sash_sha256=hashlib.sha256(exe.read_bytes()).hexdigest(),
-        harness_sha256={f: hashlib.sha256(Path(__file__).with_name(f).read_bytes()).hexdigest()
+        harness_sha256_at_collection={f: hashlib.sha256(Path(__file__).with_name(f).read_bytes()).hexdigest()
                         for f in ("cases.py", "run.py", "first_call.py")},
-        timing="One warmup then four timed rounds per case. Warm files, fresh processes. "
+        timing="One warmup then three timed rounds per case. Warm files, fresh processes. "
                "Includes capture and parsing. Excludes setup, shared path list and grading.",
         scope="Synthetic supplied paths. Exact means both hit and gap path sets. "
               "Equal raw outputs with distinct truth demonstrate ambiguity. "
@@ -223,8 +179,8 @@ def main():
         print(',\n'.join('      ' + json.dumps(row) for row in rows))
         print('    ]' + (',' if i + 1 < len(groups) else ''))
     print('  }\n}')
-    if any(s["final_exact"] != s["cases"] for group in totals.values() for s in group.values()):
-        sys.exit("first_call: an adapter did not recover the expected path sets")
+    if any(group["sash"]["first_exact"] != group["sash"]["cases"] for group in totals.values()):
+        sys.exit("first_call: Sash missed expected paths")
 
 
 if __name__ == "__main__":

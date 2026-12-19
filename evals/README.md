@@ -6,10 +6,10 @@ The checks below cover CLI results and cannot establish agent throughput.
 ## Windows 0.15.0 download
 
 On the [verified executable](trials/README.md#windows-0150-receipt), we
-repeated both comparisons below with the same scripts and fixtures. The
+repeated both Sash checks below on the same fixtures. The
 [byte ranges](results/windows-0.15.0-plan-pages.json) comparison measures
 collection without writing. The [Git entry](results/windows-0.15.0-git-entry.json)
-comparison includes a prepared edit and exact check. Times are medians in
+measurement includes the edit and exact verification. Times are medians in
 milliseconds from a single Windows host.
 
 | OLD matches | Full pages | Compact then plan | First-call plan |
@@ -27,8 +27,7 @@ retained 2,048. This row was excluded from timing.
 | 1,029 | 396.18 | 367.81 | 26.58 | 11/12 |
 
 These runs measure local tools. A fixed number of saved milliseconds
-has a smaller effect as file processing grows. Neither comparison
-includes agent choices, model time or the cost of writing a script.
+has a smaller effect as file processing grows. Both measurements exclude agent choices and model time.
 
 ## Git for Windows startup
 
@@ -51,8 +50,9 @@ builds that ignore the override.
 | 5 | 96.27 ms | 70.68 ms | 25.52 ms | 12/12 |
 | 1,029 | 399.76 ms | 375.49 ms | 26.33 ms | 9/12 |
 
-Each total adds the time for a full `find`, a prepared Python edit of
-48 occurrences and `verify --exact-replacement --same-index --compact`.
+Both configurations timed the same sequence. Sash ran a full `find`,
+the fixture changed 48 occurrences in Python and Sash ran
+`verify --exact-replacement --same-index --compact`.
 Both CLI processes include startup, output capture and exit. The driver
 excludes JSON parsing, fixture setup, independent checks, model decisions
 and shell startup. Each size has one warmup per method and twelve pairs
@@ -122,7 +122,7 @@ model decisions and editing. The largest saving here comes from starting
 fewer shells. A caller that already combines four reads in one shell sees
 a much smaller difference.
 
-## Prepared range readers
+### Windows 0.14.0 download
 
 The [Windows 0.14.0 download](results/windows-0.14.0-read-ranges.json)
 repeated the four-range test above. The median was 747.95 ms with four
@@ -131,35 +131,10 @@ took 206.36 ms. Batching inside that shell took 184.11 ms, a further
 10.8% reduction. With no shell, four CLI processes took 55.97 ms and
 one took 13.69 ms.
 
-For a separate comparison using the same fixture and downloaded binary,
-run `python -I -B -S evals/read_range_controls.py PATH_TO_SASH NEW_OUTPUT.json`
-on Windows with Python 3.9+ and PowerShell 7. Each reader knows the
-ranges and encodings. Before timing, change all three files and restore
-them. Check the text and hashes in all three states. In ten rounds each
-reader occupies each position twice and follows each other reader twice.
-
-| [Prepared reader](results/windows-0.14.0-read-controls.json) | Median per call | One observed startup |
-| --- | ---: | ---: |
-| Native Sash CLI | 14.06 ms | included |
-| Python script | 44.06 ms | included |
-| PowerShell 7.7 with .NET | 380.05 ms | included |
-| Persistent Python | 0.38 ms | 43.61 ms |
-| Sash over persistent MCP | 0.76 ms | 15.61 ms |
-
-Fresh process time includes launch, exit and output capture. Persistent
-time runs from writing a request to receiving a line. Both persistent
-readers reopen the files. Python receives a three-byte trigger for a
-fixed request. MCP receives 286 or 287 bytes including the request ID
-and framing. It returns text and structured content. Its startup includes initialization
-and tool discovery. These differences prevent isolating protocol overhead.
-
-This small warm-file test excludes writing the scripts, deciding what to
-read, client-side validation and model turns. A prepared persistent Python
-worker was fastest per request. Most of the shell saving is also available
-to callers that combine ordinary commands. Use one batch when the ranges
-are known. Use the [guarded form](../docs/cli.md#require-unchanged-bytes)
-when a stale search result could lead to a wrong edit. Guarding against a
-prior search was outside this timing test.
+Use one batch when the ranges are known. Use the
+[guarded form](../docs/cli.md#require-unchanged-bytes) when a stale search
+result could lead to a wrong edit. Checking a prior search was outside
+this timing test.
 
 ## Git patches and line endings
 
@@ -349,12 +324,6 @@ first launches, without clearing system caches. Check exit status,
 empty stderr, all eight matching paths, line numbers and original text
 after timing. Verify the input files and staged entries are unchanged.
 
-## Passing the same arguments through fastsh
-
-This [archived shell experiment](../docs/comparison.md#powershell-argument-handoff)
-used custom quoting and dispatch. Its results are excluded from product
-comparisons.
-
 ## Compact replies
 
 Run `python -B evals/compact_replies.py target/release/sash.exe` to
@@ -372,24 +341,26 @@ the final newline. It does not measure token usage, storage or elapsed time.
 
 ## Literal searches
 
-To include discovery before and after a clean rename, run
-`python -B evals/rename_control.py target/release/sash.exe` with Git
-and ripgrep on PATH. The [workflow comparison](../docs/comparison.md#clean-rename-with-file-discovery)
-uses the same generator as the [strict recheck experiment](recheck.md).
+The [clean rename measurements](../docs/comparison.md#clean-rename-with-file-discovery)
+include discovery before and after the edit. The
+[first-call results](../docs/comparison.md#first-call-evidence)
+instead start with named files and report exactly what the first command
+returned. Both sections show the command arguments used on Windows.
 
-To check what one command reveals before any supplemental validation, run
-`python -B evals/first_call.py target/release/sash.exe` with Git and ripgrep
-on PATH. See the [Windows results and method](../docs/comparison.md#first-call-evidence).
-The command writes JSON to stdout. It checks current text in named files.
-The earlier location and saved-observation checks below have different goals.
+To collect fresh observations with Git and ripgrep on PATH, run
+`python -B evals/first_call.py target/release/sash.exe`. The current
+procedure rotates Git, ripgrep and Sash through three timed rounds
+after one warmup per case. The historical
+[0.6.0 data](results/windows-0.6.0-first-call.json) uses four timed
+rounds. Compare measurements within their own runs.
 
-Run from the repository root with Python 3.9+, Git and optionally ripgrep on
+For the separate location checks, start at the repository root with
+Python 3.9+, Git and optionally ripgrep on
 `PATH`. The runner uses the standard library, temporary Git indexes and synthetic
 files. Each case has its own worktree and a sibling `SASH_STATE_DIR`. No network,
 commits or changes to your checkout are required.
 
 ```sh
-python -B evals/run.py --baseline-only
 python -B evals/run.py --sash target/release/sash.exe
 ```
 
@@ -400,7 +371,7 @@ runner exits 1 on any failed check. Missing ripgrep is a skip.
 
 [cases.py](cases.py) labels 12 routine and 8 edge cases by hand. The common
 check compares every literal occurrence by path, line and Unicode scalar column.
-Git supplies the candidate list for both baselines. The adapter passes literal
+Git supplies the candidate lists. The adapter passes literal
 paths, groups files by the declared encoding and feeds `git grep -F` the encoded
 pattern on stdin. It gives `rg -F --json` the same encoding with `--encoding`.
 This allows both tools to search mixed GBK and UTF-8 inputs. The adapter converts
@@ -413,35 +384,15 @@ It reads the original second page twice after a fresh verification. Malformed
 UTF-8 and missing tracked files simulate gaps without depending on local ACLs.
 One surviving match refutes absence even when another file is missing.
 
-## Exact replacement control
+## Exact edit faults
 
-Run this on a trusted machine with Git and Python 3.9+.
-
-```powershell
-python -B evals/exact_control.py PATH_TO_SASH --pairs 20 --warmups 2 --sizes 48 768 --seed 417
-```
-
-Both arms get a warm, static UTF-8 tree, eight replacements, four
-untracked edit targets and an ignored decoy. Each starts two fresh
-processes with a private baseline. The timer includes startup, Git,
-reading, state writes and stdout capture. It excludes the common edit,
-independent grading and fault injection. The schedule balances the
-first arm at each size for even pair counts.
-
-The specialized [Python control](python_exact.py) assumes regular
-readable files and no concurrent writers. It uses one Git listing
-and one read per path per call. It saves the expected byte digests
-and the staged entries digest. Sash also rereads the current files,
-repeats the listing and saves a retrievable verification. The test
-compares the time to answer this fixed question on static inputs.
-It does not establish equivalent safeguards on other inputs.
-
-The [driver](exact_control.py) checks locations, counts, staged entries
-and both verdicts. After timing, it changes an unrelated line ending,
-moves one untracked reference and stages an intended edit, one at a time.
-Each operation preserves the literal counts. Both arms must reject the
-affected assertion and still confirm the other one. The report includes
-all runs, SHA-256 hashes, medians, nearest-rank p95 and paired wins.
+Run `python -B evals/exact_faults.py target/release/sash.exe` with Git on
+PATH. The [check](exact_faults.py) starts with a clean replacement in a
+disposable 48-file working tree. It then changes an unrelated line ending,
+moves one occurrence and stages an intended edit, one fault at a time.
+Each fault preserves the literal counts. The first two must fail the
+content check. The last must fail the index check. Verification must
+leave the actual staged entries unchanged throughout.
 
 ## Decoding during saved edits
 
@@ -472,12 +423,11 @@ independent grading are outside the timer. [See the measurements](recheck.md#reu
 
 ## Interpreting results
 
-Each baseline exit list contains one entry per observation, first the initial
-search and then any recheck. Inner lists contain process exits in encoding order
-(`gbk` before `utf-8`). An empty list means there were no candidate files and
-the adapter ran no search. Git and ripgrep exits are preserved as observed.
-For example, a missing file can produce a ripgrep error alongside valid hits.
-Sash has separate checks for its own verification and snapshot contract.
+For Git and ripgrep the exit lists record the first search and each
+recheck. Inner lists contain process exits in encoding order (`gbk`
+before `utf-8`). An empty list means the test had no candidate files
+and ran no search. A missing file can produce a ripgrep error alongside
+valid hits. Sash has separate checks for verification and saved results.
 
 These are reproducible CLI checks on a public development set. They establish
 neither an agent success rate nor an end-to-end performance advantage.
