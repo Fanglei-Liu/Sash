@@ -612,7 +612,8 @@ def strict_utf8_reads(exe, base, env):
     for item, offset in [(bad, 4), (cut, 3), (later, 6), (first, 0)]:
         fields(item["path"], item, text="", encoding=None, invalid_utf8_at=offset,
                issue="invalid UTF-8; specify the file encoding")
-        fields(item["path"], gaps[item["path"]], invalid_utf8_at=offset, reason=item["issue"])
+        fields(item["path"], gaps[item["path"]], invalid_utf8_at=offset,
+               code="invalid_utf8", reason=item["issue"])
 
 
 def search_positions(exe, base, env):

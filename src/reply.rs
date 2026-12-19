@@ -126,6 +126,19 @@ fn numbered_table(data: &mut Value) {
     });
 }
 
+/// Limit hit fields on the wire only. Keep query, paging and coverage evidence.
+pub(crate) fn locations(data: &mut Value) {
+    if let Some(hits) = data.get_mut("hits").and_then(Value::as_array_mut) {
+        for hit in hits {
+            *hit = json!({
+                "path": hit["path"], "pattern": hit["pattern"],
+                "line": hit["line"], "column": hit["column"]
+            });
+        }
+        data["locations"] = json!(true);
+    }
+}
+
 /// Project only the outgoing page. The saved query and original hits stay
 /// intact. A confirmed "present" can pass even with unread files, so the
 /// verdict alone is never enough to suppress examples.

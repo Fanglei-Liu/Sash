@@ -573,6 +573,8 @@ fn render(s: &Snapshot, id: Option<&str>, page: usize, verdict: &str) -> Result<
         if issue["reason"] == text::NUL_REASON {
             issue["reason"] = json!(text::CONTROL_REASON);
             issue["code"] = json!("decoded_nul");
+        } else if issue["invalid_utf8_at"].is_u64() {
+            issue["code"] = json!("invalid_utf8");
         }
     }
     if !s.query.keep_lines.is_empty() {

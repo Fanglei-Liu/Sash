@@ -41,7 +41,7 @@ enum AgentGuide {
 }
 
 #[derive(Parser)]
-#[cfg_attr(windows, command(after_help = include_str!("windows-edit-help.txt")))]
+#[cfg_attr(windows, command(after_help = include_str!("windows-edit-quick.txt")))]
 #[command(
     name = "sash",
     version,
@@ -70,7 +70,7 @@ const REVIEW_FORMATS: [&str; 5] = [
     "preview_keep_prefix",
     "preview_keep_new",
 ];
-const NON_REVIEW_MODES: [&str; 3] = ["plan", "compact", "no_store"];
+const NON_REVIEW_MODES: [&str; 4] = ["plan", "compact", "no_store", "locations"];
 
 fn numbered_conflicts() -> impl Iterator<Item = &'static str> {
     REVIEW_FORMATS.into_iter().chain(NON_REVIEW_MODES)
@@ -146,7 +146,7 @@ enum Action {
         sample: Vec<std::ffi::OsString>,
     },
     /// Find text and coverage gaps. To read files with OLD hits use OLD --also NEW --review --read-matches
-    #[cfg_attr(windows, command(after_help = include_str!("windows-edit-help.txt")))]
+    #[cfg_attr(windows, command(after_help = include_str!("windows-edit-quick.txt")))]
     Find {
         #[command(flatten)]
         query: Query,
@@ -181,7 +181,7 @@ enum Action {
         lines: Option<usize>,
         /// Fit the review and a page of each requested file to N JSON bytes (min 512). Check next_line
         #[arg(long, value_name = "N", requires = "review_read",
-              conflicts_with_all = ["lines", "plan", "compact", "no_store"],
+              conflicts_with_all = ["lines", "plan", "compact", "no_store", "locations"],
               value_parser = parse_page_bytes)]
         page_bytes: Option<NonZeroUsize>,
         /// After a successful --review, include Git changes for the whole checkout
@@ -201,6 +201,9 @@ enum Action {
         /// Emit compact JSON with match lines. Use show for full saved coordinates
         #[arg(long, conflicts_with_all = REVIEW_FORMATS)]
         compact: bool,
+        /// JSON positions without line text. Page with show ID --page 2 --locations. --no-store skips saving full hits and disables paging
+        #[arg(long, conflicts_with_all = REVIEW_FORMATS.into_iter().chain(["compact", "context", "plan", "review"]))]
+        locations: bool,
         /// Skip persistence of this result
         #[arg(long, conflicts_with_all = REVIEW_FORMATS)]
         no_store: bool,
@@ -210,6 +213,9 @@ enum Action {
         id: String,
         #[arg(long, default_value_t = 1)]
         page: usize,
+        /// JSON hit positions without line text. Still check this page for stale files
+        #[arg(long)]
+        locations: bool,
     },
     /// Preview byte ranges for a saved OLD/NEW search at the Git root. Never write files
     Plan {
@@ -327,7 +333,7 @@ fn dispatch(root: &Path, command: Action) -> Result<Value, String> {
                 verify::find(root, query, no_store)
             }
         }
-        Action::Show { id, page } => verify::show(root, &id, page, true),
+        Action::Show { id, page, .. } => verify::show(root, &id, page, true),
         Action::Plan {
             id,
             keep_lines,
@@ -2036,6 +2042,7 @@ fn main() -> ExitCode {
                 args.iter().any(|s| {
                     s == "--json"
                         || s == "--compact"
+                        || (matches!(command, Some("find" | "show")) && s == "--locations")
                         || s == "--review"
                         || s == "--brief"
                         || s == "--numbered"
@@ -2124,12 +2131,22 @@ fn main() -> ExitCode {
         Action::Read { page_bytes, .. } | Action::Find { page_bytes, .. } => *page_bytes,
         _ => None,
     };
+    let locations = matches!(
+        cli.command,
+        Action::Find {
+            locations: true,
+            ..
+        } | Action::Show {
+            locations: true,
+            ..
+        }
+    );
     let structured = matches!(
         cli.command,
         Action::Find { review: true, .. } | Action::Read { changes: true, .. }
     );
     let root = Path::new(".").canonicalize();
-    let format = format.or_else(|| (compact || structured).then_some(CliJson::Utf8));
+    let format = format.or_else(|| (compact || structured || locations).then_some(CliJson::Utf8));
     let result = root
         .map_err(|e| e.to_string())
         .and_then(|root| execute(&root, cli.command, zh));
@@ -2146,6 +2163,8 @@ fn main() -> ExitCode {
         Ok((mut data, exit)) => {
             if compact {
                 reply::compact(&mut data);
+            } else if locations {
+                reply::locations(&mut data);
             }
             if let Some(format) = format {
                 format.print(data, exit);

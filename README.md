@@ -7,6 +7,11 @@ Sash gives coding agents a native CLI and four read-only MCP tools. Keep
 quoted arguments intact, inspect a failed command without rerunning it,
 and tell a clean rename from a search that skipped files.
 
+**Need just the coordinates?** On the development branch, use
+`sash find OLD --locations --ascii-json`. [Check coverage and page through results](docs/cli.md#hit-positions)
+before claiming you found every match. Sash saves the full hits locally
+unless you add `--no-store`, which also disables paging.
+
 **Can't find the error in a long build log?** In [0.37.0](docs/releases/v0.37.0.md),
 use `sash output ID --find TS2322` to search both streams. If you know
 only the format of normal progress lines, [filter those lines](docs/run.md#review-lines-outside-a-known-pattern)

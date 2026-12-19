@@ -121,6 +121,7 @@ fn search_saves_the_original_offset_and_verification_observes_new_bytes() {
         serde_json::json!([{
             "path": "sample.txt",
             "reason": "invalid UTF-8; specify the file encoding",
+            "code": "invalid_utf8",
             "invalid_utf8_at": 13
         }])
     );

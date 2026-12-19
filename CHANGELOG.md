@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Use `find --locations` or `show ID --locations` to return hit coordinates
+  without source lines. Check coverage and retention separately. Saved
+  observations still contain text unless you use `find --no-store`.
+- Identify invalid UTF-8 in search results by `issues[].code` as well as
+  the existing byte offset. A gap still blocks a complete review.
+- Start with a short Windows replacement example in `sash --help` and
+  `sash find --help`. The full guide remains in `sash-edit.exe --help`.
+
 ## 0.37.0 · 2026-12-17
 
 [Review a saved log without repeating a command](docs/releases/v0.37.0.md).

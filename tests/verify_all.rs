@@ -140,6 +140,128 @@ fn index_only(ws: &Workspace, base: &Value, flags: &[&str], code: i32, reason: O
 }
 
 #[test]
+fn positions_preserve_gaps_pages_and_original_text_in_storage() {
+    let ws = Workspace::new();
+    let path = "材料-🚀.cfg";
+    ws.write(path, "🌍名 OLD private\nNEW private\n");
+    ws.write("missing.cfg", [0xff]);
+    ws.git(&["init", "-q", "--template="]);
+    ws.git(&["add", "--", "."]);
+    let args = ["find", "OLD", "--also", "NEW", "--scope", "tracked"];
+    let search = ws.call(&[&args[..], &["--locations", "--limit", "1"]].concat(), 2);
+    assert_eq!(search["locations"], true);
+    assert_eq!(search["complete"], false);
+    assert_eq!(search["has_more"], true);
+    assert_eq!(search["counts"], json!([1, 1]));
+    assert_eq!(search["issues"][0]["code"], "invalid_utf8");
+    assert_eq!(search["issues"][0]["invalid_utf8_at"], 0);
+    assert_eq!(
+        search["hits"],
+        json!([{"path":path,"line":1,"column":4,"pattern":0}])
+    );
+    assert!(!search.to_string().contains("private"));
+    let review = ws.call(&[&args[..], &["--review", "--brief"]].concat(), 2);
+    assert_eq!(review["reason"], "review_incomplete_search");
+    assert_eq!(review["baseline"]["index_recheck"]["verdict"], "passed");
+    assert_eq!(review["baseline"]["exact_ready"], false);
+    assert_eq!(review["issues"], search["issues"]);
+    let stored = ws.call(&["show", id(&search)], 2);
+    assert_eq!(stored["hits"][0]["text"], "🌍名 OLD private");
+    assert!(stored.get("locations").is_none());
+    ws.write(path, "changed\n");
+    let page = ws.call(&["show", id(&search), "--page", "2", "--locations"], 2);
+    assert_eq!(page["stale_paths"], json!([path]));
+    assert_eq!(page["has_more"], false);
+    assert_eq!(page["issues"], search["issues"]);
+    assert_eq!(
+        page["hits"],
+        json!([{"path":path,"line":2,"column":1,"pattern":1}])
+    );
+    assert!(!page.to_string().contains("private"));
+}
+
+#[test]
+fn locations_are_json_and_never_stand_in_for_a_review() {
+    let ws = Workspace::new();
+    ws.write("工具.txt", "OLD secret\n");
+    let run = |extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_sash"))
+            .current_dir(&ws.root)
+            .env("SASH_STATE_DIR", &ws.state)
+            .args(["find", "OLD", "--also", "NEW", "--locations"])
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    for args in [
+        vec!["--scope", "directory", "--no-store"],
+        vec!["--scope", "directory", "--no-store", "--ascii-json"],
+    ] {
+        let out = run(&args);
+        assert!(out.status.success(), "{out:?}");
+        if args.contains(&"--ascii-json") {
+            assert!(out.stdout.is_ascii());
+        }
+        let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(doc["hits"][0]["path"], "工具.txt");
+        assert!(doc["id"].is_null());
+        assert!(!doc.to_string().contains("secret"));
+    }
+    for flag in [
+        "--review",
+        "--compact",
+        "--brief",
+        "--preview-all",
+        "--plan",
+        "--numbered",
+        "--read-matches",
+        "--changes",
+        "--context=1",
+        "--page-bytes=512",
+    ] {
+        let out = run(&[flag]);
+        assert!(!out.status.success(), "{flag}");
+        let doc: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(doc["cli_exit"], 3, "{flag}");
+        assert!(
+            doc["error"].as_str().unwrap().contains("cannot be used"),
+            "{flag}"
+        );
+    }
+}
+
+#[test]
+fn location_pages_never_turn_a_retention_limit_into_a_complete_capture() {
+    let ws = Workspace::new();
+    ws.write("many.txt", "OLD secret\n".repeat(2500));
+    let first = ws.call(
+        &[
+            "find",
+            "OLD",
+            "--locations",
+            "--scope",
+            "directory",
+            "--limit",
+            "100",
+        ],
+        0,
+    );
+    assert_eq!(first["complete"], true);
+    assert_eq!(first["capture_complete"], false);
+    assert_eq!(first["total"], 2500);
+    let retained = first["retained"].as_u64().unwrap();
+    let page = retained.div_ceil(100).to_string();
+    let last = ws.call(&["show", id(&first), "--page", &page, "--locations"], 0);
+    assert_eq!(last["has_more"], false);
+    assert_eq!(last["capture_complete"], false);
+    assert_eq!(
+        last["hits"].as_array().unwrap().last().unwrap()["line"],
+        retained
+    );
+    assert!(!last.to_string().contains("secret"));
+}
+
+#[test]
 fn stopped_search_distinguishes_decoded_nul_and_checks_staging_separately() {
     let ws = Workspace::new();
     ws.write("ok.cfg", "OLD\n");
