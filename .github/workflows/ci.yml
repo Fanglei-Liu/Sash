@@ -164,3 +164,14 @@ jobs:
           $probe = .\target\debug\sash.exe doctor --json | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or !$probe.ok) { throw 'Native probe failed' }
           .\scripts\shell-smoke.ps1 -Sash .\target\debug\sash.exe
+      - name: Test the Windows release archive locally on the PR runner
+        if: >-
+          runner.os == 'Windows' && github.event_name == 'pull_request' &&
+          startsWith(github.event.pull_request.title, 'release:')
+        shell: pwsh
+        env:
+          RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-msvc
+        run: |
+          .\scripts\package.ps1 -CheckLinks -CheckRust
+          if (!$?) { throw 'Windows archive checks failed' }
+          Get-Content -LiteralPath .\dist\SHA256SUMS -ErrorAction Stop
