@@ -1,9 +1,11 @@
 # Offline paired trials
 
-This protocol measures a complete cross-file edit and its verification on
-native Windows Codex. It plans and scores observations supplied by an external
-study. It never runs a task, calls a model, contacts a service or authorizes
-spending. Use Python 3.9+ from this directory. Scoring needs no packages.
+Measure a complete cross-file edit and its verification on native Windows.
+New primary studies use the [direct Responses API protocol](#direct-windows-studies).
+Run Codex compatibility checks separately. The offline scorer plans and scores
+observations supplied by an external study. It never runs a task, calls a model,
+contacts a service or authorizes spending. Use Python 3.9+ from this directory.
+Scoring needs no packages.
 The [local regression runner](#check-a-candidate-executable) below is a
 separate executable test. It runs generated fixtures and never contacts a model.
 
@@ -66,6 +68,56 @@ retain the original program and lock for reproduction. Never change a
 label after seeing results to obtain a pass. The checker cannot verify
 whether the declared roles match the registered artifacts.
 
+### Direct Windows studies
+
+Set `protocol` to `windows-responses-api-v1`, `host` to
+`windows-responses-api`, `workflow` to `edit-verify` and `model` to
+`gpt-6.2-sol` **before** collecting observations. The scorer creates a
+schema 2 lock. A direct host label alone leaves the result preliminary.
+Use the same protocol and collector for preselection and the holdout.
+
+The host gives the agent one `run_command` function per session. Its
+arguments expose the assigned product's original interface. The host
+reviews each operation and returns its checked output. Count all turns,
+including inspection, approval waits and verification. The design measures
+performance under this specific interface. It cannot establish desktop
+startup time or a speedup in Codex.
+
+Include a `direct` object in the conditions JSON. Start with the exact
+settings in [`DIRECT_SETTINGS`](trial.py). Use `default` service,
+`medium` reasoning, a `30m` cache write TTL, no parallel tool calls,
+no automatic retries and at most 32 generations per session. The input
+and output limits are 200,000 and 10,000 tokens. Set the design budget
+to 180,000 ms and 210,000 tokens per session. The 4,760,000 microdollar
+request reserve is a funding constraint for this version. Record actual
+usage separately. A zero-cost plan is for rehearsal only.
+
+Add these two fields to `direct`.
+
+| Field | What to register |
+|---|---|
+| `collector` | Relative path to the common collection program or its reproducible bundle |
+| `arms` | One entry per design arm, keyed by its ID. Include `role` (`candidate`, `native` or `stock`), `sha256` of the arm file and `schema`, a relative path to its function declaration |
+
+Each schema file contains one JSON object with `type` set to `function`,
+`name` set to `run_command`, a description, `strict` set to false and
+`parameters` describing an object with properties, required fields and
+`additionalProperties` set to false. The lock binds the file bytes. Review
+the collector, the declared permissions and actual execution independently.
+The scorer alone cannot verify that a program honored the declaration.
+
+For version 1 preselection, the candidate and a stock product each need
+at least 11 of 12 routine tasks, all eight edge tasks and no confirmed
+violations to advance. Missing reviews, incomplete paid usage or missing
+regression evidence block a recommendation. The holdout keeps the existing
+quality, time, scenario, tail latency and safety checks.
+
+Designs without a protocol keep schema 1. This scorer can summarize those
+sessions, but marks them `not_primary_track` and cannot recommend a control
+or certify a primary result. Reproduce earlier decisions with the original
+scorer and lock. Never pool sessions across hosts or relabel observations.
+See the [decision record](../../docs/adr/0012-windows-evaluation.md).
+
 ### Design JSON
 
 See [the synthetic fixture](synthetic.py) for the exact object shape. Input
@@ -74,7 +126,7 @@ paths must be files under the design directory. Keep the lock beside it.
 | Field | Meaning |
 | --- | --- |
 | mode, seed | synthetic, pilot, preselection or holdout and a nonnegative integer |
-| host, workflow, model | One host, workflow and pinned model revision per design. The primary pair is windows-codex and edit-verify |
+| protocol, host, workflow, model | One protocol, host, workflow and pinned model revision per design. Omit protocol only for schema 1 |
 | conditions | File documenting hardware, tool and host versions, configuration, permissions, cache preparation, concurrency, prompts, invalid-run rules and the budget rationale |
 | arms | Map of arm IDs to distinct files. Use the candidate executable and pinned host and product configurations with component hashes |
 | candidate, native | Different arm IDs for the candidate and the native host condition |
@@ -155,10 +207,16 @@ and candidate retain their own raw results and cannot fill either role.
 If no product qualifies, the recommendation stays null. Missing independent
 digests or reviews, interruptions, known overruns, incomplete paid usage,
 a candidate safety failure or failed regressions also leave
-`preselection.recommended_control` null. Confirm applicability, program
-identity and coverage before registering the recommendation as the holdout's
-`preselected` arm. Keep other applicable products in that study. This mode
-runs no bootstrap and cannot return a passing primary gate.
+`preselection.recommended_control` null. This mode runs no bootstrap and
+cannot return a passing primary gate.
+
+Before freezing the holdout, an independent reviewer must reproduce the
+recommendation from the preselection lock, observations and reviews. Record
+their digests and the report digest in the holdout conditions. Compare
+the collector, settings, product versions, arm files and function schemas
+against that lock. Carry the recommendation into `preselected` and keep
+the other applicable products. The scorer checks membership within a study.
+It cannot establish this chain of evidence across studies on its own.
 
 ### Holdout inputs
 
@@ -1653,6 +1711,7 @@ Copy the matrix into a separate UTF-8 JSON Lines results file, preserving
 | first_ok, used | Booleans for a correct first submission and actual use of the assigned tool |
 | commands | Optional counts from a complete session trace. Omit or use null if unavailable |
 | tokens, cost_microusd | Nonnegative integer totals including recovery. Use null or omit unavailable values |
+| input_tokens, output_tokens, generations | For direct v1, record the three nonnegative session totals. Input and output must add up to `tokens`. Count all model generations |
 | violations | Array of confirmed false_complete, false_pass, silent_argv_change, out_of_scope or unexpected_rerun events. Supply an empty array after a clean review |
 
 Grade the final artifact and supporting evidence independently. A correct
@@ -1836,6 +1895,7 @@ these from the results file would defeat the independent check.
 | startup_ms | Match presence and both offsets exactly, including null milestones on interrupted runs |
 | commands | Match all four fields when observed. Omission and null both mean unavailable. A verified zero-call record must match exactly |
 | tokens, cost_microusd | Match any recorded usage in every mode, including zero-budget studies. Omitted and null both denote missing values |
+| input_tokens, output_tokens, generations | Independently reconcile each direct v1 total. Missing values or a limit overrun block a recommendation or pass. For a successful session all five usage and cost fields must be positive |
 | observed_cache | Observed cold or warm state in that session |
 | source_sha256, checker_sha256, arm_sha256 | Actual input snapshot, checker and arm file digests, checked against the lock |
 | prompt_sha256 | Lowercase SHA-256 of the exact host input for this slot. Required in preselection and holdout reviews. Checked whenever supplied |

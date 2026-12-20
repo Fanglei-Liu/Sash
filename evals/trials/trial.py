@@ -14,6 +14,20 @@ import sys
 
 REPEATS = 3
 PRESELECTION_TASKS = {"normal": 12, "edge": 8}
+DIRECT_PROTOCOL = "windows-responses-api-v1"
+DIRECT_HOST = "windows-responses-api"
+# A versioned declaration for the common model, tool and reservation policy.
+# The offline scorer pins these inputs. It cannot authorize or enforce spending.
+DIRECT_SETTINGS = dict(
+    tier="default", effort="medium", ttl="30m", tool="run_command", parallel_tool_calls=False,
+    max_generations=32, max_input_tokens=200000, max_output_tokens=10000,
+    retries=0, reserve_microusd=4760000,
+)
+DIRECT_LIMITS = {
+    "input_tokens": "input_token_cap_exceeded",
+    "output_tokens": "output_token_cap_exceeded",
+    "generations": "generation_cap_exceeded",
+}
 DRAWS = 4000
 MIN_SAVINGS_PCT = 10
 MIN_SCENARIO_SAVINGS_PCT = -5
@@ -102,15 +116,27 @@ def local_file(root, name):
     return path
 
 
+def direct_track(spec):
+    return (spec.get("protocol") == DIRECT_PROTOCOL and spec.get("host") == DIRECT_HOST
+            and spec.get("workflow") == "edit-verify" and spec.get("model") == "gpt-6.2-sol")
+
+
+def usage_fields(spec):
+    fields = ("tokens", "cost_microusd")
+    return fields + tuple(DIRECT_LIMITS) if direct_track(spec) else fields
+
+
 def check_roster(spec):
     """Every non-host comparison is an explicitly registered stock product."""
     selecting = spec["mode"] == "preselection"
     if selecting:
         require("preselected" not in spec, "cannot preselect a winner in advance")
-    fields = {"mode", "seed", "host", "workflow", "model", "conditions", "arms", "candidate",
+    fields = {"mode", "seed", "host", "workflow", "model", "protocol", "conditions", "arms", "candidate",
               "native", "competitors", "budget", "development_repos", "development_source_sha256",
               "tasks", "regressions", "minimum_correct" if selecting else "preselected"}
     require(spec.keys() <= fields, "unknown design field or arm role")
+    if "protocol" in spec:
+        require(direct_track(spec), "unsupported protocol or direct API configuration")
     arms = spec["arms"]
     require(isinstance(arms, dict) and all(label(k) and k == k.strip() for k in arms),
             "invalid arm IDs")
@@ -124,6 +150,50 @@ def check_roster(spec):
             "list all stock competitors and no other arms in competitors")
     if not selecting:
         require(spec.get("preselected") in products, "preselected must be a registered stock competitor")
+
+
+def pin_direct_inputs(spec, root, pin):
+    """Bind the same collector and a single run_command declaration for every arm."""
+    budget = spec["budget"]
+    require(budget["timeout_ms"] == 180000 and budget["max_tokens"] == 210000
+            and (not budget["max_cost_microusd"]
+                 or budget["max_cost_microusd"] >= DIRECT_SETTINGS["reserve_microusd"]),
+            "invalid direct API budget")
+    if spec["mode"] == "preselection":
+        require(spec["minimum_correct"] == {"normal": 11, "edge": 8},
+                "invalid direct API preselection thresholds")
+    conditions = load(local_file(root, spec["conditions"]))
+    direct = conditions.get("direct") if isinstance(conditions, dict) else None
+    require(isinstance(direct, dict) and direct.keys() == DIRECT_SETTINGS.keys() | {"collector", "arms"}
+            and canonical({k: direct[k] for k in DIRECT_SETTINGS}) == canonical(DIRECT_SETTINGS),
+            "invalid direct API settings")
+    collector = direct["collector"]
+    require(label(collector) and local_file(root, collector).stat().st_size > 0,
+            "missing direct API collector")
+    pin(collector)
+    entries = direct["arms"]
+    require(isinstance(entries, dict) and entries.keys() == spec["arms"].keys(),
+            "direct API arm list does not match design")
+    roles = {spec["candidate"]: "candidate", spec["native"]: "native"}
+    for arm, path in spec["arms"].items():
+        entry = entries[arm]
+        require(isinstance(entry, dict) and entry.keys() == {"role", "sha256", "schema"}
+                and entry["role"] == roles.get(arm, "stock") and entry["sha256"] == pin(path)
+                and label(entry["schema"]), f"invalid direct API registration for {arm}")
+        pin(entry["schema"])
+        tool = load(local_file(root, entry["schema"]))
+        require(isinstance(tool, dict)
+                and tool.keys() == {"type", "name", "description", "strict", "parameters"}
+                and tool["type"] == "function" and tool["name"] == direct["tool"]
+                and label(tool["description"]) and tool["strict"] is False,
+                f"expected one run_command function for {arm}")
+        params = tool["parameters"]
+        require(isinstance(params, dict) and params.get("type") == "object"
+                and params.get("additionalProperties") is False
+                and isinstance(params.get("properties"), dict) and params["properties"]
+                and isinstance(params.get("required"), list)
+                and all(label(k) and k in params["properties"] for k in params["required"]),
+                f"invalid run_command parameters for {arm}")
 
 
 def schedule(spec):
@@ -191,6 +261,8 @@ def freeze(spec, root):
 
     pin(spec["conditions"])
     require(len({pin(file) for file in arms.values()}) == len(arms), "duplicate arm inputs")
+    if "protocol" in spec:
+        pin_direct_inputs(spec, root, pin)
     if spec.get("regressions"):
         pin(spec["regressions"])
         receipt = load(local_file(root, spec["regressions"]))
@@ -240,7 +312,7 @@ def freeze(spec, root):
         total_tokens=len(matrix) * budget["max_tokens"],
         total_cost_microusd=budget["max_cost_microusd"],
     )
-    payload = dict(schema=1, program=program, design=spec, files=files,
+    payload = dict(schema=2 if "protocol" in spec else 1, program=program, design=spec, files=files,
                    savings_policy=dict(minimum_pct=MIN_SAVINGS_PCT,
                                        scenario_minimum_pct=MIN_SCENARIO_SAVINGS_PCT,
                                        max_slower_scenarios=max(1, len(scenarios) // 4) if scenarios else 0,
@@ -291,6 +363,7 @@ def collect(lock, rows):
     """Validate all scheduled observations before excluding interrupted blocks."""
     spec = lock["design"]
     limit = spec["budget"]["timeout_ms"]
+    fields = usage_fields(spec)
     tasks = {t["id"]: t for t in spec["tasks"]}
     require(len(rows) == len(lock["schedule"]), "incomplete matrix or extra observations")
     sessions, interrupted, records = set(), set(), []
@@ -310,8 +383,12 @@ def collect(lock, rows):
         check_startup(row)
         require(isinstance(row["violations"], list) and set(row["violations"]) <= VIOLATIONS,
                 "invalid or absent safety classification")
-        for key in ("cost_microusd", "tokens"):
+        for key in fields:
             require(row.get(key) is None or integer(row[key]), f"invalid {key}")
+        if direct_track(spec) and all(row.get(k) is not None
+                                      for k in ("input_tokens", "output_tokens", "tokens")):
+            require(row["input_tokens"] + row["output_tokens"] == row["tokens"],
+                    f"inconsistent token total at slot {row['slot']}")
         if status in INTERRUPTIONS:
             interrupted.add((row["task"], row["repeat"]))
         elif status not in ("timeout", "invalid"):
@@ -515,9 +592,14 @@ def design_limits(spec, routine, regressions):
     reasons = []
     if spec["mode"] != "holdout":
         reasons.append("not_real_holdout")
-    if (spec["host"], spec["workflow"]) != ("windows-codex", "edit-verify"):
+    direct = direct_track(spec)
+    if not direct:
         reasons.append("not_primary_track")
+    if direct and not spec["budget"]["max_cost_microusd"]:
+        reasons.append("unfunded_direct_study")
     if spec["mode"] == "preselection":
+        if direct and regressions in ("missing", "incomplete"):
+            reasons.append(f"{regressions}_regression_evidence")
         return reasons
     if not spec["development_repos"]:
         reasons.append("missing_development_repositories")
@@ -544,6 +626,7 @@ def design_limits(spec, routine, regressions):
 def preflight(lock, root):
     spec = lock["design"]
     check_roster(spec)
+    check_lock(lock, root)
     routine = [t for t in spec["tasks"] if t["kind"] == "normal"]
     regressions = regression_status(lock, root)
     return dict(regression_evidence=regressions,
@@ -563,6 +646,7 @@ def check_reviews(lock, rows, path, published):
              for line in raw.decode("utf-8-sig").splitlines()]
     require(len(items) == len(rows), "incomplete or extra reviews")
     tasks = {t["id"]: t for t in lock["design"]["tasks"]}
+    fields = ("commands",) + usage_fields(lock["design"])
     for review, row in zip(items, rows):
         task = tasks[row["task"]]
         slot = row["slot"]
@@ -588,7 +672,7 @@ def check_reviews(lock, rows, path, published):
                     f"review mismatch at slot {slot} for {key}")
         evidence = review.get("evidence_sha256")
         require(sha256_hex(evidence), f"invalid evidence digest at slot {slot}")
-        for key in ("commands", "tokens", "cost_microusd"):
+        for key in fields:
             require(canonical(review.get(key)) == canonical(row.get(key)),
                     f"review mismatch at slot {slot} for {key}")
     return sha
@@ -626,19 +710,24 @@ def native_condition(spec, normal, scenarios, rival, comparison):
 
 def preselection(spec, normal, edge, violations, limits):
     """Report raw observations even when no selection can be recommended."""
-    exclusions = {}
-    for arm in spec["competitors"]:
+    def exclude(arm):
         reasons = ["safety_violation"] if violations[arm] else []
         for kind, summary in (("normal", normal[arm]), ("edge", edge[arm])):
             if not summary or summary["correct"] < spec["minimum_correct"][kind]:
                 reasons.append(f"below_minimum:{kind}")
-        exclusions[arm] = reasons
+        return reasons
+
+    exclusions = {arm: exclude(arm) for arm in spec["competitors"]}
     eligible = [arm for arm, reasons in exclusions.items() if not reasons]
     qualified = leader(normal, eligible)
-    return dict(minimum_correct=spec["minimum_correct"], exclusions=exclusions,
-                fastest_eligible=qualified,
-                fastest_eligible_competitor=qualified,
-                recommended_control=qualified if not limits else None)
+    result = dict(minimum_correct=spec["minimum_correct"], exclusions=exclusions,
+                  fastest_eligible=qualified, fastest_eligible_competitor=qualified,
+                  recommended_control=None)
+    if direct_track(spec):
+        result["candidate_exclusions"] = exclude(spec["candidate"])
+        if not limits and not result["candidate_exclusions"]:
+            result["recommended_control"] = qualified
+    return result
 
 
 def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
@@ -698,12 +787,26 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
         candidate_violations=dict(violations), violations_by_arm=violations_by_arm,
     )
     reasons = design_limits(spec, [r["info"] for r in primary], regressions)
-    if budget["max_cost_microusd"] and (missing_costs or common["missing_tokens"]):
+    if direct_track(spec):
+        common["protocol"] = DIRECT_PROTOCOL
+        fields = usage_fields(spec)
+        if any(row.get(k) is None for row in rows for k in fields):
+            limits.append("incomplete_paid_usage")
+        if any(row["status"] == "ok" and any(row.get(k) == 0 for k in fields) for row in rows):
+            limits.append("invalid_success_usage")
+        for field, reason in DIRECT_LIMITS.items():
+            if any((row.get(field) or 0) > DIRECT_SETTINGS["max_" + field] for row in rows):
+                limits.append(reason)
+    elif budget["max_cost_microusd"] and (missing_costs or common["missing_tokens"]):
         limits.append("incomplete_paid_usage")
     if spec["mode"] == "preselection":
         if violations or regressions == "failed":
             limits.append("safety_or_regression_failure")
-        selection = preselection(spec, normal, edge, violations_by_arm, limits)
+        # A preselection is never a holdout. Other missing evidence still
+        # prevents handing a control to a subsequent direct API study.
+        blockers = [r for r in reasons if r != "not_real_holdout"]
+        selection = preselection(spec, normal, edge, violations_by_arm, limits + blockers)
+        limits.extend("candidate_" + r for r in selection.get("candidate_exclusions", []))
         if selection["fastest_eligible"] is None:
             limits.append("no_eligible_control")
         return dict(common, preselection=selection,
@@ -827,7 +930,6 @@ def main():
         print(lock["sha256"])
     elif args.command == "schedule":
         lock = load(args.lock)
-        check_lock(lock, root)
         checks = preflight(lock, root)
         with args.matrix.open("x", encoding="utf8") as stream:
             for slot in lock["schedule"]:

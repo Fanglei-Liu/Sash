@@ -74,13 +74,216 @@ class TrialTests(unittest.TestCase):
         by_arm = {r["arm"]: r for r in self.rows}
         rows = [dict(by_arm[slot["arm"]], **slot, session=f"s-{slot['slot']}",
                      sha256=lock["sha256"]) for slot in lock["schedule"]]
+        if spec.get("protocol") == trial.DIRECT_PROTOCOL:
+            self.direct_usage(rows)
         return lock, rows
 
-    def test_preselection_has_one_block_per_task_and_no_preregistered_winner(self):
+    @staticmethod
+    def direct_usage(rows):
+        for row in rows:
+            row.update(input_tokens=90, output_tokens=10, generations=1, tokens=100, cost_microusd=200)
+
+    def direct_preselection(self):
         spec = self.preselection_design()
+        self.direct_config(spec)
+        spec["regressions"] = "receipt.json"
+        self.mock_regression(spec, self.lock["files"][spec["candidate"]])
+        return spec
+
+    def direct_config(self, spec):
+        spec.update(protocol="windows-responses-api-v1", host="windows-responses-api",
+                    model="gpt-6.2-sol", workflow="edit-verify",
+                    budget=dict(timeout_ms=180000, max_tokens=210000, max_cost_microusd=11960000))
+        roles = {spec["candidate"]: "candidate", spec["native"]: "native"}
+        tool = dict(type="function", name="run_command", description="Synthetic command",
+                    strict=False, parameters=dict(type="object", required=["args"],
+                    properties={"args": {"type": "array", "items": {"type": "string"}}},
+                    additionalProperties=False))
+        arms = {}
+        for arm, path in spec["arms"].items():
+            filename = arm + ".tool.json"
+            (self.root / filename).write_text(json.dumps(tool), encoding="utf8")
+            arms[arm] = dict(role=roles.get(arm, "stock"), schema=filename,
+                             sha256=hashlib.sha256((self.root / path).read_bytes()).hexdigest())
+        (self.root / "collector").write_text("Synthetic collector", encoding="utf8")
+        settings = dict(tier="default", effort="medium", ttl="30m", tool="run_command",
+                        parallel_tool_calls=False, max_generations=32, max_input_tokens=200000,
+                        max_output_tokens=10000, retries=0, reserve_microusd=4760000,
+                        collector="collector", arms=arms)
+        path = self.root / spec["conditions"]
+        path.write_text(json.dumps(dict(direct=settings)), encoding="utf8")
+        return path, settings
+
+    def test_direct_registration_pins_every_arm_and_the_collector(self):
+        spec = self.preselection_design()
+        path, settings = self.direct_config(spec)
+        lock = trial.freeze(spec, self.root)
+        self.assertEqual(lock["schema"], 2)
+        trial.check_lock(lock, self.root, lock["sha256"])
+        for key in ["collector"] + [entry["schema"] for entry in settings["arms"].values()]:
+            file = self.root / key
+            before = file.read_bytes()
+            self.assertEqual(lock["files"][key], hashlib.sha256(before).hexdigest())
+            file.write_bytes(before + b" ")
+            with self.assertRaisesRegex(ValueError, "frozen inputs changed"):
+                trial.preflight(lock, self.root)
+            file.write_bytes(before)
+        for bad in (dict(protocol="v2"), dict(protocol=None), dict(host="windows-codex"),
+                    dict(model="another-model"), dict(workflow="other"),
+                    dict(minimum_correct={"normal": 10, "edge": 8}),
+                    dict(budget=dict(spec["budget"], max_cost_microusd=4759999)),
+                    dict(budget=dict(spec["budget"], timeout_ms=180001)),
+                    dict(budget=dict(spec["budget"], max_tokens=210001))):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                trial.freeze(dict(spec, **bad), self.root)
+        arms = settings["arms"]
+        for bad in (dict(tool="other"), dict(parallel_tool_calls=0), dict(retries=False),
+                    dict(reserve_microusd=4759999), dict(max_generations=33), dict(tier="other"),
+                    dict(ttl="12h"), dict(effort="low"), dict(extra=True), dict(arms={}),
+                    dict(arms=dict(arms, native=dict(arms["native"], role="stock"))),
+                    dict(arms=dict(arms, other=dict(arms["other"], sha256=arms["native"]["sha256"])))):
+            path.write_text(json.dumps(dict(direct=dict(settings, **bad))), encoding="utf8")
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                trial.freeze(spec, self.root)
+        path.write_text("{}", encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "direct API settings"):
+            trial.freeze(spec, self.root)
+
+    def test_direct_rejects_multiple_tools_and_changed_interface(self):
+        spec = self.preselection_design()
+        _, settings = self.direct_config(spec)
+        schema = self.root / settings["arms"]["other"]["schema"]
+        tool = trial.load(schema)
+        for bad in ([tool, tool], dict(tool, name="different"), dict(tool, strict=0),
+                    dict(tool, type="custom"), dict(tool, parameters={}),
+                    dict(tool, parameters=dict(tool["parameters"], additionalProperties=True)),
+                    dict(tool, parameters=dict(tool["parameters"], required=["unknown"]))):
+            schema.write_text(json.dumps(bad), encoding="utf8")
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "run_command"):
+                trial.freeze(spec, self.root)
+
+    def test_direct_control_requires_candidate_quality_and_complete_usage(self):
+        spec = self.direct_preselection()
+        lock, rows = self.preselection_rows(spec)
+
+        def score():
+            return trial.report(lock, rows, self.root, lock["sha256"], *self.reviews(lock, rows))
+
+        self.assertEqual(score()["preselection"]["recommended_control"], "other")
+        rows[0]["tokens"] = None
+        self.assertIsNone(score()["preselection"]["recommended_control"])
+        rows[0]["tokens"] = 100
+        candidate = {r["task"]: r for r in rows if r["arm"] == "example"}
+        candidate["synthetic-0"].update(status="wrong", first_ok=False)
+        self.assertEqual(score()["preselection"]["recommended_control"], "other")
+        for task, kind in (("synthetic-1", "normal"), ("synthetic-12", "edge")):
+            candidate[task].update(status="wrong", first_ok=False)
+            result = score()
+            self.assertIsNone(result["preselection"]["recommended_control"])
+            self.assertEqual(result["preselection"]["fastest_eligible"], "other")
+            self.assertIn("candidate_below_minimum:" + kind, result["limitations"])
+            candidate[task].update(status="ok", first_ok=True)
+        del spec["regressions"]
+        lock, rows = self.preselection_rows(spec)
+        self.assertIsNone(score()["preselection"]["recommended_control"])
+
+    def test_unversioned_preselection_keeps_ranking_without_recommending(self):
+        for host in ("windows-codex", "windows-responses-api", "other-host"):
+            spec = dict(self.preselection_design(), host=host)
+            lock, rows = self.preselection_rows(spec)
+            result = trial.report(lock, rows, self.root, lock["sha256"], *self.reviews(lock, rows))
+            self.assertEqual(lock["schema"], 1)
+            self.assertEqual(lock["ceilings"]["total_tokens"], 8000)
+            self.assertEqual(result["limitations"], ["not_real_holdout", "not_primary_track"])
+            self.assertEqual(result["preselection"]["fastest_eligible"], "other")
+            self.assertIsNone(result["preselection"]["recommended_control"])
+
+    def test_direct_reviews_bind_split_usage_even_on_interruption(self):
+        lock, rows = self.preselection_rows(self.direct_preselection())
+        rows[0].update(status="outage", first_ok=False)
+        for field in ("input_tokens", "output_tokens", "generations"):
+            def change(items):
+                items[0][field] += 1
+
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "slot 1 for " + field):
+                trial.check_reviews(lock, rows, *self.reviews(lock, rows, change))
+            for invalid in (-1, True, 2.5):
+                with self.subTest(field=field, invalid=invalid), self.assertRaisesRegex(ValueError, field):
+                    trial.collect(lock, [dict(rows[0], **{field: invalid}), *rows[1:]])
+        rows[0]["tokens"] += 1
+        with self.assertRaisesRegex(ValueError, "inconsistent token total at slot 1"):
+            trial.collect(lock, rows)
+
+    def test_direct_preselection_checks_per_session_caps_and_impossible_success(self):
+        lock, rows = self.preselection_rows(self.direct_preselection())
+        row = rows[0]
+        original = row.copy()
+
+        def score():
+            return trial.report(lock, rows, self.root, lock["sha256"], *self.reviews(lock, rows))
+
+        row.update(input_tokens=200000, output_tokens=10000, tokens=210000, generations=32)
+        self.assertEqual(score()["preselection"]["recommended_control"], "other")
+        for field, value, reason in (
+            ("input_tokens", 200001, "input_token_cap_exceeded"),
+            ("output_tokens", 10001, "output_token_cap_exceeded"),
+            ("generations", 33, "generation_cap_exceeded"),
+            ("generations", 0, "invalid_success_usage"),
+            ("cost_microusd", 0, "invalid_success_usage"),
+            ("input_tokens", 0, "invalid_success_usage"),
+            ("output_tokens", 0, "invalid_success_usage"),
+            ("generations", None, "incomplete_paid_usage"),
+        ):
+            row.update(original)
+            row[field] = value
+            row["tokens"] = row["input_tokens"] + row["output_tokens"]
+            result = score()
+            self.assertIn(reason, result["limitations"])
+            self.assertIsNone(result["preselection"]["recommended_control"])
+
+    def test_direct_holdout_requires_explicit_protocol_and_keeps_primary_thresholds(self):
+        spec, rows, _, _, score = self.mock_holdout(direct=False)
+        spec["development_repos"] = ["separate-repo"]
+        for row in rows:
+            if row["task"] == "synthetic-0" and row["repeat"] == 1 and row["arm"] != "example":
+                row.update(status="wrong", first_ok=False)
+        legacy = score()
+        self.assertEqual(legacy["primary_gate"], "preliminary")
+        self.assertEqual(legacy["limitations"], ["not_primary_track"])
+        self.assertNotIn("protocol", legacy)
+        self.assertEqual(trial.freeze(spec, self.root)["schema"], 1)
+        spec["host"] = "windows-responses-api"
+        undeclared = score()
+        self.assertEqual(undeclared["primary_gate"], "preliminary")
+        self.assertIn("not_primary_track", undeclared["limitations"])
+        self.direct_config(spec)
+        self.assertIn("incomplete_paid_usage", score()["limitations"])
+        self.direct_usage(rows)
+        direct = score()
+        self.assertEqual(direct["protocol"], "windows-responses-api-v1")
+        self.assertEqual(direct["primary_gate"], "met")
+        self.assertEqual(direct["comparisons"], legacy["comparisons"])
+        self.assertEqual(direct["savings_policy"], legacy["savings_policy"])
+        self.assertEqual(score(review=False)["primary_gate"], "preliminary")
+        rows[0]["generations"] = 33
+        overrun = score()
+        self.assertEqual(overrun["primary_gate"], "preliminary")
+        self.assertIn("generation_cap_exceeded", overrun["limitations"])
+        rows[0]["generations"] = 1
+        for row in rows:
+            if row["arm"] == "example":
+                row["elapsed_ms"] = 950
+        slower = score()
+        self.assertEqual(slower["primary_gate"], "not_met")
+        self.assertIn("other:saved_10pct", slower["failed_checks"])
+        spec["budget"]["max_cost_microusd"] = 0
+        self.assertIn("unfunded_direct_study", score()["limitations"])
+
+    def test_preselection_has_one_block_per_task_and_no_preregistered_winner(self):
+        spec = self.direct_preselection()
         lock, rows = self.preselection_rows(spec)
         self.assertEqual(lock["ceilings"]["sessions"], 80)
-        self.assertEqual(lock["ceilings"]["total_tokens"], 8000)
+        self.assertEqual(lock["ceilings"]["total_tokens"], 80 * 210000)
         self.assertEqual({row["repeat"] for row in rows}, {1})
         self.assertEqual(len({(row["task"], row["arm"]) for row in rows}), 80)
         self.assertEqual(trial.preflight(lock, self.root)["limitations"], ["not_real_holdout"])
@@ -104,6 +307,7 @@ class TrialTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "list all stock"):
             trial.freeze(spec, self.root)
         spec["competitors"].append("new")
+        self.direct_config(spec)
         self.assertEqual(trial.freeze(spec, self.root)["ceilings"]["sessions"], 100)
 
     def test_preselection_freezes_roster_mix_prompts_and_quality_minima(self):
@@ -134,6 +338,7 @@ class TrialTests(unittest.TestCase):
                 spec["arms"][arm] = arm
                 spec["competitors"].append(arm)
         for spec, total in ((pre, 120), (study, 1080)):
+            self.direct_config(spec)
             frozen = trial.freeze(spec, self.root)
             self.assertEqual(frozen["ceilings"]["sessions"], total)
             for start in range(0, total, 6):
@@ -141,7 +346,7 @@ class TrialTests(unittest.TestCase):
                 self.assertEqual({row["arm"] for row in block}, set(spec["arms"]))
 
     def test_preselection_distinguishes_observed_speed_and_eligibility(self):
-        lock, rows = self.preselection_rows(self.preselection_design())
+        lock, rows = self.preselection_rows(self.direct_preselection())
 
         def score():
             return trial.report(lock, rows, self.root, lock["sha256"], *self.reviews(lock, rows))
@@ -170,8 +375,7 @@ class TrialTests(unittest.TestCase):
         self.assertIn("no_eligible_control", result["limitations"])
 
     def test_preselection_never_recommends_on_incomplete_or_unreviewed_data(self):
-        spec = self.preselection_design()
-        spec["budget"]["max_cost_microusd"] = 20
+        spec = self.direct_preselection()
         lock, rows = self.preselection_rows(spec)
 
         def withheld(reason, digest, *review):
@@ -181,28 +385,28 @@ class TrialTests(unittest.TestCase):
             return result
 
         sha = lock["sha256"]
+        rows[0]["cost_microusd"] = None
         withheld("incomplete_paid_usage", sha, *self.reviews(lock, rows))
-        for row in rows:
-            row.update(tokens=30, cost_microusd=0)
+        rows[0]["cost_microusd"] = 200
         withheld("missing_independent_reviews", sha)
         withheld("no_independent_digest", None, *self.reviews(lock, rows))
-        rows[0].update(tokens=110, cost_microusd=21)
+        rows[0].update(input_tokens=210000, tokens=210010, cost_microusd=11960001)
         review = self.reviews(lock, rows)
         result = withheld("spend_over_budget", sha, *review)
         self.assertIn("token_cap_exceeded", result["limitations"])
         for key in ("tokens", "cost_microusd"):
-            changed = [dict(rows[0], **{key: 0}), *rows[1:]]
+            changed = [dict(rows[0], **{key: None}), *rows[1:]]
             with self.assertRaisesRegex(ValueError, f"review mismatch at slot 1 for {key}"):
                 trial.report(lock, changed, self.root, sha, *review)
-        rows[0].update(tokens=10, cost_microusd=1, first_ok=False, status="outage")
+        rows[0].update(input_tokens=0, tokens=10, cost_microusd=1, first_ok=False, status="outage")
         rows[1]["violations"] = ["out_of_scope"]
         result = withheld("interrupted_blocks", sha, *self.reviews(lock, rows))
         self.assertEqual(result["retained_sessions"], 76)
-        self.assertEqual(result["known_cost_microusd"], 1)
+        self.assertEqual(result["known_cost_microusd"], 79 * 200 + 1)
         self.assertEqual(result["violations_by_arm"][rows[1]["arm"]], {"out_of_scope": 1})
 
     def test_preselection_uses_all_routine_attempts_and_breaks_exact_ties_by_correct_count(self):
-        lock, rows = self.preselection_rows(self.preselection_design())
+        lock, rows = self.preselection_rows(self.direct_preselection())
         for row in rows:
             if row["arm"] == "other":
                 row["elapsed_ms"] = 1100
@@ -277,7 +481,7 @@ class TrialTests(unittest.TestCase):
             trial.check_reviews(self.lock, self.rows, *short)
 
     def test_prompt_digest_matches_each_review_even_after_interruption(self):
-        spec = self.preselection_design()
+        spec = self.direct_preselection()
         spec["tasks"][0]["prompt"] = "prompt"
         pre = self.preselection_rows(spec)
         study, rows, _, _, _ = self.mock_holdout()
@@ -971,31 +1175,41 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(trial.percentile(range(1, 21), .95), 19)
         self.assertIn("spend_over_budget", self.score()["limitations"])
 
-    def mock_holdout(self):
-        # Exercise the decision logic using only made-up values in a temporary folder.
-        frozen, rows = synthetic.fixture(self.root, n=60)
-        study = frozen["design"]
-        study.update(mode="holdout", host="windows-codex", workflow="edit-verify",
-                     regressions="receipt.json")
-        for i, task in enumerate(study["tasks"]):
-            # Share a synthetic snapshot only among tasks in the same batch.
-            source = f'{task["repo"]}-batch-{task["batch"]}'
-            task.update(kind="normal" if i < 42 else "edge", source=source, prompt=task["brief"])
-            (self.root / source).write_text(source, encoding="utf8")
-        binary = frozen["files"]["example"]
+    def mock_regression(self, study, binary):
         checks = {key: dict(status="passed", observation=f"synthetic {key}")
                   for key in sorted(trial.REQUIRED_CHECKS)}
         bundle = dict(candidate_sha256=binary, suite=trial.REGRESSION_SUITE, checks=checks)
         receipt = dict(candidate_sha256=binary, cases=len(checks), failed=0,
                        undetermined_solvable=0, violations=[])
 
-        def rescore(review=True):
+        def write():
             if bundle:
                 raw = json.dumps(bundle).encode()
                 (self.root / "observations.json").write_bytes(raw)
                 receipt.update(evidence_file="observations.json",
                                evidence_sha256=hashlib.sha256(raw).hexdigest())
             (self.root / study["regressions"]).write_text(json.dumps(receipt), encoding="utf8")
+        write()
+        return receipt, bundle, write
+
+    def mock_holdout(self, direct=True):
+        # Exercise the decision logic using only made-up values in a temporary folder.
+        frozen, rows = synthetic.fixture(self.root, n=60)
+        study = frozen["design"]
+        study.update(mode="holdout", host="windows-codex", workflow="edit-verify",
+                     regressions="receipt.json")
+        if direct:
+            self.direct_config(study)
+            self.direct_usage(rows)
+        for i, task in enumerate(study["tasks"]):
+            # Share a synthetic snapshot only among tasks in the same batch.
+            source = f'{task["repo"]}-batch-{task["batch"]}'
+            task.update(kind="normal" if i < 42 else "edge", source=source, prompt=task["brief"])
+            (self.root / source).write_text(source, encoding="utf8")
+        receipt, bundle, write = self.mock_regression(study, frozen["files"]["example"])
+
+        def rescore(review=True):
+            write()
             lock = trial.freeze(study, self.root)
             observations = [dict(row, sha256=lock["sha256"]) for row in rows]
             manifest = self.reviews(lock, observations) if review else ()
@@ -1046,7 +1260,10 @@ class TrialTests(unittest.TestCase):
         del study["regressions"]
         study["development_repos"] = ["separate-repo"]
         three = {key: value for key, value in study["arms"].items() if key != "other"}
-        trial.freeze(dict(study, arms=three, competitors=["selected"]), self.root)
+        smaller = dict(study, arms=three, competitors=["selected"])
+        self.direct_config(smaller)
+        trial.freeze(smaller, self.root)
+        self.direct_config(study)
         trial.freeze(study, self.root)
         for design in (study, self.preselection_design()):
             for names in ([], ["selected"], ["other"], ["other", "selected", "absent"]):
@@ -1064,6 +1281,7 @@ class TrialTests(unittest.TestCase):
         study.update(development_repos=["separate-repo"], competitors=["other", "selected", "quick"])
         study["arms"]["quick"] = "quick"
         (self.root / "quick").write_text("synthetic stock product", encoding="utf8")
+        self.direct_config(study)
         times = {"example": 800, "native": 900, "selected": 1100, "other": 1200, "quick": 1000}
         template = rows[0]
         rows.clear()
@@ -1092,14 +1310,14 @@ class TrialTests(unittest.TestCase):
     def test_paid_holdout_needs_usage_even_when_reviews_agree_on_missing_values(self):
         study, rows, _, _, rescore = self.mock_holdout()
         study["development_repos"] = ["separate-repo"]
-        study["budget"]["max_cost_microusd"] = len(rows)
+        study["budget"]["max_cost_microusd"] = 10000 * len(rows)
         for row in rows:
-            row.update(tokens=20, cost_microusd=1)
+            row.update(input_tokens=10, output_tokens=10, tokens=20, cost_microusd=10000)
             if row["task"] == "synthetic-0" and row["repeat"] == 1 and row["arm"] != "example":
                 row.update(status="wrong", first_ok=False)
         self.assertEqual(rescore()["primary_gate"], "met")
         row = next(r for r in rows if r["task"] == "synthetic-59" and r["arm"] == "other")
-        for field in ("tokens", "cost_microusd"):
+        for field in ("tokens", "cost_microusd", "input_tokens", "output_tokens", "generations"):
             with self.subTest(field=field):
                 value = row.pop(field)
                 report = rescore()
