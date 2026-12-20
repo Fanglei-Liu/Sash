@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-12-20 · Separate operator waits from Windows trial time
+
+The [v2 clock](../evals/trials/README.md#effective-session-time) pauses when
+a session is blocked on an operator response or an external reconnection.
+Model calls, automatic review, commands and verification still count toward
+the 180-second limit. Earlier calibration runs remain diagnostic only.
+
+[新版计时规则](../evals/trials/README.md#effective-session-time)保留每场的实际总时长。
+只有等待人工回复或外部重连导致任务停顿时才暂停计时。模型调用、自动审核、
+命令执行和核验都计入 180 秒限时。旧版校准数据仅用于排查问题。
+
 ## 2026-12-20 · Separate API trials from Codex compatibility checks
 
 The [Windows evaluation protocol](../evals/trials/README.md#direct-windows-studies)

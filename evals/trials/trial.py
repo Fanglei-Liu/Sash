@@ -14,15 +14,19 @@ import sys
 
 REPEATS = 3
 PRESELECTION_TASKS = {"normal": 12, "edge": 8}
-DIRECT_PROTOCOL = "windows-responses-api-v1"
+DIRECT_PROTOCOL = "windows-responses-api-v2"
+DIRECT_V1 = "windows-responses-api-v1"
+DIRECT_V1_PROGRAM = "a20c2129aad184f214d6e44876701ac7cf9a92f315bed450c38faa3181c60476"
 DIRECT_HOST = "windows-responses-api"
+CLOCK_FIELDS = ("wall_ns", "external_wait_ns")
 # A versioned declaration for the common model, tool and reservation policy.
 # The offline scorer pins these inputs. It cannot authorize or enforce spending.
-DIRECT_SETTINGS = dict(
+DIRECT_V1_SETTINGS = dict(
     tier="default", effort="medium", ttl="30m", tool="run_command", parallel_tool_calls=False,
     max_generations=32, max_input_tokens=200000, max_output_tokens=10000,
     retries=0, reserve_microusd=4760000,
 )
+DIRECT_SETTINGS = dict(DIRECT_V1_SETTINGS, clock="wall-minus-external-wait-v1")
 DIRECT_LIMITS = {
     "input_tokens": "input_token_cap_exceeded",
     "output_tokens": "output_token_cap_exceeded",
@@ -117,7 +121,7 @@ def local_file(root, name):
 
 
 def direct_track(spec):
-    return (spec.get("protocol") == DIRECT_PROTOCOL and spec.get("host") == DIRECT_HOST
+    return (spec.get("protocol") in (DIRECT_PROTOCOL, DIRECT_V1) and spec.get("host") == DIRECT_HOST
             and spec.get("workflow") == "edit-verify" and spec.get("model") == "gpt-6.2-sol")
 
 
@@ -164,8 +168,9 @@ def pin_direct_inputs(spec, root, pin):
                 "invalid direct API preselection thresholds")
     conditions = load(local_file(root, spec["conditions"]))
     direct = conditions.get("direct") if isinstance(conditions, dict) else None
-    require(isinstance(direct, dict) and direct.keys() == DIRECT_SETTINGS.keys() | {"collector", "arms"}
-            and canonical({k: direct[k] for k in DIRECT_SETTINGS}) == canonical(DIRECT_SETTINGS),
+    settings = DIRECT_SETTINGS if spec["protocol"] == DIRECT_PROTOCOL else DIRECT_V1_SETTINGS
+    require(isinstance(direct, dict) and direct.keys() == settings.keys() | {"collector", "arms"}
+            and canonical({k: direct[k] for k in settings}) == canonical(settings),
             "invalid direct API settings")
     collector = direct["collector"]
     require(label(collector) and local_file(root, collector).stat().st_size > 0,
@@ -325,7 +330,13 @@ def freeze(spec, root):
 
 def check_lock(lock, root, expected=None):
     require(expected is None or lock["sha256"] == expected, "wrong published digest")
-    require(canonical(lock) == canonical(freeze(lock["design"], root)), "frozen inputs changed")
+    rebuilt = freeze(lock["design"], root)
+    if lock["design"].get("protocol") == DIRECT_V1 and lock.get("program") == DIRECT_V1_PROGRAM:
+        # Reconstruct the archived v1 digest for diagnostics only. Never run supplied code.
+        rebuilt["program"] = DIRECT_V1_PROGRAM
+        del rebuilt["sha256"]
+        rebuilt["sha256"] = digest(rebuilt)
+    require(canonical(lock) == canonical(rebuilt), "frozen inputs changed")
 
 
 def check_commands(data):
@@ -359,6 +370,25 @@ def check_startup(row):
                 error)
 
 
+def check_clock(spec, row):
+    """Only operator response and external reconnection waits may pause the clock.
+
+    The independent observer verifies the intervals from the event log. Model
+    calls, automatic review, execution and verification all remain timed.
+    """
+    slot = row["slot"]
+    require(row.get("protocol", spec.get("protocol")) == spec.get("protocol"),
+            f"wrong clock protocol at slot {slot}")
+    if spec.get("protocol") != DIRECT_PROTOCOL:
+        require(not any(k in row for k in CLOCK_FIELDS), f"unexpected v2 clock at slot {slot}")
+        return
+    wall, wait = (row.get(k) for k in CLOCK_FIELDS)
+    require(integer(wall, 1) and integer(wait) and wait < wall,
+            f"invalid wall_ns or external_wait_ns at slot {slot}")
+    require(row["elapsed_ms"] == (wall - wait + 999999) // 1000000,
+            f"inconsistent effective elapsed_ms at slot {slot}")
+
+
 def collect(lock, rows):
     """Validate all scheduled observations before excluding interrupted blocks."""
     spec = lock["design"]
@@ -377,6 +407,7 @@ def collect(lock, rows):
         sessions.add(row["session"])
         status = row["status"]
         require(status in OUTCOMES and integer(row["elapsed_ms"], 1), "bad status or duration")
+        check_clock(spec, row)
         require(type(row["first_ok"]) is bool and type(row["used"]) is bool, "bad flags")
         require(not row["first_ok"] or status == "ok", "inconsistent first-pass flag")
         check_commands(row.get("commands"))
@@ -593,7 +624,7 @@ def design_limits(spec, routine, regressions):
     if spec["mode"] != "holdout":
         reasons.append("not_real_holdout")
     direct = direct_track(spec)
-    if not direct:
+    if not direct or spec["protocol"] != DIRECT_PROTOCOL:
         reasons.append("not_primary_track")
     if direct and not spec["budget"]["max_cost_microusd"]:
         reasons.append("unfunded_direct_study")
@@ -650,6 +681,7 @@ def check_reviews(lock, rows, path, published):
     for review, row in zip(items, rows):
         task = tasks[row["task"]]
         slot = row["slot"]
+        check_clock(lock["design"], row)
         expected = {k: row[k] for k in (
             "sha256", "slot", "task", "repeat", "arm", "session", "elapsed_ms",
             "status", "first_ok", "used", "violations",
@@ -661,6 +693,12 @@ def check_reviews(lock, rows, path, published):
             arm_sha256=lock["files"][lock["design"]["arms"][row["arm"]]],
         )
         require(isinstance(review, dict), f"invalid review at slot {slot}")
+        if lock["design"].get("protocol") == DIRECT_PROTOCOL:
+            expected.update({k: row[k] for k in CLOCK_FIELDS})
+        else:
+            require(not any(k in review for k in CLOCK_FIELDS), f"unexpected v2 clock at slot {slot}")
+        if "protocol" in review:
+            expected["protocol"] = lock["design"].get("protocol")
         if lock["design"]["mode"] in ("preselection", "holdout") or "prompt_sha256" in review:
             expected["prompt_sha256"] = lock["files"][task["prompt"]]
         if "startup_ms" in row:
@@ -725,7 +763,7 @@ def preselection(spec, normal, edge, violations, limits):
                   recommended_control=None)
     if direct_track(spec):
         result["candidate_exclusions"] = exclude(spec["candidate"])
-        if not limits and not result["candidate_exclusions"]:
+        if spec["protocol"] == DIRECT_PROTOCOL and not limits and not result["candidate_exclusions"]:
             result["recommended_control"] = qualified
     return result
 
@@ -788,7 +826,11 @@ def report(lock, rows, root, expected=None, reviews=None, reviews_sha256=None):
     )
     reasons = design_limits(spec, [r["info"] for r in primary], regressions)
     if direct_track(spec):
-        common["protocol"] = DIRECT_PROTOCOL
+        common["protocol"] = spec["protocol"]
+        if spec["protocol"] == DIRECT_PROTOCOL:
+            common["clock_all_by_arm"] = by_arm(rows, lambda group: {
+                k: sum(row[k] for row in group) for k in CLOCK_FIELDS
+            })
         fields = usage_fields(spec)
         if any(row.get(k) is None for row in rows for k in fields):
             limits.append("incomplete_paid_usage")
