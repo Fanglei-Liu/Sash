@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-20 · Separate API trials from Codex compatibility checks
+
+The [Windows evaluation protocol](../evals/trials/README.md#direct-windows-studies)
+now pins one shared collector and each product's function declaration.
+It preserves the original interpretation of earlier Codex studies.
+This change defines how to evaluate a future run. It provides no new
+performance result.
+
 ## 2026-12-19 · Verify the 0.38.0 download
 
 The [Windows CLI](../evals/trials/README.md#windows-0380-receipt)
