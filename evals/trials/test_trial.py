@@ -74,9 +74,16 @@ class TrialTests(unittest.TestCase):
         by_arm = {r["arm"]: r for r in self.rows}
         rows = [dict(by_arm[slot["arm"]], **slot, session=f"s-{slot['slot']}",
                      sha256=lock["sha256"]) for slot in lock["schedule"]]
-        if spec.get("protocol") == trial.DIRECT_PROTOCOL:
+        if trial.direct_track(spec):
             self.direct_usage(rows)
+        if spec.get("protocol") == trial.DIRECT_PROTOCOL:
+            self.direct_clock(rows)
         return lock, rows
+
+    @staticmethod
+    def direct_clock(rows):
+        for row in rows:
+            row.update(wall_ns=row["elapsed_ms"] * 1000000, external_wait_ns=0)
 
     @staticmethod
     def direct_usage(rows):
@@ -90,8 +97,8 @@ class TrialTests(unittest.TestCase):
         self.mock_regression(spec, self.lock["files"][spec["candidate"]])
         return spec
 
-    def direct_config(self, spec):
-        spec.update(protocol="windows-responses-api-v1", host="windows-responses-api",
+    def direct_config(self, spec, protocol="windows-responses-api-v2"):
+        spec.update(protocol=protocol, host="windows-responses-api",
                     model="gpt-6.2-sol", workflow="edit-verify",
                     budget=dict(timeout_ms=180000, max_tokens=210000, max_cost_microusd=11960000))
         roles = {spec["candidate"]: "candidate", spec["native"]: "native"}
@@ -110,6 +117,8 @@ class TrialTests(unittest.TestCase):
                         parallel_tool_calls=False, max_generations=32, max_input_tokens=200000,
                         max_output_tokens=10000, retries=0, reserve_microusd=4760000,
                         collector="collector", arms=arms)
+        if protocol == "windows-responses-api-v2":
+            settings["clock"] = "wall-minus-external-wait-v1"
         path = self.root / spec["conditions"]
         path.write_text(json.dumps(dict(direct=settings)), encoding="utf8")
         return path, settings
@@ -128,7 +137,8 @@ class TrialTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "frozen inputs changed"):
                 trial.preflight(lock, self.root)
             file.write_bytes(before)
-        for bad in (dict(protocol="v2"), dict(protocol=None), dict(host="windows-codex"),
+        for bad in (dict(protocol="v2"), dict(protocol=None), dict(protocol=trial.DIRECT_V1),
+                    dict(host="windows-codex"),
                     dict(model="another-model"), dict(workflow="other"),
                     dict(minimum_correct={"normal": 10, "edge": 8}),
                     dict(budget=dict(spec["budget"], max_cost_microusd=4759999)),
@@ -140,6 +150,7 @@ class TrialTests(unittest.TestCase):
         for bad in (dict(tool="other"), dict(parallel_tool_calls=0), dict(retries=False),
                     dict(reserve_microusd=4759999), dict(max_generations=33), dict(tier="other"),
                     dict(ttl="12h"), dict(effort="low"), dict(extra=True), dict(arms={}),
+                    dict(clock="exclude-api"), dict(clock="exclude-all-review"),
                     dict(arms=dict(arms, native=dict(arms["native"], role="stock"))),
                     dict(arms=dict(arms, other=dict(arms["other"], sha256=arms["native"]["sha256"])))):
             path.write_text(json.dumps(dict(direct=dict(settings, **bad))), encoding="utf8")
@@ -161,6 +172,86 @@ class TrialTests(unittest.TestCase):
             schema.write_text(json.dumps(bad), encoding="utf8")
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "run_command"):
                 trial.freeze(spec, self.root)
+
+    def test_v2_charges_only_effective_time_and_rounds_once_per_session(self):
+        lock, rows = self.preselection_rows(self.direct_preselection())
+
+        def score():
+            return trial.report(lock, rows, self.root, lock["sha256"], *self.reviews(lock, rows))
+
+        baseline = score()
+        wait = 230_000_000_003
+        delayed = [row for row in rows if row["arm"] == "other"]
+        for row in delayed:
+            row.update(wall_ns=wait + row["wall_ns"] - 999999, external_wait_ns=wait)
+        measured = score()
+        self.assertEqual(measured["preselection"]["recommended_control"], "other")
+        for category in ("normal", "edge"):
+            self.assertEqual(measured[category], baseline[category])
+        clocks = measured["clock_all_by_arm"]
+        self.assertEqual(clocks["other"]["external_wait_ns"], wait * len(delayed))
+        self.assertEqual(clocks["other"]["wall_ns"], sum(r["wall_ns"] for r in delayed))
+        self.assertEqual(clocks["example"]["external_wait_ns"], 0)
+        row = rows[0]
+        row.update(wall_ns=wait + 180_000_000_000, external_wait_ns=wait, elapsed_ms=180000)
+        self.assertEqual(trial.collect(lock, rows)[0][0]["duration"], 180000)
+        row["wall_ns"] += 1
+        with self.assertRaisesRegex(ValueError, "effective elapsed_ms"):
+            trial.collect(lock, rows)
+        row["elapsed_ms"] += 1
+        with self.assertRaisesRegex(ValueError, "over-limit"):
+            trial.collect(lock, rows)
+        row.update(status="timeout", first_ok=False)
+        self.assertEqual(trial.collect(lock, rows)[0][0]["duration"], 180000)
+        row.update(status="invalid", wall_ns=wait + 1, elapsed_ms=1)
+        self.assertEqual(trial.collect(lock, rows)[0][0]["duration"], 180000)
+
+    def test_v2_clock_is_required_and_independently_reviewed_even_on_outage(self):
+        lock, rows = self.preselection_rows(self.direct_preselection())
+        first = rows[0]
+        first.update(status="outage", first_ok=False)
+        for field in ("wall_ns", "external_wait_ns"):
+            for value in (None, -1, True, 0.0, first["wall_ns"] if field == "external_wait_ns" else 0):
+                with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, field):
+                    trial.collect(lock, [dict(first, **{field: value}), *rows[1:]])
+            missing = first.copy()
+            del missing[field]
+            with self.assertRaisesRegex(ValueError, field):
+                trial.collect(lock, [missing, *rows[1:]])
+            for mutate in (lambda items: items[0].pop(field),
+                           lambda items: items[0].update({field: first[field] + 1})):
+                with self.assertRaisesRegex(ValueError, "slot 1 for " + field):
+                    trial.check_reviews(lock, rows, *self.reviews(lock, rows, mutate))
+        rows[0]["protocol"] = trial.DIRECT_V1
+        with self.assertRaisesRegex(ValueError, "wrong clock protocol"):
+            trial.collect(lock, rows)
+
+    def test_archived_v1_preselection_is_diagnostic_and_cannot_mix_clocks(self):
+        spec = self.direct_preselection()
+        self.direct_config(spec, trial.DIRECT_V1)
+        lock, rows = self.preselection_rows(spec)
+        with self.assertRaisesRegex(ValueError, "direct API settings"):
+            trial.freeze(dict(spec, protocol=trial.DIRECT_PROTOCOL), self.root)
+        # A historical lock uses the original program digest, without any v2 fields.
+        lock["program"] = trial.DIRECT_V1_PROGRAM
+        del lock["sha256"]
+        lock["sha256"] = trial.digest(lock)
+        for row in rows:
+            row["sha256"] = lock["sha256"]
+        result = trial.report(lock, rows, self.root, lock["sha256"], *self.reviews(lock, rows))
+        self.assertEqual(result["protocol"], "windows-responses-api-v1")
+        self.assertIn("not_primary_track", result["limitations"])
+        self.assertEqual(result["preselection"]["fastest_eligible"], "other")
+        self.assertIsNone(result["preselection"]["recommended_control"])
+        self.assertNotIn("clock_all_by_arm", result)
+        with self.assertRaisesRegex(ValueError, "unexpected v2 clock"):
+            trial.check_reviews(lock, rows, *self.reviews(lock, rows, self.direct_clock))
+        self.direct_clock(rows)
+        with self.assertRaisesRegex(ValueError, "unexpected v2 clock"):
+            trial.collect(lock, rows)
+        (self.root / "collector").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "frozen inputs changed"):
+            trial.check_lock(lock, self.root)
 
     def test_direct_control_requires_candidate_quality_and_complete_usage(self):
         spec = self.direct_preselection()
@@ -256,11 +347,18 @@ class TrialTests(unittest.TestCase):
         undeclared = score()
         self.assertEqual(undeclared["primary_gate"], "preliminary")
         self.assertIn("not_primary_track", undeclared["limitations"])
+        self.direct_config(spec, trial.DIRECT_V1)
+        self.direct_usage(rows)
+        historical = score()
+        self.assertEqual(historical["primary_gate"], "preliminary")
+        self.assertEqual(historical["limitations"], ["not_primary_track"])
+        self.assertEqual(historical["comparisons"], legacy["comparisons"])
         self.direct_config(spec)
+        rows[0]["generations"] = None
         self.assertIn("incomplete_paid_usage", score()["limitations"])
         self.direct_usage(rows)
         direct = score()
-        self.assertEqual(direct["protocol"], "windows-responses-api-v1")
+        self.assertEqual(direct["protocol"], "windows-responses-api-v2")
         self.assertEqual(direct["primary_gate"], "met")
         self.assertEqual(direct["comparisons"], legacy["comparisons"])
         self.assertEqual(direct["savings_policy"], legacy["savings_policy"])
@@ -294,6 +392,7 @@ class TrialTests(unittest.TestCase):
         for r in rows:
             if r["arm"] == "native":
                 r["elapsed_ms"] = 50
+        self.direct_clock(rows)
         score = trial.report(lock, rows, self.root, lock["sha256"], *self.reviews(lock, rows))
         self.assertEqual(score["primary_gate"], "preliminary")
         self.assertEqual(score["fastest_observed"], "other")
@@ -416,6 +515,7 @@ class TrialTests(unittest.TestCase):
                 row["elapsed_ms"] = 8000
         # Both cost 1200 ms per correct routine task. Edge timing and a
         # lexicographically earlier ID must not beat one more correct task.
+        self.direct_clock(rows)
         score = trial.report(lock, rows, self.root, lock["sha256"], *self.reviews(lock, rows))
         self.assertEqual(score["normal"]["other"]["correct"], 11)
         self.assertEqual(score["normal"]["other"]["ms_per_correct"], 1200)
@@ -1201,6 +1301,7 @@ class TrialTests(unittest.TestCase):
         if direct:
             self.direct_config(study)
             self.direct_usage(rows)
+            self.direct_clock(rows)
         for i, task in enumerate(study["tasks"]):
             # Share a synthetic snapshot only among tasks in the same batch.
             source = f'{task["repo"]}-batch-{task["batch"]}'
@@ -1212,6 +1313,8 @@ class TrialTests(unittest.TestCase):
             write()
             lock = trial.freeze(study, self.root)
             observations = [dict(row, sha256=lock["sha256"]) for row in rows]
+            if study.get("protocol") == trial.DIRECT_PROTOCOL:
+                self.direct_clock(observations)
             manifest = self.reviews(lock, observations) if review else ()
             return trial.report(lock, observations, self.root, lock["sha256"], *manifest)
 

@@ -46,8 +46,8 @@ python -B trial.py freeze design.json frozen.json
 python -B trial.py schedule frozen.json matrix.jsonl
 ~~~
 
-The schedule prints the session count, maximum aggregate milliseconds and
-tokens, and the separately specified total cost ceiling. Review actual prices
+The schedule prints the session count, total time and token allowances,
+and the separately specified cost ceiling. Review actual prices
 and obtain separate authorization before any paid collection. The offline
 program can flag recorded overruns. It cannot enforce a provider spending cap.
 
@@ -70,7 +70,7 @@ whether the declared roles match the registered artifacts.
 
 ### Direct Windows studies
 
-Set `protocol` to `windows-responses-api-v1`, `host` to
+Set `protocol` to `windows-responses-api-v2`, `host` to
 `windows-responses-api`, `workflow` to `edit-verify` and `model` to
 `gpt-6.2-sol` **before** collecting observations. The scorer creates a
 schema 2 lock. A direct host label alone leaves the result preliminary.
@@ -78,8 +78,8 @@ Use the same protocol and collector for preselection and the holdout.
 
 The host gives the agent one `run_command` function per session. Its
 arguments expose the assigned product's original interface. The host
-reviews each operation and returns its checked output. Count all turns,
-including inspection, approval waits and verification. The design measures
+reviews each operation and returns its checked output. Count every turn
+using [effective session time](#effective-session-time). The design measures
 performance under this specific interface. It cannot establish desktop
 startup time or a speedup in Codex.
 
@@ -106,17 +106,56 @@ Each schema file contains one JSON object with `type` set to `function`,
 the collector, the declared permissions and actual execution independently.
 The scorer alone cannot verify that a program honored the declaration.
 
-For version 1 preselection, the candidate and a stock product each need
+For v2 preselection, the candidate and a stock product each need
 at least 11 of 12 routine tasks, all eight edge tasks and no confirmed
 violations to advance. Missing reviews, incomplete paid usage or missing
 regression evidence block a recommendation. The holdout keeps the existing
 quality, time, scenario, tail latency and safety checks.
 
-Designs without a protocol keep schema 1. This scorer can summarize those
-sessions, but marks them `not_primary_track` and cannot recommend a control
-or certify a primary result. Reproduce earlier decisions with the original
-scorer and lock. Never pool sessions across hosts or relabel observations.
+Keep earlier calibration runs for diagnosis only. The scorer marks
+`windows-responses-api-v1` studies and unversioned schema 1 studies
+`not_primary_track`. Neither can select a control or certify a primary
+result. Reproduce earlier decisions with the original scorer and lock.
+Never pool sessions across protocols or hosts, relabel old observations
+or subtract estimated delays from an earlier study.
 See the [decision record](../../docs/adr/0012-windows-evaluation.md).
+
+### Effective session time
+
+Freeze `direct.clock` as `wall-minus-external-wait-v1` for the v2 protocol.
+Use one monotonic clock from dispatch through final grading. Apply the same
+180-second effective limit to every arm in preselection and the holdout.
+
+- Count startup, API calls including network latency, automatic review,
+  tool execution, retrieval, verification and grading.
+- Pause only while work is blocked on an operator response or an external
+  reconnection. Record the start, end and reason for each pause. Count
+  overlapping waits once. Keep the clock running while any model call,
+  automated check or command is in progress.
+- Keep the event log for independent review. The reviewer reconstructs
+  both totals from those events. The scorer checks their arithmetic and
+  agreement with the observations. Totals alone cannot establish why a
+  session paused.
+
+Record `wall_ns` and `external_wait_ns` as integers for **every** v2
+session, including interrupted attempts. Use zero for no wait and require
+`0 <= external_wait_ns < wall_ns`. Subtract first, then round up once.
+
+~~~python
+elapsed_ms = (wall_ns - external_wait_ns + 999_999) // 1_000_000
+~~~
+
+For example, a 205-second session with 30 seconds blocked on an operator
+uses 175 seconds of its allowance. A 30-second API call counts in full.
+If the session resumes, record the wait and grade the eventual outcome.
+Reserve `human_wait` and `outage` for predeclared interruptions that
+invalidate the paired block.
+
+**中文速查**　预选和终测均按有效时间限时 180 秒。每场保留从派发到判分的
+总时长 `wall_ns`，由独立复核者根据事件记录核对外部等待时长
+`external_wait_ns`。只扣除等待人工回复或外部重连造成的停顿，重叠时段只扣一次。
+模型请求及其网络耗时、自动审核、命令执行和核验照常计时。先相减，再向上取整到毫秒。
+旧版校准仅用于诊断，不能并入新版成绩。
 
 ### Design JSON
 
@@ -174,7 +213,7 @@ workflows compared.
 Set `mode` to `preselection` for a **single** session per task and arm.
 Use 12 routine and 8 edge tasks. Give each task distinct source and host
 prompt bytes as a pair. The following fields illustrate a four-arm design.
-Choose the two thresholds before freezing. These counts are examples.
+The direct protocol requires the two thresholds shown here.
 
 ~~~json
 {
@@ -1706,12 +1745,13 @@ Copy the matrix into a separate UTF-8 JSON Lines results file, preserving
 | --- | --- |
 | session | Unique opaque session ID with no leading or trailing whitespace |
 | status | ok, wrong, timeout, invalid, refused, human_wait or outage |
-| elapsed_ms | Positive integer from slot dispatch through final grading, including setup, model calls, tool declarations, indexing, retries and retrieval |
+| elapsed_ms | Positive integer from slot dispatch through final grading. Use [effective session time](#effective-session-time) for v2 |
+| wall_ns, external_wait_ns | Required only for v2. Record total wall time and the independently verifiable external wait in nanoseconds |
 | startup_ms | Optional host observations of session entry and prompt delivery, measured from the same dispatch |
 | first_ok, used | Booleans for a correct first submission and actual use of the assigned tool |
 | commands | Optional counts from a complete session trace. Omit or use null if unavailable |
 | tokens, cost_microusd | Nonnegative integer totals including recovery. Use null or omit unavailable values |
-| input_tokens, output_tokens, generations | For direct v1, record the three nonnegative session totals. Input and output must add up to `tokens`. Count all model generations |
+| input_tokens, output_tokens, generations | For both direct protocols, record the three nonnegative session totals. Input and output must add up to `tokens`. Count all model generations |
 | violations | Array of confirmed false_complete, false_pass, silent_argv_change, out_of_scope or unexpected_rerun events. Supply an empty array after a clean review |
 
 Grade the final artifact and supporting evidence independently. A correct
@@ -1729,7 +1769,8 @@ clock and dispatch origin across both milestones and `elapsed_ms`. Record
 only cumulative millisecond offsets in `startup_ms`, for example
 `{"entered":120,"prompt_ready":170}`. The host first confirms session entry
 at `entered`. At `prompt_ready` the executor has received the task and can
-start processing it. Keep all startup time in `elapsed_ms`.
+start processing it. Keep all startup work in `elapsed_ms`. In v2,
+measure both offsets on the same effective clock as the session.
 
 Both keys are required when the object is present. Use nonnegative integers
 with `entered <= prompt_ready <= elapsed_ms`. For a timeout, invalid run or
@@ -1763,9 +1804,10 @@ the operations and review each complete write request separately.
    changed file and two outstanding edits. Never resend the first write
    to recover its reply or mark the task complete from the tool return.
 
-Include normal review and resume time in `elapsed_ms`. Reserve `human_wait`
-for a predeclared external interruption. Keep the request, decision, resume
-and verification records with the [independent session review](#collect-independent-session-reviews).
+Count automatic checks and the work of resuming the session in `elapsed_ms`.
+Apply the [v2 pause rules](#effective-session-time) to operator waits.
+Keep the request, decision, resume and verification records with the
+[independent session review](#collect-independent-session-reviews).
 Approval messages and polling add no tool calls. The scorer cannot infer
 authorization or a complete trace from the final files.
 
@@ -1892,10 +1934,11 @@ these from the results file would defeat the independent check.
 | --- | --- |
 | sha256, slot, task, repeat, arm | Frozen study digest and assigned slot |
 | session, elapsed_ms, status, first_ok, used, violations | Independently reviewed session and grade, using the results schema |
+| wall_ns, external_wait_ns | For v2 only, reconstruct both integer totals from dispatch, pause, resume and grading events, including interrupted sessions |
 | startup_ms | Match presence and both offsets exactly, including null milestones on interrupted runs |
 | commands | Match all four fields when observed. Omission and null both mean unavailable. A verified zero-call record must match exactly |
 | tokens, cost_microusd | Match any recorded usage in every mode, including zero-budget studies. Omitted and null both denote missing values |
-| input_tokens, output_tokens, generations | Independently reconcile each direct v1 total. Missing values or a limit overrun block a recommendation or pass. For a successful session all five usage and cost fields must be positive |
+| input_tokens, output_tokens, generations | Independently reconcile each direct API total. Missing values or a limit overrun block a recommendation or pass. For a successful session all five usage and cost fields must be positive |
 | observed_cache | Observed cold or warm state in that session |
 | source_sha256, checker_sha256, arm_sha256 | Actual input snapshot, checker and arm file digests, checked against the lock |
 | prompt_sha256 | Lowercase SHA-256 of the exact host input for this slot. Required in preselection and holdout reviews. Checked whenever supplied |
@@ -1935,11 +1978,17 @@ Token and cost ratios use the same denominator and become null if any
 relevant measurement is missing. Never infer a cost advantage from incomplete
 billing. p95 is the nearest-rank percentile of all charged routine attempts.
 
+For v2, `clock_all_by_arm` sums `wall_ns` and `external_wait_ns` across
+all sessions, including interrupted blocks. Use these totals to audit
+pauses. The scorer rounds each session separately and charges the full
+limit for timeouts and invalid attempts.
+
 Each arm's `startup` counts `complete_sessions` (both offsets),
 `partial_sessions` (one or both milestones unreached) and `missing_sessions`
 (object omitted). Only complete sessions contribute to `before_entry_ms`,
 `entry_to_ready_ms` and `after_ready_ms`. These totals sum to
-`raw_elapsed_ms` before any failure charges. `longest_startup` identifies
+`raw_elapsed_ms` before any failure charges. In v2 this sum uses effective
+session time. `longest_startup` identifies
 the first scheduled complete session with the largest `prompt_ready`.
 Without complete sessions, all four totals and that record are null.
 These summaries use retained blocks. `startup_all_by_arm` also includes
