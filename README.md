@@ -279,6 +279,10 @@ by its trusted absolute path. The host supplies the approval UI.
 
 ## Inspect a failure once
 
+If Windows PowerShell 5.1 loses a built-in command when called from PowerShell 7,
+[check the child module path](docs/run.md#when-windows-powershell-cannot-find-a-built-in-command)
+before reinstalling anything.
+
 Use [native runs](docs/run.md) for an authorized local process. The CLI captures stdout
 and stderr separately. Ask for a byte range with `sash output` or use `sash diagnose`
 for pytest and Rust test logs. Reading stored output never starts the program again.

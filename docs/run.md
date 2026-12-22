@@ -172,6 +172,43 @@ in Windows mode preserved all 12. The Sash pipe preserved all 12 in both
 shells. For simple arguments that already arrive intact, direct invocation
 avoids the extra process.
 
+## When Windows PowerShell cannot find a built-in command
+
+If `Get-FileHash` or `Expand-Archive` works in Windows PowerShell 5.1
+but disappears when you start it through Sash from PowerShell 7, check
+the module search path. PowerShell 7 [adjusts the path for a direct
+launch](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_psmodulepath?view=powershell-7.5).
+An intermediate process can pass PowerShell 7 module directories on to
+5.1. Even with `-NoProfile`, module loading can fail.
+
+For a task that needs only built-in commands, try this read-only probe
+with a trusted Sash installation and the system copy of Windows PowerShell.
+The empty override applies to the child and its descendants. Your terminal
+keeps its own module path.
+
+```powershell
+$winPS = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$check = 'Get-Command Get-FileHash,Expand-Archive -ErrorAction Stop | Select-Object Name,Version'
+sash run --no-store --ascii-json --env 'PSModulePath=' -- $winPS -NoProfile -NonInteractive -Command $check
+```
+
+Look for `code` 0 and both command names in `stdout.preview`. To compare,
+omit `--env 'PSModulePath='` from this probe. If only the override succeeds,
+use it for the approved 5.1 command after checking its module requirements.
+Custom module locations may be lost. Avoid changing the machine or user
+environment. Check for side effects before retrying a failed task.
+
+### Windows PowerShell 找不到内置命令
+
+从 PowerShell 7 经 Sash 启动 Windows PowerShell 5.1 时，子进程可能继承
+7 的模块路径，导致 `Get-FileHash` 或 `Expand-Archive` 加载失败。
+`-NoProfile` 也可能遇到这个问题。上例只查询命令，检查 `code` 为 0
+且 `stdout.preview` 中有两个命令名。去掉 `--env 'PSModulePath='` 可做对照。
+
+如果只有加上该选项才能成功，先确认任务无需自定义模块路径，再为获批的
+5.1 命令加上它。空值仅传给子进程及其后代，当前终端的设置保持不变。
+原任务若可能已写入，请先核查现场。
+
 ## Send saved stdout as bytes
 
 In 0.14.0 or later, when a command already produced the data, use

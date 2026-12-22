@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-22 · Check Windows PowerShell module lookup
+
+On a Windows host running PowerShell 7.7.0, a 5.1 child launched through
+Sash 0.38.1 could not resolve two built-in commands. The
+[read-only probe](run.md#when-windows-powershell-cannot-find-a-built-in-command)
+found both with a child-only environment override. Removing the override
+reproduced the failure. A 5.1 parent passed both ways.
+
 ## 2026-12-22 · Verify the 0.38.1 download
 
 The [Windows download](../evals/trials/README.md#windows-0381-receipt)

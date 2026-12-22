@@ -231,6 +231,9 @@ ID 不保存例外，写入时须逐项传入获批的 `--keep-line`。
 
 ## 测试失败后直接查原记录
 
+从 PowerShell 7 调用 Windows PowerShell 5.1 时，如果突然找不到内置命令，
+先[检查子进程的模块路径](docs/run.md#windows-powershell-找不到内置命令)。
+
 用[本地执行命令](docs/run.md)启动已授权的程序，分别保留标准输出和错误输出。
 `sash output` 按字节位置读取，`sash diagnose` 定位 pytest 和 Rust 测试中的失败。
 从 0.22.0 起可[直接显示断言原文](docs/run.md#read-a-failing-assertion-directly)，并给出原始流与字节范围。
