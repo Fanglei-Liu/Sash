@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.38.1 · 2026-12-22
+
+[Decide when to verify an edit again](docs/releases/v0.38.1.md).
+
+- The Windows quick start now explains how to review matching lines
+  and check the writer's receipt. It also shows when later changes
+  need a fresh check. Search, writing and verification are unchanged.
+
 ## 0.38.0 · 2026-12-19
 
 [Get match positions without sending source lines](docs/releases/v0.38.0.md).

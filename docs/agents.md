@@ -94,6 +94,8 @@ already checks bytes in the selected scope and staged entries across the
 repository. It cannot establish that unrelated files outside that scope
 were untouched. With 0.22.0 use `sash.exe guide --agent writer`.
 Starting in 0.38.0 the two CLI screens show just the quick start.
+The [0.38.1 example](releases/v0.38.1.md) shows when to reuse the receipt
+and when to verify again with the original review ID.
 Open `sash-edit.exe --help` for the full examples, including multiple pairs,
 quoted terms and reading back changed files.
 
@@ -442,7 +444,9 @@ created and start a new session.
 `sash-edit.exe --help` 都会显示同一份已跟踪文件的替换示例。先审阅原文，
 单独批准完整的写入命令后才能写入。回执核对选定范围内的字节和全仓暂存条目，
 无法证明范围外的工作区文件未变。
-从 0.38.0 起，前两个帮助页面只保留入门示例。多组替换、引号传参和写后回读的
+从 0.38.0 起，前两个帮助页面只保留入门示例。
+[0.38.1 示例](releases/v0.38.1.md#中文)说明什么时候可以直接用回执，什么时候要用原审阅编号复查。
+多组替换、引号传参和写后回读的
 完整示例可在 `sash-edit.exe --help` 中查看。
 
 单条规则下，若 `src/a.ini` 第 2 行有两处旧名示例都要保留，先确认
