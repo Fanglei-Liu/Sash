@@ -987,6 +987,10 @@ function helpCommands({run,sash}) {
         assert.match(quick,/Full hits are saved unless --no-store/);
         assert.ok(Buffer.byteLength(quick) <= 2048);
         assert.match(quick,/working in both commands/);
+        assert.match(quick,/brief_review includes OLD lines/);
+        assert.match(quick,/List only files to change/);
+        assert.match(quick,/receipt checks exact bytes in scope and\s+staged entries repo-wide at review and verification/);
+        assert.match(quick,/Recheck for later changes/);
         assert.match(quick,/sash-edit\.exe --help/);
       } else {
         assert.match(help,/Repeat --path for literal files or folders and --suffix/);
@@ -1206,36 +1210,55 @@ function checkReleaseReview(find,write,remaining) {
 
 // The writer checks its own plan. No extra command is needed even with
 // two exceptions on the same line. Test a later guarded read separately.
-function helpExample({cwd,run,sash},help,keepLine) {
-  const find = help.find.slice(), write = help.write.slice();
+function helpExample({cwd,run,sash},help,{keepLine=false,briefOnly=false}={}) {
+  const find = briefOnly ? help.folders : help.find;
+  const write = help.write.slice();
   const a = "src/a.ini", b = "src/b.ini";
   const file = p => path.join(cwd,p);
   const wide = word => Buffer.from("\ufeffvalue="+word+"\r\n","utf16le");
   fs.mkdirSync(file("src"));
+  if (briefOnly) fs.mkdirSync(file("tests"));
   fs.writeFileSync(file(a),"staged version");
   fs.writeFileSync(file(b),wide("OLD"));
   fs.writeFileSync(file("notes.txt"),"OLD");
   run("git",["-c","core.autocrlf=false","add","--",a,b,"notes.txt"]);
-  const index = fs.readFileSync(file(".git/index"));
   const second = keepLine ? "# OLD OLD" : "other=1";
   fs.writeFileSync(file(a),"OLD=OLD\n"+second+"\r\n");
 
+  if (briefOnly) {
+    // An empty selected directory is a coverage gap, even when the index matches.
+    const stopped = JSON.parse(run(sash,find,2));
+    assert.equal(stopped.complete,false);
+    assert.equal(stopped.baseline.exact_ready,false);
+    assert.equal(stopped.baseline.index_recheck.verdict,"passed");
+    assert.deepEqual(stopped.issues,[{path:"tests",reason:"no_candidates"}]);
+    fs.writeFileSync(file("tests/quiet.cfg"),"stable\n");
+    run("git",["-c","core.autocrlf=false","add","--","tests/quiet.cfg"]);
+  }
+  const index = fs.readFileSync(file(".git/index"));
   const checks = JSON.parse(run(sash,find));
-  assert.equal(checks.kind,"review_checks");
-  assert.equal(checks.complete,true);
-  assert.equal(checks.changes,undefined);
-  const {proposal:review,read} = checks;
-  assert.deepEqual([checks,review,read].map(part => part.cli_exit),[0,0,0]);
-  assert.equal(read.baseline_id,review.id);
-  assert.deepEqual(read.items.map(i => [i.path,i.encoding,i.text,i.next_line,i.issue]),[
-    [a,"utf-8","OLD=OLD\n"+second+"\r\n",null,null],
-    [b,"utf-16le","value=OLD\r\n",null,null],
-  ]);
+  const review = briefOnly ? checks : checks.proposal;
+  if (briefOnly) {
+    assert.equal(review.cli_exit,0);
+    assert.equal(review.files_read,3);
+    assert.deepEqual(review.query,{query:"OLD",also:["NEW"],paths:["src","tests"],globs:["*.ini","*.cfg"],scope:"tracked"});
+  } else {
+    assert.equal(checks.kind,"review_checks");
+    assert.equal(checks.complete,true);
+    assert.equal(checks.changes,undefined);
+    const {read} = checks;
+    assert.deepEqual([checks,review,read].map(part => part.cli_exit),[0,0,0]);
+    assert.equal(read.baseline_id,review.id);
+    assert.deepEqual(read.items.map(i => [i.path,i.encoding,i.text,i.next_line,i.issue]),[
+      [a,"utf-8","OLD=OLD\n"+second+"\r\n",null,null],
+      [b,"utf-16le","value=OLD\r\n",null,null],
+    ]);
+    assert.deepEqual(review.query,{query:"OLD",also:["NEW"],paths:[a,b],scope:"tracked"});
+  }
   assert.equal(review.kind,"brief_review");
   assert.equal(review.complete,true);
   assert.equal(review.boundary,"git_root");
   assert.deepEqual(review.issues,[]);
-  assert.deepEqual(review.query,{query:"OLD",also:["NEW"],paths:[a,b],scope:"tracked"});
   assert.ok(review.baseline.exact_ready && review.baseline.index_ready);
   const rows = [[1,[1,5],"OLD=OLD"]];
   if (keepLine) rows.push([2,[3,7],second]);
@@ -1259,11 +1282,11 @@ function helpExample({cwd,run,sash},help,keepLine) {
   const exceptions = keepLine ? ["--keep-line",a+":2"] : [];
   assert.deepEqual(write,[review.id,"--replace","OLD","NEW","tracked","3",...exceptions,"--write",a,b]);
   const remaining = keepLine ? [{path:a,positions:[[2,3],[2,7]]}] : [];
-  if (keepLine) checkReleaseReview(find,write,remaining);
+  if (keepLine && !briefOnly) checkReleaseReview(find,write,remaining);
   const receipt = JSON.parse(run(nativeEditor,write));
   assert.deepEqual(receipt,{
     schema_version:1,kind:"edit_receipt",verdict:"passed",baseline_id:review.id,id:receipt.id,
-    scope:"tracked",checked_files:2,edits:3,counts:[keepLine ? 2 : 0,3],index_entries:"passed",
+    scope:"tracked",checked_files:briefOnly ? 3 : 2,edits:3,counts:[keepLine ? 2 : 0,3],index_entries:"passed",
     changed:[a,b],remaining,
   });
   assert.match(receipt.id,/^R[A-Za-z0-9]{24}$/);
@@ -1272,7 +1295,20 @@ function helpExample({cwd,run,sash},help,keepLine) {
   assert.deepEqual(fs.readFileSync(file(b)),wide("NEW"));
   assert.equal(fs.readFileSync(file("notes.txt"),"utf8"),"OLD");
   assert.deepEqual(fs.readFileSync(file(".git/index")),index);
-  if (keepLine) {
+  if (briefOnly) {
+    // A later change in a file with no OLD or NEW hits leaves all counts intact.
+    const quiet = file("tests/quiet.cfg");
+    assert.equal(fs.readFileSync(quiet,"utf8"),"stable\n");
+    fs.appendFileSync(quiet,"later\n");
+    const later = JSON.parse(run(sash,["verify",review.id,"--receipt",...exceptions,"--ascii-json"],1));
+    assert.equal(later.verdict,"failed");
+    assert.equal(later.replacement.verdict,"failed");
+    assert.equal(later.index_entries.verdict,"passed");
+    assert.deepEqual(later.counts,receipt.counts);
+    assert.ok(!("receipt" in later));
+    assert.equal(fs.readFileSync(quiet,"utf8"),"stable\nlater\n");
+    assert.deepEqual(fs.readFileSync(file(".git/index")),index);
+  } else if (keepLine) {
     const reread = JSON.parse(run(sash,["read",a,b,"--if-unchanged",receipt.id,"--ascii-json"]));
     assert.equal(reread.baseline_id,receipt.id);
     assert.deepEqual(reread.items.map(i => i.text),["NEW=NEW\n"+second+"\r\n","value=NEW\r\n"]);
@@ -1530,10 +1566,12 @@ async function check() {
   const help = withCheckout(helpCommands);
   withCheckout(ctx => helpFolders(ctx,help));
   console.log("PASS Windows help filters folders and suffixes and reads first lines of matching files");
-  withCheckout(ctx => helpExample(ctx,help,false));
+  withCheckout(ctx => helpExample(ctx,help));
   console.log("PASS Windows help review and writer receipt with unstaged edits");
-  withCheckout(ctx => helpExample(ctx,help,true));
+  withCheckout(ctx => helpExample(ctx,help,{keepLine:true}));
   console.log("PASS Windows help preserves both matches on one line and staged entries");
+  withCheckout(ctx => helpExample(ctx,help,{keepLine:true,briefOnly:true}));
+  console.log("PASS Windows quick start verifies kept positions and detects later drift in an unmatched file");
   withCheckout(suffixHelpExample);
   withCheckout(keepNewExample);
   console.log("PASS 0.32 bilingual release keeps existing names and refuses unprotected mixed lines");
