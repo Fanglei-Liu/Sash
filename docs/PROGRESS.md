@@ -1,5 +1,14 @@
 # Development log
 
+## 2026-12-22 · Prepare the Windows 1.0.0 package
+
+The [installation guide](install.md) checks the paired writer without
+starting it. In a local Windows x64 build, Windows PowerShell 5.1 and
+PowerShell 7.7 both stopped on duplicate checksums, an incorrect digest
+and a mismatched writer. Both ran the [argument example](releases/v1.0.0.md)
+and found the saved result. The [0.38.1 download checks](../evals/trials/README.md#windows-0381-receipt)
+remain specific to that earlier build.
+
 ## 2026-12-22 · Check Windows PowerShell module lookup
 
 On a Windows host running PowerShell 7.7.0, a 5.1 child launched through

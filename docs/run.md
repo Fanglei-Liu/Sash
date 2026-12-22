@@ -181,8 +181,9 @@ launch](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell
 An intermediate process can pass PowerShell 7 module directories on to
 5.1. Even with `-NoProfile`, module loading can fail.
 
-For a task that needs only built-in commands, try this read-only probe
-with a trusted Sash installation and the system copy of Windows PowerShell.
+For a task that needs only built-in commands, try this lookup with a
+trusted Sash installation and the system copy of Windows PowerShell.
+`Get-Command` can load modules, so use trusted module locations.
 The empty override applies to the child and its descendants. Your terminal
 keeps its own module path.
 
@@ -192,7 +193,8 @@ $check = 'Get-Command Get-FileHash,Expand-Archive -ErrorAction Stop | Select-Obj
 sash run --no-store --ascii-json --env 'PSModulePath=' -- $winPS -NoProfile -NonInteractive -Command $check
 ```
 
-Look for `code` 0 and both command names in `stdout.preview`. To compare,
+Check that `cli_exit` and `code` are both 0 and that both command names
+appear in `stdout.preview`. To compare,
 omit `--env 'PSModulePath='` from this probe. If only the override succeeds,
 use it for the approved 5.1 command after checking its module requirements.
 Custom module locations may be lost. Avoid changing the machine or user
@@ -202,8 +204,9 @@ environment. Check for side effects before retrying a failed task.
 
 从 PowerShell 7 经 Sash 启动 Windows PowerShell 5.1 时，子进程可能继承
 7 的模块路径，导致 `Get-FileHash` 或 `Expand-Archive` 加载失败。
-`-NoProfile` 也可能遇到这个问题。上例只查询命令，检查 `code` 为 0
-且 `stdout.preview` 中有两个命令名。去掉 `--env 'PSModulePath='` 可做对照。
+`-NoProfile` 也可能遇到这个问题。`Get-Command` 可能自动加载模块，
+请使用可信的模块目录。检查 `cli_exit` 和 `code` 均为 0 且 `stdout.preview`
+中有两个命令名。去掉 `--env 'PSModulePath='` 可做对照。
 
 如果只有加上该选项才能成功，先确认任务无需自定义模块路径，再为获批的
 5.1 命令加上它。空值仅传给子进程及其后代，当前终端的设置保持不变。

@@ -1,31 +1,38 @@
-# Windows x64 preview · 安装与卸载
+# Sash 1.0 for Windows x64 · 安装与卸载
 
-The [0.38.1 download checks](../evals/trials/README.md#windows-0381-receipt)
-include hashes for the ZIP and both programs, build provenance and rollback results.
+Download the ZIP and `SHA256SUMS` from the [same release](https://github.com/Fanglei-Liu/Sash/releases/tag/v1.0.0).
+The executables are unsigned. Use a clean, trusted download directory outside
+your projects. If you have GitHub CLI, also verify the build origin before
+extracting with `gh attestation verify sash-1.0.0-windows-x86_64.zip --repo Fanglei-Liu/Sash`.
+Stop if verification fails.
 
-[0.38.1 下载验证记录](../evals/trials/README.md#windows-0381-receipt)列出了压缩包和两个程序的哈希、构建来源及回退结果。
-
-Download the ZIP and `SHA256SUMS` from the same [release](https://github.com/Fanglei-Liu/Sash/releases).
-The executables are unsigned. From a clean download directory, verify the hash
-before extracting. If the GitHub CLI is available, also verify the build origin
-using `gh attestation verify sash-0.38.1-windows-x86_64.zip --repo Fanglei-Liu/Sash`.
-
-从[同一版本](https://github.com/Fanglei-Liu/Sash/releases)下载 ZIP 和 `SHA256SUMS`。
-程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。也可用上方 GitHub CLI 命令核验构建来源。
+从[同一版本](https://github.com/Fanglei-Liu/Sash/releases/tag/v1.0.0)下载 ZIP 和 `SHA256SUMS`。
+程序尚未做 Windows 代码签名。请在项目外新建可信下载目录。
+如有 GitHub CLI，解压前也用上方命令核验构建来源。核验失败时停下。
 
 ```powershell
-$zip = 'sash-0.38.1-windows-x86_64.zip'
-$line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
-if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-if (Test-Path -LiteralPath .\Sash-0.38.1) { throw 'Choose a fresh directory' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.38.1 -ErrorAction Stop
-$tools = (Resolve-Path -LiteralPath .\Sash-0.38.1 -ErrorAction Stop).Path
+$zip = 'sash-1.0.0-windows-x86_64.zip'
+$lines = @(Get-Content -LiteralPath .\SHA256SUMS -ErrorAction Stop | Where-Object { $_.EndsWith("  $zip") })
+if ($lines.Count -ne 1 -or $lines[0] -cnotmatch '^[0-9a-fA-F]{64}  [^ ]+$') { throw 'Expected one checksum for this ZIP' }
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip -ErrorAction Stop).Hash
+if ($hash -ne $lines[0].Substring(0,64)) { throw 'Checksum mismatch' }
+if (Test-Path -LiteralPath .\Sash-1.0.0) { throw 'Choose a fresh directory' }
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-1.0.0 -ErrorAction Stop
+$tools = (Resolve-Path -LiteralPath .\Sash-1.0.0 -ErrorAction Stop).Path
+$reported = & "$tools\sash.exe" --version
+if ($LASTEXITCODE -ne 0 -or $reported -cne 'sash 1.0.0') { throw 'Check the CLI version' }
+$pair = & "$tools\sash.exe" guide --agent writer --local-paths --lang en --ascii-json | ConvertFrom-Json -ErrorAction Stop
+if ($LASTEXITCODE -ne 0 -or $pair.cli_exit -ne 0 -or $pair.guide -cnotlike '*SHA-256*Sash 1.0.0*') { throw 'Check the paired writer' }
 $env:Path = "$tools;$env:Path"
-& "$tools\sash.exe" --version
 & "$tools\sash.exe" doctor --lang zh
 ```
 
-This changes PATH in the current shell only. For a non-UTF-8 pipe into
+[Check argument handling and read the saved output](releases/v1.0.0.md#try-the-argument-check)
+with the same `$tools` variable. [用同一安装目录试传复杂参数并找回输出](releases/v1.0.0.md#中文)。
+
+The CLI checks the adjacent writer without starting it. Keep `$pair` private
+because it includes local paths. This changes PATH in the current shell only.
+For a non-UTF-8 pipe into
 `ConvertFrom-Json`, use [`--ascii-json`](cli.md#reading-an-observation).
 It leaves the shell configuration alone. Check `Get-Command sash` if an alias wins.
 Git scopes use [Git on PATH or an explicit executable](cli.md#select-a-git-executable). Directory scans need no Git installation.
@@ -33,6 +40,7 @@ Fixed-commit searches require Git 2.45 or newer.
 Check the [host's Git context](cli.md#check-the-git-context) before using
 Git scopes. The 0.33.0 package ignores a redirected index or checkout.
 
+核对相邻编辑器时不会启动它。`$pair` 含本机路径，请勿公开。
 上述 PATH 只在当前会话生效。若 PowerShell 管道按非 UTF-8 编码读回 JSON，
 可直接用 `sash read '文档.txt' --ascii-json | ConvertFrom-Json`，无需修改终端配置。
 这只保护 JSON 回传，传给子进程的参数仍需单独核对。Git 范围默认使用 PATH 中的 Git，也可[指定程序](cli.md#select-a-git-executable)。
@@ -41,12 +49,12 @@ Git scopes. The 0.33.0 package ignores a redirected index or checkout.
 通过环境变量指定的临时索引或其他工作区。
 
 Extract into a trusted directory outside any projects. The CLI should
-report `0.38.1`. Use absolute paths including the file extension.
+report `1.0.0`. Use absolute paths including the file extension.
 The [Windows writer](edit-host.md#short-windows-receipt) is optional.
 It can write files without Python or Node. Run `sash.exe guide --agent writer`
 for a review and approval example. Keep Git, the private state and the
 two executables fixed across both calls. Use the [private preview](agents.md#private-windows-preview)
-before giving the paths to an agent. In the 0.38.1 package, this compares
+before giving the paths to an agent. In the 1.0.0 package, this compares
 the adjacent writer with the SHA-256 built into the CLI without running it.
 Stop if the writer check fails. Keep the initial ZIP verification.
 The optional `sash-edit.py`
@@ -59,11 +67,11 @@ load `review/session.cjs` by trusted absolute path and supply their own
 [approval callbacks](../examples/review/README.md#use-the-windows-writer).
 There is no npm installation. Neither editor is started by a search or MCP.
 
-解压到项目之外的可信目录。CLI 应显示 `0.38.1`。使用包含扩展名的绝对路径。
+解压到项目之外的可信目录。CLI 应显示 `1.0.0`。使用包含扩展名的绝对路径。
 可选的 [Windows 编辑器](edit-host.md#中文)会实际写入，直接调用无需 Python 或 Node。
 先用 `sash.exe guide --agent writer --lang zh` 查看审阅和审批步骤。
 把路径交给 Agent 前，先[一起预览两份程序的路径和操作指引](agents.md#本机路径预览)。
-0.38.1 发行包在预览时按 CLI 内置的 SHA-256 核对相邻编辑器，不会启动它。
+1.0.0 发行包在预览时按 CLI 内置的 SHA-256 核对相邻编辑器，不会启动它。
 仍须先核验 ZIP。版本号相同不能证明构建一致。编辑器核对失败时停止使用。
 两次调用沿用同一套程序、Git 和私有状态。原有 `sash-edit.py` 需要隔离的 Python 3.9+。
 先备份所有当前内容、停止其他写入者，选定一个编辑器并单独批准完整命令。
@@ -95,6 +103,12 @@ an independent baseline. Never repeat the write to obtain another ID.
 写后找不到原记录时，先恢复原证据或用独立基线核对，不要为获得新 ID 重复写入。
 
 ## Upgrade, rollback and removal · 升级、回退与清理
+
+For 1.0.0 and 0.38.1, use the same commands. Keep the installations separate.
+The [0.38.1 checks](../evals/trials/README.md#windows-0381-receipt) apply only to that earlier download.
+
+1.0.0 和 0.38.1 的命令相同，安装目录请分开保留。
+[0.38.1 下载验证记录](../evals/trials/README.md#windows-0381-receipt)仅适用于旧版下载件。
 
 Keep versioned directories side by side and point a new terminal at the
 preferred version. Switch both executables and the optional `review/`

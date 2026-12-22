@@ -7,6 +7,8 @@ Sash gives coding agents a native CLI and four read-only MCP tools. Keep
 quoted arguments intact, inspect a failed command without rerunning it,
 and tell a clean rename from a search that skipped files.
 
+[Install Sash 1.0 for Windows x64](docs/install.md) · [Try a round trip with quoted JSON and an empty argument](docs/releases/v1.0.0.md#try-the-argument-check)
+
 **Do you need another search after a write?** The [0.38.1 example](docs/releases/v0.38.1.md)
 shows how to check the receipt and catch a later change even when hit counts stay the same.
 
@@ -24,7 +26,7 @@ To give your agent a first command and a verification example, choose
 a [project guide](docs/agents.md#describe-the-installed-tools).
 For read-only access, see [MCP setup](docs/mcp.md).
 For edits with your own editor, run `sash guide --agent edits`.
-With the optional Windows writer in [0.38.1](docs/releases/v0.38.1.md),
+With the optional Windows writer,
 use `sash guide --agent rename` to replace a literal everywhere or keep
 lines with one exact prefix. For other edits, use `sash guide --agent writer`.
 These commands only print instructions. Review them before setup.
@@ -46,7 +48,7 @@ file with `--keep-file` and still verify it along with the edits.
 
 ## Try it
 
-Download the Windows x64 preview and verify it using the
+Download the Windows x64 ZIP and verify it using the
 [installation guide](docs/install.md). If you are unsure how the
 agent's PowerShell passes arguments, copy this fixed example exactly.
 Run it once from that same command tool. Use Sash 0.9.0 or later.
@@ -119,7 +121,7 @@ If repeated paths would make the command too long,
 If your host clips long replies, [review a file table and request a numbered receipt](docs/releases/v0.24.0.md).
 Keep the entire mapping and check every path before approving the edit.
 
-With the matching 0.38.1 modules, a Node.js host can also
+With the matching 1.0.0 modules, a Node.js host can also
 [present all pairs for one approval](examples/review/README.md#propose-simultaneous-renames).
 The reviewer sees the original lines and every predicted remaining match.
 
@@ -256,7 +258,7 @@ repeat a write to recover a reply.
 **Numbered approvals** · For paths with spaces, brackets or non-ASCII characters,
 [select by file number](docs/edit-host.md#approve-numbered-files-on-windows)
 after checking the complete mapping. Use both executables from the
-same 0.38.1 archive. The 0.21.0 download uses literal paths.
+same 1.0.0 archive. The 0.21.0 download uses literal paths.
 
 Building an agent host? The [Node.js example](examples/review/README.md)
 can gather saved pages for one review, lets a caller select files by
@@ -317,8 +319,8 @@ See the [20 search fixtures](evals/README.md#what-gets-checked)
 and [evidence rules](docs/adr/0001-evidence.md) for coverage checks.
 The [paired recheck experiment](evals/recheck.md) compares two separate CLI
 calls with a combined check on the same 48 files.
-This preview makes no claim of faster end-to-end agent performance.
-It checks literals or line-oriented regular expressions. A text check
+These checks do not establish a speedup for an entire agent session.
+Sash checks literals or line-oriented regular expressions. A text check
 cannot establish that a behavior has been migrated.
 
 ## Project and design

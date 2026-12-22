@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0
+
+[Check Windows arguments and retrieve the result from one saved run](docs/releases/v1.0.0.md).
+
+- The Windows x64 package keeps the CLI, optional writer and read-only MCP
+  tools from 0.38.1. Existing commands and verification rules are unchanged.
+- The installation guide checks the selected ZIP, CLI version and paired
+  writer before changing the current session's PATH. It leaves the writer idle.
+
 ## 0.38.1 · 2026-12-22
 
 [Decide when to verify an edit again](docs/releases/v0.38.1.md).

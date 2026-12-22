@@ -6,6 +6,8 @@
 Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数组传递，
 命令失败后可直接取回上次输出，改名后可区分仍有残留、证据不足和已查完。
 
+[安装 Windows x64 版 Sash 1.0](docs/install.md) · [试试传递空参数和带引号的 JSON](docs/releases/v1.0.0.md#中文)
+
 **写完还要再搜一遍吗？** [0.38.1 示例](docs/releases/v0.38.1.md#中文)说明怎么核对回执，
 以及命中次数没变时，怎样查出后续改动。
 
@@ -20,7 +22,7 @@ Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数�
 为 Agent 选择一份[项目指引](docs/agents.md#中文)，提供首条命令和核验示例。
 只需读取时，参见[只读 MCP 接入方式](docs/mcp.md)。
 使用自己的编辑器时，用 `sash guide --agent edits --lang zh` 查看专项指引。
-选用 [0.38.1](docs/releases/v0.38.1.md#中文) 的独立 Windows 编辑器时，
+选用独立 Windows 编辑器时，
 全部替换或按一个精确行首前缀保留例外可用 `sash guide --agent rename --lang zh`。
 其他修改用 `sash guide --agent writer --lang zh`。这些命令只打印指引，配置前请先审核。
 
@@ -38,7 +40,7 @@ Sash 提供原生命令行和四个只读 MCP 工具。复杂参数可以按数�
 
 ## 快速试用
 
-下载 Windows x64 预览版，按[安装说明](docs/install.md)核验文件。自 0.9.0 起，
+下载 Windows x64 压缩包，按[安装说明](docs/install.md)核验文件。自 0.9.0 起，
 不确定 Agent 的 PowerShell 如何传参时，可在它实际使用的命令工具中原样运行一次。
 
 ```powershell
@@ -101,7 +103,7 @@ sash verify ID --expect-all absent,present
 宿主会截断长回复时，可以选用[文件表和编号回执](docs/releases/v0.24.0.md)。
 保留完整映射，逐个还原并核对路径后再审批。
 
-使用配套的 0.38.1 模块时，Windows 上的 Node.js 宿主可[一次提交多项改名](examples/review/README.md#一次提交多项改名)，
+使用配套的 1.0.0 模块时，Windows 上的 Node.js 宿主可[一次提交多项改名](examples/review/README.md#一次提交多项改名)，
 由审批人核对原文、文件、保留行和预计剩余的每个来源词位置。
 
 两个包可能恰好用了同一个版本号。**编辑前**先确定哪些行要保留。
@@ -212,7 +214,7 @@ ID 不保存例外，写入时须逐项传入获批的 `--keep-line`。
 中断可能留下部分修改，不能为了取回执重复写入。
 
 **按编号审批** · 遇到带空格、方括号或中文的路径，可核对完整路径后
-[按文件编号选择](docs/edit-host.md#中文)。请使用同一份 0.38.1 压缩包里的两个程序。
+[按文件编号选择](docs/edit-host.md#中文)。请使用同一份 1.0.0 压缩包里的两个程序。
 0.21.0 下载版仍使用完整路径。
 
 开发 Agent 宿主时，可参考 [Node.js 示例](examples/review/README.md#中文)。
@@ -261,7 +263,7 @@ Sash 0.23.0 和 fastsh 1.5.0 各执行一条搜索命令的耗时。
 另有 [20 个搜索样例](evals/README.md#what-gets-checked)和[判定规则](docs/adr/0001-evidence.md)
 说明如何核对搜索覆盖范围。
 [配对实验](evals/recheck.md)比较了对同一批 48 个文件分别复查两次和合并复查一次的命令行耗时。
-预览版支持字面文本和逐行正则表达式。文本检查无法证明行为迁移完成。Agent 端到端效率尚待实测。
+这些检查无法证明整个 Agent 会话的耗时会缩短。Sash 支持字面文本和逐行正则表达式。文本检查无法证明行为迁移完成。
 
 ## 项目与设计
 

@@ -7,7 +7,7 @@ choose file numbers from the search it just saw. The approval screen
 still shows the exact files, rule, count and exceptions. After the edit,
 the host can display a checked list of paths and remaining OLD locations.
 
-The 0.38.1 Windows ZIP includes `session.cjs`, `prepare.cjs`,
+The 1.0.0 Windows ZIP includes `session.cjs`, `prepare.cjs`,
 `review.cjs`, `paths.cjs` and `pairs.cjs` in the `review` directory. Keep
 them together outside the project. Load the entry point by its trusted
 absolute path. In the snippets, relative imports assume a host alongside
@@ -181,7 +181,7 @@ checkout on errors. Never retry to recover a reply.
 
 ## Propose simultaneous renames
 
-Use the **0.38.1 Windows package** for a chain or a swap.
+Use the **1.0.0 Windows package** for a chain or a swap.
 `proposePairs` was introduced in 0.23.0. Keep [pairs.cjs](pairs.cjs) with
 the four other runtime modules. Use Node.js 20+, the matching
 [CLI and Windows writer](../../docs/edit-host.md#windows-writer-from-source),
@@ -193,7 +193,7 @@ and [numbered receipt](../../docs/edit-host.md#return-file-numbers-in-the-receip
 are CLI options. The Node.js API is unchanged. `proposePairs` still
 checks `numbered_pair_review` and returns full paths after verification.
 
-With 0.38.1, use the matching host and CLI together.
+With 1.0.0, use the matching host and CLI together.
 When a review includes [decoder counts](../../docs/encoding.md#check-files-without-old),
 the host checks the totals against the scope and displayed files before
 offering a write. Inspect the actual decoder choices and the full rule.
@@ -542,7 +542,7 @@ are in place and have no automatic rollback.
 
 ## 中文
 
-0.38.1 Windows 压缩包的 `review` 目录包含 `session.cjs`、`prepare.cjs`、
+1.0.0 Windows 压缩包的 `review` 目录包含 `session.cjs`、`prepare.cjs`、
 `review.cjs`、`paths.cjs` 和 `pairs.cjs`。将整个目录放在项目之外，按可信绝对路径加载
 `session.cjs`。示例中的相对路径仅适用于与已核验模块同目录的可信宿主。
 测试和演示仍从源码仓库运行。
@@ -613,14 +613,14 @@ are in place and have no automatic rollback.
 ### 一次提交多项改名
 
 Windows 上的可信宿主可按[源码示例](#propose-simultaneous-renames)使用
-`proposePairs`。此接口从 0.23.0 起可用。请将 0.38.1 压缩包中的 CLI、原生
+`proposePairs`。此接口从 0.23.0 起可用。请将 1.0.0 压缩包中的 CLI、原生
 写入器及五份模块配套使用。使用 Node.js 20 或更新版本。
 先备份当前工作树，停止并发修改，使用独立的私有状态目录，先取得范围内的读取权限。
 
 0.24.0 的[文件表和编号回执](../../docs/edit-host.md#中文)只适用于命令行。
 Node.js 接口不变。`proposePairs` 仍检查 `numbered_pair_review`，核验后返回完整路径。
 
-使用 0.38.1 时请搭配同一构建的宿主与 CLI。若审阅带有[解码统计](../../docs/encoding.md#check-files-without-old)，
+使用 1.0.0 时请搭配同一构建的宿主与 CLI。若审阅带有[解码统计](../../docs/encoding.md#check-files-without-old)，
 宿主会在提出写入方案前核对总文件数及已展示文件的编码。请检查实际使用的解码器和完整规则。
 旧版多项改名宿主可能拒绝新增字段。
 
