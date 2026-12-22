@@ -1296,11 +1296,28 @@ function helpExample({cwd,run,sash},help,{keepLine=false,briefOnly=false}={}) {
   assert.equal(fs.readFileSync(file("notes.txt"),"utf8"),"OLD");
   assert.deepEqual(fs.readFileSync(file(".git/index")),index);
   if (briefOnly) {
+    const verify = ["verify",review.id,"--receipt",...exceptions,"--ascii-json"];
+    const commands = [
+      "C:\\Tools\\Sash\\sash.exe "+find.join(" ")+"\n",
+      "C:\\Tools\\Sash\\sash-edit.exe ID "+write.slice(1).join(" ")+"\n",
+      "C:\\Tools\\Sash\\sash.exe verify ID "+verify.slice(2).join(" ")+"\n",
+    ];
+    const {blocks,notes} = releaseExamples("0.38.1");
+    assert.deepEqual(blocks,[...commands,...commands]);
+    const sections = notes.split("\n## 中文\n");
+    assert.equal(sections.length,2);
+    for (const section of sections) {
+      for (const command of commands) assert.ok(section.includes(command));
+    }
+    const fresh = JSON.parse(run(sash,verify));
+    assert.equal(fresh.verdict,"passed");
+    assert.equal(fresh.index_entries.verdict,"passed");
+    assert.deepEqual(fresh.counts,receipt.counts);
     // A later change in a file with no OLD or NEW hits leaves all counts intact.
     const quiet = file("tests/quiet.cfg");
     assert.equal(fs.readFileSync(quiet,"utf8"),"stable\n");
     fs.appendFileSync(quiet,"later\n");
-    const later = JSON.parse(run(sash,["verify",review.id,"--receipt",...exceptions,"--ascii-json"],1));
+    const later = JSON.parse(run(sash,verify,1));
     assert.equal(later.verdict,"failed");
     assert.equal(later.replacement.verdict,"failed");
     assert.equal(later.index_entries.verdict,"passed");

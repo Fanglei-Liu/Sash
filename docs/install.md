@@ -1,24 +1,27 @@
 # Windows x64 preview · 安装与卸载
 
+Choose the [0.38.1 preview](releases/v0.38.1.md) for the updated Windows quick start.
 The [0.38.0 download checks](../evals/trials/README.md#windows-0380-receipt)
-include the ZIP and executable hashes, installation and rollback.
-[0.38.0 下载验证记录](../evals/trials/README.md#windows-0380-receipt)列出了压缩包与程序的哈希、安装和回退结果。
+apply only to the previous archive.
+
+[0.38.1 预览版](releases/v0.38.1.md#中文)更新了 Windows 快速入门。
+[0.38.0 下载验证记录](../evals/trials/README.md#windows-0380-receipt)只适用于上一个版本。
 
 Download the ZIP and `SHA256SUMS` from the same [release](https://github.com/Fanglei-Liu/Sash/releases).
 The executables are unsigned. From a clean download directory, verify the hash
 before extracting. If the GitHub CLI is available, also verify the build origin
-using `gh attestation verify sash-0.38.0-windows-x86_64.zip --repo Fanglei-Liu/Sash`.
+using `gh attestation verify sash-0.38.1-windows-x86_64.zip --repo Fanglei-Liu/Sash`.
 
 从[同一版本](https://github.com/Fanglei-Liu/Sash/releases)下载 ZIP 和 `SHA256SUMS`。
 程序尚未做 Windows 代码签名。先核对哈希，再解压到一个新目录。也可用上方 GitHub CLI 命令核验构建来源。
 
 ```powershell
-$zip = 'sash-0.38.0-windows-x86_64.zip'
+$zip = 'sash-0.38.1-windows-x86_64.zip'
 $line = Get-Content -LiteralPath .\SHA256SUMS | Where-Object { $_.EndsWith("  $zip") }
 if (!$line -or (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $line.Split(' ')[0]) { throw 'Checksum mismatch' }
-if (Test-Path -LiteralPath .\Sash-0.38.0) { throw 'Choose a fresh directory' }
-Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.38.0 -ErrorAction Stop
-$tools = (Resolve-Path -LiteralPath .\Sash-0.38.0 -ErrorAction Stop).Path
+if (Test-Path -LiteralPath .\Sash-0.38.1) { throw 'Choose a fresh directory' }
+Expand-Archive -LiteralPath $zip -DestinationPath .\Sash-0.38.1 -ErrorAction Stop
+$tools = (Resolve-Path -LiteralPath .\Sash-0.38.1 -ErrorAction Stop).Path
 $env:Path = "$tools;$env:Path"
 & "$tools\sash.exe" --version
 & "$tools\sash.exe" doctor --lang zh
@@ -40,12 +43,12 @@ Git scopes. The 0.33.0 package ignores a redirected index or checkout.
 通过环境变量指定的临时索引或其他工作区。
 
 Extract into a trusted directory outside any projects. The CLI should
-report `0.38.0`. Use absolute paths including the file extension.
+report `0.38.1`. Use absolute paths including the file extension.
 The [Windows writer](edit-host.md#short-windows-receipt) is optional.
 It can write files without Python or Node. Run `sash.exe guide --agent writer`
 for a review and approval example. Keep Git, the private state and the
 two executables fixed across both calls. Use the [private preview](agents.md#private-windows-preview)
-before giving the paths to an agent. In the 0.38.0 package, this compares
+before giving the paths to an agent. In the 0.38.1 package, this compares
 the adjacent writer with the SHA-256 built into the CLI without running it.
 Stop if the writer check fails. Keep the initial ZIP verification.
 The optional `sash-edit.py`
@@ -58,11 +61,11 @@ load `review/session.cjs` by trusted absolute path and supply their own
 [approval callbacks](../examples/review/README.md#use-the-windows-writer).
 There is no npm installation. Neither editor is started by a search or MCP.
 
-解压到项目之外的可信目录。CLI 应显示 `0.38.0`。使用包含扩展名的绝对路径。
+解压到项目之外的可信目录。CLI 应显示 `0.38.1`。使用包含扩展名的绝对路径。
 可选的 [Windows 编辑器](edit-host.md#中文)会实际写入，直接调用无需 Python 或 Node。
 先用 `sash.exe guide --agent writer --lang zh` 查看审阅和审批步骤。
 把路径交给 Agent 前，先[一起预览两份程序的路径和操作指引](agents.md#本机路径预览)。
-0.38.0 发行包在预览时按 CLI 内置的 SHA-256 核对相邻编辑器，不会启动它。
+0.38.1 发行包在预览时按 CLI 内置的 SHA-256 核对相邻编辑器，不会启动它。
 仍须先核验 ZIP。版本号相同不能证明构建一致。编辑器核对失败时停止使用。
 两次调用沿用同一套程序、Git 和私有状态。原有 `sash-edit.py` 需要隔离的 Python 3.9+。
 先备份所有当前内容、停止其他写入者，选定一个编辑器并单独批准完整命令。

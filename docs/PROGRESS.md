@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-22 · Prepare the Windows 0.38.1 preview
+
+The [quick start example](releases/v0.38.1.md) keeps two matches on
+one line. The package tests also change a selected file with no matches.
+That leaves the counts unchanged, but a later verification catches the edit.
+
 ## 2026-12-20 · Separate operator waits from Windows trial time
 
 The [v2 clock](../evals/trials/README.md#effective-session-time) pauses when
