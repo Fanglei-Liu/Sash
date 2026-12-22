@@ -1,11 +1,9 @@
 # Windows x64 preview · 安装与卸载
 
-Choose the [0.38.1 preview](releases/v0.38.1.md) for the updated Windows quick start.
-The [0.38.0 download checks](../evals/trials/README.md#windows-0380-receipt)
-apply only to the previous archive.
+The [0.38.1 download checks](../evals/trials/README.md#windows-0381-receipt)
+include hashes for the ZIP and both programs, build provenance and rollback results.
 
-[0.38.1 预览版](releases/v0.38.1.md#中文)更新了 Windows 快速入门。
-[0.38.0 下载验证记录](../evals/trials/README.md#windows-0380-receipt)只适用于上一个版本。
+[0.38.1 下载验证记录](../evals/trials/README.md#windows-0381-receipt)列出了压缩包和两个程序的哈希、构建来源及回退结果。
 
 Download the ZIP and `SHA256SUMS` from the same [release](https://github.com/Fanglei-Liu/Sash/releases).
 The executables are unsigned. From a clean download directory, verify the hash

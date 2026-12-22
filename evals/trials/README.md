@@ -331,6 +331,53 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 0.38.1 receipt
+
+The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.38.1)
+passed [57 fixed checks](../results/windows-0.38.1-regressions/reviewed.json).
+We verified the GitHub build attestations on all three downloads against
+[the source commit](https://github.com/Fanglei-Liu/Sash/commit/dd5d1896e555fa2bb0162b8bd1a53dcee9f6d76c),
+tag `v0.38.1` and [the GitHub-hosted release workflow](https://github.com/Fanglei-Liu/Sash/actions/runs/50982082668/job/157395429822).
+Neither executable has an embedded Windows Authenticode signature.
+
+| File | SHA-256 |
+| --- | --- |
+| DEPENDENCIES.json | `e1c0c9e6d12b8947c6e580546bc8b3e4d8c38bbb17828010a6d8062097f90add` |
+| ZIP | `ed3e932a616eaf9d3f8d035fd9b3b41d433847b33d16f495083b078b8c758745` |
+| SHA256SUMS | `4cfd48f7c74b43cd4365534c4e2541f69659ad80d5a72691a9080363f0a0a029` |
+| sash-edit.exe | `7d8de853cb4f4224b4a0d04a27995dbb7f47280a61538563e20d84e01a0a7e65` |
+| sash.exe | `066c80699e5870a619705b3cb9d75cb14d1894115df54781eb80cb6dc69adad3` |
+
+The [local receipt](../results/windows-0.38.1-regressions/receipt.json) covers
+[54 checks](../results/windows-0.38.1-regressions/checks.json).
+The [Windows build job](https://github.com/Fanglei-Liu/Sash/actions/runs/50982082668/job/157392324526)
+supplied [junction and symlink observations](../results/windows-0.38.1-regressions/links.json)
+for the same CLI digest. In the [host check](../results/windows-0.38.1-regressions/host.json),
+Codex clipped a 620-token response at 230 tokens. The saved run ID and
+child exit code 7 survived. Two raw reads and one search recovered
+`RANGE_3811` at byte 960 in stdout. The child ran once.
+
+Set `$exe` to the verified CLI path. From the repository root, rebuild the
+[observations](../results/windows-0.38.1-regressions/observations.json) and
+receipt in a new directory. The merger hashes the executable without running it.
+
+```powershell
+$dir = 'evals/results/windows-0.38.1-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+if ($LASTEXITCODE) { throw 'Receipt merge failed' }
+foreach ($file in 'observations.json', 'reviewed.json') {
+    if ((Get-FileHash "review/$file").Hash -ne (Get-FileHash "$dir/$file").Hash) { throw "Mismatch in $file" }
+}
+```
+
+**Additional checks.** Both quick starts matched at 2,029 bytes each.
+A search retained 2,048 of 2,500 matches and flagged incomplete capture.
+Invalid UTF-8 and a decoded NUL produced distinct diagnostics.
+Windows PowerShell 5.1 and PowerShell 7.7 rejected an incorrect checksum
+and an existing extraction directory. The private guide refused a 0.38.0
+writer next to the 0.38.1 CLI. Rolling back both programs restored both
+language previews. These checks do not measure agent performance.
+
 ### Windows 0.38.0 receipt
 
 The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.38.0)
