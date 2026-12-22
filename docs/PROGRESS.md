@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-22 · Verify the 0.38.1 download
+
+The [Windows download](../evals/trials/README.md#windows-0381-receipt)
+passed all 57 fixed checks. The host clipped a command's output, but the
+agent could still search it and read the missing bytes twice from one run.
+The private guide preview refused a mixed pair and worked again after
+both programs were rolled back to 0.38.0.
+
 ## 2026-12-22 · Prepare the Windows 0.38.1 preview
 
 The [quick start example](releases/v0.38.1.md) keeps two matches on
