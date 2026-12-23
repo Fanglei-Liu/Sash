@@ -5,16 +5,23 @@ import re
 import subprocess
 
 root = Path(__file__).resolve().parents[1]
-en, zh = [root / name for name in ("README.md", "README.zh-CN.md")]
-examples = lambda p: re.findall(r"```(?:powershell|sh)\n(.*?)```", p.read_text("utf8"), re.S)
-if examples(en) != examples(zh):
-    raise SystemExit("Synchronize the English and Chinese command examples")
 tracked = subprocess.check_output(["git", "ls-files", "-z", "*.md"], cwd=root)
-for name in tracked.decode("utf8").split("\0"):
-    if not name:
-        continue
-    doc = root / name
-    for link in re.findall(r"\]\(([^ )#]+)", doc.read_text("utf8")):
+documents = {root / name for name in tracked.decode("utf8").split("\0") if name}
+
+
+def examples(doc):
+    return re.findall(r"^```([^\n]*)\n(.*?)^```", doc.read_text("utf8"), re.S | re.M)
+
+
+for doc in sorted(documents):
+    name = doc.relative_to(root)
+    if doc.name in ("README.md", "README.zh-CN.md"):
+        en, zh = doc.with_name("README.md"), doc.with_name("README.zh-CN.md")
+        if not {en, zh} <= documents:
+            raise SystemExit(f"Missing bilingual README pair for {name}")
+        if doc == en and examples(en) != examples(zh):
+            raise SystemExit(f"Synchronize English and Chinese examples for {name}")
+    for link in re.findall(r'(?:\]\(|(?:href|src|srcset)=")([^ )"#]+)', doc.read_text("utf8")):
         if "://" not in link and not (doc.parent / link).is_file():
             raise SystemExit(f"Missing link in {name} to {link}")
 

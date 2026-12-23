@@ -62,9 +62,18 @@ function Test-SashArchive {
     [IO.Compression.ZipFile]::ExtractToDirectory($Archive, $unpacked)
     foreach ($name in @('README.md', 'README.zh-CN.md')) {
         $guide = [IO.File]::ReadAllText((Join-Path $unpacked $name))
-        $review = "https://github.com/Fanglei-Liu/Sash/blob/v$Version/examples/review/README.md"
+        $review = "https://github.com/Fanglei-Liu/Sash/blob/v$Version/examples/review/$name"
         if (!$guide.Contains($review) -or $guide.Contains('](examples/')) {
             throw "The packaged $name does not link to the versioned host example."
+        }
+        foreach ($match in [regex]::Matches($guide, 'docs/media/[a-zA-Z0-9.-]+\.(gif|svg|png)')) {
+            $asset = Join-Path $unpacked $match.Value
+            if (!(Test-Path -LiteralPath $asset -PathType Leaf)) {
+                throw "Missing $($match.Value) in the archive."
+            }
+        }
+        if ($guide -match '(href="|\]\()(docs/(?!media/)|evals/|examples/|scripts/)') {
+            throw "Unresolved source link in the packaged $name."
         }
     }
     $example = @{
@@ -282,12 +291,16 @@ try {
     foreach ($name in @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'Cargo.lock')) {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $payload
     }
-    # Keep the archive small. Documentation outside the ZIP lives at the
-    # corresponding source tag, so links still open after extraction.
+    # Keep illustrations available offline. Other guides live at the source tag.
+    $media = Join-Path $payload 'docs/media'
+    [void][IO.Directory]::CreateDirectory($media)
+    foreach ($asset in @('sash-light.svg','sash-dark.svg','savings.png','savings.zh-CN.png','rename.gif','rename.zh-CN.gif')) {
+        Copy-Item -LiteralPath (Join-Path $root "docs/media/$asset") -Destination $media
+    }
     foreach ($name in @('README.md', 'README.zh-CN.md')) {
         $document = [IO.File]::ReadAllText((Join-Path $root $name))
         $sourceUrl = "https://github.com/Fanglei-Liu/Sash/blob/v$version/"
-        $document = $document -creplace '\]\((?=docs/|evals/|examples/|scripts/|CONTRIBUTING\.md|SECURITY\.md|CHANGELOG\.md)', "]($sourceUrl"
+        $document = $document -creplace '(?<=\]\(|href=")(?=docs/(?!media/)|evals/|examples/|scripts/|CONTRIBUTING\.md|SECURITY\.md|CHANGELOG\.md)', $sourceUrl
         [IO.File]::WriteAllText((Join-Path $payload $name), $document, [Text.UTF8Encoding]::new($false))
     }
     Copy-Item -LiteralPath $binary -Destination $payload

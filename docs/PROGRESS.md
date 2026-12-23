@@ -1,12 +1,22 @@
 # Development log
 
+## 2026-12-24 · Windows release evaluation
+
+All 1,080 sessions passed record review. On routine tasks, the agent with
+Sash 0.38.1 completed 135 of 144 attempts. On edge tasks it completed
+27 of 36. The [study report](benchmarks/windows-1.0.md) covers scoring,
+host refusals, interruptions and results for all six configurations.
+
+[中文报告](benchmarks/windows-1.0.zh-CN.md)列出了全部六组的成功次数、计时与限制。
+参评的是已发布的 0.38.1。1.0 沿用其命令和核验逻辑，发行包另行检查。
+
 ## 2026-12-22 · Prepare the Windows 1.0.0 package
 
 The [installation guide](install.md) checks the paired writer without
 starting it. In a local Windows x64 build, Windows PowerShell 5.1 and
 PowerShell 7.7 both stopped on duplicate checksums, an incorrect digest
 and a mismatched writer. Both ran the [argument example](releases/v1.0.0.md)
-and found the saved result. The [0.38.1 download checks](../evals/trials/README.md#windows-0381-receipt)
+and found the saved result. The [0.38.1 download checks](../evals/trials/protocol.md#windows-0381-receipt)
 remain specific to that earlier build.
 
 ## 2026-12-22 · Check Windows PowerShell module lookup
@@ -19,7 +29,7 @@ reproduced the failure. A 5.1 parent passed both ways.
 
 ## 2026-12-22 · Verify the 0.38.1 download
 
-The [Windows download](../evals/trials/README.md#windows-0381-receipt)
+The [Windows download](../evals/trials/protocol.md#windows-0381-receipt)
 passed all 57 fixed checks. The host clipped a command's output, but the
 agent could still search it and read the missing bytes twice from one run.
 The private guide preview refused a mixed pair and worked again after
@@ -33,18 +43,18 @@ That leaves the counts unchanged, but a later verification catches the edit.
 
 ## 2026-12-20 · Separate operator waits from Windows trial time
 
-The [v2 clock](../evals/trials/README.md#effective-session-time) pauses when
+The [v2 clock](../evals/trials/protocol.md#effective-session-time) pauses when
 a session is blocked on an operator response or an external reconnection.
 Model calls, automatic review, commands and verification still count toward
 the 180-second limit. Earlier calibration runs remain diagnostic only.
 
-[新版计时规则](../evals/trials/README.md#effective-session-time)保留每场的实际总时长。
+[新版计时规则](../evals/trials/protocol.md#effective-session-time)保留每场的实际总时长。
 只有等待人工回复或外部重连导致任务停顿时才暂停计时。模型调用、自动审核、
 命令执行和核验都计入 180 秒限时。旧版校准数据仅用于排查问题。
 
 ## 2026-12-20 · Separate API trials from Codex compatibility checks
 
-The [Windows evaluation protocol](../evals/trials/README.md#direct-windows-studies)
+The [Windows evaluation protocol](../evals/trials/protocol.md#direct-windows-studies)
 now pins one shared collector and each product's function declaration.
 It preserves the original interpretation of earlier Codex studies.
 This change defines how to evaluate a future run. It provides no new
@@ -52,7 +62,7 @@ performance result.
 
 ## 2026-12-19 · Verify the 0.38.0 download
 
-The [Windows CLI](../evals/trials/README.md#windows-0380-receipt)
+The [Windows CLI](../evals/trials/protocol.md#windows-0380-receipt)
 passed 57 fixed checks. A separate position-only search retained
 2,048 of 2,500 matches and reported the limit on the last page.
 Rolling back both programs to 0.37.0 restored bilingual skill export.
@@ -66,7 +76,7 @@ replacement commands. Saved results still contain the original text.
 
 ## 2026-12-17 · Verify the 0.37.0 download
 
-The [published Windows CLI](../evals/trials/README.md#windows-0370-receipt)
+The [published Windows CLI](../evals/trials/protocol.md#windows-0370-receipt)
 passed 57 fixed checks. When the host clipped a result, one search and two
 byte reads found the hidden marker without starting the child again.
 A rollback to the full 0.36.0 pair restored skill export in both languages.
@@ -100,7 +110,7 @@ search can report a match but cannot rule one out.
 
 ## 2026-12-17 · Check the 0.36.0 Windows download
 
-The [published CLI](../evals/trials/README.md#windows-0360-receipt)
+The [published CLI](../evals/trials/protocol.md#windows-0360-receipt)
 passed 57 fixed checks. We also tested personal skill export and rollback.
 A [Git attribute example](../evals/README.md#git-filenames-on-windows)
 shows how a successful PowerShell pipeline can return the wrong line
@@ -123,7 +133,7 @@ compares staged entries.
 
 ## 2026-12-17 · Verify the 0.35.0 Windows download
 
-The [downloaded CLI](../evals/trials/README.md#windows-0350-receipt)
+The [downloaded CLI](../evals/trials/protocol.md#windows-0350-receipt)
 passed 57 fixed checks. Both PowerShell versions refused to overwrite
 an installation. Changing a single byte in the writer blocked the private
 preview. Restoring the matching writer made the preview available again.
@@ -167,7 +177,7 @@ is on the development branch after the 0.34.1 download.
 
 ## 2026-12-17 · Verify the 0.34.1 Windows download
 
-The [published programs](../evals/trials/README.md#windows-0341-receipt)
+The [published programs](../evals/trials/protocol.md#windows-0341-receipt)
 passed all 57 fixed checks. In the two-file example, a change to the file
 without matches blocked writing even with its original length and timestamp.
 Both versions preserved staged entries in separate rollback checks.
@@ -203,7 +213,7 @@ the search after review stops the edit before any write.
 
 ## 2026-12-17 · Verify the Windows 0.34.0 download
 
-The [published binaries](../evals/trials/README.md#windows-0340-receipt)
+The [published binaries](../evals/trials/protocol.md#windows-0340-receipt)
 passed 57 fixed checks. In separate PowerShell tests, both language
 examples preserved the intended match as its column shifted. The writer
 stopped before editing when the protected file or Git index changed.
@@ -261,7 +271,7 @@ review stops the writer before it edits either target.
 
 ## 2026-12-17 · Verify the Windows 0.33.2 download
 
-The [Windows preview](../evals/trials/README.md#windows-0332-receipt)
+The [Windows preview](../evals/trials/protocol.md#windows-0332-receipt)
 passed 57 fixed checks. A separate mixed-encoding test confirmed that
 automatic review counts a UTF-16 file even when it has no hit.
 With UTF-8 required, the review retained the known hit and reported
@@ -292,7 +302,7 @@ remains unverified.
 
 ## 2026-12-16 · Verify the Windows 0.33.1 download
 
-The [download checks](../evals/trials/README.md#windows-0331-receipt)
+The [download checks](../evals/trials/protocol.md#windows-0331-receipt)
 cover 57 fixed cases. In a separate test, switching to a temporary
 index after review stopped the writer before it changed the file.
 Both indexes stayed intact. With the default index, three fresh
@@ -332,7 +342,7 @@ No output fields changed.
 
 ## 2026-12-16 · Verify each approved write in a trial
 
-The [trial guide](../evals/trials/README.md#verify-each-approved-write)
+The [trial guide](../evals/trials/protocol.md#verify-each-approved-write)
 now covers one patch and separate writes to the same set of files. In a
 local Windows exercise, both routes produced the expected three files and
 preserved the Git index. With the first write reply withheld, only one file
@@ -350,7 +360,7 @@ approval remain separate decisions.
 
 ## 2026-12-16 · Check the role of every holdout control
 
-The [trial preflight](../evals/trials/README.md#freeze-before-collecting-observations)
+The [trial preflight](../evals/trials/protocol.md#freeze-before-collecting-observations)
 and final report flag any control missing its role. In a five-arm fixture,
 leaving the fastest stock product off the competitor list could hide an
 inconclusive quality comparison. The result now stays preliminary, with
@@ -358,7 +368,7 @@ all observations and comparisons retained.
 
 ## 2026-12-16 · Match each command return to its request
 
-The [serial history check](../evals/trials/README.md#check-the-input-history-between-commands)
+The [serial history check](../evals/trials/protocol.md#check-the-input-history-between-commands)
 compares the complete tool request with the next input and checks the
 result against client events. It stops on missing requests, additional
 calls and changes to an earlier receipt. The check is optional and leaves
@@ -366,7 +376,7 @@ the trial scoring rules and release binaries unchanged.
 
 ## 2026-12-16 · Check command starts and completions
 
-An [offline trial helper](../evals/trials/README.md#check-a-serial-command-trace)
+An [offline trial helper](../evals/trials/protocol.md#check-a-serial-command-trace)
 compares a single turn of serial commands with independent dispatch and
 return records. It detects missing starts, changed results and earlier
 events replaced after review. The scoring program and binaries are unchanged.
@@ -381,7 +391,7 @@ match counts stay the same.
 
 ## 2026-12-16 · Verify the 0.33.0 Windows download
 
-The [download receipt](../evals/trials/README.md#windows-0330-receipt)
+The [download receipt](../evals/trials/protocol.md#windows-0330-receipt)
 covers 57 checks. With a 16 KiB reply limit, a short receipt returned a
 15,450-byte edited file in one call. The full report required a separate
 read by ID. A [rollback](install.md) across three fresh checkouts
@@ -425,7 +435,7 @@ The change leaves input handling and write approvals in place.
 
 ## 2026-12-16 · Keep startup delays visible in trial reports
 
-The [offline scorer](../evals/trials/README.md#optional-startup-observations)
+The [offline scorer](../evals/trials/protocol.md#optional-startup-observations)
 can now separate the wait for host entry, prompt delivery and the remaining
 work through grading. Reviewers check both offsets against the observation
 for every instrumented slot. The report shows which sessions lacked timing
@@ -456,7 +466,7 @@ The regression fixtures use invented results and incur no API charges.
 
 ## 2026-12-16 · Separate control selection from the holdout
 
-The [offline planner](../evals/trials/README.md#select-a-control-on-development-tasks)
+The [offline planner](../evals/trials/protocol.md#select-a-control-on-development-tasks)
 can schedule one session per development task and arm before a control
 is chosen. A four-arm selection uses 80 sessions. The same four arms
 on a 60-task holdout still require 720. The scorer lists safety events
@@ -489,7 +499,7 @@ fails the index check even when all file bytes are correct.
 
 ## 2026-12-16 · Verify the Windows 0.32.0 download
 
-The [downloaded CLI](../evals/trials/README.md#windows-0320-receipt)
+The [downloaded CLI](../evals/trials/protocol.md#windows-0320-receipt)
 passed 57 regression checks. In the versioned rename, the second match
 moves three columns after the first edit. Both PowerShell versions
 preserved the space after `# keep`, so `# keeper` remained eligible
@@ -541,7 +551,7 @@ also exercised all four read-only tools without a model request.
 
 ## 2026-12-16 · Verify the Windows 0.31.0 download
 
-The [downloaded CLI](../evals/trials/README.md#windows-0310-receipt)
+The [downloaded CLI](../evals/trials/protocol.md#windows-0310-receipt)
 passed 57 regression checks. In four PowerShell configurations the
 [quoted key example](releases/v0.31.0.md) located the key in `keys.json`
 and preserved the staged entry. On rollback, 0.30.0 refused the new
@@ -582,7 +592,7 @@ GBK while the files and the staged entries stay unchanged.
 
 ## 2026-12-16 · Verify the Windows 0.30.0 download
 
-The [published CLI](../evals/trials/README.md#windows-0300-receipt) passed
+The [published CLI](../evals/trials/protocol.md#windows-0300-receipt) passed
 57 checks. In 24 separate writer checks the [rename example](releases/v0.30.0.md)
 kept a file with protected matches out of the write list. On rollback,
 0.29.0 still produced the same preview in Windows PowerShell 5.1 and
@@ -603,7 +613,7 @@ The effect on full agent tasks across projects still needs measurement.
 
 ## 2026-12-16 · Verify the Windows 0.29.0 download
 
-The [published CLI](../evals/trials/README.md#windows-0290-receipt) passed
+The [published CLI](../evals/trials/protocol.md#windows-0290-receipt) passed
 57 checks. The [release example](releases/v0.29.0.md) changed the intended
 UTF-16LE file and left the other two files and Git index untouched. With
 17 matching files, two guarded reads recovered the text after the combined
@@ -623,7 +633,7 @@ gets its own check.
 
 ## 2026-12-16 · Verify the Windows 0.28.0 download
 
-The [published CLI](../evals/trials/README.md#windows-0280-receipt)
+The [published CLI](../evals/trials/protocol.md#windows-0280-receipt)
 passed 57 checks. The [rollback example](install.md) recovered the same
 200 lines with a 16 KiB JSON limit on 0.28.0 and a 100-line limit on
 0.27.0. Both versions rejected the continuation after line 1 changed.
@@ -654,7 +664,7 @@ from the next page without repeating the review.
 
 ## 2026-12-15 · Verify the Windows 0.27.0 download
 
-The [published CLI](../evals/trials/README.md#windows-0270-receipt)
+The [published CLI](../evals/trials/protocol.md#windows-0270-receipt)
 passed 57 checks. On the two-file [rollback example](install.md),
 0.26.0 returned the same text using a continuation and a read after
 the edit. On 0.27.0 the writer kept the receipt when the full text
@@ -701,7 +711,7 @@ verification after writing withholds the text.
 
 ## 2026-12-15 · Verify the Windows 0.26.0 download
 
-The [published CLI](../evals/trials/README.md#windows-0260-receipt)
+The [published CLI](../evals/trials/protocol.md#windows-0260-receipt)
 passed 57 regression checks. In a separate [rollback test](install.md),
 a review and a guarded read on 0.25.0 returned the same file text and
 Git inventory as the combined call on 0.26.0. Both versions could
@@ -741,7 +751,7 @@ two builds of Sash and do not measure a full agent task.
 
 ## 2026-12-15 · Limit scenario slowdowns in new trials
 
-The [scoring protocol](../evals/trials/README.md#interpret-the-report)
+The [scoring protocol](../evals/trials/protocol.md#interpret-the-report)
 keeps the 10% overall target. A routine scenario may take at most 5%
 longer than its fastest control. The frozen study allows one slower
 scenario per four, rounded down, with one allowed in smaller studies.
@@ -771,7 +781,7 @@ read guarded by the verification ID.
 
 ## 2026-12-15 · Verify the Windows 0.25.0 download
 
-The [published CLI](../evals/trials/README.md#windows-0250-receipt)
+The [published CLI](../evals/trials/protocol.md#windows-0250-receipt)
 passed 57 regression checks. In a separate [rollback check](install.md),
 the two commands on 0.24.0 returned the same file text and Git results
 as `read --changes` on 0.25.0, including the error for a damaged index.
@@ -812,7 +822,7 @@ opening the requested files.
 
 ## 2026-12-15 · Check the published Windows 0.24.0 files
 
-The [download checks](../evals/trials/README.md#windows-0240-receipt)
+The [download checks](../evals/trials/protocol.md#windows-0240-receipt)
 cover 57 cases on the released CLI. Version 0.23.0 opened and verified
 the two reviews saved with `--file-table` in 0.24.0. The
 [rollback guide](install.md) explains which options to use for a new
@@ -859,11 +869,11 @@ Both released CLIs found every expected line in the
 [Windows search sample](comparison.md#stock-command-line-search).
 fastsh finished first in all 24 pairs. The measurement includes
 process startup, output capture and exit. An end-to-end evaluation
-requires separate [agent sessions](../evals/trials/README.md#freeze-before-collecting-observations).
+requires separate [agent sessions](../evals/trials/protocol.md#freeze-before-collecting-observations).
 
 ## 2026-12-15 · Check the published Windows 0.23.0 files
 
-The [download checks](../evals/trials/README.md#windows-0230-receipt)
+The [download checks](../evals/trials/protocol.md#windows-0230-receipt)
 tie all 57 observations to the published CLI. The separate writer test
 exercises the release example with mixed line endings. The
 [rollback guide](install.md)
@@ -971,7 +981,7 @@ and edits that cancel each other out. The saved search stays unchanged.
 ## 2026-12-15 · Check the 0.22.0 download
 
 The [verified preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.22.0)
-passed [57 fixed checks](../evals/trials/README.md#windows-0220-receipt)
+passed [57 fixed checks](../evals/trials/protocol.md#windows-0220-receipt)
 on the published CLI. The prior version read an ordinary GBK review
 but missed two excerpts in a focused log. Both were still available
 with the matching reader. The test process ran once.
@@ -1059,7 +1069,7 @@ form. Incomplete results still include the full diagnostics.
 
 ## 2026-12-15 · Verify the downloaded writer and its instructions
 
-The [0.21.0 receipt](../evals/trials/README.md#windows-0210-receipt)
+The [0.21.0 receipt](../evals/trials/protocol.md#windows-0210-receipt)
 covers 57 checks on the downloaded CLI. The extracted Windows writer
 also passed the [edit tests](../examples/review/writer.test.cjs) and
 both guide examples. The [Codex check](../scripts/prompt-smoke.py)
@@ -1120,7 +1130,7 @@ of agent requests.
 
 At this stage, the trial protocol required 10% less total time per
 correct routine task and no regression in any predeclared scenario.
-Newer studies use the [revised limits](../evals/trials/README.md#interpret-the-report).
+Newer studies use the [revised limits](../evals/trials/protocol.md#interpret-the-report).
 A specialist can set a scenario's
 floor even when another control leads overall. Trials without an existing
 competitor workflow stay preliminary. Batch wins and timing intervals
@@ -1142,7 +1152,7 @@ position check. The example makes no timing claim.
 ## 2026-12-15 · Verify the 0.20.0 download
 
 The [published Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.20.0)
-passed [57 fixed checks](../evals/trials/README.md#windows-0200-receipt).
+passed [57 fixed checks](../evals/trials/protocol.md#windows-0200-receipt).
 A separate [Codex RPC check](../scripts/codex-smoke.py) reviewed five
 occurrences, protected two on one line and verified three edits. All
 five OLD positions remained visible because the replacement contained
@@ -1199,7 +1209,7 @@ against an equally configured host.
 
 We verified all three published build attestations and compared the
 extracted executable with the tested Windows build. All
-[57 fixed checks](../evals/trials/README.md#windows-0190-receipt)
+[57 fixed checks](../evals/trials/protocol.md#windows-0190-receipt)
 passed. The downloaded CLI and editor also passed the separate
 edit and read-only MCP checks. The optional host example ran from
 the source tree. The release package has not changed.
@@ -1244,7 +1254,7 @@ when a fresh search is required.
 
 We verified all three published build attestations and compared the
 extracted executable with the tested Windows build. All
-[57 fixed checks](../evals/trials/README.md#windows-0180-receipt)
+[57 fixed checks](../evals/trials/protocol.md#windows-0180-receipt)
 passed. The downloaded CLI and editor also passed the separate
 edit and read-only MCP checks. The optional host example ran from
 the source tree. The release package has not changed.
@@ -1302,7 +1312,7 @@ checks support before any write and never retries to obtain a receipt.
 
 ## 2026-12-14 · Check the 0.17.0 download and protected lines
 
-All [57 fixed checks](../evals/trials/README.md#windows-0170-receipt)
+All [57 fixed checks](../evals/trials/protocol.md#windows-0170-receipt)
 passed on the published Windows executable. The verified release
 archive also passed the packaged editor and read-only MCP checks.
 These results cover specific regressions. Measuring agent task time
@@ -1401,7 +1411,7 @@ coverage verdict changes. A single example cannot establish a speedup.
 
 All three [published files](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.16.0)
 matched their build attestations. The extracted editor matched the
-reviewed source. The [57 fixed checks](../evals/trials/README.md#windows-0160-receipt)
+reviewed source. The [57 fixed checks](../evals/trials/protocol.md#windows-0160-receipt)
 passed on the released executable. Two reads recovered the clipped
 marker with one child invocation.
 
@@ -1460,7 +1470,7 @@ agent using this workflow.
 ## 2026-12-14 · Check the published 0.15.0 executable
 
 The [Windows preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.15.0)
-passed the [fixed suite](../evals/trials/README.md#windows-0150-receipt).
+passed the [fixed suite](../evals/trials/protocol.md#windows-0150-receipt).
 All three release assets matched the build attestations. On a
 four-encoding example, a host applied the eight planned edits and
 preserved a protected line. The original ID verified the resulting
@@ -1535,7 +1545,7 @@ Those counts cannot establish an elapsed-time advantage.
 
 ## 2026-12-14 · Windows download and line ranges
 
-The [0.14.0 review](../evals/trials/README.md#windows-0140-receipt)
+The [0.14.0 review](../evals/trials/protocol.md#windows-0140-receipt)
 combines 54 local checks, two release-host link checks and recovery
 from a clipped command. In a [four-range check](../evals/README.md#independent-line-ranges)
 on the same download, four Sash processes took a median of 55.97 ms.
@@ -1605,7 +1615,7 @@ that workflow on a warm filesystem. Agent time remains unmeasured.
 ## 2026-12-14 · Windows 0.13.0 download
 
 The [published archive](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.13.0)
-passed [57 fixed checks](../evals/trials/README.md#windows-0130-receipt).
+passed [57 fixed checks](../evals/trials/protocol.md#windows-0130-receipt).
 We checked provenance for the archive, dependency list and checksums,
 then matched the extracted executable with the release job.
 
@@ -1689,7 +1699,7 @@ or finish sooner remains unmeasured.
 ## 2026-12-14 · Windows 0.12.1 download and shorter edit instructions
 
 The [download](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.12.1)
-passed the [expanded suite](../evals/trials/README.md#windows-0121-receipt).
+passed the [expanded suite](../evals/trials/protocol.md#windows-0121-receipt).
 We verified the three published files against the release workflow,
 tag and commit. We also read saved searches from 0.6.0 onward. Version
 0.12.0 and the patch could each read the other's protected-line search
@@ -1737,7 +1747,7 @@ An argument-order review also found that `sash --json output ID --raw`
 could emit bytes from a saved process. The
 [process check](../evals/trials/process_checks.py) exercises both JSON
 flags in both positions on a saved run. The fixed suite now has 57
-checks. See the [historical 55](../evals/trials/README.md#windows-0120-receipt).
+checks. See the [historical 55](../evals/trials/protocol.md#windows-0120-receipt).
 
 ### Four development tasks on Windows
 
@@ -1827,7 +1837,7 @@ fixture showed little change.
 
 ## 2026-12-14 · Rechecked the 0.11.1 download
 
-The [55 fixed checks](../evals/trials/README.md#windows-0111-receipt)
+The [55 fixed checks](../evals/trials/protocol.md#windows-0111-receipt)
 passed on the published Windows executable. On the 768-file fixture,
 search and two presence conditions took
 [15.67% less total time](../evals/recheck.md#0111-release-binaries)
@@ -1969,7 +1979,7 @@ and staged entry checks passed. A separate byte comparison and
 
 ## 2026-12-14 · Verify the downloaded 0.9.0 build
 
-- All [52 executable checks](../evals/trials/README.md#windows-090-receipt)
+- All [52 executable checks](../evals/trials/protocol.md#windows-090-receipt)
   passed across the local run, Windows release job and a clipped Codex
   command response. The new offline merger checks build identity and
   preserves the original evidence digests.
@@ -1987,7 +1997,7 @@ and staged entry checks passed. A separate byte comparison and
 
 ## 2026-12-14 · Tie regression observations to a specific binary
 
-- The [collector](../evals/trials/README.md#check-a-candidate-executable)
+- The [collector](../evals/trials/protocol.md#check-a-candidate-executable)
   ran 49 named checks on the downloaded 0.8.0 executable, including
   actual pytest, concurrent file writes, native statuses and storage
   failures. The Windows junction fixture passed separately. This
@@ -2114,7 +2124,7 @@ and staged entry checks passed. A separate byte comparison and
 ## 2026-12-14 · Count the commands behind each answer
 
 - A first submission can be correct after several failed invocations.
-  [Trial reports](../evals/trials/README.md#optional-command-observations)
+  [Trial reports](../evals/trials/protocol.md#optional-command-observations)
   now separate initial command intent, retries and output recovery from
   the grade on the submitted change.
 - Missing traces stay visible. Command counts are optional and contain

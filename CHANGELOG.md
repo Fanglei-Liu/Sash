@@ -4,6 +4,10 @@
 
 [Check Windows arguments and retrieve the result from one saved run](docs/releases/v1.0.0.md).
 
+- See the [Windows study](docs/benchmarks/windows-1.0.md) and [中文报告](docs/benchmarks/windows-1.0.zh-CN.md)
+  for 1,080 sessions with six configurations, including Sash 0.38.1.
+- The bilingual guides include a short visual walkthrough of a rename
+  that reaches zero matches before it can be verified.
 - The Windows x64 package keeps the CLI, optional writer and read-only MCP
   tools from 0.38.1. Existing commands and verification rules are unchanged.
 - The installation guide checks the selected ZIP, CLI version and paired
@@ -240,7 +244,7 @@ and checks both positions in the receipt.
   Sash still validates paths outside the selection and checks the full
   staged listing when recording index evidence.
 
-- Freeze [routine scenario limits](evals/trials/README.md#interpret-the-report)
+- Freeze [routine scenario limits](evals/trials/protocol.md#interpret-the-report)
   before a new trial. Report every slowdown against the scenario leader.
   Keep the overall 10% savings requirement, quality and tail checks.
 
@@ -595,7 +599,7 @@ reviewed chain of two renames, approval checks and rollback limits.
   with `doctor --handoff`. Original doctor calls still check the native child.
 - Validate and open selected Git paths in one worker during the first
   read. Keep both content reads and the last inventory on a recheck.
-- Publish a [regression runner](evals/trials/README.md#check-a-candidate-executable)
+- Publish a [regression runner](evals/trials/protocol.md#check-a-candidate-executable)
   that records missing evidence against the supplied executable's hash.
 
 ## 0.8.0 · 2026-12-14

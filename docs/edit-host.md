@@ -718,7 +718,7 @@ Use a compatible editor in that case.
 失败或回复被截断时先检查现场，不能为了获取另一种回执重复写入。
 
 可信的 Node.js 20+ 宿主也可用
-[`proposePairs`](../examples/review/README.md#propose-simultaneous-renames)
+[`proposePairs`](../examples/review/README.zh-CN.md#一次提交多项改名)
 一次提交 2 到 8 组规则，再单独审批。请保留同一份 1.0.0 压缩包中 `review` 目录下的全部五个模块及配套程序。
 
 Windows 用户可用[同一份已核验的 1.0.0 压缩包](install.md)里的两个程序，
@@ -734,9 +734,9 @@ Windows 用户可用[同一份已核验的 1.0.0 压缩包](install.md)里的两
 且可信安装未变，无需重复查版本。运行 `sash.exe guide --agent writer --lang zh`
 可查看两步示例。也可使用[原生简短回执](#short-windows-receipt)，参数与下方脚本的
 `--replace` 相同。写入前选定一种命令并单独审批，两种写法不能先后执行。
-在 [Node.js 会话](../examples/review/README.md#在-windows-会话中使用原生编辑器)中，
+在 [Node.js 会话](../examples/review/README.zh-CN.md#在-windows-会话中使用原生编辑器)中，
 可通过 `nativeEditor` 指定原生编辑器。默认只允许在保留位置出现旧词。
-明确要求[替换一遍](../examples/review/README.md#每处原始命中只替换一次)时，
+明确要求[替换一遍](../examples/review/README.zh-CN.md#每处原始命中只替换一次)时，
 可信宿主可以提前展示所有预计剩余的位置，并逐一核对回执。
 
 **从 0.22.0 起，单条规则可按编号审批。** 先确认配套程序支持 [两步示例](#approve-numbered-files-on-windows)
@@ -763,7 +763,7 @@ Windows 用户可用[同一份已核验的 1.0.0 压缩包](install.md)里的两
 `path` 的 `positions` 列出全部残留位置。行号与 Unicode 字符列号从 1 开始。
 失败时仍查看详细报告，缺失或截断时检查现场，不能为了获取回执重复写入。
 
-如果宿主能在内存中保留原始搜索结果，可参考 [Node.js 示例](../examples/review/README.md#中文)，
+如果宿主能在内存中保留原始搜索结果，可参考 [Node.js 示例](../examples/review/README.zh-CN.md)，
 将逐项选择的文件和行展开为下述参数，供审批者核对。
 多页时宿主可先按原搜索 ID 收齐全部命中，一次展示后再交给调用方选择。
 
