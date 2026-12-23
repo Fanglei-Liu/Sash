@@ -1,5 +1,15 @@
 # Development log
 
+## 2026-12-24 · Verify the Windows 1.0.0 download
+
+The [published archive](https://github.com/Fanglei-Liu/Sash/releases/tag/v1.0.0)
+passed [57 checks](../evals/trials/protocol.md#windows-100-receipt).
+We also verified the two PowerShell guides, the four read-only MCP tools,
+mixed writer refusal and rollback to the matching 0.38.1 pair.
+
+[正式下载件](../evals/results/windows-1.0.0-regressions/reviewed.json)的 57 项检查全部通过。
+另已核验双语快速上手、只读 MCP、写入器混装拦截与整套回退。
+
 ## 2026-12-24 · Windows release evaluation
 
 All 1,080 sessions passed record review. On routine tasks, the agent with

@@ -26,7 +26,7 @@
 
 > **A note on comparison.** We thank the authors of the tools below. Their work helped shape Sash. These measurements describe one Windows editing workflow, and say little about the many other jobs those projects do.
 
-**47.50 seconds per correct result with Sash, compared with 137.97 for Sill.** That is **65.57% less time** than the fastest other product on the routine tasks in our Windows x64 study. The study used **Sash 0.38.1**. The [1.0 release](docs/releases/v1.0.0.md) keeps its command and verification logic. The release ZIP is tested separately.
+**47.50 seconds per correct result with Sash, compared with 137.97 for Sill.** That is **65.57% less time** than the fastest other product on the routine tasks in our Windows x64 study. The study used **Sash 0.38.1**. The [1.0 release](docs/releases/v1.0.0.md) keeps its command and verification logic. The [1.0 ZIP passed 57 separate checks](evals/trials/protocol.md#windows-100-receipt).
 
 | Stock configuration | Routine successes | Seconds per correct result ↓ | Edge successes |
 | --- | ---: | ---: | ---: |

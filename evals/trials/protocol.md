@@ -336,6 +336,57 @@ blocks a real study even if coverage is incomplete. Digest mismatches
 invalidate the input. The scorer trusts the independent issuer to grade
 observations. Keep the original evidence for audit.
 
+### Windows 1.0.0 receipt
+
+The [Windows x64 release](https://github.com/Fanglei-Liu/Sash/releases/tag/v1.0.0)
+passed [all 57 checks](../results/windows-1.0.0-regressions/reviewed.json).
+We verified all three GitHub attestations against the
+[tagged commit](https://github.com/Fanglei-Liu/Sash/commit/888cb3fc9b01aa1657fc65726a20132ef65bccd3),
+`refs/tags/v1.0.0` and the GitHub-hosted
+[release workflow](https://github.com/Fanglei-Liu/Sash/actions/runs/51441510328).
+Both executables are unsigned on Windows.
+
+| File | SHA-256 |
+| --- | --- |
+| sash-1.0.0-windows-x86_64.zip | `d8ea86a9acd79a29ef388edd665de020f30442b63e86d65b005c54dfb2ad3653` |
+| DEPENDENCIES.json | `ef503703ea15a5eeec0fe8ed1614038d4f8b519336d273b18c4a77c552d948bb` |
+| SHA256SUMS | `dee28f447eb5789dd0c02e0d294ccea3f2006276ba4362654caefedec2fbf4f6` |
+| sash.exe | `5a13ec6c5d5c19460481f2baee2c2299ed58cb9a3e97ea58ab2669a4f4708801` |
+| sash-edit.exe | `8132c589af5718d919032628be7b94b379e04ac8706b0128d0f337376a15f990` |
+
+The [54 local observations](../results/windows-1.0.0-regressions/checks.json)
+used the extracted CLI with `--with-pytest --with-rg`.
+The [Windows packaging job](https://github.com/Fanglei-Liu/Sash/actions/runs/51441510328/job/158959753804)
+provided the [junction and symlink observations](../results/windows-1.0.0-regressions/links.json)
+on the same CLI digest. The [host observation](../results/windows-1.0.0-regressions/host.json)
+checked recovery after a real client clipped a long response.
+
+To reproduce the [merged observations](../results/windows-1.0.0-regressions/observations.json)
+from the source root with Python 3.9+, point `$exe` at the verified CLI
+and choose a fresh output directory. The merger reads the CLI bytes without executing it.
+
+```powershell
+$dir = 'evals/results/windows-1.0.0-regressions'
+python -B evals/trials/merge_receipt.py $exe "$dir/receipt.json" "$dir/links.json" "$dir/host.json" --output review
+if ($LASTEXITCODE) { throw 'Receipt merge failed' }
+foreach ($file in 'observations.json', 'reviewed.json') {
+    if ((Get-FileHash "review/$file").Hash -ne (Get-FileHash "$dir/$file").Hash) { throw "Mismatch in $file" }
+}
+```
+
+Windows PowerShell 5.1 and PowerShell 7.7 ran both guides from clean
+directories with spaces and Chinese characters. Each child shell used
+its default module paths. Both mixed CLI and writer pairs with 0.38.1
+were refused. Restoring the previous pair restored its two language
+previews. The four read-only MCP tools and all four rename verdicts
+also passed their examples. For agent timing on 0.38.1, see the
+[separate study](../../docs/benchmarks/windows-1.0.md).
+
+Windows 1.0.0 下载件的 57 项检查均通过。上表列出三个发行文件及两个程序
+的摘要。核对 GitHub 构建证明后，可从源码根目录执行上面的命令复算记录。
+程序尚无 Windows 代码签名。两代程序交叉配对都会被拒绝，整套回退后中英文
+指引恢复正常。[智能体计时](../../docs/benchmarks/windows-1.0.zh-CN.md)采用 0.38.1。
+
 ### Windows 0.38.1 receipt
 
 The [Windows x64 preview](https://github.com/Fanglei-Liu/Sash/releases/tag/v0.38.1)
