@@ -8,7 +8,7 @@ that needs judgment, concurrent workspaces, secrets or larger batches.
 Sash itself supplies a read-only plan and the final check. MCP has no
 write tool.
 
-On Windows the [0.38.1 ZIP](install.md) includes a separate
+On Windows the [1.0.0 ZIP](install.md) includes a separate
 [`sash-edit.exe`](#short-windows-receipt) alongside the Python script.
 You can run the native program without Python or Node.js. Choose one
 editor before approval. Neither editor is a fallback after a write.
@@ -17,7 +17,7 @@ With Node.js 20+, a trusted host can use
 [`proposePairs`](../examples/review/README.md#propose-simultaneous-renames)
 to present two to eight literal rules together for independent approval.
 Keep all five modules in `review` with both Windows executables from the
-same 0.38.1 ZIP, or use matching sources and builds.
+same 1.0.0 ZIP, or use matching sources and builds.
 
 ## Before using the host
 
@@ -274,7 +274,7 @@ the normal failure report still applies. Never repeat an uncertain write.
 
 ### Apply simultaneous renames on Windows
 
-Use both Windows executables from the [0.38.1 ZIP](install.md) or
+Use both Windows executables from the [1.0.0 ZIP](install.md) or
 [build them together](#windows-writer-from-source). Check that
 `sash-edit.exe --help` lists `--pair`. The 0.22.0 Windows writer and
 Node.js session accept one pair per edit. The Python editor still
@@ -357,7 +357,7 @@ The same file numbers apply to the command and any numbered receipt.
 #### Return file numbers in the receipt
 
 For long paths, keep the complete `numbered_pair_review` or
-`numbered_pair_table` and its file mapping. With the [0.38.1 ZIP](install.md),
+`numbered_pair_table` and its file mapping. With the [1.0.0 ZIP](install.md),
 check that **the writer's** help lists `--numbered`. The 0.23.0 download
 supports numbered approval but still returns paths. Choose the response
 format **before** approving a write. Never repeat an edit for a shorter reply.
@@ -707,7 +707,7 @@ Use a compatible editor in that case.
 逐项核对完整路径、编号、编码、次数、原文和位置。若有 `nearby` 列，也要检查上下文。
 输出仍可能被截断。看不全时停止，不能据此批准写入。0.23.0 下载版不含此选项。
 
-**按编号返回回执。** 使用 0.38.1 的 Windows 程序，先确认写入器帮助列出
+**按编号返回回执。** 使用 1.0.0 的 Windows 程序，先确认写入器帮助列出
 `--numbered`，并保留完整审阅和路径映射。0.23.0 下载版只支持编号审批。
 若要缩短回复，在审批前选择[编号回执命令](#return-file-numbers-in-the-receipt)，
 用 `--receipt --numbered` 搭配 `--pair` 与 `--write-files`，只执行一次写入。
@@ -718,10 +718,10 @@ Use a compatible editor in that case.
 失败或回复被截断时先检查现场，不能为了获取另一种回执重复写入。
 
 可信的 Node.js 20+ 宿主也可用
-[`proposePairs`](../examples/review/README.md#propose-simultaneous-renames)
-一次提交 2 到 8 组规则，再单独审批。请保留同一份 0.38.1 压缩包中 `review` 目录下的全部五个模块及配套程序。
+[`proposePairs`](../examples/review/README.zh-CN.md#一次提交多项改名)
+一次提交 2 到 8 组规则，再单独审批。请保留同一份 1.0.0 压缩包中 `review` 目录下的全部五个模块及配套程序。
 
-Windows 用户可用[同一份已核验的 0.38.1 压缩包](install.md)里的两个程序，
+Windows 用户可用[同一份已核验的 1.0.0 压缩包](install.md)里的两个程序，
 也可[从同一份源码构建](#windows-writer-from-source)。直接运行原生程序无需 Python 和 Node.js。
 把程序和私有状态放在项目之外。先用 `sash.exe` 搜索并完成
 下述审阅。单独批准 `sash-edit.exe` 的完整命令。分项指定词对、范围和次数时须加 `--receipt`。
@@ -734,9 +734,9 @@ Windows 用户可用[同一份已核验的 0.38.1 压缩包](install.md)里的�
 且可信安装未变，无需重复查版本。运行 `sash.exe guide --agent writer --lang zh`
 可查看两步示例。也可使用[原生简短回执](#short-windows-receipt)，参数与下方脚本的
 `--replace` 相同。写入前选定一种命令并单独审批，两种写法不能先后执行。
-在 [Node.js 会话](../examples/review/README.md#在-windows-会话中使用原生编辑器)中，
+在 [Node.js 会话](../examples/review/README.zh-CN.md#在-windows-会话中使用原生编辑器)中，
 可通过 `nativeEditor` 指定原生编辑器。默认只允许在保留位置出现旧词。
-明确要求[替换一遍](../examples/review/README.md#每处原始命中只替换一次)时，
+明确要求[替换一遍](../examples/review/README.zh-CN.md#每处原始命中只替换一次)时，
 可信宿主可以提前展示所有预计剩余的位置，并逐一核对回执。
 
 **从 0.22.0 起，单条规则可按编号审批。** 先确认配套程序支持 [两步示例](#approve-numbered-files-on-windows)
@@ -763,7 +763,7 @@ Windows 用户可用[同一份已核验的 0.38.1 压缩包](install.md)里的�
 `path` 的 `positions` 列出全部残留位置。行号与 Unicode 字符列号从 1 开始。
 失败时仍查看详细报告，缺失或截断时检查现场，不能为了获取回执重复写入。
 
-如果宿主能在内存中保留原始搜索结果，可参考 [Node.js 示例](../examples/review/README.md#中文)，
+如果宿主能在内存中保留原始搜索结果，可参考 [Node.js 示例](../examples/review/README.zh-CN.md)，
 将逐项选择的文件和行展开为下述参数，供审批者核对。
 多页时宿主可先按原搜索 ID 收齐全部命中，一次展示后再交给调用方选择。
 
