@@ -31,7 +31,7 @@ For Sash and Sill, the reduction is `100 × (1 − (6412.450 / 135) / (14625.345
 
 ### Where the results differed
 
-Each row covers 12 routine tasks with three attempts each. The comparison product in each row had the lowest time per correct result among the four alternatives for that category.
+Each row covers 12 routine tasks with three attempts each. The README charts use the unrounded times. The comparison product in each row had the lowest time per correct result among the four alternatives for that category.
 
 | Category | Sash correct | Sash seconds per correct | Comparison | Comparison correct | Comparison seconds per correct |
 | --- | ---: | ---: | --- | ---: | ---: |

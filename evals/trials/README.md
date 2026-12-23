@@ -198,6 +198,7 @@ suites with 52 or 55 checks leave gaps in the current 57-check suite.
 
 | Checks | Windows versions |
 | ---: | --- |
+| 57 | <a name="windows-100-receipt"></a>[1.0.0](protocol.md#windows-100-receipt) |
 | 57 | <a name="windows-0381-receipt"></a>[0.38.1](protocol.md#windows-0381-receipt) · <a name="windows-0380-receipt"></a>[0.38.0](protocol.md#windows-0380-receipt) · <a name="windows-0370-receipt"></a>[0.37.0](protocol.md#windows-0370-receipt) · <a name="windows-0360-receipt"></a>[0.36.0](protocol.md#windows-0360-receipt) · <a name="windows-0350-receipt"></a>[0.35.0](protocol.md#windows-0350-receipt) |
 | 57 | <a name="windows-0341-receipt"></a>[0.34.1](protocol.md#windows-0341-receipt) · <a name="windows-0340-receipt"></a>[0.34.0](protocol.md#windows-0340-receipt) · <a name="windows-0332-receipt"></a>[0.33.2](protocol.md#windows-0332-receipt) · <a name="windows-0331-receipt"></a>[0.33.1](protocol.md#windows-0331-receipt) · <a name="windows-0330-receipt"></a>[0.33.0](protocol.md#windows-0330-receipt) · <a name="windows-0320-receipt"></a>[0.32.0](protocol.md#windows-0320-receipt) |
 | 57 | <a name="windows-0310-receipt"></a>[0.31.0](protocol.md#windows-0310-receipt) · <a name="windows-0300-receipt"></a>[0.30.0](protocol.md#windows-0300-receipt) · <a name="windows-0290-receipt"></a>[0.29.0](protocol.md#windows-0290-receipt) · <a name="windows-0280-receipt"></a>[0.28.0](protocol.md#windows-0280-receipt) · <a name="windows-0270-receipt"></a>[0.27.0](protocol.md#windows-0270-receipt) |

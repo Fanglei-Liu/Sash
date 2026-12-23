@@ -105,9 +105,11 @@ an independent baseline. Never repeat the write to obtain another ID.
 ## Upgrade, rollback and removal · 升级、回退与清理
 
 For 1.0.0 and 0.38.1, use the same commands. Keep the installations separate.
+The [1.0.0 download checks](../evals/trials/protocol.md#windows-100-receipt) include the SHA-256 of both programs.
 The [0.38.1 checks](../evals/trials/protocol.md#windows-0381-receipt) apply only to that earlier download.
 
 1.0.0 和 0.38.1 的命令相同，安装目录请分开保留。
+[1.0.0 下载验证记录](../evals/trials/protocol.md#windows-100-receipt)列出两个程序的 SHA-256。
 [0.38.1 下载验证记录](../evals/trials/protocol.md#windows-0381-receipt)仅适用于旧版下载件。
 
 Keep versioned directories side by side and point a new terminal at the
