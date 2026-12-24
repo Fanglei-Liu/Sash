@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use Sash in your research, please cite the version you used."
+type: software
+title: "Sash"
+authors:
+  - family-names: Liu
+    given-names: Fanglei
+    orcid: "https://orcid.org/0009-0005-4763-0266"
+  - family-names: Zhao
+    given-names: Jiayue
+version: "1.0.0"
+date-released: "2026-12-23"
+doi: "10.5281/zenodo.25586838"
+repository-code: "https://github.com/Fanglei-Liu/Sash"
+url: "https://github.com/Fanglei-Liu/Sash"
+license: MIT
