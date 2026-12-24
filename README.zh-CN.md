@@ -49,7 +49,7 @@
 
 计时包含失败尝试、模型响应、网络和工具调用时间。Windows 原生组配有 PowerShell 7.7、.NET、ripgrep 和 Git for Windows。
 
-**比较有哪些局限？** 这些数据只展示特定 Windows 编辑流程中的表现，不能用来评价各项目的整体优劣。宿主审批对各组的拦截次数不同，Windows 原生组受影响尤其明显。LocalForge 比 Sash 多通过 3 场边界任务，Sill 在 API 变更和依赖变更中分别多通过 1 场和 3 场。[发布评测](docs/benchmarks/windows-1.0.zh-CN.md)对常规任务单独计分，并列出中断、拦截记录和置信区间。核验方法见[评测指南](evals/README.zh-CN.md)。
+**比较有哪些局限？** 宿主审批对各组的拦截次数不同，Windows 原生组受影响尤其明显。LocalForge 比 Sash 多通过 3 场边界任务，Sill 在 API 变更和依赖变更中分别多通过 1 场和 3 场。[发布评测](docs/benchmarks/windows-1.0.zh-CN.md)对常规任务单独计分，并列出中断、拦截记录和置信区间。核验方法见[评测指南](evals/README.zh-CN.md)。
 
 ## 设计与灵感
 

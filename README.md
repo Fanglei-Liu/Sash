@@ -49,7 +49,7 @@
 
 Timing includes failed attempts, model responses, network time and tool calls. Native Windows included PowerShell 7.7, .NET, ripgrep and Git for Windows.
 
-**Where the comparison has limits.** These measurements describe one Windows editing workflow, and say little about the many other jobs those projects do. Host approval rules blocked requests unevenly, especially on native Windows. LocalForge passed three more edge cases than Sash. Sill passed one more API task and three more dependency tasks. The [release study](docs/benchmarks/windows-1.0.md) scores routine tasks separately and explains interruptions, refusals and confidence intervals. See the [evaluation guide](evals/README.md) for the checks.
+**Where the comparison has limits.** Host approval rules blocked requests unevenly, especially on native Windows. LocalForge passed three more edge cases than Sash. Sill passed one more API task and three more dependency tasks. The [release study](docs/benchmarks/windows-1.0.md) scores routine tasks separately and explains interruptions, refusals and confidence intervals. See the [evaluation guide](evals/README.md) for the checks.
 
 ## Design and inspiration
 
