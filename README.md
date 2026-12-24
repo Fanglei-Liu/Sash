@@ -26,22 +26,26 @@
 
 > **A note on comparison.** We thank the authors of the tools below. Their work helped shape Sash. These measurements describe one Windows editing workflow, and say little about the many other jobs those projects do.
 
+**Version note.** We timed **Sash 0.38.1**. [Sash 1.0.0](docs/releases/v1.0.0.md) shipped with the same Rust source. Its Windows ZIP [passed 57 separate checks](evals/trials/protocol.md#windows-100-receipt).
+
 **With Sash, the agent completed 162 of 180 runs correctly.** Across all tasks, Sash used **47.98 seconds per correct result**, 62.11% less time than LocalForge, the fastest alternative on this measure.
 
 | Configuration | Successful runs (all tasks) | Seconds per correct result |
 | --- | ---: | ---: |
-| **Sash 1.0**¹ | **162/180** | **47.98** |
+| **Sash 0.38.1** | **162/180** | **47.98** |
 | [LocalForge 1.11.0](https://github.com/takattowo/localforge-mcp) | 153/180 | 126.63 |
 | [Sill 0.6.4](https://github.com/lemonadesaltbagel/sill) | 133/180 | 126.72 |
 | [fastsh 1.5.0](https://github.com/QwinkleTee/fastsh) | 101/180 | 177.20 |
 | [win-shell-mcp 0.2.0](https://github.com/1072636071/win-shell-mcp) | 49/180 | 529.31 |
 | Native Windows | 36/180 | 721.52 |
 
-¹ We timed **Sash 0.38.1**. [Sash 1.0](docs/releases/v1.0.0.md) uses the same Rust source. The [1.0 download passed 57 separate checks](evals/trials/protocol.md#windows-100-receipt).
-
 [![Six bars start together at 40× speed. Sash finishes first, followed by LocalForge and Sill almost together, then fastsh, win-shell-mcp and native Windows.](docs/media/benchmark.gif)](docs/benchmarks/windows-1.0.md#all-tasks)
 
-**One clock, six setups.** The bars run at 40× speed in a 20-second loop. Each stops at its time per correct result. We [divided the scored time for all 180 runs](docs/benchmarks/windows-1.0.md#all-tasks) by the number of successes, counting failures, model responses, network time and tool calls. Native Windows included PowerShell 7.7, .NET, ripgrep and Git for Windows.
+[![Sash saved 70.4% on settings and 57.9% on documentation versus LocalForge, and 43.9% on API changes and 36.7% on dependencies versus Sill.](docs/media/savings.png)](docs/benchmarks/windows-1.0.md#where-the-results-differed)
+
+**How to read the charts.** The 20-second animation shows all six setups at 40× speed. Each bar stops at the [total scored time for 180 runs divided by the number of successes](docs/benchmarks/windows-1.0.md#all-tasks). The second chart shows the time saved against the fastest alternative in each of four routine task categories.
+
+Timing includes failed attempts, model responses, network time and tool calls. Native Windows included PowerShell 7.7, .NET, ripgrep and Git for Windows.
 
 **Where the comparison has limits.** Host approval rules blocked requests unevenly, especially on native Windows. LocalForge passed three more edge cases than Sash. Sill passed one more API task and three more dependency tasks. The [release study](docs/benchmarks/windows-1.0.md) scores routine tasks separately and explains interruptions, refusals and confidence intervals. See the [evaluation guide](evals/README.md) for the checks.
 
