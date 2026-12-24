@@ -26,22 +26,26 @@
 
 > **比较说明**　我们尊重并感谢下列工具的作者。Sash 的设计得益于前人的探索。这些数据只展示特定 Windows 编辑流程中的表现，不能用来评价各项目的整体优劣。
 
+**版本说明**　实测的 **Sash 0.38.1** 与正式版 [Sash 1.0.0](docs/releases/v1.0.0.md#中文) 的 Rust 源码一致。1.0.0 的 Windows 下载包[另行通过了 57 项检查](evals/trials/protocol.md#windows-100-receipt)。
+
 **使用 Sash 的智能体通过了 180 场测试中的 162 场。** 合并常规任务和边界任务后，Sash **每成功一场用时 47.98 秒**。其他工具中用时最少的是 LocalForge（126.63 秒），Sash 比它少用 62.11% 的时间。
 
 | 参评配置 | 所有任务成功数 | 每成功一场用时（秒） |
 | --- | ---: | ---: |
-| **Sash 1.0**¹ | **162/180** | **47.98** |
+| **Sash 0.38.1** | **162/180** | **47.98** |
 | [LocalForge 1.11.0](https://github.com/takattowo/localforge-mcp) | 153/180 | 126.63 |
 | [Sill 0.6.4](https://github.com/lemonadesaltbagel/sill) | 133/180 | 126.72 |
 | [fastsh 1.5.0](https://github.com/QwinkleTee/fastsh) | 101/180 | 177.20 |
 | [win-shell-mcp 0.2.0](https://github.com/1072636071/win-shell-mcp) | 49/180 | 529.31 |
 | Windows 原生 | 36/180 | 721.52 |
 
-¹ 实测版本为 **Sash 0.38.1**。[Sash 1.0](docs/releases/v1.0.0.md#中文) 沿用了相同的 Rust 源码，[正式下载包另行通过了 57 项检查](evals/trials/protocol.md#windows-100-receipt)。
-
 [![六条进度条以 40 倍速同时出发。Sash 最先完成，LocalForge 和 Sill 几乎同时完成，随后依次是 fastsh、win-shell-mcp 和 Windows 原生组。](docs/media/benchmark.zh-CN.gif)](docs/benchmarks/windows-1.0.zh-CN.md#全部任务)
 
-**六组同时起跑，统一加速 40 倍。** 动画每轮 20 秒，各组到达表中的用时就停下。[每成功一场用时](docs/benchmarks/windows-1.0.zh-CN.md#全部任务)等于全部 180 场的计分总用时除以成功场次，包含失败尝试、模型响应、网络和工具调用时间。Windows 原生组配有 PowerShell 7.7、.NET、ripgrep 和 Git for Windows。
+[![配置和文档任务中，Sash 比 LocalForge 分别节省 70.4% 和 57.9% 的时间。API 变更和依赖变更中，Sash 比 Sill 分别节省 43.9% 和 36.7% 的时间。](docs/media/savings.zh-CN.png)](docs/benchmarks/windows-1.0.zh-CN.md#各类任务的表现)
+
+**怎么看这两张图？** 动画每轮 20 秒，以 40 倍速同步展示六组的[每成功一场用时](docs/benchmarks/windows-1.0.zh-CN.md#全部任务)，即全部 180 场的计分总用时除以成功场次。第二张图只看四类常规任务，展示 Sash 相比每类中最快的其他工具节省了多少时间。
+
+计时包含失败尝试、模型响应、网络和工具调用时间。Windows 原生组配有 PowerShell 7.7、.NET、ripgrep 和 Git for Windows。
 
 **比较有哪些局限？** 宿主审批对各组的拦截次数不同，Windows 原生组受影响尤其明显。LocalForge 比 Sash 多通过 3 场边界任务，Sill 在 API 变更和依赖变更中分别多通过 1 场和 3 场。[发布评测](docs/benchmarks/windows-1.0.zh-CN.md)对常规任务单独计分，并列出中断、拦截记录和置信区间。核验方法见[评测指南](evals/README.zh-CN.md)。
 
