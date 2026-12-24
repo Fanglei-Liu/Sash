@@ -1,5 +1,40 @@
 # Sash 1.0 for Windows x64 · 安装与卸载
 
+## Scoop
+
+With [Scoop](https://scoop.sh/) and Git installed, add the Sash repository once as a bucket.
+Scoop checks the [manifest's SHA-256](https://github.com/Fanglei-Liu/Sash/blob/main/bucket/sash.json)
+against the same unsigned ZIP used for manual installation.
+
+已安装 [Scoop](https://scoop.sh/) 和 Git 的用户可以将 Sash 仓库添加为软件源，只需添加一次。
+Scoop 从同一发行页下载未签名的 ZIP，并按[安装清单](https://github.com/Fanglei-Liu/Sash/blob/main/bucket/sash.json)校验 SHA-256。
+
+```powershell
+scoop bucket add sash https://github.com/Fanglei-Liu/Sash
+scoop install sash/sash
+sash --version
+```
+
+For everyday use, run `sash` directly. The optional writer check rejects directory junctions,
+including Scoop's `current`. For 1.0.0, run the check from the version directory below.
+Keep the output private because it contains local paths.
+
+日常命令直接用 `sash`。核验配套编辑器时，Sash 会拒绝经过目录联接的路径，包括 Scoop 的
+`current`。下例直接使用 1.0.0 的实际目录。输出包含本机路径，请勿公开。
+
+```powershell
+$tools = Join-Path (Split-Path -Parent (scoop prefix sash)) '1.0.0'
+& "$tools\sash.exe" guide --agent writer --local-paths --lang en --ascii-json
+```
+
+Run `scoop update sash` when a new version is available. Check the version directory again after upgrading.
+To uninstall, run `scoop uninstall sash`. To remove the bucket too, run `scoop bucket rm sash`.
+
+有新版本时，用 `scoop update sash` 升级，升级后请重新确认实际版本目录。
+用 `scoop uninstall sash` 卸载程序。如需一并移除软件源，再运行 `scoop bucket rm sash`。
+
+## ZIP
+
 Download the ZIP and `SHA256SUMS` from the [same release](https://github.com/Fanglei-Liu/Sash/releases/tag/v1.0.0).
 The executables are unsigned. Use a clean, trusted download directory outside
 your projects. If you have GitHub CLI, also verify the build origin before

@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/Fanglei-Liu/Sash/releases/tag/v1.0.0"><img alt="Windows x64 · v1.0.0" src="https://img.shields.io/badge/Windows_x64-v1.0.0-1467bd"></a>
+  <a href="docs/install.md#scoop"><img alt="Scoop · 项目自维护软件源" src="https://img.shields.io/badge/Scoop-project_bucket-3566a8"></a>
   <a href="https://github.com/Fanglei-Liu/Sash/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Fanglei-Liu/Sash/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="docs/mcp.md"><img alt="MCP · read-only" src="https://img.shields.io/badge/MCP-read--only-007e72"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-526480"></a>
@@ -66,7 +67,17 @@
 
 ## 快速上手
 
-[下载 Windows x64 压缩包和 SHA256SUMS](https://github.com/Fanglei-Liu/Sash/releases/tag/v1.0.0)。程序尚未做 Windows 代码签名，请按[安装指南](docs/install.md)核对摘要、构建来源和程序配对。指南也涵盖升级、回退和卸载。
+**通过 Scoop 安装。** 在 Windows x64 上用 PowerShell 添加 Sash 项目维护的[软件源](https://github.com/Fanglei-Liu/Sash/blob/main/bucket/sash.json)。
+
+```powershell
+scoop bucket add sash https://github.com/Fanglei-Liu/Sash
+scoop install sash/sash
+sash --version
+```
+
+需要核验配套编辑器时，请使用[实际版本目录](docs/install.md#scoop)。
+
+**手动安装。** [下载 Windows x64 压缩包和 SHA256SUMS](https://github.com/Fanglei-Liu/Sash/releases/tag/v1.0.0)。程序尚未做 Windows 代码签名，请按[安装指南](docs/install.md#zip)核对摘要、构建来源和程序配对。指南也涵盖升级、回退和卸载。
 
 **1. 在可信 Git 仓库根目录搜索。** 沿用安装时的 PowerShell 会话，换成仓库中的实际名称。仅当 `legacy.ini` 确实采用 GBK 编码时才保留对应参数。默认搜索 Git 跟踪文件在工作区中的当前内容。
 

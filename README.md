@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/Fanglei-Liu/Sash/releases/tag/v1.0.0"><img alt="Windows x64 · v1.0.0" src="https://img.shields.io/badge/Windows_x64-v1.0.0-1467bd"></a>
+  <a href="docs/install.md#scoop"><img alt="Scoop · project bucket" src="https://img.shields.io/badge/Scoop-project_bucket-3566a8"></a>
   <a href="https://github.com/Fanglei-Liu/Sash/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Fanglei-Liu/Sash/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="docs/mcp.md"><img alt="MCP · read-only" src="https://img.shields.io/badge/MCP-read--only-007e72"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-526480"></a>
@@ -66,7 +67,17 @@ The Rust CLI uses `encoding_rs` for decoding and `sha2` for digests. The [option
 
 ## Quick start
 
-[Download the Windows x64 ZIP and SHA256SUMS](https://github.com/Fanglei-Liu/Sash/releases/tag/v1.0.0). The executables are unsigned. [Verify and install the pair](docs/install.md) before running it. The guide also covers upgrades, rollback and removal.
+**Install with Scoop.** On Windows x64, add the [bucket maintained by Sash](https://github.com/Fanglei-Liu/Sash/blob/main/bucket/sash.json) from PowerShell.
+
+```powershell
+scoop bucket add sash https://github.com/Fanglei-Liu/Sash
+scoop install sash/sash
+sash --version
+```
+
+To verify the paired writer, use the [numbered version directory](docs/install.md#scoop).
+
+**Install manually.** [Download the Windows x64 ZIP and SHA256SUMS](https://github.com/Fanglei-Liu/Sash/releases/tag/v1.0.0). The executables are unsigned. [Verify and install the pair](docs/install.md#zip) before running it. The guide also covers upgrades, rollback and removal.
 
 **1. Search from a trusted Git root.** In the same PowerShell session, try a name that exists in your repository. Keep the GBK override only if it matches your file. By default Sash searches tracked files as they are on disk.
 
