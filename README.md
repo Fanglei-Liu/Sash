@@ -13,6 +13,7 @@
   <a href="https://github.com/Fanglei-Liu/Sash/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Fanglei-Liu/Sash/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="docs/mcp.md"><img alt="MCP · read-only" src="https://img.shields.io/badge/MCP-read--only-007e72"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-526480"></a>
+  <a href="https://doi.org/10.5281/zenodo.25586837"><img alt="Zenodo DOI for Sash" src="https://zenodo.org/badge/DOI/10.5281/zenodo.25586837.svg"></a>
 </p>
 
 <p align="center">
@@ -116,5 +117,7 @@ Check `$run.code`, `$run.stderr` and `$run.storage_error` if the result is unexp
 - [Run the four-step demo](docs/demo.md) · [Build from source](docs/install.md#from-source--源码构建) · [Read the release checks](evals/trials/README.md) · [Report a security issue](SECURITY.md)
 
 [Fanglei Liu](https://github.com/Fanglei-Liu) leads Sash. [Jiayue Zhao](https://github.com/Yue3335) co-designed the search scope, decoding rules, edit verification and read-only MCP interface.
+
+**Cite Sash.** For work that used version 1.0.0, cite the [archived source on Zenodo](https://doi.org/10.5281/zenodo.25586838). For a general reference to Sash, use the [project DOI](https://doi.org/10.5281/zenodo.25586837).
 
 [Changelog](CHANGELOG.md) · [Development log](docs/PROGRESS.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Contribute](CONTRIBUTING.md) · [MIT](LICENSE)

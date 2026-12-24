@@ -13,6 +13,7 @@
   <a href="https://github.com/Fanglei-Liu/Sash/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Fanglei-Liu/Sash/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="docs/mcp.md"><img alt="MCP · read-only" src="https://img.shields.io/badge/MCP-read--only-007e72"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-526480"></a>
+  <a href="https://doi.org/10.5281/zenodo.25586837"><img alt="Sash 项目的 Zenodo DOI" src="https://zenodo.org/badge/DOI/10.5281/zenodo.25586837.svg"></a>
 </p>
 
 <p align="center">
@@ -116,5 +117,7 @@ if ($run.id) { sash output $run.id --stream stdout --offset 0 --length 256 --asc
 - [运行四步演示](docs/demo.md) · [从源码构建](docs/install.md#from-source--源码构建) · [查看发布检查](evals/trials/README.zh-CN.md) · [报告安全问题](SECURITY.md)
 
 [Fanglei Liu](https://github.com/Fanglei-Liu) 主导 Sash 的开发。[Jiayue Zhao](https://github.com/Yue3335) 参与设计了搜索范围、解码规则、修改后核验和只读 MCP 接口。
+
+**引用 Sash。** 如果研究使用了 1.0.0 版，请引用 [Zenodo 上的该版本源码](https://doi.org/10.5281/zenodo.25586838)。如果只需介绍 Sash 项目，请使用[项目 DOI](https://doi.org/10.5281/zenodo.25586837)。
 
 [更新日志](CHANGELOG.md) · [开发记录](docs/PROGRESS.md) · [第三方声明](THIRD_PARTY_NOTICES.md) · [MIT 许可证](LICENSE)
