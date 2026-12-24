@@ -26,21 +26,24 @@
 
 > **A note on comparison.** We thank the authors of the tools below. Their work helped shape Sash. These measurements describe one Windows editing workflow, and say little about the many other jobs those projects do.
 
-**47.50 seconds per correct result with Sash, compared with 137.97 for Sill.** That is **65.57% less time** than the fastest other product on the routine tasks in our Windows x64 study. The study used **Sash 0.38.1**. The [1.0 release](docs/releases/v1.0.0.md) keeps its command and verification logic. The [1.0 ZIP passed 57 separate checks](evals/trials/protocol.md#windows-100-receipt).
+**With Sash, the agent completed 162 of 180 runs correctly.** Across all tasks, Sash used **47.98 seconds per correct result**, 62.11% less time than LocalForge, the fastest alternative on this measure.
 
-| Stock configuration | Routine successes | Seconds per correct result ↓ | Edge successes |
-| --- | ---: | ---: | ---: |
-| **Sash 0.38.1** | **135/144** | **47.50** | 27/36 |
-| [Sill 0.6.4](https://github.com/lemonadesaltbagel/sill/releases/tag/v0.6.4) | 106/144 | 137.97 | 27/36 |
-| [LocalForge 1.11.0](https://pypi.org/project/localforge-mcp/1.11.0/) | 123/144 | 140.07 | **30/36** |
-| [fastsh 1.5.0](https://github.com/QwinkleTee/fastsh/releases/tag/v1.5.0) | 74/144 | 215.83 | 27/36 |
-| [win-shell-mcp 0.2.0](https://www.npmjs.com/package/win-shell-mcp/v/0.2.0) | 23/144 | 1,012.07 | 26/36 |
+| Configuration | Successful runs (all tasks) | Seconds per correct result |
+| --- | ---: | ---: |
+| **Sash 1.0**¹ | **162/180** | **47.98** |
+| [LocalForge 1.11.0](https://github.com/takattowo/localforge-mcp) | 153/180 | 126.63 |
+| [Sill 0.6.4](https://github.com/lemonadesaltbagel/sill) | 133/180 | 126.72 |
+| [fastsh 1.5.0](https://github.com/QwinkleTee/fastsh) | 101/180 | 177.20 |
+| [win-shell-mcp 0.2.0](https://github.com/1072636071/win-shell-mcp) | 49/180 | 529.31 |
+| Native Windows | 36/180 | 721.52 |
 
-![Time saved per correct result against the fastest alternative in each scenario. Settings 70.4%, documentation 57.9%, API changes 43.9%, dependencies 36.7%.](docs/media/savings.png)
+¹ We timed **Sash 0.38.1**. [Sash 1.0](docs/releases/v1.0.0.md) uses the same Rust source. The [1.0 download passed 57 separate checks](evals/trials/protocol.md#windows-100-receipt).
 
-**What the numbers mean.** We ran 60 synthetic tasks with six configurations, including native Windows, three times each. The metric divides total scored time, including unsuccessful attempts, by the number of successes. It includes model responses and tool calls. A command approval policy blocked different numbers of requests in each group. Network interruptions were replaced under the [study rules](docs/benchmarks/windows-1.0.md). These results cannot predict raw shell speed or a particular user's repository.
+[![Six bars start together at 40× speed. Sash finishes first, followed by LocalForge and Sill almost together, then fastsh, win-shell-mcp and native Windows.](docs/media/benchmark.gif)](docs/benchmarks/windows-1.0.md#all-tasks)
 
-**Where Sash fell short.** LocalForge completed three more edge cases. Sill completed one more API task and three more dependency tasks. See the [full six-way results, confidence intervals and refusals](docs/benchmarks/windows-1.0.md) and the [evaluation guide](evals/README.md).
+**One clock, six setups.** The bars run at 40× speed in a 20-second loop. Each stops at its time per correct result. We [divided the scored time for all 180 runs](docs/benchmarks/windows-1.0.md#all-tasks) by the number of successes, counting failures, model responses, network time and tool calls. Native Windows included PowerShell 7.7, .NET, ripgrep and Git for Windows.
+
+**Where the comparison has limits.** Host approval rules blocked requests unevenly, especially on native Windows. LocalForge passed three more edge cases than Sash. Sill passed one more API task and three more dependency tasks. The [release study](docs/benchmarks/windows-1.0.md) scores routine tasks separately and explains interruptions, refusals and confidence intervals. See the [evaluation guide](evals/README.md) for the checks.
 
 ## Design and inspiration
 

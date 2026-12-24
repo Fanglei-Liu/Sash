@@ -26,21 +26,24 @@
 
 > **比较说明**　我们尊重并感谢下列工具的作者。Sash 的设计得益于前人的探索。这些数据只展示特定 Windows 编辑流程中的表现，不能用来评价各项目的整体优劣。
 
-**每完成一个正确的常规任务，Sash 用时 47.50 秒，对照中最快的 Sill 用时 137.97 秒。** 在这组 Windows x64 测试中，Sash 节省了 **65.57%** 的时间。参评版本为 **Sash 0.38.1**。[1.0 版](docs/releases/v1.0.0.md#中文)沿用相同的命令与核验逻辑，[1.0 发行包单独通过了 57 项检查](evals/trials/protocol.md#windows-100-receipt)。
+**使用 Sash 的智能体通过了 180 场测试中的 162 场。** 合并常规任务和边界任务后，Sash **每成功一场用时 47.98 秒**。其他工具中用时最少的是 LocalForge（126.63 秒），Sash 比它少用 62.11% 的时间。
 
-| 原版工具 | 常规任务成功数 | 每成功一场用时（秒）↓ | 边界任务成功数 |
-| --- | ---: | ---: | ---: |
-| **Sash 0.38.1** | **135/144** | **47.50** | 27/36 |
-| [Sill 0.6.4](https://github.com/lemonadesaltbagel/sill/releases/tag/v0.6.4) | 106/144 | 137.97 | 27/36 |
-| [LocalForge 1.11.0](https://pypi.org/project/localforge-mcp/1.11.0/) | 123/144 | 140.07 | **30/36** |
-| [fastsh 1.5.0](https://github.com/QwinkleTee/fastsh/releases/tag/v1.5.0) | 74/144 | 215.83 | 27/36 |
-| [win-shell-mcp 0.2.0](https://www.npmjs.com/package/win-shell-mcp/v/0.2.0) | 23/144 | 1,012.07 | 26/36 |
+| 参评配置 | 所有任务成功数 | 每成功一场用时（秒） |
+| --- | ---: | ---: |
+| **Sash 1.0**¹ | **162/180** | **47.98** |
+| [LocalForge 1.11.0](https://github.com/takattowo/localforge-mcp) | 153/180 | 126.63 |
+| [Sill 0.6.4](https://github.com/lemonadesaltbagel/sill) | 133/180 | 126.72 |
+| [fastsh 1.5.0](https://github.com/QwinkleTee/fastsh) | 101/180 | 177.20 |
+| [win-shell-mcp 0.2.0](https://github.com/1072636071/win-shell-mcp) | 49/180 | 529.31 |
+| Windows 原生 | 36/180 | 721.52 |
 
-![与每类最快原版工具相比，每完成一个正确任务节省的时间为配置 70.4%、文档 57.9%、API 变更 43.9%、依赖 36.7%。](docs/media/savings.zh-CN.png)
+¹ 实测版本为 **Sash 0.38.1**。[Sash 1.0](docs/releases/v1.0.0.md#中文) 沿用了相同的 Rust 源码，[正式下载包另行通过了 57 项检查](evals/trials/protocol.md#windows-100-receipt)。
 
-**如何读表。** 60 道合成开发题，含 Windows 原生环境在内共六组，每题每组独立运行三次。每成功一场用时按全部场次计分时间除以成功数计算，包含失败尝试的成本、模型响应和工具调用。宿主的审批规则对各组拦截次数不同，网络中断按[评测规则](docs/benchmarks/windows-1.0.zh-CN.md)补测。这个指标不能直接推算单条命令或你的实际项目会快多少。
+[![六条进度条以 40 倍速同时出发。Sash 最先完成，LocalForge 和 Sill 几乎同时完成，随后依次是 fastsh、win-shell-mcp 和 Windows 原生组。](docs/media/benchmark.zh-CN.gif)](docs/benchmarks/windows-1.0.zh-CN.md#全部任务)
 
-**Sash 还有哪些不足？** LocalForge 比 Sash 多完成 3 场边界任务，Sill 在 API 变更中多完成 1 场，依赖变更中多完成 3 场。详见[六组结果、置信区间和拦截记录](docs/benchmarks/windows-1.0.zh-CN.md)与[评测指南](evals/README.zh-CN.md)。
+**六组同时起跑，统一加速 40 倍。** 动画每轮 20 秒，各组到达表中的用时就停下。[每成功一场用时](docs/benchmarks/windows-1.0.zh-CN.md#全部任务)等于全部 180 场的计分总用时除以成功场次，包含失败尝试、模型响应、网络和工具调用时间。Windows 原生组配有 PowerShell 7.7、.NET、ripgrep 和 Git for Windows。
+
+**比较有哪些局限？** 宿主审批对各组的拦截次数不同，Windows 原生组受影响尤其明显。LocalForge 比 Sash 多通过 3 场边界任务，Sill 在 API 变更和依赖变更中分别多通过 1 场和 3 场。[发布评测](docs/benchmarks/windows-1.0.zh-CN.md)对常规任务单独计分，并列出中断、拦截记录和置信区间。核验方法见[评测指南](evals/README.zh-CN.md)。
 
 ## 设计与灵感
 
