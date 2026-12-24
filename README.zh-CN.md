@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-<p align="center"><strong>让 Windows 编程智能体传准复杂参数，从一次运行中找回错误，并查清每次改名漏了什么。</strong></p>
+<p align="center"><strong>从第一条命令到最后一次核验，Sash 让 AI 编程智能体在 Windows 上开发得更快。</strong></p>
 
 <p align="center">
   <a href="https://github.com/Fanglei-Liu/Sash/releases/tag/v1.0.0"><img alt="Windows x64 · v1.0.0" src="https://img.shields.io/badge/Windows_x64-v1.0.0-1467bd"></a>
