@@ -1,0 +1,28 @@
+{
+    "version": "1.0.0",
+    "description": "CLI for coding agents to run commands, search files and verify edits on Windows",
+    "homepage": "https://github.com/Fanglei-Liu/Sash",
+    "license": "MIT",
+    "notes": "For 'guide --local-paths', run sash.exe from the numbered version folder under apps\\sash. Sash rejects directory junctions such as 'current'.",
+    "suggest": {
+        "Git repository searches": "git"
+    },
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/Fanglei-Liu/Sash/releases/download/v1.0.0/sash-1.0.0-windows-x86_64.zip",
+            "hash": "d8ea86a9acd79a29ef388edd665de020f30442b63e86d65b005c54dfb2ad3653"
+        }
+    },
+    "bin": "sash.exe",
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/Fanglei-Liu/Sash/releases/download/v$version/sash-$version-windows-x86_64.zip"
+            }
+        },
+        "hash": {
+            "url": "$baseurl/SHA256SUMS"
+        }
+    }
+}
