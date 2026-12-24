@@ -294,7 +294,7 @@ try {
     # Keep illustrations available offline. Other guides live at the source tag.
     $media = Join-Path $payload 'docs/media'
     [void][IO.Directory]::CreateDirectory($media)
-    foreach ($asset in @('sash-light.svg','sash-dark.svg','savings.png','savings.zh-CN.png','rename.gif','rename.zh-CN.gif')) {
+    foreach ($asset in @('sash-light.svg','sash-dark.svg','benchmark.gif','benchmark.zh-CN.gif','rename.gif','rename.zh-CN.gif')) {
         Copy-Item -LiteralPath (Join-Path $root "docs/media/$asset") -Destination $media
     }
     foreach ($name in @('README.md', 'README.zh-CN.md')) {
