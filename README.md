@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-<p align="center"><strong>Sash helps coding agents on Windows pass arguments intact, trace failures without reruns and catch missed edits.</strong></p>
+<p align="center"><strong>From the first command to the final check, Sash helps AI coding agents work faster on Windows.</strong></p>
 
 <p align="center">
   <a href="https://github.com/Fanglei-Liu/Sash/releases/tag/v1.0.0"><img alt="Windows x64 · v1.0.0" src="https://img.shields.io/badge/Windows_x64-v1.0.0-1467bd"></a>
